@@ -244,6 +244,19 @@ target_include_directories(test_altium_ole PRIVATE
 )
 add_test(NAME test_altium_ole COMMAND test_altium_ole)
 
+add_executable(test_altium_step_seating test_altium_step_seating.cpp)
+target_link_libraries(test_altium_step_seating PRIVATE
+    Qt6::Test
+    Qt6::Gui
+    EasyKiConverterLib
+)
+target_include_directories(test_altium_step_seating PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_SOURCE_DIR}/src/core/altium
+    ${CMAKE_SOURCE_DIR}
+)
+add_test(NAME test_altium_step_seating COMMAND test_altium_step_seating)
+
 add_executable(test_temp_file_manager test_temp_file_manager.cpp)
 target_link_libraries(test_temp_file_manager PRIVATE
     Qt6::Test
