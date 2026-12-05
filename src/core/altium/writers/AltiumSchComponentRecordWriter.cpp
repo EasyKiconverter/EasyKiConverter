@@ -105,11 +105,12 @@ QList<ParameterField> componentParameterFields(const AltiumSchComponent& compone
         const QString metadataValue = it.value().trimmed();  // 当前元数据值。
         if (metadataValue.isEmpty() || it.key() == QStringLiteral("value") || it.key() == QStringLiteral("description"))
             continue;
-        appendField(knownNames.value(it.key(), it.key()), metadataValue);
+        // 来源属性（厂商、LCSC、uuid 等）默认隐藏，避免符号画布上堆叠文本。
+        appendField(knownNames.value(it.key(), it.key()), metadataValue, false, 0, 0, true, true);
     }
 
     if (!component.aliases.isEmpty())
-        appendField(QStringLiteral("Aliases"), component.aliases.join(QStringLiteral(", ")));
+        appendField(QStringLiteral("Aliases"), component.aliases.join(QStringLiteral(", ")), false, 0, 0, true, true);
 
     for (const AltiumSchParameter& parameter : component.parameters) {
         QString name = parameter.name.trimmed();  // 当前参数名称。

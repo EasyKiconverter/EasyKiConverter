@@ -51,14 +51,17 @@ void AltiumSchLibWriter::addCoordParam(QMap<QString, QString>& params, const QSt
 
 /**
  * @brief 添加颜色参数
+ * @details 始终写入 Color，包括 0（黑色）。官方 Altium 库中凡带颜色的记录
+ *          无一例外都带 Color 字段（实测 power/Timer_RTC/Transistor_FET 三库
+ *          37/37）；缺省该字段时 Altium 按记录类型套默认色（通常是蓝色），
+ *          于是源里的黑色图元被画成蓝色或不可见——矩形上曾以点补丁绕过，
+ *          现统一在此修复。
  * @param params 参数映射（输出）。
  * @param key 参数键名。
  * @param color 颜色整数值。
  */
 void AltiumSchLibWriter::addColorParam(QMap<QString, QString>& params, const QString& key, uint32_t color) {
-    if (color != 0) {
-        params[key] = QString::number(color);
-    }
+    params[key] = QString::number(color);
 }
 
 /**
@@ -517,8 +520,8 @@ double AltiumSchLibWriter::normalizeFiniteAngle(double angle, double fallback, c
 void AltiumSchLibWriter::addOwnerParams(QMap<QString, QString>& params, int ownerPartId) {
     params["ISNOTACCESIBLE"] = "T";
     addContentIndex(params);
-    // 当前每个符号只有一个显示模式；真实 SchLib 样本使用从 1 开始的显示模式编号。
-    params["OWNERPARTDISPLAYMODE"] = "1";
+    // Altium 样本中的图元不携带 OWNERPARTDISPLAYMODE；写入该参数会把图元
+    // 限定到不存在的显示模式而导致不可见。
     params["OWNERPARTID"] = QString::number(normalizeOwnerPartId(ownerPartId, QStringLiteral("图元")));
 }
 

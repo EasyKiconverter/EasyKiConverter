@@ -1,6 +1,7 @@
 #include "CadDataLoader.h"
 
 #include "ConfigService.h"
+#include "LcscProductParser.h"
 #include "core/easyeda/EasyedaFootprintImporter.h"
 #include "core/easyeda/EasyedaSymbolImporter.h"
 #include "core/network/NetworkClient.h"
@@ -19,6 +20,29 @@ namespace EasyKiConverter {
 namespace {
 const QString EASYEDA_COMPONENT_API_ENDPOINT =  ///< EasyEDA CAD 数据接口模板。
     QStringLiteral("https://easyeda.com/api/products/%1/components?version=6.5.51");
+const QString LCSC_PRODUCT_PAGE_ENDPOINT =  ///< LCSC 英文产品详情页面模板。
+    QStringLiteral("https://www.lcsc.com/product-detail/%1.html");
+
+/**
+ * @brief 从 LCSC 产品详情页面获取英文描述与分类。
+ * @details 页面获取失败或不存在时返回空值，不影响 CAD 数据主流程。
+ * @param componentId LCSC 元件编号。
+ * @param networkClient 可选网络客户端；为空时使用全局客户端。
+ * @return 页面 JSON-LD 产品信息，失败时为空。
+ */
+std::optional<LcscProductInfo> fetchLcscProductPage(const QString& componentId, INetworkClient* networkClient) {
+    const RequestProfile profile = RequestProfiles::productSearch();  // 页面请求配置。
+    const RetryPolicy policy = RetryPolicy::fromProfile(profile);  // 请求重试策略。
+    const QUrl pageUrl(LCSC_PRODUCT_PAGE_ENDPOINT.arg(componentId));  // 产品详情页面 URL。
+    const NetworkResult pageResult = networkClient  // 页面响应。
+                                         ? networkClient->get(pageUrl, ResourceType::ProductSearch, policy)
+                                         : NetworkClient::instance().get(pageUrl, ResourceType::ProductSearch, policy);
+    if (!pageResult.success) {
+        return std::nullopt;
+    }
+
+    return LcscProductParser::parseProductPage(pageResult.data);
+}
 }  // namespace
 
 /**
@@ -185,7 +209,25 @@ CadFetchTaskResult CadDataLoader::fetchAndParseCadData(const QString& componentI
         return taskResult;
     }
 
-    taskResult.parsed = parseCadPayload(componentId, root);
+    // 用 LCSC 英文描述覆盖 EasyEDA 的 description（EasyEDA 该字段大多为空或料号碎片），
+    // 并在 EasyEDA 分类缺失时注入 LCSC 英文分类，供导出层识别简单被动元件。
+    QJsonObject enrichedRoot = root;  // 注入 LCSC 信息后的 CAD 响应。
+    const std::optional<LcscProductInfo> lcscProduct =
+        fetchLcscProductPage(componentId, networkClient);  // LCSC 页面信息。
+    if (lcscProduct) {
+        QJsonObject resultObject = enrichedRoot.value(QStringLiteral("result")).toObject();  // CAD 结果对象。
+        if (!lcscProduct->description.isEmpty()) {
+            resultObject.insert(QStringLiteral("description"), lcscProduct->description);
+        }
+        if (resultObject.value(QStringLiteral("tags")).toArray().isEmpty() && !lcscProduct->category.isEmpty()) {
+            resultObject.insert(
+                QStringLiteral("tags"),
+                QJsonArray::fromStringList(lcscProduct->category.split(QLatin1Char('/'), Qt::SkipEmptyParts)));
+        }
+        enrichedRoot.insert(QStringLiteral("result"), resultObject);
+    }
+
+    taskResult.parsed = parseCadPayload(componentId, enrichedRoot);
     if (!taskResult.parsed.success) {
         taskResult.errorMessage = taskResult.parsed.errorMessage;
         return taskResult;

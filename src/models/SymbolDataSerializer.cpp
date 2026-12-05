@@ -193,6 +193,7 @@ QJsonObject SymbolDataSerializer::toJson(const SymbolInfo& info) {
     json["lcsc_id"] = info.lcscId;
     json["jlc_id"] = info.jlcId;
     json["aliases"] = QJsonArray::fromStringList(info.aliases);
+    json["tags"] = QJsonArray::fromStringList(info.tags);
 
     // EasyEDA API 原始字段
     json["uuid"] = info.uuid;
@@ -249,6 +250,9 @@ bool SymbolDataSerializer::fromJson(SymbolInfo& info, const QJsonObject& json) {
     info.aliases.clear();
     for (const QJsonValue& alias : json["aliases"].toArray())
         info.aliases.append(alias.toString());
+    info.tags.clear();
+    for (const QJsonValue& tag : json["tags"].toArray())
+        info.tags.append(tag.toString());
 
     // EasyEDA API 原始字段
     info.uuid = json["uuid"].toString();
