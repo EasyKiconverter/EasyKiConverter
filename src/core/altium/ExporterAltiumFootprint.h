@@ -70,6 +70,17 @@ public:
                                 bool useAbsolutePaths = false,
                                 const QString& model3DBaseDir = QString()) override;
 
+    /**
+     * @brief 规范化内嵌 STEP 的 HEADER 段（ISO-10303-21）。
+     * @details EasyEDA/SwSTEP 常声明 implementation_level '1' 与裸 AP203 schema，
+     *          而数据段含 AP214 实体；Altium 按声明校验会拒渲染。改写为 OCCT 同形
+     *          （'2;1' + 完整 AP214 标识符），只动首个 `DATA;` 之前的头部，
+     *          description 原组保留，终止符 `;` 恰好一个。公开用于单测。
+     * @param step STEP 原始字节。
+     * @return 规范化后的字节；无 HEADER/DATA 边界或无可改字段时原样返回。
+     */
+    static QByteArray normalizeStepHeader(const QByteArray& step);
+
 private:
     /**
      * @brief 将 FootprintComponentIR 转换为 AltiumPcbComponent。

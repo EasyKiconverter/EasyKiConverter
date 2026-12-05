@@ -268,13 +268,13 @@ bool AltiumBinaryReader::readPascalString(QString* value) {
  * @param params 用于接收参数键值表的输出指针
  * @return 读取成功时返回 true
  */
-bool AltiumBinaryReader::readCStringParameterBlock(QMap<QString, QString>* params) {
+bool AltiumBinaryReader::readCStringParameterBlock(QMap<QString, QString>* params, bool allowDuplicateKeys) {
     if (params == nullptr)
         return fail(QStringLiteral("读取参数块时输出指针为空"));
     QByteArray block;  // 参数块原始数据。
     if (!readBlock(&block))
         return false;
-    return parseCStringParameterData(block, params);
+    return parseCStringParameterData(block, params, allowDuplicateKeys);
 }
 
 /**
@@ -283,7 +283,7 @@ bool AltiumBinaryReader::readCStringParameterBlock(QMap<QString, QString>* param
  * @param params 用于接收参数键值表的输出指针
  * @return 解析成功时返回 true
  */
-bool AltiumBinaryReader::parseCStringParameterData(const QByteArray& data, QMap<QString, QString>* params) {
+bool AltiumBinaryReader::parseCStringParameterData(const QByteArray& data, QMap<QString, QString>* params, bool allowDuplicateKeys) {
     if (params == nullptr)
         return fail(QStringLiteral("解析参数数据时输出指针为空"));
     params->clear();
@@ -303,14 +303,19 @@ bool AltiumBinaryReader::parseCStringParameterData(const QByteArray& data, QMap<
         const QByteArray rawValue = field.mid(separator + 1);  // 参数值原始字节。
         if (key.startsWith("%UTF8%")) {
             const QString baseKey = QString::fromUtf8(key.mid(6));  // UTF-8 覆盖对应的基础键。
-            if (baseKey.isEmpty() || utf8Keys.contains(baseKey))
-                return fail(QStringLiteral("参数块包含重复或空的 UTF-8 键"));
+            if (baseKey.isEmpty())
+                return fail(QStringLiteral("参数块包含空的 UTF-8 键"));
+            if (utf8Keys.contains(baseKey) && !allowDuplicateKeys)
+                return fail(QStringLiteral("参数块包含重复的 UTF-8 键"));
             utf8Keys.insert(baseKey);
             (*params)[baseKey] = QString::fromUtf8(rawValue);
         } else {
             const QString baseKey = QString::fromLatin1(key);  // ANSI 参数基础键。
-            if (rawKeys.contains(baseKey) || utf8Keys.contains(baseKey))
-                return fail(QStringLiteral("参数块包含重复键: %1").arg(baseKey));
+            if (rawKeys.contains(baseKey) || utf8Keys.contains(baseKey)) {
+                if (!allowDuplicateKeys)
+                    return fail(QStringLiteral("参数块包含重复键: %1").arg(baseKey));
+                continue;  // Altium 规范顺序可能重复键（如 ComponentBody 的 ARCRESOLUTION），保留首次值。
+            }
             rawKeys.insert(baseKey);
             (*params)[baseKey] = QString::fromLatin1(rawValue);
         }

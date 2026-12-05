@@ -144,6 +144,7 @@ struct AltiumPcbComponentBody {
     double bodyOpacity3d = 1.0;  ///< 3D 不透明度
     int bodyProjection = 0;  ///< 投影方式
     QString modelId;  ///< 模型 ID（GUID）
+    QString identifier;  ///< 元件体标识符（封装名的 ASCII 码点逗号列表，Altium 格式）
     bool modelEmbed = true;  ///< 是否嵌入模型
     double model2dRotX = 0, model2dRotY = 0;  ///< 2D 模型绕 X/Y 轴的旋转角度。
     double model2dRotation = 0.0;  ///< 2D 模型旋转

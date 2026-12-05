@@ -445,8 +445,12 @@ int main(int argc, char* argv[]) {
     // Direct3D 11 是 Qt Quick 在 Windows 上更稳定的默认路径。
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Direct3D11);
     qInfo() << "已将 Windows 渲染后端设置为 Direct3D 11，并启用 alpha buffer";
+#elif defined(Q_OS_MACOS)
+    // macOS 上没有通用 Vulkan 驱动，Metal 是 Qt Quick 的原生后端。
+    QQuickWindow::setGraphicsApi(QSGRendererInterface::Metal);
+    qInfo() << "已将 macOS 渲染后端设置为 Metal";
 #else
-    // 非 Windows 平台保留 Vulkan 优先策略。
+    // 其他非 Windows 平台保留 Vulkan 优先策略。
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Vulkan);
     qInfo() << "已将渲染后端优先设置为 Vulkan";
 #endif

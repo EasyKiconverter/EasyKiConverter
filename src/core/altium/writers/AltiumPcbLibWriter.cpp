@@ -398,14 +398,17 @@ void AltiumPcbLibWriter::writeModelsStorage(OLECompoundWriter& ole, const QList<
     };
     for (const AltiumPcbComponent::Model3D& model : allModels) {
         const QString id = safeMetadataValue(model.id.isEmpty() ? model.name : model.id);  // 模型标识。
+        // 校验和按 Altium 3D 引擎算法计算（uint32），以无符号 32 位十进制写入。
+        const QString checksum = QString::number(AltiumWriterUtils::stepModelChecksum(model.stepData));
         const QString metadata =
-            QString("EMBED=TRUE|MODELSOURCE=Undefined|ID=%1|ROTX=%2|ROTY=%3|ROTZ=%4|DZ=%5|CHECKSUM=0|NAME=%6")
+            QString("EMBED=TRUE|MODELSOURCE=Undefined|ID=%1|ROTX=%2|ROTY=%3|ROTZ=%4|DZ=%5|CHECKSUM=%6|NAME=%7")
                 .arg(id,
-                     QString::number(normalizeFiniteValue(model.rotX, 0.0, QStringLiteral("3D 模型 X 旋转")), 'f', 6),
-                     QString::number(normalizeFiniteValue(model.rotY, 0.0, QStringLiteral("3D 模型 Y 旋转")), 'f', 6),
-                     QString::number(normalizeFiniteValue(model.rotZ, 0.0, QStringLiteral("3D 模型 Z 旋转")), 'f', 6),
+                     QString::number(normalizeFiniteValue(model.rotX, 0.0, QStringLiteral("3D 模型 X 旋转")), 'f', 3),
+                     QString::number(normalizeFiniteValue(model.rotY, 0.0, QStringLiteral("3D 模型 Y 旋转")), 'f', 3),
+                     QString::number(normalizeFiniteValue(model.rotZ, 0.0, QStringLiteral("3D 模型 Z 旋转")), 'f', 3),
                      QString::number(
                          AltiumCoord::mmToRaw(normalizeFiniteValue(model.dz, 0.0, QStringLiteral("3D 模型 Z 偏移")))),
+                     checksum,
                      safeMetadataValue(model.name));
         QByteArray encoded = metadata.toLatin1();  // 模型元数据编码结果。
         encoded.append('\0');
@@ -414,10 +417,11 @@ void AltiumPcbLibWriter::writeModelsStorage(OLECompoundWriter& ole, const QList<
     }
     ole.writeStream("Library/Models", "Data", modelData);
 
-    // 写入压缩的 STEP 数据（去掉 qCompress 的 4 字节头，Altium 期望原始 zlib 流）
+    // 写入压缩的 STEP 数据（去掉 qCompress 的 4 字节头，Altium 期望原始 zlib 流）。
+    // 使用 zlib 默认级别（流头 0x78 0x9C），与 Altium 自身写入的流一致。
     for (int i = 0; i < allModels.size(); ++i) {
         if (!allModels[i].stepData.isEmpty()) {
-            QByteArray compressed = qCompress(allModels[i].stepData, 9);  // STEP 压缩数据。
+            QByteArray compressed = qCompress(allModels[i].stepData, 6);  // STEP 压缩数据。
             ole.writeStream("Library/Models", QString::number(i), compressed.mid(4));
         }
     }

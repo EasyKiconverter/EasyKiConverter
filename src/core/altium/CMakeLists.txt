@@ -29,6 +29,8 @@ target_sources(EasyKiConverterAltium
         ExporterAltiumFootprint.cpp
         AltiumFootprintGeometryNormalizer.h
         AltiumFootprintGeometryNormalizer.cpp
+        AltiumStepSeating.h
+        AltiumStepSeating.cpp
 
         # 写入器
         writers/AltiumSchFontRegistry.h

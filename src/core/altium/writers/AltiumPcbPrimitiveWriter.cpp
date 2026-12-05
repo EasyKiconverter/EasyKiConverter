@@ -350,46 +350,65 @@ void AltiumPcbPrimitiveWriter::writeComponentBody(AltiumBinaryWriter& writer, co
         writer.writeUInt32(0);  // reserved
         writer.writeUInt8(0);  // reserved
 
-        QMap<QString, QString> params;  // 元件体参数键值表。
-        params["V7_LAYER"] = normalizedLayer;
-        params["NAME"] = body.name;
-        params["KIND"] = QString::number(body.kind);
-        params["SUBPOLYINDEX"] = QString::number(body.subpolyIndex);
-        params["UNIONINDEX"] = QString::number(body.unionIndex);
-        params["ARCRESOLUTION"] = QString::number(body.arcResolutionRaw / 10000.0, 'f', 4) + "mil";
-        params["ISSHAPEBASED"] = body.isShapeBased ? "TRUE" : "FALSE";
-        params["CAVITYHEIGHT"] = QString::number(body.cavityHeightRaw / 10000.0, 'f', 4) + "mil";
-        params["STANDOFFHEIGHT"] = QString::number(body.standoffHeightRaw / 10000.0, 'f', 4) + "mil";
-        params["OVERALLHEIGHT"] = QString::number(body.overallHeightRaw / 10000.0, 'f', 4) + "mil";
-        params["BODYCOLOR3D"] = QString::number(body.bodyColor3d);
-        params["BODYOPACITY3D"] = QString::number(
-            m_owner.normalizeFiniteValue(body.bodyOpacity3d, 1.0, QStringLiteral("3D 元件体不透明度")), 'f', 3);
-        params["BODYPROJECTION"] = QString::number(body.bodyProjection);
-        params["IDENTIFIER"] = "";
-        params["TEXTURE"] = "";
-        params["TEXTURECENTERX"] = "0mil";
-        params["TEXTURECENTERY"] = "0mil";
-        params["TEXTURESIZEX"] = "0mil";
-        params["TEXTURESIZEY"] = "0mil";
-        params["TEXTUREROTATION"] = "0.000000";
-        params["MODELID"] = body.modelId;
-        params["MODEL.CHECKSUM"] = QString::number(body.modelChecksum);
-        params["MODEL.EMBED"] = body.modelEmbed ? "TRUE" : "FALSE";
-        params["MODEL.NAME"] = body.modelName;
-        params["MODEL.2D.X"] = QString::number(body.model2dRotX / 10000.0, 'f', 4) + "mil";
-        params["MODEL.2D.Y"] = QString::number(body.model2dRotY / 10000.0, 'f', 4) + "mil";
-        params["MODEL.2D.ROTATION"] = QString::number(
-            m_owner.normalizeFiniteValue(body.model2dRotation, 0.0, QStringLiteral("3D 元件体二维旋转")), 'f', 3);
-        params["MODEL.3D.ROTX"] = QString::number(
-            m_owner.normalizeFiniteValue(body.model3dRotX, 0.0, QStringLiteral("3D 元件体 X 旋转")), 'f', 3);
-        params["MODEL.3D.ROTY"] = QString::number(
-            m_owner.normalizeFiniteValue(body.model3dRotY, 0.0, QStringLiteral("3D 元件体 Y 旋转")), 'f', 3);
-        params["MODEL.3D.ROTZ"] = QString::number(
-            m_owner.normalizeFiniteValue(body.model3dRotZ, 0.0, QStringLiteral("3D 元件体 Z 旋转")), 'f', 3);
-        params["MODEL.3D.DZ"] = QString::number(body.model3dDzRaw / 10000.0, 'f', 4) + "mil";
-        params["MODEL.MODELTYPE"] = QString::number(body.modelType);
-        params["MODEL.MODELSOURCE"] = body.modelSource;
-        writer.writeCStringParameterBlock(params);
+        // 按 Altium 自身的规范顺序构造参数块（V7_LAYER 居首、含重复的 ARCRESOLUTION、
+        // mil 值省略末尾多余的 0、无首尾 '|'），使记录与 Altium 自身保存的字节一致。
+        // 注意：可见性的根因是 STEP 头部声明（ExporterAltiumFootprint::normalizeStepHeader），
+        // 参数块顺序本身不影响 Altium 渲染。
+        const auto mil = [](int32_t raw) {  // 原始单位转 mil 字符串（去除多余 0）。
+            QString s = QString::number(raw / 10000.0, 'f', 4);
+            while (s.endsWith('0'))
+                s.chop(1);
+            if (s.endsWith('.'))
+                s.chop(1);
+            return s + "mil";
+        };
+        QList<QPair<QString, QString>> params;  // 有序参数键值表。
+        params.emplace_back(QStringLiteral("V7_LAYER"), normalizedLayer);
+        params.emplace_back(QStringLiteral("NAME"), body.name);
+        params.emplace_back(QStringLiteral("KIND"), QString::number(body.kind));
+        params.emplace_back(QStringLiteral("SUBPOLYINDEX"), QString::number(body.subpolyIndex));
+        params.emplace_back(QStringLiteral("UNIONINDEX"), QString::number(body.unionIndex));
+        params.emplace_back(QStringLiteral("ARCRESOLUTION"), mil(body.arcResolutionRaw));
+        params.emplace_back(QStringLiteral("ISSHAPEBASED"), body.isShapeBased ? "TRUE" : "FALSE");
+        params.emplace_back(QStringLiteral("CAVITYHEIGHT"), mil(body.cavityHeightRaw));
+        params.emplace_back(QStringLiteral("STANDOFFHEIGHT"), mil(body.standoffHeightRaw));
+        params.emplace_back(QStringLiteral("OVERALLHEIGHT"), mil(body.overallHeightRaw));
+        params.emplace_back(QStringLiteral("BODYPROJECTION"), QString::number(body.bodyProjection));
+        params.emplace_back(QStringLiteral("ARCRESOLUTION"), mil(body.arcResolutionRaw));
+        params.emplace_back(QStringLiteral("BODYCOLOR3D"), QString::number(body.bodyColor3d));
+        params.append({"BODYOPACITY3D", QString::number(
+            m_owner.normalizeFiniteValue(body.bodyOpacity3d, 1.0, QStringLiteral("3D 元件体不透明度")), 'f', 3)});
+        params.emplace_back(QStringLiteral("IDENTIFIER"), body.identifier);
+        params.emplace_back(QStringLiteral("TEXTURE"), "");
+        params.emplace_back(QStringLiteral("TEXTURECENTERX"), "0mil");
+        params.emplace_back(QStringLiteral("TEXTURECENTERY"), "0mil");
+        params.emplace_back(QStringLiteral("TEXTURESIZEX"), "0mil");
+        params.emplace_back(QStringLiteral("TEXTURESIZEY"), "0mil");
+        params.emplace_back(QStringLiteral("TEXTUREROTATION"), " 0.00000000000000E+0000");
+        params.emplace_back(QStringLiteral("MODELID"), body.modelId);
+        params.emplace_back(QStringLiteral("MODEL.CHECKSUM"), QString::number(static_cast<uint32_t>(body.modelChecksum)));
+        params.emplace_back(QStringLiteral("MODEL.EMBED"), body.modelEmbed ? "TRUE" : "FALSE");
+        params.emplace_back(QStringLiteral("MODEL.NAME"), body.modelName);
+        params.emplace_back(QStringLiteral("MODEL.2D.X"), mil(static_cast<int32_t>(body.model2dRotX)));
+        params.emplace_back(QStringLiteral("MODEL.2D.Y"), mil(static_cast<int32_t>(body.model2dRotY)));
+        params.append({"MODEL.2D.ROTATION", QString::number(
+            m_owner.normalizeFiniteValue(body.model2dRotation, 0.0, QStringLiteral("3D 元件体二维旋转")), 'f', 3)});
+        params.append({"MODEL.3D.ROTX", QString::number(
+            m_owner.normalizeFiniteValue(body.model3dRotX, 0.0, QStringLiteral("3D 元件体 X 旋转")), 'f', 3)});
+        params.append({"MODEL.3D.ROTY", QString::number(
+            m_owner.normalizeFiniteValue(body.model3dRotY, 0.0, QStringLiteral("3D 元件体 Y 旋转")), 'f', 3)});
+        params.append({"MODEL.3D.ROTZ", QString::number(
+            m_owner.normalizeFiniteValue(body.model3dRotZ, 0.0, QStringLiteral("3D 元件体 Z 旋转")), 'f', 3)});
+        params.emplace_back(QStringLiteral("MODEL.3D.DZ"), mil(body.model3dDzRaw));
+        params.emplace_back(QStringLiteral("MODEL.MODELTYPE"), QString::number(body.modelType));
+        params.emplace_back(QStringLiteral("MODEL.MODELSOURCE"), body.modelSource);
+        QString paramStr;  // 拼接后的参数字符串（无首尾 '|'）。
+        for (int i = 0; i < params.size(); ++i) {
+            if (i > 0)
+                paramStr += "|";
+            paramStr += params.at(i).first + "=" + params.at(i).second;
+        }
+        writer.writeCStringParameterBlockRaw(paramStr);
 
         // 轮廓顶点
         writer.writeUInt32(static_cast<uint32_t>(body.outline.size()));

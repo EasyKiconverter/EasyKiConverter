@@ -103,14 +103,16 @@ public:
      * @details 自动应用 `%UTF8%KEY=VALUE` 对对应 ANSI 值的覆盖。
      * @return 读取成功时返回 true
      */
-    bool readCStringParameterBlock(QMap<QString, QString>* params);
+    bool readCStringParameterBlock(QMap<QString, QString>* params, bool allowDuplicateKeys = false);
     /**
      * @brief 解析已经去除长度前缀的 C 字符串参数数据
      * @param data 参数数据，不包含外层长度和标志字段
      * @param params 输出参数
+     * @param allowDuplicateKeys 是否容忍重复键（Altium 的 ComponentBody 参数块
+     *        按规范顺序重复写入 ARCRESOLUTION 等键，读取时保留首次值）
      * @details 自动应用 `%UTF8%KEY=VALUE` 对应的 UTF-8 值覆盖 ANSI 值。
      */
-    bool parseCStringParameterData(const QByteArray& data, QMap<QString, QString>* params);
+    bool parseCStringParameterData(const QByteArray& data, QMap<QString, QString>* params, bool allowDuplicateKeys = false);
 
     /**
      * @brief 获取当前读取位置
