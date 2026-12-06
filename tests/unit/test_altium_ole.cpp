@@ -1254,6 +1254,35 @@ private slots:
     }
 
     /**
+     * @brief 验证原生引脚名称参与主体宽度计算。
+     */
+    void nativePinNamesExpandNarrowBody() {
+        AltiumSchComponent component;  // 使用原生引脚文字的符号。
+        AltiumSchRectangle body;  // 尚未为长引脚名称留出空间的主体。
+        body.ownerPartId = 1;
+        body.locationX = -1000000;
+        body.cornerX = 1000000;
+        body.locationY = -1000000;
+        body.cornerY = 1000000;
+        component.rectangles.append(body);
+        AltiumSchPin pin;  // 名称由引脚记录直接显示，不创建文本图元。
+        pin.ownerPartId = 1;
+        pin.name = QStringLiteral("VERY_LONG_NATIVE_PIN_NAME");
+        pin.showName = true;
+        pin.orientation = AltiumModels::PinOrientation::Right;
+        pin.locationX = 1000000;
+        pin.length = 500000;
+        component.pins.append(pin);
+
+        AltiumSchSymbolGeometryNormalizer::normalize(component);
+
+        const auto& result = component.rectangles.first();  // 调整后的主体。
+        QVERIFY(qAbs(result.cornerX - result.locationX) > 2000000);
+        QCOMPARE(component.pins.first().locationX, qMax(result.locationX, result.cornerX));
+        QVERIFY(component.texts.isEmpty());
+    }
+
+    /**
      * @brief 验证原生折线顶点按原始坐标保护主体高度。
      */
     void nativePolylineDoesNotExpandBodyByThousandfold() {
@@ -1470,13 +1499,13 @@ private slots:
         QCOMPARE(firstPartDesignators.size(), firstPartPinCount);
         QCOMPARE(secondPartDesignators.size(), secondPartPinCount);
         QCOMPARE(firstPartDesignators.size() + secondPartDesignators.size(), component.pins.size());
-        // firstCompactSpacing：高密度第一个部件使用的 50 mil 引脚间距。
+        // firstCompactSpacing：原生引脚文字加安全余量后的第一个部件间距。
         const int firstCompactSpacing = qAbs(component.pins.at(1).locationY - component.pins.at(0).locationY);
-        // secondCompactSpacing：高密度第二个部件使用的 50 mil 引脚间距。
+        // secondCompactSpacing：原生引脚文字加安全余量后的第二个部件间距。
         const int secondCompactSpacing =
             qAbs(component.pins.at(firstPartPinCount + 1).locationY - component.pins.at(firstPartPinCount).locationY);
-        QCOMPARE(firstCompactSpacing, 500000);
-        QCOMPARE(secondCompactSpacing, 500000);
+        QCOMPARE(firstCompactSpacing, 600000);
+        QCOMPARE(secondCompactSpacing, 600000);
     }
 
     /**

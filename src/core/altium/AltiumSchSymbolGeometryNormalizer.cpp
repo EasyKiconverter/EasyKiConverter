@@ -120,6 +120,14 @@ int adaptivePinSpacing(const AltiumSchComponent& component, int ownerPartId) {
                                                                  : kDefaultPinSpacing);  // 当前部件的规范化引脚间距。
 
     int maximumTextHeight = 0;  // 当前部件引脚文字的最大估算高度。
+    for (const AltiumSchPin& pin : component.pins) {
+        if (pin.ownerPartId == ownerPartId && !pin.isHidden &&
+            ((pin.showName && !pin.name.trimmed().isEmpty()) ||
+             (pin.showDesignator && !pin.designator.trimmed().isEmpty()))) {
+            // 原生引脚文本没有独立图元，按默认 50 mil 字号预留高度。
+            maximumTextHeight = qMax(maximumTextHeight, 500000);
+        }
+    }
     for (const AltiumSchText& text : component.texts) {
         if (!text.isPinLabel || text.sourcePinIndex < 0 || text.sourcePinIndex >= component.pins.size())
             continue;
@@ -239,8 +247,11 @@ QPair<int, int> expandBodyForPinLabels(AltiumSchComponent& component,
     if (requiredHalfWidth <= currentHalfWidth)
         return {bodyMinX, bodyMaxX};
 
-    const int expandedMinX = centerX - requiredHalfWidth;  // 扩展后的主体最小 X 坐标。
-    const int expandedMaxX = centerX + requiredHalfWidth;  // 扩展后的主体最大 X 坐标。
+    constexpr double kSnapGrid = 100000.0;  // 引脚连接端使用的 10 mil 网格。
+    const int expandedMinX =
+        static_cast<int>(std::floor((centerX - requiredHalfWidth) / kSnapGrid) * kSnapGrid);  // 向外吸附的左边界。
+    const int expandedMaxX =
+        static_cast<int>(std::ceil((centerX + requiredHalfWidth) / kSnapGrid) * kSnapGrid);  // 向外吸附的右边界。
     for (AltiumSchRectangle& rectangle : component.rectangles) {
         if (rectangle.ownerPartId != ownerPartId)
             continue;
@@ -749,6 +760,15 @@ void AltiumSchSymbolGeometryNormalizer::normalize(AltiumSchComponent& component)
         constexpr int kPinTextGap = 200000;  // 引脚主体端与名称之间的 20 mil 间距。
         constexpr int kCenterTextGap = 200000;  // 左右名称列与主体中心之间的 20 mil 间距。
         int longestPinLabelWidth = 0;  // 当前部件中最长引脚名称的估算宽度。
+        for (const AltiumSchPin& pin : component.pins) {
+            if (pin.ownerPartId != ownerPartId || pin.isHidden || !pin.showName || pin.name.trimmed().isEmpty() ||
+                (pin.orientation != AltiumModels::PinOrientation::Left &&
+                 pin.orientation != AltiumModels::PinOrientation::Right))
+                continue;
+            AltiumSchText label;  // 用默认字号估算原生引脚名称宽度。
+            label.text = pin.name;
+            longestPinLabelWidth = qMax(longestPinLabelWidth, estimatePinLabelWidth(label));
+        }
         for (const AltiumSchText& text : component.texts) {
             if (!text.isPinLabel || text.isPinNumber || text.sourcePinIndex < 0 ||
                 text.sourcePinIndex >= component.pins.size())
