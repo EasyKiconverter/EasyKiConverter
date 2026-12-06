@@ -260,7 +260,7 @@ def workflow_events(workflow: Path) -> set[str]:
         if in_on and line and not line.startswith((" ", "\t", "#")):
             break
         if in_on:
-            match = re.match(r"^  (push|pull_request|schedule|workflow_dispatch|workflow_call):", line)
+            match = re.match(r"^  (push|pull_request|pull_request_target|schedule|workflow_dispatch|workflow_call):", line)
             if match:
                 events.add(match.group(1))
             if re.match(r"^    tags(?:-ignore)?:", line):
@@ -289,7 +289,7 @@ def validate_workflow_trigger_table(repo: Path, document: Path, text: str) -> li
         events = workflow_events(workflow)
         expected = {
             "push": "push" in events,
-            "pull_request": "pull_request" in events,
+            "pull_request": bool({"pull_request", "pull_request_target"} & events),
             "tag": "tag" in events,
             "schedule": "schedule" in events,
             "workflow_dispatch": "workflow_dispatch" in events,

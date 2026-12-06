@@ -81,6 +81,8 @@ flowchart TD
 | release.yml | ✓ | ✗ | ✓ | ✗ | ✓ |
 | deploy-docs.yml | ✓ | ✗ | ✗ | ✗ | ✓ |
 
+`label.yml` 使用 `pull_request_target` 事件处理来自 fork 的 PR，并只读取目标分支的标签配置。
+
 ## 超时配置
 
 | 工作流 | 超时时间 |

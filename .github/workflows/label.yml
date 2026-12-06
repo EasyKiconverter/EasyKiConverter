@@ -5,14 +5,14 @@
 # 文档: https://github.com/actions/labeler
 #
 # 安全性说明:
-# - 使用 pull_request 事件而非 pull_request_target，以减少安全风险
+# - 使用 pull_request_target 获取目标仓库的标签写入权限
+# - 只运行固定版本的 labeler，读取目标分支配置，不检出或执行 PR 代码
 # - 仅在 PR 打开、同步或重新打开时触发
-# - Fork 的 PR 不会触发此工作流（需要仓库维护者手动添加标签）
 
 name: Labeler
 
 on:
-  pull_request:
+  pull_request_target:
     types: [opened, synchronize, reopened]
 
 jobs:
