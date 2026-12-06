@@ -1254,6 +1254,37 @@ private slots:
     }
 
     /**
+     * @brief 验证原生折线顶点按原始坐标保护主体高度。
+     */
+    void nativePolylineDoesNotExpandBodyByThousandfold() {
+        AltiumSchComponent component;  // 包含矩形主体、引脚和内部折线的符号。
+        AltiumSchRectangle body;  // 待调整的矩形主体。
+        body.ownerPartId = 1;
+        body.locationX = -2000000;
+        body.cornerX = 2000000;
+        body.locationY = -2000000;
+        body.cornerY = 2000000;
+        component.rectangles.append(body);
+        AltiumSchPin pin;  // 布局时需要保留的侧向引脚。
+        pin.ownerPartId = 1;
+        pin.orientation = AltiumModels::PinOrientation::Right;
+        pin.locationX = 2000000;
+        pin.length = 500000;
+        component.pins.append(pin);
+        AltiumSchPolyline line;  // 使用原始单位表示的内部折线。
+        line.ownerPartId = 1;
+        line.vertices = {QPointF(-500000, -1000000), QPointF(500000, 1000000)};
+        component.polylines.append(line);
+
+        AltiumSchSymbolGeometryNormalizer::normalize(component);
+
+        const auto& result = component.rectangles.first();  // 布局后的主体边界。
+        const int height = qAbs(result.cornerY - result.locationY);  // 主体高度。
+        QVERIFY(height >= 2000000);
+        QVERIFY(height < 10000000);
+    }
+
+    /**
      * @brief 验证多部件符号按部件独立计算主体、引脚和字段布局。
      * @details 一个部件的主体宽度、引脚间距和字段位置不得推动另一个部件，公共部件仍保持独立归属。
      */

@@ -302,7 +302,7 @@ QPair<int, int> fitBodyHeightToPins(AltiumSchComponent& component,
         fittedMaxY = qMax(fittedMaxY, maxY);
     };
     const auto includeProtectedPoint = [&includeProtectedY](const QPointF& point) {
-        const int y = static_cast<int>(std::lround(point.y() * 1000.0));  // Schematic Units 转换后的 Y 坐标。
+        const int y = static_cast<int>(std::lround(point.y()));  // 顶点已使用原始坐标单位。
         includeProtectedY(y, y);
     };
     const auto isPinOneMarker = [bodyMinX, bodyMaxY](const AltiumSchEllipse& ellipse) {
@@ -447,8 +447,7 @@ int bestGridShift(const QList<int>& anchors, const QList<int>& deltas) {
 /**
  * @brief 计算包围盒并平移所有符号图元。
  * @details 使用图形包围盒中心作为统一原点，同时保留引脚和文本的相对位置。
- *          随后按引脚连接端的网格余数对整个符号做一次统一平移，使电气连接点
- *          落在 100 mil 全局网格上；全程不修改任何图元形状（无 snapping）。
+ *          随后统一平移以改善连接端网格对齐，并按部件调整矩形主体和引脚布局。
  * @param component 待归一化的 Altium 符号组件。
  */
 void AltiumSchSymbolGeometryNormalizer::normalize(AltiumSchComponent& component) {
