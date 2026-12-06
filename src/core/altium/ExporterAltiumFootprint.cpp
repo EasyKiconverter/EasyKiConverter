@@ -18,6 +18,9 @@
 
 namespace EasyKiConverter {
 
+/** @brief 跨平台计算使用的圆周率。 */
+constexpr double kPi = 3.14159265358979323846;
+
 /**
  * @brief 规范化 STEP 头部（ISO-10303-21 HEADER 段）——见头文件说明。
  */
@@ -266,7 +269,7 @@ AltiumPcbComponent ExporterAltiumFootprint::convertFootprint(const IR::Footprint
     for (const IR::FootprintPadIR& pad : data.pads) {
         const double halfW = pad.size.width() / 2.0;
         const double halfH = pad.size.height() / 2.0;
-        const double rad = pad.rotation * M_PI / 180.0;
+        const double rad = pad.rotation * kPi / 180.0;
         const double ac = std::abs(std::cos(rad));
         const double as = std::abs(std::sin(rad));
         const double ex = ac * halfW + as * halfH;  // 旋转矩形 AABB 半宽。

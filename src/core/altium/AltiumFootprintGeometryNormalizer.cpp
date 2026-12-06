@@ -7,6 +7,9 @@
 
 namespace EasyKiConverter {
 
+/** @brief 跨平台计算使用的圆周率。 */
+constexpr double kPi = 3.14159265358979323846;
+
 namespace {
 
 /**
@@ -78,7 +81,7 @@ AltiumFootprintBounds AltiumFootprintGeometryNormalizer::computeBounds(const Alt
         }
         constexpr int kSegments = 32;  // 弧段离散分段数。
         for (int i = 0; i <= kSegments; ++i) {
-            const double angle = (arc.startAngle + sweep * static_cast<double>(i) / kSegments) * M_PI / 180.0;
+            const double angle = (arc.startAngle + sweep * static_cast<double>(i) / kSegments) * kPi / 180.0;
             includePoint(bounds,
                          static_cast<qint64>(arc.centerX) + static_cast<qint64>(arc.radius * std::cos(angle)),
                          static_cast<qint64>(arc.centerY) + static_cast<qint64>(arc.radius * std::sin(angle)));

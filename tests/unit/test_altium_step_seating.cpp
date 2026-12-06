@@ -37,6 +37,9 @@ using namespace EasyKiConverter;
 
 namespace {
 
+/** @brief 跨平台计算使用的圆周率。 */
+constexpr double kPi = 3.14159265358979323846;
+
 /**
  * @brief 构造一个圆孔。
  */
@@ -86,7 +89,7 @@ void appendLeg(std::vector<AltiumStepPoint>& points,
                int samplesPerRing = 8) {
     for (double z = zFrom; z <= zTo + 1e-9; z += 0.1) {
         for (int i = 0; i < samplesPerRing; ++i) {
-            const double angle = 2.0 * M_PI * i / samplesPerRing;
+            const double angle = 2.0 * kPi * i / samplesPerRing;
             points.push_back({cx + r * std::cos(angle), cy + r * std::sin(angle), z});
         }
     }
@@ -896,7 +899,7 @@ private slots:
         // 绕孔心漂移为盘半径（>0.45mm）——不是垂直脚柱，invalid + warning。
         std::vector<AltiumStepPoint> points;
         for (int i = 0; i < 6; ++i) {
-            const double angle = M_PI / 3.0 * i;
+            const double angle = kPi / 3.0 * i;
             const double cx = std::cos(angle) * 1.1;
             const double cy = std::sin(angle) * 1.1;
             points.push_back({cx + 0.2, cy, -2.0});

@@ -13,6 +13,9 @@
 
 namespace EasyKiConverter {
 
+/** @brief 跨平台计算使用的圆周率。 */
+constexpr double kPi = 3.14159265358979323846;
+
 /**
  * @brief 读取当前进程的 STEP 放置调试开关。
  * @return 是否启用放置诊断日志。
@@ -51,9 +54,9 @@ QPointF AltiumModelFrame::toStep(const QPointF& point) const {
  * @return STEP 方向角，单位为度。
  */
 double AltiumModelFrame::angleToStep(double renderDeg) const {
-    const double rad = renderDeg * M_PI / 180.0;
+    const double rad = renderDeg * kPi / 180.0;
     const QPointF direction = toStep(QPointF(std::cos(rad), std::sin(rad)));
-    return std::atan2(direction.y(), direction.x()) * 180.0 / M_PI;
+    return std::atan2(direction.y(), direction.x()) * 180.0 / kPi;
 }
 
 /**
@@ -64,9 +67,9 @@ double AltiumModelFrame::angleToStep(double renderDeg) const {
  * @return 按 X、Y、Z 顺序旋转的模型坐标系。
  */
 AltiumModelFrame AltiumStepSeating::modelFrame(double rotXDeg, double rotYDeg, double rotZDeg) {
-    const double radX = rotXDeg * M_PI / 180.0;
-    const double radY = rotYDeg * M_PI / 180.0;
-    const double radZ = rotZDeg * M_PI / 180.0;
+    const double radX = rotXDeg * kPi / 180.0;
+    const double radY = rotYDeg * kPi / 180.0;
+    const double radZ = rotZDeg * kPi / 180.0;
     const double sinX = std::sin(radX);
     const double cosX = std::cos(radX);
     const double sinY = std::sin(radY);
@@ -140,7 +143,7 @@ double distanceToSegment(const QPointF& p, const QPointF& a, const QPointF& b) {
  * @brief 把点旋转到孔局部坐标系（绕孔中心反向旋转 rotationDeg）。
  */
 QPointF toHoleFrame(const QPointF& p, const AltiumSeatingHole& hole) {
-    const double angleRad = hole.rotationDeg * M_PI / 180.0;
+    const double angleRad = hole.rotationDeg * kPi / 180.0;
     const double dx = p.x() - hole.center.x();
     const double dy = p.y() - hole.center.y();
     return QPointF(dx * std::cos(angleRad) + dy * std::sin(angleRad),
@@ -327,7 +330,7 @@ double holeAxisDistance(const QPointF& point, const AltiumSeatingHole& hole) {
     if (hole.shape != AltiumSeatingHole::Shape::Slot) {
         return distance(point, hole.center);
     }
-    const double angleRad = hole.rotationDeg * M_PI / 180.0;
+    const double angleRad = hole.rotationDeg * kPi / 180.0;
     const QPointF axisUnit(std::cos(angleRad), std::sin(angleRad));
     const QPointF a =
         hole.center - QPointF(axisUnit.x() * hole.segmentHalfLength, axisUnit.y() * hole.segmentHalfLength);
@@ -344,7 +347,7 @@ QPointF holeAxisProjection(const QPointF& point, const AltiumSeatingHole& hole) 
     if (hole.shape != AltiumSeatingHole::Shape::Slot) {
         return hole.center;
     }
-    const double angleRad = hole.rotationDeg * M_PI / 180.0;
+    const double angleRad = hole.rotationDeg * kPi / 180.0;
     const QPointF axisUnit(std::cos(angleRad), std::sin(angleRad));
     const QPointF a =
         hole.center - QPointF(axisUnit.x() * hole.segmentHalfLength, axisUnit.y() * hole.segmentHalfLength);
@@ -388,7 +391,7 @@ bool AltiumStepSeating::pointInHole(const QPointF& point, const AltiumSeatingHol
     // 各孔型按自身的局部几何约束判断可通行范围。
     switch (hole.shape) {
         case AltiumSeatingHole::Shape::Slot: {
-            const double angleRad = hole.rotationDeg * M_PI / 180.0;
+            const double angleRad = hole.rotationDeg * kPi / 180.0;
             const QPointF axisUnit(std::cos(angleRad), std::sin(angleRad));
             const QPointF a =
                 hole.center - QPointF(axisUnit.x() * hole.segmentHalfLength, axisUnit.y() * hole.segmentHalfLength);
@@ -420,13 +423,13 @@ double holeCavityArea(const AltiumSeatingHole& hole) {
     // 各孔型按自身的局部几何约束判断可通行范围。
     switch (hole.shape) {
         case AltiumSeatingHole::Shape::Slot:
-            return M_PI * hole.radius * hole.radius + 4.0 * hole.radius * hole.segmentHalfLength;
+            return kPi * hole.radius * hole.radius + 4.0 * hole.radius * hole.segmentHalfLength;
         case AltiumSeatingHole::Shape::Square:
             return 4.0 * hole.radius * hole.radius;
         case AltiumSeatingHole::Shape::Circle:
-            return M_PI * hole.radius * hole.radius;
+            return kPi * hole.radius * hole.radius;
     }
-    return M_PI * hole.radius * hole.radius;
+    return kPi * hole.radius * hole.radius;
 }
 
 }  // namespace
@@ -670,7 +673,7 @@ std::vector<Leg> collectLegs(const std::map<double, std::map<std::size_t, std::v
                             edgeLength);
                 }
             }
-            if (hullRadius <= 0.0 || hullArea < 0.2 * M_PI * hullRadius * hullRadius) {
+            if (hullRadius <= 0.0 || hullArea < 0.2 * kPi * hullRadius * hullRadius) {
                 continue;  // 非实心截面（薄弦/耳壁/棱边）。
             }
             fragments.push_back({centroid, hullRadius, inradius, slice.first});
@@ -827,7 +830,7 @@ AltiumSeatingResult AltiumStepSeating::computeSeat(const std::vector<AltiumStepP
                     hull[i].x() * hull[(i + 1) % hull.size()].y() - hull[i].y() * hull[(i + 1) % hull.size()].x();
             }
             hullArea = std::abs(hullArea) / 2.0;
-            const bool fragmentSolid = radius > 0.0 && hullArea >= 0.2 * M_PI * radius * radius;
+            const bool fragmentSolid = radius > 0.0 && hullArea >= 0.2 * kPi * radius * radius;
             narrowColumn* match = nullptr;
             for (narrowColumn& column : narrowColumns) {
                 if (distance(centroid, column.centroid) <= radius + column.radius + 0.35) {
@@ -1104,7 +1107,7 @@ AltiumSeatingResult AltiumStepSeating::computeSeat(const std::vector<AltiumStepP
                     for (const QPointF& vertex : lowerHull) {
                         lowerRadius = std::max(lowerRadius, distance(vertex, lowerCentroid));
                     }
-                    if (lowerRadius > 0.0 && lowerArea >= 0.2 * M_PI * lowerRadius * lowerRadius) {
+                    if (lowerRadius > 0.0 && lowerArea >= 0.2 * kPi * lowerRadius * lowerRadius) {
                         continue;  // 实心截面：另一根柱/脚，不是本特征的下缘。
                     }
                     // 必须整块落在触发特征的轮廓内、且贴着它的边界——这才是该水平面
@@ -1651,12 +1654,12 @@ AltiumSmdTerminalCheck AltiumStepSeating::checkSmdTerminals(const std::vector<Al
     }
     constexpr double padTouchToleranceMm = 0.15;  // 与脚轴噪声容差同一档。
     const auto touched = [&](double deltaDeg) {
-        const double rad = deltaDeg * M_PI / 180.0;
+        const double rad = deltaDeg * kPi / 180.0;
         const double cs = std::cos(rad);
         const double sn = std::sin(rad);
         std::size_t hit = 0;
         for (const AltiumSmdPadRect& pad : pads) {
-            const double prot = -pad.rotDeg * M_PI / 180.0;
+            const double prot = -pad.rotDeg * kPi / 180.0;
             const double pc = std::cos(prot);
             const double ps = std::sin(prot);
             bool any = false;
