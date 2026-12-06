@@ -32,6 +32,8 @@
 ### 权限控制 (Permissions)
 遵循最小权限原则，每个工作流显式声明所需的 `GITHUB_TOKEN` 权限（例如 `contents: read` 或 `contents: write`）。
 
+来自 fork 的 PR 在需要平台构建或 UI 测试时，先等待 `external-pr-build-approval` 环境审批。分类器、资源检查和其他工作流按各自规则执行。仓库级 fork 工作流审批仍可能要求维护者先批准运行。
+
 ### 按变更范围选择检查
 
 PR 工作流始终触发，再由 `tools/python/classify_ci_changes.py` 根据目标分支到 PR HEAD 的完整 diff

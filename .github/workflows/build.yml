@@ -82,10 +82,26 @@ jobs:
       - name: 'Run classifier regression tests'
         run: python3 -m unittest discover -s tests/python -p 'test_classify_ci_changes.py'
 
+  fork-build-approval:
+    name: 'Approve external PR builds'
+    needs: change-scope
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.fork == true &&
+      (needs.change-scope.outputs.run_full == 'true' || needs.change-scope.outputs.run_ui == 'true')
+    runs-on: ubuntu-24.04
+    environment: external-pr-build-approval
+    steps:
+      - name: 'Confirm build approval'
+        run: echo 'External PR build approved.'
+
   linux-build:
     name: 'Build Linux (${{ matrix.dist.name }})'
-    needs: change-scope
-    if: needs.change-scope.outputs.run_full == 'true'
+    needs: [change-scope, fork-build-approval]
+    if: >-
+      always() && needs.change-scope.result == 'success' &&
+      (needs.fork-build-approval.result == 'success' || needs.fork-build-approval.result == 'skipped') &&
+      needs.change-scope.outputs.run_full == 'true'
     runs-on: ${{ matrix.dist.runner }}
     timeout-minutes: 60
     strategy:
@@ -208,8 +224,11 @@ jobs:
 
   windows-build:
     name: 'Build Windows (${{ matrix.name }})'
-    needs: change-scope
-    if: needs.change-scope.outputs.run_full == 'true'
+    needs: [change-scope, fork-build-approval]
+    if: >-
+      always() && needs.change-scope.result == 'success' &&
+      (needs.fork-build-approval.result == 'success' || needs.fork-build-approval.result == 'skipped') &&
+      needs.change-scope.outputs.run_full == 'true'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     env:
@@ -447,8 +466,11 @@ jobs:
 
   ui-check:
     name: 'Check QML UI'
-    needs: change-scope
-    if: needs.change-scope.outputs.run_ui == 'true'
+    needs: [change-scope, fork-build-approval]
+    if: >-
+      always() && needs.change-scope.result == 'success' &&
+      (needs.fork-build-approval.result == 'success' || needs.fork-build-approval.result == 'skipped') &&
+      needs.change-scope.outputs.run_ui == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -528,8 +550,11 @@ jobs:
 
   macos-build:
     name: 'Build macOS'
-    needs: change-scope
-    if: needs.change-scope.outputs.run_full == 'true'
+    needs: [change-scope, fork-build-approval]
+    if: >-
+      always() && needs.change-scope.result == 'success' &&
+      (needs.fork-build-approval.result == 'success' || needs.fork-build-approval.result == 'skipped') &&
+      needs.change-scope.outputs.run_full == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
