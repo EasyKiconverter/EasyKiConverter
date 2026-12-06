@@ -513,7 +513,7 @@ double AltiumSchLibWriter::normalizeFiniteAngle(double angle, double fallback, c
 }
 
 /**
- * @brief 写入图元通用的可见性、内容索引、显示模式和部件归属参数。
+ * @brief 写入图元通用的可见性、内容索引和部件归属参数。
  * @param params 参数映射（输出）。
  * @param ownerPartId 所属部件 ID。
  */

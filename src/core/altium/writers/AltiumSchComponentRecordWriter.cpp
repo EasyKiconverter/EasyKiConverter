@@ -3,6 +3,7 @@
 #include "AltiumSchLibWriter.h"
 #include "utils/AltiumCoord.h"
 
+#include <QPoint>
 #include <QSet>
 
 #include <cmath>
@@ -54,6 +55,17 @@ QList<ParameterField> componentParameterFields(const AltiumSchComponent& compone
 
     QList<ParameterField> fields;  // 按输出顺序收集的参数字段。
     QSet<QString> names;  // 已写入参数的去重键集合。
+    const auto comparableCommentValue = [](const QString& rawValue) {
+        QString normalizedValue = rawValue.trimmed();  // 去除空白后的待比较器件值。
+        const int suffixStart = normalizedValue.lastIndexOf(QChar('('));  // 末尾部件后缀的起始位置。
+        const int suffixLength = normalizedValue.size() - suffixStart - 2;  // 括号内后缀字符数量。
+        if (suffixStart > 0 && normalizedValue.endsWith(QChar(')')) && suffixLength == 1 &&
+            normalizedValue.at(suffixStart + 1).isLetter()) {
+            normalizedValue =
+                normalizedValue.left(suffixStart).trimmed();  // 忽略末尾的部件后缀，例如 "(A)" 或 " (A)"。
+        }
+        return normalizedValue;
+    };
     const auto appendField = [&](const QString& name,
                                  const QString& value,
                                  bool hasLocation = false,
@@ -92,14 +104,17 @@ QList<ParameterField> componentParameterFields(const AltiumSchComponent& compone
     QString value = component.sourceMetadata.value(QStringLiteral("value")).trimmed();  // 来源元数据中的器件值。
     if (value.isEmpty())
         value = component.name.trimmed();
-    if (!value.isEmpty())
-        appendField(QStringLiteral("Comment"), value);
+    if (!value.isEmpty() && component.partCount <= 1) {
+        appendField(QStringLiteral("Comment"), value, false, 0, 0, true, false);
+    }
 
     QString description = component.sourceMetadata.value(QStringLiteral("description")).trimmed();  // 元件描述。
     if (description.isEmpty())
         description = component.description.trimmed();
-    if (!description.isEmpty())
-        appendField(QStringLiteral("Description"), description);
+    const bool duplicatesGeneratedDescription =
+        component.partCount > 1 && comparableCommentValue(description) == comparableCommentValue(value);
+    if (!description.isEmpty() && !duplicatesGeneratedDescription)
+        appendField(QStringLiteral("Description"), description, false, 0, 0, true, true);
 
     for (auto it = component.sourceMetadata.constBegin(); it != component.sourceMetadata.constEnd(); ++it) {
         const QString metadataValue = it.value().trimmed();  // 当前元数据值。
@@ -116,6 +131,11 @@ QList<ParameterField> componentParameterFields(const AltiumSchComponent& compone
         QString name = parameter.name.trimmed();  // 当前参数名称。
         if (name.compare(QStringLiteral("Value"), Qt::CaseInsensitive) == 0)
             name = QStringLiteral("Comment");
+        // 多部件符号中，跳过所有与器件值相同的参数，避免 Altium 将隐藏字段再次投影到各部件。
+        const bool duplicatesGeneratedValue =
+            component.partCount > 1 && comparableCommentValue(parameter.value) == comparableCommentValue(value);
+        if (duplicatesGeneratedValue)
+            continue;
         appendField(name,
                     parameter.value,
                     parameter.locationX != 0 || parameter.locationY != 0,
@@ -131,6 +151,46 @@ QList<ParameterField> componentParameterFields(const AltiumSchComponent& compone
                     parameter.fontSizeMm);
     }
     return fields;
+}
+
+/**
+ * @brief 计算默认可见 Comment 字段的位置。
+ * @details 将器件值放在主体正下方，避免使用固定原点导致其与引脚或图形重叠。
+ * @param component 待计算的 SchLib 元件。
+ * @return Comment 字段的默认坐标。
+ */
+QPoint defaultCommentPosition(const AltiumSchComponent& component) {
+    int minX = 0;  // 可见主体的最小 X 坐标。
+    int minY = 0;  // 可见主体的最小 Y 坐标。
+    int maxX = 0;  // 可见主体的最大 X 坐标。
+    bool hasBounds = false;  // 是否已经找到主体边界。
+    const auto include = [&](int x, int y) {
+        if (!hasBounds) {
+            minX = maxX = x;
+            minY = y;
+            hasBounds = true;
+            return;
+        }
+        minX = qMin(minX, x);
+        minY = qMin(minY, y);
+        maxX = qMax(maxX, x);
+    };
+    for (const AltiumSchRectangle& rectangle : component.rectangles) {
+        include(qMin(rectangle.locationX, rectangle.cornerX), qMin(rectangle.locationY, rectangle.cornerY));
+        include(qMax(rectangle.locationX, rectangle.cornerX), qMax(rectangle.locationY, rectangle.cornerY));
+    }
+    for (const AltiumSchRoundRectangle& rectangle : component.roundRectangles) {
+        include(qMin(rectangle.locationX, rectangle.cornerX), qMin(rectangle.locationY, rectangle.cornerY));
+        include(qMax(rectangle.locationX, rectangle.cornerX), qMax(rectangle.locationY, rectangle.cornerY));
+    }
+    if (!hasBounds) {
+        for (const AltiumSchPin& pin : component.pins)
+            include(pin.locationX, pin.locationY);
+    }
+    if (!hasBounds)
+        return QPoint(0, -1500000);
+    constexpr int kCommentGap = 400000;  // 主体底部与器件值之间的 40 mil 间距。
+    return QPoint((minX + maxX) / 2, minY - kCommentGap);
 }
 
 }  // namespace
@@ -155,9 +215,14 @@ void AltiumSchComponentRecordWriter::writeParameters(AltiumBinaryWriter& writer,
 
     QMap<QString, QString> designatorParams;  // Designator RECORD=34 字段。
     designatorParams["RECORD"] = "34";
-    designatorParams["OWNERPARTID"] = "-1";
-    designatorParams["LOCATION.X_FRAC"] = "-5";
-    designatorParams["LOCATION.Y_FRAC"] = "5";
+    designatorParams["OWNERPARTID"] = component.partCount > 1 ? "1" : "-1";  // 多部件位号只属于第一个部件。
+    if (component.hasDesignatorLocation) {
+        m_owner.addCoordParam(designatorParams, "LOCATION.X", component.designatorLocationX);
+        m_owner.addCoordParam(designatorParams, "LOCATION.Y", component.designatorLocationY);
+    } else {
+        designatorParams["LOCATION.X_FRAC"] = "-5";
+        designatorParams["LOCATION.Y_FRAC"] = "5";
+    }
     designatorParams["COLOR"] = "8388608";
     designatorParams["FONTID"] = "1";
     designatorParams["TEXT"] = designator;
@@ -172,13 +237,15 @@ void AltiumSchComponentRecordWriter::writeParameters(AltiumBinaryWriter& writer,
         const int ownerPartId =
             m_owner.normalizeOwnerPartId(field.ownerPartId, QStringLiteral("参数"));  // 规范化后的部件编号。
         parameterParams["OWNERPARTID"] = QString::number(ownerPartId);
-        if (ownerPartId >= 1) {
-            parameterParams["OWNERPARTDISPLAYMODE"] = "1";
+        if (ownerPartId >= 1)
             m_owner.addContentIndex(parameterParams);
-        }
         if (field.hasLocation) {
             m_owner.addCoordParam(parameterParams, "LOCATION.X", field.locationX);
             m_owner.addCoordParam(parameterParams, "LOCATION.Y", field.locationY);
+        } else if (field.name == QStringLiteral("Comment") && !field.isHidden) {
+            const QPoint commentPosition = defaultCommentPosition(component);  // 器件值的默认下置位置。
+            m_owner.addCoordParam(parameterParams, "LOCATION.X", commentPosition.x());
+            m_owner.addCoordParam(parameterParams, "LOCATION.Y", commentPosition.y());
         } else {
             parameterParams["LOCATION.X_FRAC"] = "-5";
             parameterParams["LOCATION.Y_FRAC"] = "-15";

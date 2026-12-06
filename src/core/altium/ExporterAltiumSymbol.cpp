@@ -240,6 +240,13 @@ AltiumSchComponent ExporterAltiumSymbol::convertSymbol(const IR::SymbolComponent
     component.designatorPrefix = data.designatorPrefix;
     component.partCount = data.partCount;
     component.sourceMetadata = data.sourceMetadata;
+    const QString normalizedDescription = component.description.trimmed();  // 当前符号描述文本。
+    const QString normalizedValue =
+        component.sourceMetadata.value(QStringLiteral("value")).trimmed();  // 当前器件值文本。
+    if (normalizedDescription.compare(component.name.trimmed(), Qt::CaseInsensitive) == 0 ||
+        (!normalizedValue.isEmpty() && normalizedDescription.compare(normalizedValue, Qt::CaseInsensitive) == 0)) {
+        component.description.clear();  // 描述与器件标识相同时不重复写入，避免 Altium 自动显示重复文本。
+    }
     QStringList sanitizedAliases;
     for (const QString& alias : data.aliases)
         sanitizedAliases.append(toAltiumLatin1(alias));
