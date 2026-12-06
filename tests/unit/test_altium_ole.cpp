@@ -5866,44 +5866,6 @@ private slots:
             QCOMPARE(ExporterAltiumFootprint::normalizeStepHeader(other), other);
         }
     }
-
-    /**
-     * @brief 验证 SchLib 引脚记录保留输入、输出和电源的 ERC 电气类型。
-     */
-    void altiumSchLibPreservesElectricalTypes() {
-        QTemporaryDir directory;  ///< 用于回读 SchLib 的隔离目录。
-        QVERIFY(directory.isValid());
-        IR::SymbolComponentIR symbol;  ///< 同时拥有不同电气类型的符号。
-        symbol.name = QStringLiteral("PIN_TYPES");
-        const QList<IR::PinElectricalType> types = {IR::PinElectricalType::Input,
-                                                    IR::PinElectricalType::Output,
-                                                    IR::PinElectricalType::Power};  ///< 按写入顺序排列的引脚类型。
-        for (int index = 0; index < types.size(); ++index) {
-            IR::SymbolPinIR pin;  ///< 需要保留电气类型的引脚。
-            pin.designator = QString::number(index + 1);
-            pin.position = QPointF(0, index * 2.54);
-            pin.length = 2.54;
-            pin.electricalType = types.at(index);
-            symbol.pins.append(pin);
-        }
-        const QString path = directory.filePath(QStringLiteral("types.SchLib"));  ///< 待回读的符号库。
-        ExporterAltiumSymbol exporter;  ///< SchLib 导出器。
-        QVERIFY(exporter.exportSymbolLibrary({symbol}, QStringLiteral("types"), path, false, false));
-        AltiumSchLibReader reader;  ///< SchLib 记录读取器。
-        QVERIFY(reader.open(path));
-        QVector<AltiumSchLibReader::Record> records;  ///< 符号的原生记录。
-        QVERIFY(reader.readComponentRecords(0, &records));
-        QList<quint8> actual;  ///< 回读出的电气类型字节。
-        for (const auto& record : records) {
-            if (record.recordType == AltiumConstants::SCH_RECORD_PIN) {
-                // 二进制记录含 12 字节头、空短字符串和 FormalType。
-                QVERIFY(record.payload.size() > 14);
-                actual.append(static_cast<quint8>(record.payload.at(14)));
-            }
-        }
-        QCOMPARE(actual, QList<quint8>({0, 2, 7}));
-    }
-
     /**
      * @brief 验证双轴半周旋转后的模型最低点仍贴合板面。
      */
