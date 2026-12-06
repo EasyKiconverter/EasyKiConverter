@@ -13,30 +13,56 @@
 
 namespace EasyKiConverter {
 
+/**
+ * @brief 读取当前进程的 STEP 放置调试开关。
+ * @return 是否启用放置诊断日志。
+ */
 bool AltiumStepSeating::debugEnabled() {
     static const bool enabled = std::getenv("EKC_SEAT_DEBUG") != nullptr;
     return enabled;
 }
 
+/**
+ * @brief 将 STEP 平面点正向投影到渲染平面。
+ * @param point STEP 平面坐标。
+ * @return 不含平移的渲染坐标。
+ */
 QPointF AltiumModelFrame::toRender(const QPointF& point) const {
     return QPointF(a * point.x() + b * point.y(), c * point.x() + d * point.y());
 }
 
+/**
+ * @brief 将渲染平面点逆投影到 STEP 平面。
+ * @param point 已去除平移的渲染坐标。
+ * @return STEP 平面坐标，秩亏时保留输入。
+ */
 QPointF AltiumModelFrame::toStep(const QPointF& point) const {
     const double det = a * d - b * c;
     if (std::abs(det) < 1e-12) {
         return point;  // 秩亏（绕 X 或 Y 转 ±90°）：反向映射不存在。这里只做防御，
-                       // 返回的是渲染坐标；调用方必须先查 exact 再走平面判定。
+            // 返回的是渲染坐标；调用方必须先查 exact 再走平面判定。
     }
     return QPointF((d * point.x() - b * point.y()) / det, (-c * point.x() + a * point.y()) / det);
 }
 
+/**
+ * @brief 将渲染方向角转换到 STEP 平面。
+ * @param renderDeg 渲染方向角，单位为度。
+ * @return STEP 方向角，单位为度。
+ */
 double AltiumModelFrame::angleToStep(double renderDeg) const {
     const double rad = renderDeg * M_PI / 180.0;
     const QPointF direction = toStep(QPointF(std::cos(rad), std::sin(rad)));
     return std::atan2(direction.y(), direction.x()) * 180.0 / M_PI;
 }
 
+/**
+ * @brief 构造 STEP 模型旋转后的平面投影和高度分量。
+ * @param rotXDeg 绕 X 轴的角度。
+ * @param rotYDeg 绕 Y 轴的角度。
+ * @param rotZDeg 绕 Z 轴的角度。
+ * @return 按 X、Y、Z 顺序旋转的模型坐标系。
+ */
 AltiumModelFrame AltiumStepSeating::modelFrame(double rotXDeg, double rotYDeg, double rotZDeg) {
     const double radX = rotXDeg * M_PI / 180.0;
     const double radY = rotYDeg * M_PI / 180.0;
@@ -53,6 +79,9 @@ AltiumModelFrame AltiumStepSeating::modelFrame(double rotXDeg, double rotYDeg, d
     frame.b = cosZ * sinY * sinX - sinZ * cosX;
     frame.c = sinZ * cosY;
     frame.d = sinZ * sinY * sinX + cosZ * cosX;
+    frame.zx = -sinY;
+    frame.zy = cosY * sinX;
+    frame.zz = cosY * cosX;
     frame.mirrored = frame.a * frame.d - frame.b * frame.c < 0.0;
     // 完整投影是 M·(x,y) + z·(R02,R12)，其中 R02 = cosZ·sinY·cosX + sinZ·sinX、
     // R12 = sinZ·sinY·cosX − cosZ·sinX。两项同时为零 ⟺ sinX = sinY = 0，即
@@ -120,6 +149,11 @@ QPointF toHoleFrame(const QPointF& p, const AltiumSeatingHole& hole) {
 
 }  // namespace
 
+/**
+ * @brief 读取 STEP 中由 VERTEX_POINT 引用的有效坐标。
+ * @param stepData STEP 原始文件内容。
+ * @return 可用于几何计算的三维顶点。
+ */
 std::vector<AltiumStepPoint> AltiumStepSeating::parseStepVertices(const QByteArray& stepData) {
     // 实体引用两侧的空格可有可无：OCCT/SolidWorks 导出写成 `#1 = CARTESIAN_POINT (...)`，
     // 紧凑 AP214 导出写成 `#26=CARTESIAN_POINT('',(-5.315E0,...))`。放宽到 \s*=\s* 是
@@ -137,6 +171,7 @@ std::vector<AltiumStepPoint> AltiumStepSeating::parseStepVertices(const QByteArr
         double y;
         double z;
     };
+
     std::map<int, StepPoint3> points;  // 实体编号 → 坐标。
     auto cpIt = cpRe.globalMatch(QString::fromLatin1(stepData));
     while (cpIt.hasNext()) {
@@ -165,8 +200,8 @@ std::vector<AltiumStepPoint> AltiumStepSeating::parseStepVertices(const QByteArr
         if (it == points.end()) {
             continue;
         }
-        if (std::abs(it->second.x) > outlierLimit || std::abs(it->second.y) > outlierLimit
-            || std::abs(it->second.z) > outlierLimit) {
+        if (std::abs(it->second.x) > outlierLimit || std::abs(it->second.y) > outlierLimit ||
+            std::abs(it->second.z) > outlierLimit) {
             continue;
         }
         vertices.push_back({it->second.x, it->second.y, it->second.z});
@@ -174,6 +209,11 @@ std::vector<AltiumStepPoint> AltiumStepSeating::parseStepVertices(const QByteArr
     return vertices;
 }
 
+/**
+ * @brief 计算平面截面的凸包顶点。
+ * @param points 截面采样点。
+ * @return 按轮廓顺序排列的凸包。
+ */
 std::vector<QPointF> AltiumStepSeating::convexHull(const std::vector<QPointF>& points) {
     if (points.size() < 3) {
         return points;
@@ -289,10 +329,10 @@ double holeAxisDistance(const QPointF& point, const AltiumSeatingHole& hole) {
     }
     const double angleRad = hole.rotationDeg * M_PI / 180.0;
     const QPointF axisUnit(std::cos(angleRad), std::sin(angleRad));
-    const QPointF a = hole.center - QPointF(axisUnit.x() * hole.segmentHalfLength,
-                                            axisUnit.y() * hole.segmentHalfLength);
-    const QPointF b = hole.center + QPointF(axisUnit.x() * hole.segmentHalfLength,
-                                            axisUnit.y() * hole.segmentHalfLength);
+    const QPointF a =
+        hole.center - QPointF(axisUnit.x() * hole.segmentHalfLength, axisUnit.y() * hole.segmentHalfLength);
+    const QPointF b =
+        hole.center + QPointF(axisUnit.x() * hole.segmentHalfLength, axisUnit.y() * hole.segmentHalfLength);
     return distanceToSegment(point, a, b);
 }
 
@@ -306,11 +346,10 @@ QPointF holeAxisProjection(const QPointF& point, const AltiumSeatingHole& hole) 
     }
     const double angleRad = hole.rotationDeg * M_PI / 180.0;
     const QPointF axisUnit(std::cos(angleRad), std::sin(angleRad));
-    const QPointF a = hole.center - QPointF(axisUnit.x() * hole.segmentHalfLength,
-                                            axisUnit.y() * hole.segmentHalfLength);
+    const QPointF a =
+        hole.center - QPointF(axisUnit.x() * hole.segmentHalfLength, axisUnit.y() * hole.segmentHalfLength);
     const QPointF rel = point - a;
-    const double along = std::clamp(rel.x() * axisUnit.x() + rel.y() * axisUnit.y(),
-                                    0.0, 2.0 * hole.segmentHalfLength);
+    const double along = std::clamp(rel.x() * axisUnit.x() + rel.y() * axisUnit.y(), 0.0, 2.0 * hole.segmentHalfLength);
     return a + QPointF(axisUnit.x() * along, axisUnit.y() * along);
 }
 
@@ -339,15 +378,22 @@ bool fitsHoleWhenCentered(const std::vector<QPointF>& hull, const AltiumSeatingH
     return true;
 }
 
+/**
+ * @brief 判断平面点是否位于钻孔空腔内。
+ * @param point 待测试的点。
+ * @param hole 钻孔中心、形状及尺寸。
+ * @return 点是否在该孔空腔内。
+ */
 bool AltiumStepSeating::pointInHole(const QPointF& point, const AltiumSeatingHole& hole) {
+    // 各孔型按自身的局部几何约束判断可通行范围。
     switch (hole.shape) {
         case AltiumSeatingHole::Shape::Slot: {
             const double angleRad = hole.rotationDeg * M_PI / 180.0;
             const QPointF axisUnit(std::cos(angleRad), std::sin(angleRad));
-            const QPointF a = hole.center - QPointF(axisUnit.x() * hole.segmentHalfLength,
-                                                    axisUnit.y() * hole.segmentHalfLength);
-            const QPointF b = hole.center + QPointF(axisUnit.x() * hole.segmentHalfLength,
-                                                    axisUnit.y() * hole.segmentHalfLength);
+            const QPointF a =
+                hole.center - QPointF(axisUnit.x() * hole.segmentHalfLength, axisUnit.y() * hole.segmentHalfLength);
+            const QPointF b =
+                hole.center + QPointF(axisUnit.x() * hole.segmentHalfLength, axisUnit.y() * hole.segmentHalfLength);
             return distanceToSegment(point, a, b) <= hole.radius;
         }
         case AltiumSeatingHole::Shape::Square: {
@@ -371,10 +417,10 @@ namespace {
  *          本来就按胶囊/方形容许，这里补齐面积口径。
  */
 double holeCavityArea(const AltiumSeatingHole& hole) {
+    // 各孔型按自身的局部几何约束判断可通行范围。
     switch (hole.shape) {
         case AltiumSeatingHole::Shape::Slot:
-            return M_PI * hole.radius * hole.radius
-                + 4.0 * hole.radius * hole.segmentHalfLength;
+            return M_PI * hole.radius * hole.radius + 4.0 * hole.radius * hole.segmentHalfLength;
         case AltiumSeatingHole::Shape::Square:
             return 4.0 * hole.radius * hole.radius;
         case AltiumSeatingHole::Shape::Circle:
@@ -384,7 +430,6 @@ double holeCavityArea(const AltiumSeatingHole& hole) {
 }
 
 }  // namespace
-
 
 /**
  * @brief 判定切片 outline 能否按原始坐标通过孔（刚体孔通行判定，不重定位）。
@@ -440,8 +485,9 @@ double channelThreshold(const std::vector<AltiumSeatingHole>& holes) {
  * @brief 切片按 Z 量化分组，切片内按 XY 连通分量（桶散列 + 并查集）分组：
  *          每根脚/每个耳片一段。
  */
-std::map<double, std::map<std::size_t, std::vector<QPointF>>> sliceComponents(const std::vector<AltiumStepPoint>& points,
-                                                                              double threshold) {
+std::map<double, std::map<std::size_t, std::vector<QPointF>>> sliceComponents(
+    const std::vector<AltiumStepPoint>& points,
+    double threshold) {
     std::map<double, std::vector<QPointF>> slicePoints;
     for (const AltiumStepPoint& point : points) {
         const double zKey = std::round(point.z * zKeyPrecision) / zKeyPrecision;
@@ -452,7 +498,8 @@ std::map<double, std::map<std::size_t, std::vector<QPointF>>> sliceComponents(co
         const std::vector<QPointF>& pts = slice.second;
         std::map<std::pair<int, int>, std::vector<std::size_t>> buckets;
         for (std::size_t i = 0; i < pts.size(); ++i) {
-            buckets[std::make_pair(std::floor(pts[i].x() / threshold), std::floor(pts[i].y() / threshold))].push_back(i);
+            buckets[std::make_pair(std::floor(pts[i].x() / threshold), std::floor(pts[i].y() / threshold))].push_back(
+                i);
         }
         std::vector<std::size_t> parent(pts.size());
         for (std::size_t i = 0; i < pts.size(); ++i) {
@@ -536,8 +583,8 @@ QPointF hullCentroid(const std::vector<QPointF>& hull) {
  * @brief 一根识别出的脚柱（板面之下实心截面的垂直柱），坐标在模型 STEP 系。
  */
 struct Leg {
-    QPointF centroid;     ///< 各切片碎片质心的中位数（脚轴位置）。
-    double inradius = 0.0;    ///< 代表截面（最靠板面切片）的内切圆半径。
+    QPointF centroid;  ///< 各切片碎片质心的中位数（脚轴位置）。
+    double inradius = 0.0;  ///< 代表截面（最靠板面切片）的内切圆半径。
     double hullRadius = 0.0;  ///< 代表截面的外接圆半径（告警“脚比孔宽”与聚组容差用）。
 };
 
@@ -561,14 +608,16 @@ struct Leg {
  * @param debug         打印 [frag]/[leg] 明细。
  */
 std::vector<Leg> collectLegs(const std::map<double, std::map<std::size_t, std::vector<QPointF>>>& slices,
-                             double maxHoleRadius, bool allowChords, bool debug) {
-
+                             double maxHoleRadius,
+                             bool allowChords,
+                             bool debug) {
     struct legFragment {
         QPointF centroid;
         double hullRadius = 0.0;  // 外接圆半径（截面比孔宽时的告警用）。
-        double inradius = 0.0;    // 内切圆半径（质心到最近凸包边）——扁平引脚按
-        double z = 0.0;           // 宽度穿圆孔，穿孔判定用这个而非外接半径。
+        double inradius = 0.0;  // 内切圆半径（质心到最近凸包边）——扁平引脚按
+        double z = 0.0;  // 宽度穿圆孔，穿孔判定用这个而非外接半径。
     };
+
     std::vector<legFragment> fragments;
     for (const auto& slice : slices) {
         if (slice.first >= 0.0) {
@@ -589,7 +638,11 @@ std::vector<Leg> collectLegs(const std::map<double, std::map<std::size_t, std::v
                 fragments.push_back({centroid, halfLength, halfLength, slice.first});
                 if (debug) {
                     qWarning().noquote() << QString::asprintf("[frag] c=(%.2f,%.2f) r=%.2f in=%.2f area=%.2f (chord)",
-                                                              centroid.x(), centroid.y(), halfLength, halfLength, 0.0);
+                                                              centroid.x(),
+                                                              centroid.y(),
+                                                              halfLength,
+                                                              halfLength,
+                                                              0.0);
                 }
                 continue;
             }
@@ -598,8 +651,8 @@ std::vector<Leg> collectLegs(const std::map<double, std::map<std::size_t, std::v
             }
             double hullArea = 0.0;
             for (std::size_t i = 0; i < hull.size(); ++i) {
-                hullArea += hull[i].x() * hull[(i + 1) % hull.size()].y()
-                    - hull[i].y() * hull[(i + 1) % hull.size()].x();
+                hullArea +=
+                    hull[i].x() * hull[(i + 1) % hull.size()].y() - hull[i].y() * hull[(i + 1) % hull.size()].x();
             }
             hullArea = std::abs(hullArea) / 2.0;
             const QPointF centroid = hullCentroid(hull);
@@ -611,9 +664,10 @@ std::vector<Leg> collectLegs(const std::map<double, std::map<std::size_t, std::v
                 hullRadius = std::max(hullRadius, distance(a, centroid));
                 const double edgeLength = std::hypot(b.x() - a.x(), b.y() - a.y());
                 if (edgeLength > 0.0) {
-                    inradius = std::min(inradius,
-                        std::abs((b.x() - a.x()) * (centroid.y() - a.y())
-                                 - (b.y() - a.y()) * (centroid.x() - a.x())) / edgeLength);
+                    inradius = std::min(
+                        inradius,
+                        std::abs((b.x() - a.x()) * (centroid.y() - a.y()) - (b.y() - a.y()) * (centroid.x() - a.x())) /
+                            edgeLength);
                 }
             }
             if (hullRadius <= 0.0 || hullArea < 0.2 * M_PI * hullRadius * hullRadius) {
@@ -621,8 +675,12 @@ std::vector<Leg> collectLegs(const std::map<double, std::map<std::size_t, std::v
             }
             fragments.push_back({centroid, hullRadius, inradius, slice.first});
             if (debug) {
-                qWarning().noquote() << QString::asprintf("[frag] c=(%.2f,%.2f) r=%.2f in=%.2f area=%.2f", centroid.x(), centroid.y(), hullRadius, inradius, hullArea)
-;
+                qWarning().noquote() << QString::asprintf("[frag] c=(%.2f,%.2f) r=%.2f in=%.2f area=%.2f",
+                                                          centroid.x(),
+                                                          centroid.y(),
+                                                          hullRadius,
+                                                          inradius,
+                                                          hullArea);
             }
         }
     }
@@ -630,18 +688,18 @@ std::vector<Leg> collectLegs(const std::map<double, std::map<std::size_t, std::v
     struct legColumn {
         std::vector<QPointF> centroids;
         std::vector<double> hullRadii;  // 各切片外接半径（聚组容差用）。
-        double repZ = 0.0;              // 代表切片 = 最靠板面（z 最大）的切片。
+        double repZ = 0.0;  // 代表切片 = 最靠板面（z 最大）的切片。
         double repInradius = 0.0;
         double repHullRadius = 0.0;
         double sumX = 0.0;
         double sumY = 0.0;
     };
+
     std::vector<legColumn> columns;
     for (const legFragment& fragment : fragments) {
         legColumn* match = nullptr;
         for (legColumn& column : columns) {
-            const QPointF columnCentroid(column.sumX / column.centroids.size(),
-                                         column.sumY / column.centroids.size());
+            const QPointF columnCentroid(column.sumX / column.centroids.size(), column.sumY / column.centroids.size());
             double columnRadius = 0.0;
             for (double radius : column.hullRadii) {
                 columnRadius = std::max(columnRadius, radius);
@@ -652,8 +710,13 @@ std::vector<Leg> collectLegs(const std::map<double, std::map<std::size_t, std::v
             }
         }
         if (match == nullptr) {
-            columns.push_back({{fragment.centroid}, {fragment.hullRadius}, fragment.z, fragment.inradius,
-                               fragment.hullRadius, fragment.centroid.x(), fragment.centroid.y()});
+            columns.push_back({{fragment.centroid},
+                               {fragment.hullRadius},
+                               fragment.z,
+                               fragment.inradius,
+                               fragment.hullRadius,
+                               fragment.centroid.x(),
+                               fragment.centroid.y()});
         } else {
             match->centroids.push_back(fragment.centroid);
             match->hullRadii.push_back(fragment.hullRadius);
@@ -681,8 +744,14 @@ std::vector<Leg> collectLegs(const std::map<double, std::map<std::size_t, std::v
             spread = std::max(spread, distance(fragmentCentroid, centroid));
         }
         if (debug) {
-            qWarning().noquote() << QString::asprintf("[leg] c=(%.2f,%.2f) n=%zu spread=%.2f r=%.2f in=%.2f z=%.2f", centroid.x(), centroid.y(), column.centroids.size(), spread, column.repHullRadius,
-                    column.repInradius, column.repZ);
+            qWarning().noquote() << QString::asprintf("[leg] c=(%.2f,%.2f) n=%zu spread=%.2f r=%.2f in=%.2f z=%.2f",
+                                                      centroid.x(),
+                                                      centroid.y(),
+                                                      column.centroids.size(),
+                                                      spread,
+                                                      column.repHullRadius,
+                                                      column.repInradius,
+                                                      column.repZ);
         }
         if (spread > 0.45) {
             continue;  // 沿切片漂移的弦/耳缘不算垂直脚柱。
@@ -692,6 +761,12 @@ std::vector<Leg> collectLegs(const std::map<double, std::map<std::size_t, std::v
     return legs;
 }
 
+/**
+ * @brief 沿板法向下降并确定模型的首次接触高度。
+ * @param points STEP 模型顶点。
+ * @param holes STEP 坐标系中的孔腔。
+ * @return 首次接触的切片高度及有效性。
+ */
 AltiumSeatingResult AltiumStepSeating::computeSeat(const std::vector<AltiumStepPoint>& points,
                                                    const std::vector<AltiumSeatingHole>& holes) {
     AltiumSeatingResult result;
@@ -727,12 +802,13 @@ AltiumSeatingResult AltiumStepSeating::computeSeat(const std::vector<AltiumStepP
         double radius = 0.0;
         double minZ = 0.0;
         double maxZ = 0.0;
-        double axisDist = 0.0;   ///< 柱轴到最近孔轴的距离（聚柱完成后算）。
-        bool solid = false;      ///< 柱内是否存在实心截面（凸包面积 ≥ 0.2×外接圆）。
-        bool overlapsHole = false;   ///< 柱轴与其半径的圆是否与某孔空腔相交（截面冲着孔口）。
-        bool onLeg = false;      ///< 柱是否贴上某根识别出的脚（含张脚容差）。
-        bool atHole = false;     ///< 柱轴是否落在某个孔的空腔内（离轴 ≤ 孔半径+噪声）。
+        double axisDist = 0.0;  ///< 柱轴到最近孔轴的距离（聚柱完成后算）。
+        bool solid = false;  ///< 柱内是否存在实心截面（凸包面积 ≥ 0.2×外接圆）。
+        bool overlapsHole = false;  ///< 柱轴与其半径的圆是否与某孔空腔相交（截面冲着孔口）。
+        bool onLeg = false;  ///< 柱是否贴上某根识别出的脚（含张脚容差）。
+        bool atHole = false;  ///< 柱轴是否落在某个孔的空腔内（离轴 ≤ 孔半径+噪声）。
     };
+
     std::vector<narrowColumn> narrowColumns;
     for (const auto& slice : slices) {
         if (slice.first >= 0.0) {
@@ -747,8 +823,8 @@ AltiumSeatingResult AltiumStepSeating::computeSeat(const std::vector<AltiumStepP
             }
             double hullArea = 0.0;
             for (std::size_t i = 0; i < hull.size(); ++i) {
-                hullArea += hull[i].x() * hull[(i + 1) % hull.size()].y()
-                    - hull[i].y() * hull[(i + 1) % hull.size()].x();
+                hullArea +=
+                    hull[i].x() * hull[(i + 1) % hull.size()].y() - hull[i].y() * hull[(i + 1) % hull.size()].x();
             }
             hullArea = std::abs(hullArea) / 2.0;
             const bool fragmentSolid = radius > 0.0 && hullArea >= 0.2 * M_PI * radius * radius;
@@ -760,8 +836,8 @@ AltiumSeatingResult AltiumStepSeating::computeSeat(const std::vector<AltiumStepP
                 }
             }
             if (match == nullptr) {
-                narrowColumns.push_back({centroid, radius, slice.first, slice.first, 0.0, fragmentSolid,
-                                         false, false, false});
+                narrowColumns.push_back(
+                    {centroid, radius, slice.first, slice.first, 0.0, fragmentSolid, false, false, false});
             } else {
                 match->minZ = std::min(match->minZ, slice.first);
                 match->maxZ = std::max(match->maxZ, slice.first);
@@ -782,8 +858,7 @@ AltiumSeatingResult AltiumStepSeating::computeSeat(const std::vector<AltiumStepP
             }
         }
         for (const AltiumSeatingHole& hole : holes) {
-            if (holeAxisDistance(column.centroid, hole) <= hole.radius + column.radius
-                + legAxisNoiseTolerance + 1e-6) {
+            if (holeAxisDistance(column.centroid, hole) <= hole.radius + column.radius + legAxisNoiseTolerance + 1e-6) {
                 column.overlapsHole = true;
                 break;
             }
@@ -852,8 +927,7 @@ AltiumSeatingResult AltiumStepSeating::computeSeat(const std::vector<AltiumStepP
             const narrowColumn* column = nullptr;
             if (centerPasses) {
                 for (const narrowColumn& candidate : narrowColumns) {
-                    if (distance(componentCentroid, candidate.centroid)
-                        <= centroidRadius + candidate.radius + 0.35) {
+                    if (distance(componentCentroid, candidate.centroid) <= centroidRadius + candidate.radius + 0.35) {
                         column = &candidate;
                         break;
                     }
@@ -898,12 +972,10 @@ AltiumSeatingResult AltiumStepSeating::computeSeat(const std::vector<AltiumStepP
                     // 名义平面的本体棱边经三角化就有 1-2µm 的 z 散布，按“有任何
                     // 延伸”算柱子会把单层搭爪误放行成悬垂碎片（与 XY 模块的网格
                     // 噪声同一档；真爪/真柱的实测延伸 ≥ 0.17mm 量级）。
-                    const bool hangsFree = column->maxZ - column->minZ >= microDeltaMm
-                        || column->minZ < -boardThicknessMm
-                        || column->axisDist > latchAxisTolerance;
-                    if (hangsFree && !column->atHole
-                        && column->maxZ - column->minZ >= 2.0 * boardThicknessMm
-                        && column->axisDist > 3.0 * maxHoleRadius) {
+                    const bool hangsFree = column->maxZ - column->minZ >= microDeltaMm ||
+                                           column->minZ < -boardThicknessMm || column->axisDist > latchAxisTolerance;
+                    if (hangsFree && !column->atHole && column->maxZ - column->minZ >= 2.0 * boardThicknessMm &&
+                        column->axisDist > 3.0 * maxHoleRadius) {
                         // 高而窄的塑料带（延伸 ≥ 两倍板厚）且离最近孔超过 3 倍孔半径
                         // ——那不是“没对准孔的脚”（脚错位量级在一个孔的尺度内），而是
                         // 壳体自带的支脚/肋：排针塑料支脚延伸 4.20mm、离最近针轴
@@ -916,11 +988,11 @@ AltiumSeatingResult AltiumStepSeating::computeSeat(const std::vector<AltiumStepP
                     } else if (!hangsFree) {
                         thinBelowPlane = false;  // 搭爪：触板停住。
                     } else if (column->onLeg) {
-                        thinBelowPlane = true;   // 脚自身的采样残片：放行。
+                        thinBelowPlane = true;  // 脚自身的采样残片：放行。
                     } else {
-                        bodySliverVertices.insert(bodySliverVertices.end(), component.second.begin(),
-                                                  component.second.end());
-                        thinBelowPlane = true;   // 暂按放行，切片末由联合判据否决。
+                        bodySliverVertices.insert(
+                            bodySliverVertices.end(), component.second.begin(), component.second.end());
+                        thinBelowPlane = true;  // 暂按放行，切片末由联合判据否决。
                     }
                 }
             }
@@ -934,15 +1006,24 @@ AltiumSeatingResult AltiumStepSeating::computeSeat(const std::vector<AltiumStepP
                     axisDist = std::min(axisDist, holeAxisDistance(componentCentroid, hole));
                 }
                 QString line = QString::asprintf("[slice] z=%.3f comp n=%zu cx=%.2f cy=%.2f axisDist=%.2f %s",
-                                                 slice.first, component.second.size(), componentCentroid.x(),
-                                                 componentCentroid.y(), axisDist,
+                                                 slice.first,
+                                                 component.second.size(),
+                                                 componentCentroid.x(),
+                                                 componentCentroid.y(),
+                                                 axisDist,
                                                  fits ? "pass" : (thinBelowPlane ? "ignore" : "fail"));
                 if (column != nullptr) {
-                    line += QString::asprintf(" col(colc=(%.2f,%.2f) ext=%.2f z=%.2f..%.2f solid=%d onLeg=%d atHole=%d ovlp=%d)",
-                                              column->centroid.x(), column->centroid.y(), column->maxZ - column->minZ,
-                                              column->minZ, column->maxZ,
-                                              column->solid ? 1 : 0, column->onLeg ? 1 : 0, column->atHole ? 1 : 0,
-                                              column->overlapsHole ? 1 : 0);
+                    line += QString::asprintf(
+                        " col(colc=(%.2f,%.2f) ext=%.2f z=%.2f..%.2f solid=%d onLeg=%d atHole=%d ovlp=%d)",
+                        column->centroid.x(),
+                        column->centroid.y(),
+                        column->maxZ - column->minZ,
+                        column->minZ,
+                        column->maxZ,
+                        column->solid ? 1 : 0,
+                        column->onLeg ? 1 : 0,
+                        column->atHole ? 1 : 0,
+                        column->overlapsHole ? 1 : 0);
                 }
                 qWarning().noquote() << line;
             }
@@ -962,8 +1043,8 @@ AltiumSeatingResult AltiumStepSeating::computeSeat(const std::vector<AltiumStepP
             const std::vector<QPointF> unionHull = convexHull(bodySliverVertices);
             double area = 0.0;
             for (std::size_t i = 0; i < unionHull.size(); ++i) {
-                area += unionHull[i].x() * unionHull[(i + 1) % unionHull.size()].y()
-                    - unionHull[i].y() * unionHull[(i + 1) % unionHull.size()].x();
+                area += unionHull[i].x() * unionHull[(i + 1) % unionHull.size()].y() -
+                        unionHull[i].y() * unionHull[(i + 1) % unionHull.size()].x();
             }
             area = std::abs(area) / 2.0;
             if (area > 3.0 * largestHoleCavityArea) {
@@ -972,7 +1053,10 @@ AltiumSeatingResult AltiumStepSeating::computeSeat(const std::vector<AltiumStepP
                 if (passabilityDebug) {
                     qWarning().noquote() << QString::asprintf(
                         "[slice] z=%.3f body sliver aggregate area=%.2f > %.1fx hole cavity %.2f -> fail",
-                        slice.first, area, 3.0, largestHoleCavityArea);
+                        slice.first,
+                        area,
+                        3.0,
+                        largestHoleCavityArea);
                 }
             }
         }
@@ -1011,8 +1095,8 @@ AltiumSeatingResult AltiumStepSeating::computeSeat(const std::vector<AltiumStepP
                     const std::vector<QPointF> lowerHull = convexHull(component.second);
                     double lowerArea = 0.0;
                     for (std::size_t i = 0; i < lowerHull.size(); ++i) {
-                        lowerArea += lowerHull[i].x() * lowerHull[(i + 1) % lowerHull.size()].y()
-                            - lowerHull[i].y() * lowerHull[(i + 1) % lowerHull.size()].x();
+                        lowerArea += lowerHull[i].x() * lowerHull[(i + 1) % lowerHull.size()].y() -
+                                     lowerHull[i].y() * lowerHull[(i + 1) % lowerHull.size()].x();
                     }
                     lowerArea = std::abs(lowerArea) / 2.0;
                     const QPointF lowerCentroid = hullCentroid(lowerHull);
@@ -1068,12 +1152,12 @@ AltiumXYAlign alignLegsToHoles(const std::vector<Leg>& legs, const std::vector<A
     align.holesTotal = holes.size();
     align.legsTotal = legs.size();
     if (legs.empty()) {
-        align.warning = QString::asprintf("%zu drill hole(s): no leg cross-section found below board plane; "
-                                          "XY placement unchanged",
-                                          holes.size());
+        align.warning = QString::asprintf(
+            "%zu drill hole(s): no leg cross-section found below board plane; "
+            "XY placement unchanged",
+            holes.size());
         return align;
     }
-
 
     // 完全二分匹配（Kuhn 增广路）：脚落进孔 = 平移 δ 后脚轴落在孔轴上，容差为
     // 孔半径 − 脚内切半径（横向余量）+ 质心中位数的网格三角化抖动容差 0.15mm
@@ -1084,18 +1168,18 @@ AltiumXYAlign alignLegsToHoles(const std::vector<Leg>& legs, const std::vector<A
     // 即必须轴心重合。宽 1.0mm 的刀形脚穿 Ø0.5 孔是过盈配合：轴心对齐才挤
     // 得进，偏 0.2mm 就压在板面上。没有这条时容差为负，任何平移都算不出覆盖，
     // 整块元件留在错位上。
-    const auto legFitsHole = [&](const QPointF& leg, double inradius, const QPointF& delta,
-                                 const AltiumSeatingHole& hole) {
-        const double lateralSlack = qMax(0.0, hole.radius - inradius);
-        return holeAxisDistance(leg + delta, hole) <= lateralSlack + legAxisNoiseTolerance + 1e-6;
-    };
+    const auto legFitsHole =
+        [&](const QPointF& leg, double inradius, const QPointF& delta, const AltiumSeatingHole& hole) {
+            const double lateralSlack = qMax(0.0, hole.radius - inradius);
+            return holeAxisDistance(leg + delta, hole) <= lateralSlack + legAxisNoiseTolerance + 1e-6;
+        };
     // 脚真正穿过孔（不含过盈）：横向余量非负。用于 valid/告警——过盈的脚按轴心
     // 对齐算“落进孔”（这样错位才能被平移补偿），但它并没有真的穿过去，必须如实
     // 说出来（宽法兰压在 Ø 小孔上不能报“完美对齐”）。
-    const auto legPassesHole = [&](const QPointF& leg, double inradius, const QPointF& delta,
-                                   const AltiumSeatingHole& hole) {
-        return holeAxisDistance(leg + delta, hole) <= hole.radius - inradius + legAxisNoiseTolerance + 1e-6;
-    };
+    const auto legPassesHole =
+        [&](const QPointF& leg, double inradius, const QPointF& delta, const AltiumSeatingHole& hole) {
+            return holeAxisDistance(leg + delta, hole) <= hole.radius - inradius + legAxisNoiseTolerance + 1e-6;
+        };
     const auto matchLegs = [&](const QPointF& delta) {
         std::vector<int> holeOwner(holes.size(), -1);  // 孔 → 脚编号（独占）。
         // 增广路按“脚”递归：当前脚逐个试孔，孔已被占时递归去给占有者（另一根脚）
@@ -1103,41 +1187,42 @@ AltiumXYAlign alignLegsToHoles(const std::vector<Leg>& legs, const std::vector<A
         // 注意脚编号与孔编号是两个索引空间：visited 按孔数定容、按孔编号索引，
         // 递归参数始终是脚编号——脚数多于孔数时混用会越界写位向量（稀疏网格可使
         // 脚柱数成倍于孔数）。
-        std::function<bool(std::size_t, std::vector<bool>&)> tryLeg =
-            [&](std::size_t leg, std::vector<bool>& visited) {
-                for (std::size_t hole = 0; hole < holes.size(); ++hole) {
-                    if (visited[hole]) {
-                        continue;
-                    }
-                    visited[hole] = true;
-                    if (!legFitsHole(legs[leg].centroid, legs[leg].inradius, delta, holes[hole])) {
-                        continue;
-                    }
-                    const int owner = holeOwner[hole];
-                    if (owner == -1 || tryLeg(static_cast<std::size_t>(owner), visited)) {
-                        holeOwner[hole] = static_cast<int>(leg);
-                        return true;
-                    }
+        std::function<bool(std::size_t, std::vector<bool>&)> tryLeg = [&](std::size_t leg, std::vector<bool>& visited) {
+            for (std::size_t hole = 0; hole < holes.size(); ++hole) {
+                if (visited[hole]) {
+                    continue;
                 }
-                return false;
-            };
+                visited[hole] = true;
+                if (!legFitsHole(legs[leg].centroid, legs[leg].inradius, delta, holes[hole])) {
+                    continue;
+                }
+                const int owner = holeOwner[hole];
+                if (owner == -1 || tryLeg(static_cast<std::size_t>(owner), visited)) {
+                    holeOwner[hole] = static_cast<int>(leg);
+                    return true;
+                }
+            }
+            return false;
+        };
         for (std::size_t leg = 0; leg < legs.size(); ++leg) {
             std::vector<bool> visited(holes.size(), false);
             tryLeg(leg, visited);
         }
         return holeOwner;
     };
+
     // 平移质量：匹配对数、其中“轴心真重合”（残差 ≤ 网格抖动容差）的对数、平均残差。
     // 对数相同的情况下轴心贴合度决定放置对不对——实测一例：δ.y=−3.203 匹配
     // 16 对但 14 根脚挂在 0.242mm 残差上（针贴着孔壁），δ.y=−3.438 匹配 15 对而
     // 平均残差 0.050（针在孔中心）——多一对偶然贴合不如少一对但全部对中。
     struct matchQuality {
         std::size_t pairs = 0;
-        std::size_t tight = 0;   // 残差 ≤ legAxisNoiseTolerance 的对（轴心重合）。
-        double meanResidual = 0.0;       // 平均轴心残差（“落进孔”的物理量）。
-        double meanCenterResidual = 0.0; // 平均到孔心的残差（authoring 对齐偏好）。
-        double meanNormalizedCenter = 0.0; // 到孔心残差 ÷ 该脚横向余量+噪声 的均值。
+        std::size_t tight = 0;  // 残差 ≤ legAxisNoiseTolerance 的对（轴心重合）。
+        double meanResidual = 0.0;  // 平均轴心残差（“落进孔”的物理量）。
+        double meanCenterResidual = 0.0;  // 平均到孔心的残差（authoring 对齐偏好）。
+        double meanNormalizedCenter = 0.0;  // 到孔心残差 ÷ 该脚横向余量+噪声 的均值。
     };
+
     const auto quality = [&](const QPointF& delta) {
         matchQuality q;
         double sum = 0.0;
@@ -1255,6 +1340,7 @@ AltiumXYAlign alignLegsToHoles(const std::vector<Leg>& legs, const std::vector<A
         matchQuality qualityValue;
         double norm = 0.0;
     };
+
     auto betterInGroup = [](const scoredCandidate& a, const scoredCandidate& b) {
         if (a.qualityValue.tight != b.qualityValue.tight) {
             return a.qualityValue.tight > b.qualityValue.tight;
@@ -1301,8 +1387,8 @@ AltiumXYAlign alignLegsToHoles(const std::vector<Leg>& legs, const std::vector<A
     for (const scoredCandidate& entry : scored) {
         maxPairs = std::max(maxPairs, entry.qualityValue.pairs);
     }
-    const scoredCandidate* topGroup = nullptr;       // 对数 = maxPairs
-    const scoredCandidate* runnerGroup = nullptr;    // 对数 = maxPairs − 1
+    const scoredCandidate* topGroup = nullptr;  // 对数 = maxPairs
+    const scoredCandidate* runnerGroup = nullptr;  // 对数 = maxPairs − 1
     for (const scoredCandidate& entry : scored) {
         if (entry.qualityValue.pairs == maxPairs) {
             if (topGroup == nullptr || betterInGroup(entry, *topGroup)) {
@@ -1315,8 +1401,8 @@ AltiumXYAlign alignLegsToHoles(const std::vector<Leg>& legs, const std::vector<A
         }
     }
     const scoredCandidate* chosen = topGroup;
-    if (runnerGroup != nullptr && topGroup != nullptr
-        && runnerGroup->qualityValue.tight >= topGroup->qualityValue.tight + (maxPairs + 3) / 4) {
+    if (runnerGroup != nullptr && topGroup != nullptr &&
+        runnerGroup->qualityValue.tight >= topGroup->qualityValue.tight + (maxPairs + 3) / 4) {
         // 少一对（合格线只放宽一对）：只有“对中数多出整幅图案四分之一”才拿覆盖率
         // 换贴合度——16 对的图案里 tight 2→13 是真错位被纠正；只多对中
         // 一两根却丢一整对平移的，是拿整体图案换局部巧合。
@@ -1337,13 +1423,11 @@ AltiumXYAlign alignLegsToHoles(const std::vector<Leg>& legs, const std::vector<A
     // 为把一根脚贴得更准走了 3.5mm 与 5.0mm、2 脚 6 孔的挪 2.54mm，全都没有填满
     // 孔图案。
     const bool improvesVsBase =
-        best.pairs > base.pairs
-        || (best.pairs == base.pairs && best.tight > base.tight)
-        || (best.pairs == base.pairs && best.tight == base.tight
-            && best.meanResidual < base.meanResidual - 1e-9)
-        || (best.pairs == base.pairs && best.tight == base.tight
-            && std::abs(best.meanResidual - base.meanResidual) <= 1e-9
-            && best.meanCenterResidual < base.meanCenterResidual - 1e-9);
+        best.pairs > base.pairs || (best.pairs == base.pairs && best.tight > base.tight) ||
+        (best.pairs == base.pairs && best.tight == base.tight && best.meanResidual < base.meanResidual - 1e-9) ||
+        (best.pairs == base.pairs && best.tight == base.tight &&
+         std::abs(best.meanResidual - base.meanResidual) <= 1e-9 &&
+         best.meanCenterResidual < base.meanCenterResidual - 1e-9);
     if (!improvesVsBase) {
         delta = QPointF(0.0, 0.0);
     } else {
@@ -1362,19 +1446,23 @@ AltiumXYAlign alignLegsToHoles(const std::vector<Leg>& legs, const std::vector<A
         // 落进孔（≥2 根）是确凿的图案重合，不受 8mm 上限约束——脚↔孔
         // authoring 错位本身可达 9.7mm 量级；上限只约束部分覆盖的平移。
         const std::size_t smallerPattern = std::min(legs.size(), holes.size());
-        const std::size_t required = std::max<std::size_t>({2, (smallerPattern + 1) / 2,
-                                                            (holes.size() + 1) / 2});
+        const std::size_t required = std::max<std::size_t>({2, (smallerPattern + 1) / 2, (holes.size() + 1) / 2});
         const bool fullLegs = bestCoverage == legs.size() && legs.size() >= 2;
         if (bestNorm > 8.0 && !fullLegs) {
             delta = QPointF(0.0, 0.0);
-            align.warning = QString::asprintf("best leg-to-hole alignment shift %.2fmm exceeds 8mm; "
-                                              "placement unchanged",
-                                              bestNorm);
+            align.warning = QString::asprintf(
+                "best leg-to-hole alignment shift %.2fmm exceeds 8mm; "
+                "placement unchanged",
+                bestNorm);
         } else if (bestCoverage < required) {
             delta = QPointF(0.0, 0.0);
-            align.warning = QString::asprintf("%zu leg(s) and %zu hole(s): best shift aligns only %zu pair(s), "
-                                              "below %zu needed for a pattern match; placement unchanged",
-                                              legs.size(), holes.size(), bestCoverage, required);
+            align.warning = QString::asprintf(
+                "%zu leg(s) and %zu hole(s): best shift aligns only %zu pair(s), "
+                "below %zu needed for a pattern match; placement unchanged",
+                legs.size(),
+                holes.size(),
+                bestCoverage,
+                required);
         }
     }
 
@@ -1393,8 +1481,8 @@ AltiumXYAlign alignLegsToHoles(const std::vector<Leg>& legs, const std::vector<A
         }
     }
     align.legsPlaced = align.holesFilled;
-    align.valid = align.legsPlaced == legs.size() && align.holesFilled == holes.size()
-        && std::none_of(legInterference.begin(), legInterference.end(), [](bool v) { return v; });
+    align.valid = align.legsPlaced == legs.size() && align.holesFilled == holes.size() &&
+                  std::none_of(legInterference.begin(), legInterference.end(), [](bool v) { return v; });
 
     if (!align.valid && align.warning.isEmpty()) {
         QStringList details;
@@ -1417,38 +1505,53 @@ AltiumXYAlign alignLegsToHoles(const std::vector<Leg>& legs, const std::vector<A
                 }
                 if (legs[leg].hullRadius > holes[nearest].radius) {
                     details.append(QString::asprintf("leg (%.2f,%.2f) cross-section %.2fmm wide > hole %.2fmm%s",
-                                                     legs[leg].centroid.x(), legs[leg].centroid.y(),
-                                                     legs[leg].hullRadius * 2.0, holes[nearest].radius * 2.0,
+                                                     legs[leg].centroid.x(),
+                                                     legs[leg].centroid.y(),
+                                                     legs[leg].hullRadius * 2.0,
+                                                     holes[nearest].radius * 2.0,
                                                      legPlaced[leg] ? " (axis aligned, interference fit)" : ""));
                 } else {
                     details.append(QString::asprintf("leg (%.2f,%.2f) %.2fmm off any hole axis",
-                                                     legs[leg].centroid.x(), legs[leg].centroid.y(), nearestAxis));
+                                                     legs[leg].centroid.x(),
+                                                     legs[leg].centroid.y(),
+                                                     nearestAxis));
                 }
             }
         }
         for (std::size_t hole = 0; hole < owners.size() && details.size() < 8; ++hole) {
             if (owners[hole] == -1) {
                 details.append(QString::asprintf("hole (%.2f,%.2f) r=%.2f has no leg",
-                                                 holes[hole].center.x(), holes[hole].center.y(),
+                                                 holes[hole].center.x(),
+                                                 holes[hole].center.y(),
                                                  holes[hole].radius));
             }
         }
         align.warning = QString::asprintf("legs %zu/%zu placed, holes %zu/%zu filled%s%s",
-                                          align.legsPlaced, legs.size(), align.holesFilled, holes.size(),
+                                          align.legsPlaced,
+                                          legs.size(),
+                                          align.holesFilled,
+                                          holes.size(),
                                           details.isEmpty() ? "" : "; ",
                                           details.join(QLatin1String("; ")).toLatin1().constData());
     }
     return align;
 }
 
+/**
+ * @brief 选择满足孔位匹配门槛的平面移动量。
+ * @param points STEP 模型顶点。
+ * @param holes STEP 坐标系中的孔腔。
+ * @return 平移、匹配覆盖量及干涉诊断。
+ */
 AltiumXYAlign AltiumStepSeating::computeXYDelta(const std::vector<AltiumStepPoint>& points,
                                                 const std::vector<AltiumSeatingHole>& holes) {
     if (points.empty() || holes.empty()) {
         AltiumXYAlign align;
         align.holesTotal = holes.size();
-        align.warning = QString::asprintf("%zu drill hole(s): no STEP vertices below board plane; "
-                                          "XY placement unchanged",
-                                          holes.size());
+        align.warning = QString::asprintf(
+            "%zu drill hole(s): no STEP vertices below board plane; "
+            "XY placement unchanged",
+            holes.size());
         return align;
     }
     const bool debug = debugEnabled();
@@ -1482,9 +1585,7 @@ AltiumXYAlign AltiumStepSeating::computeXYDelta(const std::vector<AltiumStepPoin
     // 被门打回的那轮不代表没认出图案，4 脚 10 孔的实心轮 4/4 全进却被孔数门
     // 拒回 δ=0，若按门后覆盖比较，弦轮 6/32 会“显得更好”而绕过门）；② 候选匹配对数；
     // ③ 轴心真重合的对数；④ 平移更小；⑤ 脚柱数（诊断更实）。全平取实心轮。
-    const auto complete = [](const AltiumXYAlign& a) {
-        return a.legsTotal > 0 && a.bestPairs == a.legsTotal;
-    };
+    const auto complete = [](const AltiumXYAlign& a) { return a.legsTotal > 0 && a.bestPairs == a.legsTotal; };
     const auto better = [&](const AltiumXYAlign& a, const AltiumXYAlign& b) {
         const bool ca = complete(a);
         const bool cb = complete(b);
@@ -1515,12 +1616,18 @@ AltiumXYAlign AltiumStepSeating::computeXYDelta(const std::vector<AltiumStepPoin
     return chosen;
 }
 
-AltiumSmdTerminalCheck AltiumStepSeating::checkSmdTerminals(
-    const std::vector<AltiumStepPoint>& vertices,
-    const AltiumModelFrame& frame,
-    const QPointF& modelXyMm,
-    const std::vector<AltiumSmdPadRect>& pads)
-{
+/**
+ * @brief 检查当前和其他轴向姿态下的表贴端子接触。
+ * @param vertices STEP 模型顶点。
+ * @param frame 模型坐标到渲染平面的旋转。
+ * @param modelXyMm 模型在渲染平面的平移量。
+ * @param pads 板上焊盘的几何信息。
+ * @return 当前接触状态及可用的替代姿态统计。
+ */
+AltiumSmdTerminalCheck AltiumStepSeating::checkSmdTerminals(const std::vector<AltiumStepPoint>& vertices,
+                                                            const AltiumModelFrame& frame,
+                                                            const QPointF& modelXyMm,
+                                                            const std::vector<AltiumSmdPadRect>& pads) {
     AltiumSmdTerminalCheck result;
     result.padsTotal = pads.size();
     if (pads.empty() || vertices.empty()) {
@@ -1566,8 +1673,8 @@ AltiumSmdTerminalCheck AltiumStepSeating::checkSmdTerminals(
                     }
                 } else {
                     const QPointF local(d.x() * pc - d.y() * ps, d.x() * ps + d.y() * pc);
-                    if (std::abs(local.x()) <= pad.halfX + padTouchToleranceMm
-                        && std::abs(local.y()) <= pad.halfY + padTouchToleranceMm) {
+                    if (std::abs(local.x()) <= pad.halfX + padTouchToleranceMm &&
+                        std::abs(local.y()) <= pad.halfY + padTouchToleranceMm) {
                         any = true;
                         break;
                     }

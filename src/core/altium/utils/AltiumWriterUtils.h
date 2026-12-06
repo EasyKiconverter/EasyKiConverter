@@ -151,6 +151,7 @@ inline QString toAltiumLatin1(const QString& value) {
     QString folded;
     folded.reserve(value.size());
     for (const QChar c : value) {
+        // 优先映射常见工程符号，再处理其余字符。
         switch (c.unicode()) {
             case 0x207A:
                 folded += QLatin1String("+");  // 上标加号。

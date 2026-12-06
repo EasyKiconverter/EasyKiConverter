@@ -826,17 +826,9 @@ private slots:
     }
 
     /**
-     * @brief 元件体轮廓（IR 的 KeepOut 类，唯一来源是 EasyEDA SOLIDREGION 层 99）
-     *        在有 ComponentBody 时不写入 Altium 封装：该记录已由 STEP 顶点包围盒
-     *        生成，源数据里的多边形只是它的副本，写成图元既当过 ISBOARDCUTOUT
-     *        （在板上掏洞），也当过压在 ComponentBody 之上的多余轮廓。
-     *
-     *        几何参与保持不变：封装原点按全部图元的包围盒计算，包含这个轮廓。
-     *        所以测试断言两件事——输出里没有该多边形（只剩锡膏区域），以及焊盘
-     *        仍平移 −1mm，即轮廓跨度 [-3, 5] 要求的量。第二条专门捕捉「删早了」
-     *        的回归：在 centerComponent 之前裁剪会移动原点，连带既有焊盘。
+     * @brief 验证嵌入 STEP 时仍保留真实的布线禁止区。
      */
-    void testFootprintBodyOutlineIsReplacedByComponentBody() {
+    void testFootprintKeepOutSurvivesComponentBody() {
         // footprint：测试用封装数据。
         IR::FootprintComponentIR footprint;
         footprint.name = QStringLiteral("BODY_OUTLINE_WITH_MODEL");
@@ -847,7 +839,7 @@ private slots:
         pad.size = QSizeF(1.0, 1.0);
         pad.padType = IR::PadType::Smd;
         footprint.pads.append(pad);
-        // body：元件体轮廓（不对称矩形，用来暴露包围盒是否仍参与定原点）。
+        // body：同时参与边界计算的不对称禁止区。
         IR::FootprintRegionIR body;
         body.layer = IR::LayerType::KeepOut;
         body.isKeepOut = true;
@@ -858,7 +850,7 @@ private slots:
         paste.layer = IR::LayerType::TopPaste;
         paste.vertices = {QPointF(-0.5, -0.5), QPointF(0.5, -0.5), QPointF(0.5, 0.5)};
         footprint.regions.append(paste);
-        // model：带 STEP 数据的三维模型 —— ComponentBody 由此生成，轮廓成为副本。
+        // model：触发 ComponentBody 输出的 STEP 模型。
         IR::Model3DIR model;
         model.setName(QStringLiteral("body_outline_model.step"));
         model.setStepData(QByteArrayLiteral("ISO-10303-21;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n"));
@@ -882,7 +874,7 @@ private slots:
         QVERIFY2(reader.readFootprintObjects(QStringLiteral("BODY_OUTLINE_WITH_MODEL"), &objects),
                  qPrintable(reader.errorString()));
 
-        // regionCount：写入封装的区域图元个数（轮廓已剔除，应只剩锡膏一块）。
+        // regionCount：写入封装的锡膏区和禁止区数量。
         int regionCount = 0;
         bool hasBodyRecord = false;
         for (const auto& object : objects) {
@@ -893,7 +885,7 @@ private slots:
             if (object.objectId == AltiumConstants::PCB_OBJECT_PAD) {
                 QVERIFY(object.hasPadFields);
                 // 包围盒 X 跨度 [-3, 5] → 中心 +1mm，图元整体平移 −1mm:
-                // 轮廓虽不写出，原点仍由它定 —— 「删早了」的回归会在这里崩掉。
+                // 禁止区也参与确定封装原点。
                 QCOMPARE(object.pad.locationX, AltiumCoord::mmToRaw(-1.0));
                 continue;
             }
@@ -904,24 +896,19 @@ private slots:
             ++regionCount;
             QVERIFY2(!object.region.parameters.contains(QStringLiteral("ISBOARDCUTOUT")),
                      qPrintable(object.region.parameters.value(QStringLiteral("V7_LAYER"))));
-            // 没有任何一块写出的区域是四顶点轮廓。
-            QVERIFY(object.region.vertices.size() != 4);
+            if (object.region.vertices.size() == 4) {
+                QCOMPARE(object.region.parameters.value(QStringLiteral("V7_LAYER")), QStringLiteral("KEEPOUT"));
+                QVERIFY(object.primitiveFlags & AltiumConstants::PCB_FLAG_KEEPOUT);
+            }
         }
-        QCOMPARE(regionCount, 1);
-        // 替代者必须在场，否则「删除副本」就是删除唯一的本体表示。
-        QVERIFY2(hasBodyRecord, "ComponentBody 记录缺失，轮廓不该被删除");
+        QCOMPARE(regionCount, 2);
+        QVERIFY(hasBodyRecord);
     }
 
     /**
-     * @brief 无 3D 模型的封装：ComponentBody 生成不了（见 generateComponentBody
-     *        的提前返回），元件体轮廓是该封装唯一的本体表示，因此必须保留在输出
-     *        里 —— 但从 Keep-Out (56) 迁到 Top Assembly (MECHANICAL13)：Altium 在
-     *        本体 silhouette 层放图形，禁布层画轮廓语义错误，且历史上它曾以
-     *        ISBOARDCUTOUT 形态在板上掏洞。
-     *
-     *        原点仍由轮廓定（焊盘平移 −1mm）：迁层发生在全部几何计算之后。
+     * @brief 验证无模型时保留无法确定来源语义的禁止区并提供诊断。
      */
-    void testFootprintBodyOutlineStaysAsSilhouetteWithoutComponentBody() {
+    void testFootprintReportsAmbiguousKeepOutWithoutModel() {
         // footprint：测试用封装数据（无 models3d）。
         IR::FootprintComponentIR footprint;
         footprint.name = QStringLiteral("BODY_OUTLINE_NO_MODEL");
@@ -934,6 +921,7 @@ private slots:
         IR::FootprintRegionIR body;
         body.layer = IR::LayerType::KeepOut;
         body.isKeepOut = true;
+        body.ambiguousKeepOut = true;
         body.vertices = {QPointF(-3.0, -2.0), QPointF(5.0, -2.0), QPointF(5.0, 2.0), QPointF(-3.0, 2.0)};
         footprint.regions.append(body);
         IR::FootprintRegionIR paste;
@@ -946,7 +934,7 @@ private slots:
         const QString outputPath = outputDir.filePath(QStringLiteral("body-outline-no-model.PcbLib"));
         ExporterAltiumFootprint exporter;
         QVERIFY(exporter.exportFootprintLibrary({footprint}, QStringLiteral("body-outline-no-model"), outputPath));
-        QVERIFY2(exporter.diagnostics().isEmpty(), qPrintable(exporter.diagnostics().join('\n')));
+        QVERIFY(exporter.diagnostics().join('\n').contains(QStringLiteral("99 层区域语义不明确")));
 
         AltiumPcbLibReader reader;
         QVERIFY2(reader.open(outputPath), qPrintable(reader.errorString()));
@@ -956,7 +944,7 @@ private slots:
 
         // regionCount：两块都在（锡膏 + 保留的轮廓）。
         int regionCount = 0;
-        int silhouetteCount = 0;
+        int keepOutCount = 0;
         bool hasBodyRecord = false;
         for (const auto& object : objects) {
             if (object.objectId == AltiumConstants::PCB_OBJECT_COMPONENT_BODY) {
@@ -976,13 +964,13 @@ private slots:
             QVERIFY2(!object.region.parameters.contains(QStringLiteral("ISBOARDCUTOUT")),
                      qPrintable(object.region.parameters.value(QStringLiteral("V7_LAYER"))));
             if (object.region.vertices.size() == 4) {
-                QCOMPARE(object.region.parameters.value(QStringLiteral("V7_LAYER")),
-                         QStringLiteral("MECHANICAL13"));
-                ++silhouetteCount;
+                QCOMPARE(object.region.parameters.value(QStringLiteral("V7_LAYER")), QStringLiteral("KEEPOUT"));
+                QVERIFY(object.primitiveFlags & AltiumConstants::PCB_FLAG_KEEPOUT);
+                ++keepOutCount;
             }
         }
         QCOMPARE(regionCount, 2);
-        QCOMPARE(silhouetteCount, 1);
+        QCOMPARE(keepOutCount, 1);
         QVERIFY2(!hasBodyRecord, "无模型时不应生成 ComponentBody，轮廓须留在输出");
     }
 
@@ -1013,6 +1001,27 @@ private slots:
         QCOMPARE(ir.pins.size(), 2);
         QCOMPARE(ir.pins.at(0).direction, IR::PinDirection::Right);
         QCOMPARE(ir.pins.at(1).direction, IR::PinDirection::Left);
+    }
+
+    /**
+     * @brief 验证带负数分隔的绝对 SVG 线段保留正确的两端坐标。
+     */
+    void testSymbolStubPathWithTightSignedCoordinates() {
+        SymbolData data;  ///< 含一根引脚的符号。
+        SymbolPin pin{};  ///< 连接端位于主体左侧的引脚。
+        pin.settings.posX = 20.0;
+        pin.settings.posY = -0.5;
+        pin.settings.rotation = 0;
+        pin.settings.spicePinNumber = QStringLiteral("1");
+        pin.pinPath.path = QStringLiteral("M40-0.5H20");
+        data.addPin(pin);
+
+        const IR::SymbolComponentIR symbol = IR::toSymbolIR(data);  ///< 转换后的符号。
+        QCOMPARE(symbol.pins.size(), 1);
+        const IR::SymbolPinIR& stub = symbol.pins.first();  ///< 转换后的引脚图线。
+        QCOMPARE(stub.direction, IR::PinDirection::Left);
+        QCOMPARE(stub.position, QPointF(5.08, 0.127));
+        QCOMPARE(stub.position + QPointF(stub.length, 0), QPointF(10.16, 0.127));
     }
 
     // 验证几何规范化器接受不同类型的空白分隔符。

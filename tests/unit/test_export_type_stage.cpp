@@ -1,5 +1,6 @@
-#include "core/altium/readers/AltiumPcbLibReader.h"
 #include "core/ExporterFactory.h"
+#include "core/altium/readers/AltiumPcbLibReader.h"
+#include "core/altium/readers/AltiumSchLibReader.h"
 #include "models/ComponentData.h"
 #include "services/ComponentCacheService.h"
 #include "services/export/ExportTypeStage.h"
@@ -112,7 +113,6 @@ private:
     int m_maxStartedWorkers = 0;
 };
 
-
 namespace {
 
 /**
@@ -125,20 +125,43 @@ namespace {
  */
 class ScopedCacheDir {
 public:
+    /**
+     * @brief 切换至隔离的缓存目录。
+     * @param path 测试缓存目录。
+     */
     explicit ScopedCacheDir(const QString& path)
         : cache(ComponentCacheService::instance()), previousDir(cache->cacheDir()) {
         ok = cache->setCacheDir(path, false, &reason);
     }
+
     ~ScopedCacheDir() {
         if (ok) {
             cache->setCacheDir(previousDir);
         }
     }
+
     ScopedCacheDir(const ScopedCacheDir&) = delete;
     ScopedCacheDir& operator=(const ScopedCacheDir&) = delete;
 
-    bool activated() const { return ok; }
-    QString rejectReason() const { return reason; }
+    /**
+     * @brief 返回临时缓存是否启用成功。
+     * @return 目录切换是否成功。
+     */
+    bool activated() const {
+        return ok;
+    }
+
+    /**
+     * @brief 读取临时缓存目录被拒绝的原因。
+     * @return 缓存安全检查提供的诊断。
+     */
+    QString rejectReason() const {
+        return reason;
+    }
+
+    /**
+     * @brief 清理已成功启用的测试缓存。
+     */
     void clearTestCache() {
         if (ok) {
             cache->clearAllCache();
@@ -191,7 +214,8 @@ private slots:
         // macOS 上 QTemporaryDir 给出经 /var→/private/var 符号链接的路径，
         // CacheSafety 拒绝含符号链接分量的目录——先规范化。
         ScopedCacheDir scopedCache(QFileInfo(cacheDir.path()).canonicalFilePath());
-        QVERIFY2(scopedCache.activated(), qPrintable(QStringLiteral("测试缓存目录被拒: %1").arg(scopedCache.rejectReason())));
+        QVERIFY2(scopedCache.activated(),
+                 qPrintable(QStringLiteral("测试缓存目录被拒: %1").arg(scopedCache.rejectReason())));
         scopedCache.clearTestCache();
 
         // metadata：测试使用的文本或数据内容。
@@ -232,7 +256,6 @@ private slots:
                                      QStringLiteral("NonContiguousPreview.preview") + QDir::separator() +
                                      QStringLiteral("C45001_preview_1.png");
         QVERIFY(QFileInfo::exists(exportedPath));
-
     }
 
     // 验证每个组件都能收到开始和完成状态。
@@ -644,14 +667,17 @@ private slots:
         // macOS 上 QTemporaryDir 给出经 /var→/private/var 符号链接的路径，
         // CacheSafety 拒绝含符号链接分量的目录——先规范化。
         ScopedCacheDir scopedCache(QFileInfo(cacheDir.path()).canonicalFilePath());
-        QVERIFY2(scopedCache.activated(), qPrintable(QStringLiteral("测试缓存目录被拒: %1").arg(scopedCache.rejectReason())));
+        QVERIFY2(scopedCache.activated(),
+                 qPrintable(QStringLiteral("测试缓存目录被拒: %1").arg(scopedCache.rejectReason())));
         scopedCache.clearTestCache();
 
         // componentId：测试使用的元器件标识或名称。
         const QString componentId = QStringLiteral("C12345");
         // modelUuid：测试使用的元器件标识或名称。
         const QString modelUuid = QStringLiteral("cached-step-model");
-        const QByteArray stepData = QByteArrayLiteral("ISO-10303-21;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n");
+        const QByteArray stepData = QByteArrayLiteral(
+            "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('cached'),'1');\n"
+            "FILE_SCHEMA(('AUTOMOTIVE_DESIGN'));\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n");  ///< 保留原始头部的旧 STEP 缓存。
         cache->saveModel3D(modelUuid, stepData, QStringLiteral("step"));
         cache->saveModel3D(modelUuid, QByteArrayLiteral("<html>cached error</html>"), QStringLiteral("obj"));
         cache->saveModel3D(
@@ -700,7 +726,8 @@ private slots:
         const ExportItemStatus modelStatus = qvariant_cast<ExportItemStatus>(modelSpy.at(0).at(1));
         QCOMPARE(modelStatus.status, ExportItemStatus::Status::Success);
         QVERIFY(QFileInfo::exists(outputDir.filePath(QStringLiteral("CachedAltium.PcbLib"))));
-
+        // 库内的 STEP 规范化只作用于导出副本，磁盘缓存保持源字节。
+        QCOMPARE(cache->loadModel3D(modelUuid, QStringLiteral("step")), stepData);
     }
 
     // 验证 Altium 封装阶段会缓存预加载的 STEP 模型。
@@ -721,7 +748,8 @@ private slots:
         // macOS 上 QTemporaryDir 给出经 /var→/private/var 符号链接的路径，
         // CacheSafety 拒绝含符号链接分量的目录——先规范化。
         ScopedCacheDir scopedCache(QFileInfo(cacheDir.path()).canonicalFilePath());
-        QVERIFY2(scopedCache.activated(), qPrintable(QStringLiteral("测试缓存目录被拒: %1").arg(scopedCache.rejectReason())));
+        QVERIFY2(scopedCache.activated(),
+                 qPrintable(QStringLiteral("测试缓存目录被拒: %1").arg(scopedCache.rejectReason())));
         scopedCache.clearTestCache();
 
         // componentId：测试使用的元器件标识或名称。
@@ -766,7 +794,6 @@ private slots:
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
         QCOMPARE(cache->loadModel3D(modelUuid, QStringLiteral("step")), stepData);
         QCOMPARE(cache->loadModel3D(modelUuid, QStringLiteral("obj")), objData);
-
     }
 
     // 验证预加载的有效 OBJ 会写入公共三维缓存。
@@ -787,7 +814,8 @@ private slots:
         // macOS 上 QTemporaryDir 给出经 /var→/private/var 符号链接的路径，
         // CacheSafety 拒绝含符号链接分量的目录——先规范化。
         ScopedCacheDir scopedCache(QFileInfo(cacheDir.path()).canonicalFilePath());
-        QVERIFY2(scopedCache.activated(), qPrintable(QStringLiteral("测试缓存目录被拒: %1").arg(scopedCache.rejectReason())));
+        QVERIFY2(scopedCache.activated(),
+                 qPrintable(QStringLiteral("测试缓存目录被拒: %1").arg(scopedCache.rejectReason())));
         scopedCache.clearTestCache();
 
         // componentId：测试使用的元器件标识或名称。
@@ -823,7 +851,6 @@ private slots:
         QCOMPARE(completedSpy.count(), 1);
         QVERIFY(completedSpy.at(0).at(1).toBool());
         QCOMPARE(cache->loadModel3D(modelUuid, QStringLiteral("obj")), objData);
-
     }
 
     // 验证缓存清空后已排队的三维导出任务不会重新写入旧模型。
@@ -844,7 +871,8 @@ private slots:
         // macOS 上 QTemporaryDir 给出经 /var→/private/var 符号链接的路径，
         // CacheSafety 拒绝含符号链接分量的目录——先规范化。
         ScopedCacheDir scopedCache(QFileInfo(cacheDir.path()).canonicalFilePath());
-        QVERIFY2(scopedCache.activated(), qPrintable(QStringLiteral("测试缓存目录被拒: %1").arg(scopedCache.rejectReason())));
+        QVERIFY2(scopedCache.activated(),
+                 qPrintable(QStringLiteral("测试缓存目录被拒: %1").arg(scopedCache.rejectReason())));
         scopedCache.clearTestCache();
 
         // componentId：测试使用的元器件标识或名称。
@@ -881,7 +909,6 @@ private slots:
         QCOMPARE(completedSpy.count(), 1);
         QVERIFY(completedSpy.at(0).at(1).toBool());
         QVERIFY(cache->loadModel3D(modelUuid, QStringLiteral("obj")).isEmpty());
-
     }
 
     // 验证预加载的有效 STEP 会被直接导出并写入公共三维缓存。
@@ -902,7 +929,8 @@ private slots:
         // macOS 上 QTemporaryDir 给出经 /var→/private/var 符号链接的路径，
         // CacheSafety 拒绝含符号链接分量的目录——先规范化。
         ScopedCacheDir scopedCache(QFileInfo(cacheDir.path()).canonicalFilePath());
-        QVERIFY2(scopedCache.activated(), qPrintable(QStringLiteral("测试缓存目录被拒: %1").arg(scopedCache.rejectReason())));
+        QVERIFY2(scopedCache.activated(),
+                 qPrintable(QStringLiteral("测试缓存目录被拒: %1").arg(scopedCache.rejectReason())));
         scopedCache.clearTestCache();
 
         // componentId：测试使用的元器件标识或名称。
@@ -936,7 +964,6 @@ private slots:
         QCOMPARE(completedSpy.count(), 1);
         QVERIFY(completedSpy.at(0).at(1).toBool());
         QCOMPARE(cache->loadModel3D(modelUuid, QStringLiteral("step")), stepData);
-
     }
 
     // 验证 Altium 封装提前失败时仍会结束对应的 3D 统计状态。
@@ -997,14 +1024,14 @@ private slots:
         // macOS 上 QTemporaryDir 给出经 /var→/private/var 符号链接的路径，
         // CacheSafety 拒绝含符号链接分量的目录——先规范化。
         ScopedCacheDir scopedCache(QFileInfo(cacheDir.path()).canonicalFilePath());
-        QVERIFY2(scopedCache.activated(), qPrintable(QStringLiteral("测试缓存目录被拒: %1").arg(scopedCache.rejectReason())));
+        QVERIFY2(scopedCache.activated(),
+                 qPrintable(QStringLiteral("测试缓存目录被拒: %1").arg(scopedCache.rejectReason())));
         scopedCache.clearTestCache();
 
         // sharedUuid：多个元件共用的三维模型标识。
         const QString sharedUuid = QStringLiteral("shared-step-model");
         // stepData：测试使用的文本或数据内容。
-        const QByteArray stepData =
-            QByteArrayLiteral("ISO-10303-21;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n");
+        const QByteArray stepData = QByteArrayLiteral("ISO-10303-21;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n");
         cache->saveModel3D(sharedUuid, stepData, QStringLiteral("step"));
         cache->saveModel3D(
             sharedUuid,
@@ -1015,9 +1042,11 @@ private slots:
 
         // cachedData：测试使用的文本或数据内容。
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
-        for (const QString& componentId : {QStringLiteral("C_DUP1"), QStringLiteral("C_DUP2"), QStringLiteral("C_DUP3")}) {
+        for (const QString& componentId :
+             {QStringLiteral("C_DUP1"), QStringLiteral("C_DUP2"), QStringLiteral("C_DUP3")}) {
             // component：测试使用的缓存或元器件对象。
-            auto component = makeFootprintComponent(componentId, QStringLiteral("R0603"), QStringLiteral("R0603_MODEL"));
+            auto component =
+                makeFootprintComponent(componentId, QStringLiteral("R0603"), QStringLiteral("R0603_MODEL"));
             // model：测试使用的配置值或状态。
             Model3DData model = component->footprintData()->model3D();
             model.setUuid(sharedUuid);
@@ -1047,13 +1076,11 @@ private slots:
 
         // reader：读回生成的 PcbLib 校验库记录数量。
         AltiumPcbLibReader reader;
-        QVERIFY2(reader.open(outputDir.filePath(QStringLiteral("MergeLib.PcbLib"))),
-                 qPrintable(reader.errorString()));
+        QVERIFY2(reader.open(outputDir.filePath(QStringLiteral("MergeLib.PcbLib"))), qPrintable(reader.errorString()));
         // components：测试使用的集合或列表。
         const QVector<AltiumPcbLibReader::ComponentInfo> components = reader.components();
         QCOMPARE(components.size(), 1);
         QCOMPARE(components.at(0).name, QStringLiteral("R0603"));
-
     }
 
     // 验证 Altium 同名但模型不同的重复封装仍会被重命名保留。
@@ -1073,18 +1100,22 @@ private slots:
         // macOS 上 QTemporaryDir 给出经 /var→/private/var 符号链接的路径，
         // CacheSafety 拒绝含符号链接分量的目录——先规范化。
         ScopedCacheDir scopedCache(QFileInfo(cacheDir.path()).canonicalFilePath());
-        QVERIFY2(scopedCache.activated(), qPrintable(QStringLiteral("测试缓存目录被拒: %1").arg(scopedCache.rejectReason())));
+        QVERIFY2(scopedCache.activated(),
+                 qPrintable(QStringLiteral("测试缓存目录被拒: %1").arg(scopedCache.rejectReason())));
         scopedCache.clearTestCache();
 
         const QByteArray wrlData = QByteArrayLiteral(
             "#VRML V2.0 utf8\n"
             "Shape { geometry IndexedFaceSet { coord Coordinate { point [0 0 0, 1 0 0, 0 1 0] } "
             "coordIndex [0 1 2 -1] } }\n");
-        cache->saveModel3D(QStringLiteral("model-a"), QByteArrayLiteral("ISO-10303-21;\nDATA;\nMODEL-A;\nENDSEC;\nEND-ISO-10303-21;\n"),
+        cache->saveModel3D(QStringLiteral("model-a"),
+                           QByteArrayLiteral("ISO-10303-21;\nDATA;\nMODEL-A;\nENDSEC;\nEND-ISO-10303-21;\n"),
                            QStringLiteral("step"));
-        cache->saveModel3D(QStringLiteral("model-b"), QByteArrayLiteral("ISO-10303-21;\nDATA;\nMODEL-B;\nENDSEC;\nEND-ISO-10303-21;\n"),
+        cache->saveModel3D(QStringLiteral("model-b"),
+                           QByteArrayLiteral("ISO-10303-21;\nDATA;\nMODEL-B;\nENDSEC;\nEND-ISO-10303-21;\n"),
                            QStringLiteral("step"));
-        cache->saveModel3D(QStringLiteral("model-c"), QByteArrayLiteral("ISO-10303-21;\nDATA;\nMODEL-C;\nENDSEC;\nEND-ISO-10303-21;\n"),
+        cache->saveModel3D(QStringLiteral("model-c"),
+                           QByteArrayLiteral("ISO-10303-21;\nDATA;\nMODEL-C;\nENDSEC;\nEND-ISO-10303-21;\n"),
                            QStringLiteral("step"));
         cache->saveModel3D(QStringLiteral("model-a"), wrlData, QStringLiteral("wrl"));
         cache->saveModel3D(QStringLiteral("model-b"), wrlData, QStringLiteral("wrl"));
@@ -1093,10 +1124,12 @@ private slots:
         // cachedData：测试使用的文本或数据内容。
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         const QStringList componentIds = {QStringLiteral("C_DUP1"), QStringLiteral("C_DUP2"), QStringLiteral("C_DUP3")};
-        const QStringList modelUuids = {QStringLiteral("model-a"), QStringLiteral("model-b"), QStringLiteral("model-c")};
+        const QStringList modelUuids = {
+            QStringLiteral("model-a"), QStringLiteral("model-b"), QStringLiteral("model-c")};
         for (int i = 0; i < componentIds.size(); ++i) {  // 当前元件索引。
             // component：测试使用的缓存或元器件对象。
-            auto component = makeFootprintComponent(componentIds.at(i), QStringLiteral("R0603"), QStringLiteral("R0603_MODEL"));
+            auto component =
+                makeFootprintComponent(componentIds.at(i), QStringLiteral("R0603"), QStringLiteral("R0603_MODEL"));
             // model：测试使用的配置值或状态。
             Model3DData model = component->footprintData()->model3D();
             model.setUuid(modelUuids.at(i));
@@ -1125,15 +1158,13 @@ private slots:
 
         // reader：读回生成的 PcbLib 校验重命名后的库记录。
         AltiumPcbLibReader reader;
-        QVERIFY2(reader.open(outputDir.filePath(QStringLiteral("RenameLib.PcbLib"))),
-                 qPrintable(reader.errorString()));
+        QVERIFY2(reader.open(outputDir.filePath(QStringLiteral("RenameLib.PcbLib"))), qPrintable(reader.errorString()));
         // components：测试使用的集合或列表。
         const QVector<AltiumPcbLibReader::ComponentInfo> components = reader.components();
         QCOMPARE(components.size(), 3);
         QCOMPARE(components.at(0).name, QStringLiteral("R0603"));
         QCOMPARE(components.at(1).name, QStringLiteral("R0603_C_DUP2"));
         QCOMPARE(components.at(2).name, QStringLiteral("R0603_C_DUP3"));
-
     }
 
     /**
@@ -1151,7 +1182,8 @@ private slots:
 
         ComponentCacheService* cache = ComponentCacheService::instance();
         ScopedCacheDir scopedCache(QFileInfo(cacheDir.path()).canonicalFilePath());
-        QVERIFY2(scopedCache.activated(), qPrintable(QStringLiteral("测试缓存目录被拒: %1").arg(scopedCache.rejectReason())));
+        QVERIFY2(scopedCache.activated(),
+                 qPrintable(QStringLiteral("测试缓存目录被拒: %1").arg(scopedCache.rejectReason())));
         scopedCache.clearTestCache();
         cache->saveModel3D(QStringLiteral("model-a"),
                            QByteArrayLiteral("ISO-10303-21;\nDATA;\nMODEL-A;\nENDSEC;\nEND-ISO-10303-21;\n"),
@@ -1169,8 +1201,8 @@ private slots:
 
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         // C_FP1：名 “R−1”（U+2212），model-a —— 首见，保留。
-        auto first = makeFootprintComponent(QStringLiteral("C_FP1"), QStringLiteral("R\u22121"),
-                                            QStringLiteral("R_MODEL"));
+        auto first =
+            makeFootprintComponent(QStringLiteral("C_FP1"), QStringLiteral("R\u22121"), QStringLiteral("R_MODEL"));
         {
             Model3DData model = first->footprintData()->model3D();
             model.setUuid(QStringLiteral("model-a"));
@@ -1181,8 +1213,7 @@ private slots:
         cachedData.insert(QStringLiteral("C_SYM1"),
                           makeSymbolComponent(QStringLiteral("C_SYM1"), QStringLiteral("SYM_ONLY")));
         // C_FP2：名 “R-1”（ASCII），model-a —— 与 C_FP1 折算同键+同校验和 → 合并。
-        auto second = makeFootprintComponent(QStringLiteral("C_FP2"), QStringLiteral("R-1"),
-                                             QStringLiteral("R_MODEL"));
+        auto second = makeFootprintComponent(QStringLiteral("C_FP2"), QStringLiteral("R-1"), QStringLiteral("R_MODEL"));
         {
             Model3DData model = second->footprintData()->model3D();
             model.setUuid(QStringLiteral("model-a"));
@@ -1190,8 +1221,7 @@ private slots:
         }
         cachedData.insert(QStringLiteral("C_FP2"), second);
         // C_FP3：名 “R-1”，model-b —— 同键异模型 → 改名必须带自己的编号。
-        auto third = makeFootprintComponent(QStringLiteral("C_FP3"), QStringLiteral("R-1"),
-                                            QStringLiteral("R_MODEL"));
+        auto third = makeFootprintComponent(QStringLiteral("C_FP3"), QStringLiteral("R-1"), QStringLiteral("R_MODEL"));
         {
             Model3DData model = third->footprintData()->model3D();
             model.setUuid(QStringLiteral("model-b"));
@@ -1210,9 +1240,9 @@ private slots:
         stage.setOptions(options);
 
         QSignalSpy completedSpy(&stage, &FootprintExportStage::completed);
-        stage.start({QStringLiteral("C_FP1"), QStringLiteral("C_SYM1"), QStringLiteral("C_FP2"),
-                     QStringLiteral("C_FP3")},
-                    cachedData);
+        stage.start(
+            {QStringLiteral("C_FP1"), QStringLiteral("C_SYM1"), QStringLiteral("C_FP2"), QStringLiteral("C_FP3")},
+            cachedData);
         QVERIFY2(completedSpy.wait(3000), "fold/dedup export should complete");
         // C_SYM1（无封装）按守卫计入 failed——正因如此它不进 collectedIds，
         // Altium 配置（needsFootprint=true）下两表天然对齐；本测试钉住的是
@@ -1234,6 +1264,81 @@ private slots:
         // 旧缺陷的特征输出（错位 id / 撞键未合并）。
         QVERIFY2(!names.contains(QStringLiteral("R-1_C_FP2")), names.join(',').toUtf8().constData());
         QVERIFY2(!names.contains(QStringLiteral("R-1_C_SYM1")), names.join(',').toUtf8().constData());
+    }
+
+    /**
+     * @brief 验证无 STEP 时同名异焊盘封装均保留，且两条符号分别引用正确的封装。
+     */
+    void altiumSameNameDifferentPadsKeepMatchingSymbolLinks() {
+        QTemporaryDir outputDir;  ///< 同时容纳两个库文件的隔离目录。
+        QVERIFY(outputDir.isValid());
+        QMap<QString, QSharedPointer<ComponentData>> data;  ///< 待导出的两种元器件。
+        const QStringList ids = {QStringLiteral("C_FP1"), QStringLiteral("C_FP2")};  ///< 封装变体的元器件编号。
+        for (int index = 0; index < ids.size(); ++index) {
+            const QString id = ids.at(index);  ///< 当前元器件编号。
+            const auto component = makeSymbolComponent(id, id);  ///< 与当前封装配对的符号。
+            const auto footprint =
+                makeFootprintComponent(id, QStringLiteral("SAME"))->footprintData();  ///< 原始同名封装。
+            for (int number = 1; number <= index + 1; ++number) {
+                FootprintPad pad{};  ///< 让不同封装具有不同电气连接的焊盘。
+                pad.number = QString::number(number);
+                pad.shape = QStringLiteral("RECT");
+                pad.centerX = number * 10;
+                pad.width = pad.height = 4;
+                pad.layerId = 1;
+                footprint->addPad(pad);
+            }
+            component->setFootprintData(footprint);
+            data.insert(id, component);
+        }
+
+        ExportOptions options;  ///< 两种库共用的 Altium 导出配置。
+        options.outputPath = outputDir.path();
+        options.libName = QStringLiteral("DistinctPads");
+        options.targetFormat = TargetEdaFormat::Altium;
+        options.exportFootprint = true;
+        options.exportModel3D = false;
+        options.overwriteExistingFiles = true;
+        FootprintExportStage footprints;  ///< 生成 PcbLib 的导出阶段。
+        footprints.setOptions(options);
+        QSignalSpy pcbComplete(&footprints, &FootprintExportStage::completed);  ///< 封装阶段结果。
+        footprints.start(ids, data);
+        QVERIFY(pcbComplete.wait(3000));
+        QCOMPARE(pcbComplete.first().at(0).toInt(), 2);
+
+        SymbolExportStage symbols;  ///< 生成 SchLib 的导出阶段。
+        symbols.setOptions(options);
+        QSignalSpy schComplete(&symbols, &SymbolExportStage::completed);  ///< 符号阶段结果。
+        symbols.start(ids, data);
+        QVERIFY(schComplete.wait(3000));
+        QCOMPARE(schComplete.first().at(0).toInt(), 2);
+
+        AltiumPcbLibReader pcb;  ///< 用于确认封装变体和焊盘数的读取器。
+        QVERIFY(pcb.open(outputDir.filePath(QStringLiteral("DistinctPads.PcbLib"))));
+        QCOMPARE(pcb.components().size(), 2);
+        AltiumSchLibReader sch;  ///< 用于读取实际写入的符号封装引用。
+        QVERIFY(sch.open(outputDir.filePath(QStringLiteral("DistinctPads.SchLib"))));
+        QCOMPARE(sch.components().size(), 2);
+        for (int index = 0; index < ids.size(); ++index) {
+            const QString expected =
+                index == 0 ? QStringLiteral("SAME") : QStringLiteral("SAME_C_FP2");  ///< 对应焊盘数的封装名称。
+            QVector<AltiumSchLibReader::Record> records;  ///< 当前符号的实际记录。
+            QVERIFY(sch.readComponentRecords(index, &records));
+            QString reference;  ///< 从 PCBLIB 实现记录读取的封装名称。
+            for (const auto& record : records) {
+                if (record.parameters.value(QStringLiteral("MODELTYPE")) == QStringLiteral("PCBLIB")) {
+                    reference = record.parameters.value(QStringLiteral("MODELNAME"));
+                }
+            }
+            QCOMPARE(reference, expected);
+            QVector<AltiumPcbLibReader::PrimitiveRecord> objects;  ///< 被引用封装的实际图元。
+            QVERIFY(pcb.readFootprintObjects(reference, &objects));
+            int padCount = 0;  ///< 被引用封装的焊盘数量。
+            for (const auto& object : objects) {
+                padCount += object.hasPadFields;
+            }
+            QCOMPARE(padCount, index + 1);
+        }
     }
 
     // 验证多个符号可以合并写入同一个符号库。

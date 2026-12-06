@@ -283,7 +283,9 @@ bool AltiumBinaryReader::readCStringParameterBlock(QMap<QString, QString>* param
  * @param params 用于接收参数键值表的输出指针
  * @return 解析成功时返回 true
  */
-bool AltiumBinaryReader::parseCStringParameterData(const QByteArray& data, QMap<QString, QString>* params, bool allowDuplicateKeys) {
+bool AltiumBinaryReader::parseCStringParameterData(const QByteArray& data,
+                                                   QMap<QString, QString>* params,
+                                                   bool allowDuplicateKeys) {
     if (params == nullptr)
         return fail(QStringLiteral("解析参数数据时输出指针为空"));
     params->clear();

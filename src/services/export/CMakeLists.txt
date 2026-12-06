@@ -30,6 +30,7 @@ set(EXPORT_HEADERS
 set(EXPORT_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/ExportTypeStage.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/SymbolExportStage.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/AltiumFootprintNames.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/FootprintExportStage.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Model3DExportStage.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/PreviewImagesExportStage.cpp

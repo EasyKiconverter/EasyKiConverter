@@ -18,6 +18,7 @@
 #include "EasyedaPinTypeMap.h"
 #include "GeometryNormalizer.h"
 #include "SymbolIR.h"
+#include "core/utils/SvgPathParser.h"
 #include "models/SymbolData.h"
 
 #include <QLineF>
@@ -120,60 +121,27 @@ inline SymbolComponentIR toSymbolIR(const SymbolData& data) {
                     pir.length = qAbs(len) * EASYEDA_PX_TO_MM;
             }
 
-            // 方向由 stub 路径几何推导：锚点是引脚尖端，stub 另一端是主体侧端点。
-            // 不同源的绘制方向不同（有的从锚点向主体内画，电容类从主体向锚点外画），
-            // rotation 字段也可能反转，因此只有几何推导可靠；解析失败时回退 rotation。
-            // EasyEDA 画布 Y 轴向下：Δy 正为视觉朝下，Δx 正为视觉朝右。
             pir.direction = EasyedaPinTypeMap::toPinDirection(pin.settings.rotation);
-            // SVG 允许逗号或空白分隔参数（`M 10,20`）——只认空白的旧正则会把
-            // `M x,y` 的 y 当缺失补 0，起点静默错位；若错位后仍离锚点 ≤1px，
-            // 方向就按错的几何算（比回退 rotation 更糟）。放宽为 [,空白] 分隔。
-            static const QRegularExpression stubCommand(
-                QStringLiteral("([MmLlHhVv])((?:[,\\s]*-?(?:\\d+\\.?\\d*|\\.\\d+)){1,2})"));  // stub 命令与数值。
-            static const QRegularExpression stubArgSeparator(QStringLiteral("[,\\s]+"));  // 参数分隔符。
-            QPointF stubStartPoint;  // stub 起始端点。
-            QPointF stubCursor;  // stub 当前端点。
-            bool hasStubStart = false;  // stub 起始端点是否解析成功。
-            auto stubIterator = stubCommand.globalMatch(pathStr);
-            while (stubIterator.hasNext()) {
-                const QRegularExpressionMatch match = stubIterator.next();
-                const QChar command = match.captured(1).at(0);  // stub 命令字母。
-                const bool relative = command.isLower();  // 命令是否为相对坐标。
-                const QStringList stubArgs =
-                    match.captured(2).trimmed().split(stubArgSeparator, Qt::SkipEmptyParts);  // stub 数值参数。
-                double arg1 = stubArgs.value(0).toDouble();  // 第一个数值参数。
-                double arg2 = stubArgs.size() > 1 ? stubArgs.value(1).toDouble() : 0.0;  // 第二个数值参数（M/L 使用）。
-                if (command == QLatin1Char('M') || command == QLatin1Char('m')) {
-                    stubCursor = relative && hasStubStart ? QPointF(stubCursor.x() + arg1, stubCursor.y() + arg2)
-                                                          : QPointF(arg1, arg2);
-                    stubStartPoint = stubCursor;
-                    hasStubStart = true;
-                } else if (command == QLatin1Char('L') || command == QLatin1Char('l')) {
-                    stubCursor = relative ? QPointF(stubCursor.x() + arg1, stubCursor.y() + arg2) : QPointF(arg1, arg2);
-                } else if (command == QLatin1Char('H')) {
-                    stubCursor.setX(arg1);
-                } else if (command == QLatin1Char('h')) {
-                    stubCursor.setX(stubCursor.x() + arg1);
-                } else if (command == QLatin1Char('V')) {
-                    stubCursor.setY(arg1);
-                } else if (command == QLatin1Char('v')) {
-                    stubCursor.setY(stubCursor.y() + arg1);
-                }
-            }
-            if (hasStubStart && stubStartPoint != stubCursor) {
-                const QPointF anchor(pin.settings.posX, pin.settings.posY);  // 引脚锚点（尖端）。
-                const double startDistance = QLineF(stubStartPoint, anchor).length();  // 起始端到锚点的距离。
-                const double endDistance = QLineF(stubCursor, anchor).length();  // 末端到锚点的距离。
-                // 真实符号的锚点与 stub 某一端重合；夹具等无关 stub 回退 rotation。
-                if (std::min(startDistance, endDistance) <= 1.0) {
-                    const bool startIsTip = startDistance <= endDistance;  // 起始端是否为尖端。
-                    const QPointF tip = startIsTip ? stubStartPoint : stubCursor;  // 尖端端点。
-                    const QPointF body = startIsTip ? stubCursor : stubStartPoint;  // 主体侧端点。
-                    const QPointF delta = tip - body;  // 主体侧指向尖端的向量。
-                    if (std::abs(delta.x()) >= std::abs(delta.y()))
-                        pir.direction = delta.x() >= 0.0 ? PinDirection::Right : PinDirection::Left;
-                    else
-                        pir.direction = delta.y() >= 0.0 ? PinDirection::Down : PinDirection::Up;
+            // 只用与连接锚点相接的单条水平或垂直线推导引脚几何。
+            const QList<SvgPathSegment> stub = SvgPathParser::parseSegments(pathStr);  ///< 引脚图线的 SVG 段。
+            if (stub.size() == 1 && stub.first().type == SvgPathSegment::Type::Line) {
+                const QPointF anchor(pin.settings.posX, pin.settings.posY);  ///< EasyEDA 引脚连接点。
+                const QPointF start = stub.first().start;  ///< 图线起点。
+                const QPointF end = stub.first().end;  ///< 图线终点。
+                const double startDistance = QLineF(anchor, start).length();  ///< 起点到连接点的距离。
+                const double endDistance = QLineF(anchor, end).length();  ///< 终点到连接点的距离。
+                constexpr double endpointTolerance = 0.01;  ///< 锚点与 SVG 坐标的舍入容差（像素）。
+                const bool startIsTip = startDistance <= endpointTolerance;  ///< 起点是否为连接端。
+                const bool endIsTip = endDistance <= endpointTolerance;  ///< 终点是否为连接端。
+                if (startIsTip != endIsTip) {
+                    const QPointF delta = anchor - (startIsTip ? end : start);  ///< 主体端指向连接端的向量。
+                    if (std::abs(delta.y()) <= endpointTolerance) {
+                        pir.direction = delta.x() > 0.0 ? PinDirection::Right : PinDirection::Left;
+                        pir.length = std::abs(delta.x()) * EASYEDA_PX_TO_MM;
+                    } else if (std::abs(delta.x()) <= endpointTolerance) {
+                        pir.direction = delta.y() > 0.0 ? PinDirection::Down : PinDirection::Up;
+                        pir.length = std::abs(delta.y()) * EASYEDA_PX_TO_MM;
+                    }
                 }
             }
             pir.electricalType = EasyedaPinTypeMap::toPinElectricalType(static_cast<int>(pin.settings.type));
@@ -421,58 +389,13 @@ inline SymbolComponentIR toSymbolIR(const SymbolData& data) {
             // 多部件符号中每个部件自带逻辑原点（EasyEDA head 坐标，即该部件图形的
             // 锚点）。引脚与图形必须使用同一原点折算：部件图形围绕原点居中，
             // 引脚热点对准图形边缘，两者分别折算会产生部件内部错位。
-            const double gox = part.originX;  // 当前部件统一折算原点 X。
-            const double goy = part.originY;  // 当前部件统一折算原点 Y。
-
-            // 缺少逻辑原点（未设置 head 坐标）的部件回退到几何边界框原点，
-            // 保证坐标从 0 起算；图形仍按显式原点折算，保持兼容格式。
-            double pox = gox;  // 当前部件引脚折算原点 X。
-            double poy = goy;  // 当前部件引脚折算原点 Y。
-            if (!std::isfinite(pox) || !std::isfinite(poy) || (pox == 0.0 && poy == 0.0)) {
-                double minX = pox;  // 引脚/图形边界最小 X。
-                double minY = poy;  // 引脚/图形边界最小 Y。
-                for (const auto& pin : part.pins) {
-                    minX = qMin(minX, pin.settings.posX);
-                    minY = qMin(minY, pin.settings.posY);
-                }
-                for (const auto& rect : part.rectangles) {
-                    minX = qMin(minX, rect.posX);
-                    minY = qMin(minY, rect.posY);
-                }
-                for (const auto& circle : part.circles) {
-                    minX = qMin(minX, circle.centerX - circle.radius);
-                    minY = qMin(minY, circle.centerY - circle.radius);
-                }
-                for (const auto& pg : part.polygons) {
-                    QStringList pts = pg.points.split(" ");  // 多边形原始坐标字段。
-                    pts.removeAll("");
-                    for (int i = 0; i + 1 < pts.size(); i += 2) {
-                        minX = qMin(minX, pts[i].toDouble());
-                        minY = qMin(minY, pts[i + 1].toDouble());
-                    }
-                }
-                for (const auto& pl : part.polylines) {
-                    QStringList pts = pl.points.split(" ");  // 折线原始坐标字段。
-                    pts.removeAll("");
-                    for (int i = 0; i + 1 < pts.size(); i += 2) {
-                        minX = qMin(minX, pts[i].toDouble());
-                        minY = qMin(minY, pts[i + 1].toDouble());
-                    }
-                }
-                for (const auto& text : part.texts) {
-                    minX = qMin(minX, text.posX);
-                    minY = qMin(minY, text.posY);
-                }
-                if (minX < 1e30)
-                    pox = minX;
-                if (minY < 1e30)
-                    poy = minY;
-            }
+            const double gox = std::isfinite(part.originX) ? part.originX : 0.0;  // 当前部件统一折算原点 X。
+            const double goy = std::isfinite(part.originY) ? part.originY : 0.0;  // 当前部件统一折算原点 Y。
 
             const int irPartIndex = part.commonToAllParts ? -1 : partIdx;  // IR 中的部件索引。
 
             // 引脚与图形共用同一折算原点；公共部件进入 Part Zero。
-            convertPins(part.pins, pox, poy, partIdx, part.commonToAllParts);
+            convertPins(part.pins, gox, goy, partIdx, part.commonToAllParts);
             // 图形按部件显式原点折算；有逻辑原点时引脚与其共用同一原点。
             convertRectangles(part.rectangles, gox, goy, irPartIndex);
             convertCircles(part.circles, gox, goy, irPartIndex);

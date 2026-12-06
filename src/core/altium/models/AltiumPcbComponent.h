@@ -106,6 +106,8 @@ struct AltiumPcbRegion {
     QList<QList<QPointF>> holes;  ///< 孔洞轮廓
     uint8_t layer = 1;  ///< 区域所在层。
     bool isBoardCutout = false;  ///< 是否为板框切割区域。
+    bool isKeepOut = false;  ///< 是否为布线禁止区。
+    bool isLocked = false;  ///< 是否锁定区域编辑。
     int kind = 0;  ///< 区域类型编码。
     QString v7LayerName;  ///< V7 层名称（如 "MECHANICAL1", "TOP"）
     QString net;  ///< 网络名称

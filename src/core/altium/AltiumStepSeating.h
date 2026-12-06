@@ -41,12 +41,15 @@ struct AltiumModelFrame {
     double c = 0.0;  ///< M[1][0]。
     double d = 1.0;  ///< M[1][1]。
     bool mirrored = false;  ///< det(M) < 0（绕 X 或 Y 轴 180° 翻转所致）。
+    double zx = 0.0;  ///< STEP X 对旋转后高度的贡献。
+    double zy = 0.0;  ///< STEP Y 对旋转后高度的贡献。
+    double zz = 1.0;  ///< STEP Z 对旋转后高度的贡献。
     bool exact = true;  ///< 2×2 块完整表达投影（rotX/rotY 均为 180° 整数倍）；
-                        ///< false 时平面比较（seating、XY 对位、端子自检）不适用。
+        ///< false 时平面比较（seating、XY 对位、端子自检）不适用。
 
-    QPointF toRender(const QPointF& point) const;    ///< STEP 坐标 → 渲染平面坐标。
-    QPointF toStep(const QPointF& point) const;      ///< 渲染平面坐标 → STEP 坐标。
-    double angleToStep(double renderDeg) const;      ///< 方向角逆投影（度 → 度）。
+    QPointF toRender(const QPointF& point) const;  ///< STEP 坐标 → 渲染平面坐标。
+    QPointF toStep(const QPointF& point) const;  ///< 渲染平面坐标 → STEP 坐标。
+    double angleToStep(double renderDeg) const;  ///< 方向角逆投影（度 → 度）。
 };
 
 /**
@@ -58,7 +61,7 @@ struct AltiumSeatingHole {
      */
     enum class Shape {
         Circle,  ///< 圆孔。
-        Slot,    ///< 槽孔（胶囊形：线段 + 两端半圆）。
+        Slot,  ///< 槽孔（胶囊形：线段 + 两端半圆）。
         Square,  ///< 方孔。
     };
 
@@ -81,10 +84,10 @@ struct AltiumSeatingResult {
  * @brief SMD 焊盘矩形（Altium 渲染坐标系，毫米）。
  */
 struct AltiumSmdPadRect {
-    QPointF center;      ///< 焊盘中心。
+    QPointF center;  ///< 焊盘中心。
     double halfX = 0.0;  ///< 焊盘局部 X 向半宽。
     double halfY = 0.0;  ///< 焊盘局部 Y 向半宽。
-    double rotDeg = 0.0; ///< 焊盘旋转角（渲染系，度，逆时针）。
+    double rotDeg = 0.0;  ///< 焊盘旋转角（渲染系，度，逆时针）。
     bool round = false;  ///< 圆形焊盘（半径 = halfX，忽略旋转角）。
 };
 
@@ -92,12 +95,12 @@ struct AltiumSmdPadRect {
  * @brief SMD「端子 ↔ 焊盘」自检结果（只报告，不改变放置）。
  */
 struct AltiumSmdTerminalCheck {
-    bool skipped = false;         ///< 接触带太稀疏，无法可信判定（如球栅切点）。
-    std::size_t padsTotal = 0;    ///< 参与判定的焊盘数。
+    bool skipped = false;  ///< 接触带太稀疏，无法可信判定（如球栅切点）。
+    std::size_t padsTotal = 0;  ///< 参与判定的焊盘数。
     std::size_t padsTouched = 0;  ///< 当前朝向下被接触带触及的焊盘数。
-    int altDeg = 0;               ///< 最优替代轴向朝向 ΔROTZ（90/180/270）；无更优为 0。
-    std::size_t altTouched = 0;   ///< 替代朝向下的触及数。
-    int altVariants = 0;          ///< 达到该触及数的替代朝向个数；>1 意味着朝向不唯一。
+    int altDeg = 0;  ///< 最优替代轴向朝向 ΔROTZ（90/180/270）；无更优为 0。
+    std::size_t altTouched = 0;  ///< 替代朝向下的触及数。
+    int altVariants = 0;  ///< 达到该触及数的替代朝向个数；>1 意味着朝向不唯一。
 };
 
 /**
@@ -112,9 +115,9 @@ struct AltiumXYAlign {
     std::size_t holesFilled = 0;  ///< 最终放置下有脚穿过的钻孔数。
     std::size_t bestPairs = 0;  ///< 择优候选的匹配对数（平移门之前）：两轮比的是它，
     std::size_t bestTight = 0;  ///< 其中轴心真重合的对数——门被打回后仍代表本轮识别
-                                ///< 出的图案质量，否则“被拒的那轮”看起来一无所获。
-    bool chordRound = false;    ///< 最终结果来自“实心+弦”轮（两点弦是假设的直径，
-                                ///< legsTotal 因此可能虚高——读告警时需要这个上下文）。
+        ///< 出的图案质量，否则“被拒的那轮”看起来一无所获。
+    bool chordRound = false;  ///< 最终结果来自“实心+弦”轮（两点弦是假设的直径，
+        ///< legsTotal 因此可能虚高——读告警时需要这个上下文）。
     QString warning;  ///< 未完全对齐时的逐脚/逐孔说明（含候选平移超 8mm 等）；完全对齐时为空。
 };
 

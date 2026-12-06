@@ -43,13 +43,13 @@
       (fill (type none))
     )
     (pin unspecified line
-      (at 0.00 -5.08 180)
+      (at 0.00 -5.08 90)
       (length 3.56)
       (name "~" (effects (font (size 1.27 1.27) (thickness 0) )))
       (number "1" (effects (font (size 1.27 1.27) (thickness 0) )))
     )
     (pin unspecified line
-      (at 0.00 5.08 0)
+      (at 0.00 5.08 270)
       (length 3.56)
       (name "~" (effects (font (size 1.27 1.27) (thickness 0) )))
       (number "2" (effects (font (size 1.27 1.27) (thickness 0) )))

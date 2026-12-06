@@ -310,7 +310,8 @@ bool parseComponentBodyFields(const QByteArray& payload, AltiumPcbLibReader::Com
     quint16 flags = 0;  // 元件体公共标志。
     return readCommonPrimitiveHeader(reader, &layer, &flags) && reader.readUInt32(&fields->reserved) &&
            reader.readUInt8(&fields->reservedByte) &&
-           reader.readCStringParameterBlock(&fields->parameters, true) &&  // Altium 按规范顺序重复键（ARCRESOLUTION），读取时容忍。
+           reader.readCStringParameterBlock(&fields->parameters,
+                                            true) &&  // Altium 按规范顺序重复键（ARCRESOLUTION），读取时容忍。
            readVertexList(reader, &fields->outline);
 }
 

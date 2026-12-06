@@ -1,11 +1,13 @@
 #include "SymbolExportStage.h"
 
+#include "AltiumFootprintNames.h"
 #include "DebugExportHelper.h"
 #include "KiCadLibraryTableManager.h"
 #include "core/ExporterFactory.h"
 #include "core/horizon/HorizonPoolIntegration.h"
 #include "core/ir/SymbolDataConverter.h"
 #include "models/ComponentData.h"
+#include "services/CadDataLoader.h"
 
 #include <QDateTime>
 #include <QDebug>
@@ -121,6 +123,13 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
     qDebug() << "SymbolExportStage: Starting library export in worker thread for" << componentIds.size()
              << "components";
 
+    const bool altium = m_options.targetFormat == TargetEdaFormat::Altium;  ///< 是否输出 SchLib。
+    QMap<QString, QString> footprintNames = m_altiumFootprintNames;  ///< 组合导出时与 PcbLib 共用的名称。
+    if (altium && footprintNames.isEmpty() && (m_options.exportFootprint || m_options.exportModel3D)) {
+        // 独立调用阶段时仍使用与 PcbLib 相同的分配规则。
+        footprintNames = altiumFootprintNames(componentIds, cachedData, m_options.needsEmbeddedModel3DStep());
+    }
+    QHash<QString, SymbolInfo> catalogInfo;  ///< 当前批次已查询的 LCSC 元数据。
     QList<SymbolData> symbolList;  ///< 已收集的符号数据列表。
     QStringList collectedIds;  ///< 已成功收集符号的元器件编号。
     QStringList failedIds;  ///< 收集或导出失败的元器件编号。
@@ -188,7 +197,22 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
             continue;
         }
 
-        symbolList.append(*data->symbolData());
+        SymbolData symbol = *data->symbolData();  ///< 当前输出的符号副本。
+        if (altium && !symbol.isMultiPart() && symbol.pins().size() == 2 && symbol.info().tags.isEmpty()) {
+            if (!catalogInfo.contains(componentId)) {
+                SymbolInfo info = symbol.info();  ///< 待从 LCSC 补充的符号元数据。
+                CadDataLoader::enrichAltiumSymbol(info, componentId);
+                catalogInfo.insert(componentId, info);
+            }
+            symbol.setInfo(catalogInfo.value(componentId));
+        }
+        const QString footprintName = footprintNames.value(componentId);  ///< 当前符号对应的最终封装名称。
+        if (!footprintName.isEmpty()) {
+            SymbolInfo info = symbol.info();  ///< 包含最终封装引用的符号元数据。
+            info.package = footprintName;
+            symbol.setInfo(info);
+        }
+        symbolList.append(symbol);
         collectedIds.append(componentId);
         successCount++;
 

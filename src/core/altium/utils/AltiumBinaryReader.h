@@ -112,7 +112,9 @@ public:
      *        按规范顺序重复写入 ARCRESOLUTION 等键，读取时保留首次值）
      * @details 自动应用 `%UTF8%KEY=VALUE` 对应的 UTF-8 值覆盖 ANSI 值。
      */
-    bool parseCStringParameterData(const QByteArray& data, QMap<QString, QString>* params, bool allowDuplicateKeys = false);
+    bool parseCStringParameterData(const QByteArray& data,
+                                   QMap<QString, QString>* params,
+                                   bool allowDuplicateKeys = false);
 
     /**
      * @brief 获取当前读取位置

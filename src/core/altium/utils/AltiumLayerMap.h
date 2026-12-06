@@ -182,13 +182,7 @@ inline int fromLayerTypeToAltium(IR::LayerType layer) {
         case IR::LayerType::EdgeCuts:
             return 57;  // Mechanical 1 (library body outline)
         case IR::LayerType::KeepOut:
-            // 封装路径中该类的唯一来源是「元件体轮廓」（EasyEDA SOLIDREGION 层
-            // 99），而这类区域在 convertFootprint 的最后一步已从输出删除（Altium
-            // 用 ComponentBody 记录表达本体）——所以封装的**区域**图元不会到达
-            // 这里。其余图元类型（走线/圆弧/填充/文本）若带源层 99 仍会映射到
-            // 56：层语义由导入器决定，映射本身保持诚实。真正的 keep-out 就是
-            // Keep-Out (56)，不是 57（机械层，对禁布区无意义），也不是
-            // ISBOARDCUTOUT（板切割）。
+            // 全铜层禁止区使用专用禁止层，区域写入器另行设置禁止图元标志。
             return 56;  // Keep-Out
         case IR::LayerType::TopAssembly:
             return 69;  // Mechanical 13 = Top Assembly

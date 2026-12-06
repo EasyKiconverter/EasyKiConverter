@@ -151,9 +151,9 @@ private slots:
     }
 
     /**
-     * @brief 验证 LCSC 页面 JSON-LD 英文描述被注入到解析结果的 description。
+     * @brief 验证共享 CAD 加载保留来源描述，Altium 可单独补充目录描述。
      */
-    void fetchAndParseCadDataInjectsLcscEnglishDescription() {  // mock：测试用模拟对象。
+    void altiumCatalogDescriptionDoesNotChangeCadData() {  // mock：测试用模拟对象。
         MockNetworkClient mock;
         // componentId：测试使用的元器件标识或名称。
         const QString componentId = QStringLiteral("C23186");
@@ -170,13 +170,17 @@ private slots:
 
         QVERIFY(result.success);
         QCOMPARE(result.parsed.componentData.symbolData()->info().description,
+                 readCadFixture(QStringLiteral("cad_basic")).value(QStringLiteral("description")).toString());
+        SymbolInfo info;  ///< 缺少目录描述的 Altium 符号元数据。
+        CadDataLoader::enrichAltiumSymbol(info, componentId, &mock);
+        QCOMPARE(info.description,
                  QStringLiteral("10kΩ 63mW Thick Film Resistor ±1% 0402 Chip Resistor - Surface Mount RoHS"));
     }
 
     /**
      * @brief 验证 EasyEDA 分类缺失时 LCSC 页面 category 被注入为 tags。
      */
-    void fetchAndParseCadDataInjectsLcscCategoryTags() {
+    void altiumCatalogFillsMissingCategoryTags() {
         // mock：测试用模拟对象。
         MockNetworkClient mock;
         // componentId：测试使用的元器件标识或名称。
@@ -195,14 +199,16 @@ private slots:
         const CadFetchTaskResult result = CadDataLoader::fetchAndParseCadData(componentId, &mock);
 
         QVERIFY(result.success);
-        QCOMPARE(result.parsed.componentData.symbolData()->info().tags,
-                 QStringList({QStringLiteral("Inductors"), QStringLiteral("Fixed Inductors")}));
+        QVERIFY(result.parsed.componentData.symbolData()->info().tags.isEmpty());
+        SymbolInfo info = result.parsed.componentData.symbolData()->info();  ///< 缺少分类的符号元数据。
+        CadDataLoader::enrichAltiumSymbol(info, componentId, &mock);
+        QCOMPARE(info.tags, QStringList({QStringLiteral("Inductors"), QStringLiteral("Fixed Inductors")}));
     }
 
     /**
      * @brief 验证 LCSC 页面获取失败不影响 CAD 数据解析主流程。
      */
-    void fetchAndParseCadDataSurvivesMissingProductPage() {
+    void altiumCatalogSurvivesMissingProductPage() {
         // mock：测试用模拟对象（未注册 LCSC 页面响应）。
         MockNetworkClient mock;
         // componentId：测试使用的元器件标识或名称。
@@ -215,6 +221,11 @@ private slots:
 
         QVERIFY(result.success);
         QVERIFY(result.parsed.componentData.symbolData());
+        SymbolInfo info;  ///< 没有可补充目录信息的符号元数据。
+        info.description = QStringLiteral("CAD description");
+        CadDataLoader::enrichAltiumSymbol(info, componentId, &mock);
+        QCOMPARE(info.description, QStringLiteral("CAD description"));
+        QVERIFY(info.tags.isEmpty());
     }
 
 private:

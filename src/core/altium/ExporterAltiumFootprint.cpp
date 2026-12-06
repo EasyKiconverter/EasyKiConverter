@@ -7,12 +7,14 @@
 #include "utils/AltiumLayerMap.h"
 #include "utils/AltiumWriterUtils.h"
 
+#include <QDebug>
 #include <QFile>
 #include <QFileInfo>
-#include <QDebug>
 #include <QRegularExpression>
+
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace EasyKiConverter {
 
@@ -24,31 +26,39 @@ QByteArray ExporterAltiumFootprint::normalizeStepHeader(const QByteArray& step) 
     if (dataStart < 0) {
         return step;
     }
-    QString header = QString::fromLatin1(step.left(dataStart));
+    QString header = QString::fromLatin1(step.left(dataStart));  ///< DATA 段之前的 STEP 头部。
     const QByteArray tail = step.mid(dataStart);
+    static const QRegularExpression schemaRe(QStringLiteral(
+        "FILE_SCHEMA\\s*\\(\\s*\\(\\s*'AUTOMOTIVE_DESIGN'\\s*\\)\\s*\\)\\s*;?"));  ///< EasyEDA 裸 AP214 声明。
+    const auto schema = schemaRe.match(header);  ///< 允许规范化的 schema 记录。
+    if (!schema.hasMatch()) {
+        return step;
+    }
+    header.replace(schema.capturedStart(),
+                   schema.capturedLength(),
+                   QStringLiteral("FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));"));
     // implementation_level：'1' → '2;1'，description 组原样保留。
     static const QRegularExpression descRe(
         QStringLiteral("FILE_DESCRIPTION\\s*\\(\\s*(\\([^)]*\\))\\s*,\\s*'([^']*)'\\s*\\)\\s*;?"));
     auto descIt = descRe.match(header);
     if (descIt.hasMatch() && descIt.captured(2) == QStringLiteral("1")) {
-        header.replace(descIt.capturedStart(), descIt.capturedLength(),
+        header.replace(descIt.capturedStart(),
+                       descIt.capturedLength(),
                        QStringLiteral("FILE_DESCRIPTION(\n/* description */ %1,\n/* implementation_level */ '2;1');")
                            .arg(descIt.captured(1)));
     }
-    // FILE_SCHEMA：裸 'AUTOMOTIVE_DESIGN' → 完整 AP214 标识符（多元素 tuple 不动，
-    // 那些声明已自带规范信息）。
-    static const QRegularExpression schemaRe(
-        QStringLiteral("FILE_SCHEMA\\s*\\(\\s*\\(\\s*'([^']*)'\\s*\\)\\s*\\)\\s*;?"));
-    auto schemaIt = schemaRe.match(header);
-    if (schemaIt.hasMatch() && !schemaIt.captured(1).contains(QLatin1Char('{'))) {
-        header.replace(schemaIt.capturedStart(), schemaIt.capturedLength(),
-                       QStringLiteral("FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));"));
-    }
-    return header.toUtf8() + tail;
+    return header.toLatin1() + tail;
 }
 
-static bool stepVertexBounds(const QByteArray& step, double* minX, double* maxX, double* minY, double* maxY,
-                             double* minZ, double* maxZ, double* legCenterX = nullptr, double* legCenterY = nullptr);
+static bool stepVertexBounds(const QByteArray& step,
+                             double* minX,
+                             double* maxX,
+                             double* minY,
+                             double* maxY,
+                             double* minZ,
+                             double* maxZ,
+                             double* legCenterX = nullptr,
+                             double* legCenterY = nullptr);
 
 namespace {
 
@@ -112,7 +122,7 @@ bool ExporterAltiumFootprint::exportFootprint(const IR::FootprintComponentIR& fo
     QList<AltiumPcbComponent> components;  // 待写入单个封装文件的组件列表。
     components.append(convertFootprint(footprint, model3DPath));
     bool ok = m_writer.write(components, filePath);  // PcbLib 写入结果。
-    m_diagnostics = m_writer.diagnostics();
+    m_diagnostics.append(m_writer.diagnostics());
     if (!ok) {
         qWarning() << "ExporterAltiumFootprint: Failed to write footprint to" << filePath;
     }
@@ -148,7 +158,7 @@ bool ExporterAltiumFootprint::exportFootprintLibrary(const QList<IR::FootprintCo
         components.append(convertFootprint(fp));
     }
     bool ok = m_writer.write(components, filePath, libName);  // PcbLib 写入结果。
-    m_diagnostics = m_writer.diagnostics();
+    m_diagnostics.append(m_writer.diagnostics());
     if (!ok) {
         qWarning() << "ExporterAltiumFootprint: Failed to write footprint library to" << filePath;
     }
@@ -221,25 +231,11 @@ AltiumPcbComponent ExporterAltiumFootprint::convertFootprint(const IR::Footprint
         component.texts.append(convertText(text));
     }
 
-    // 转换区域。IR 的 KeepOut 类区域在封装路径只有一个来源：EasyEDA SOLIDREGION
-    // 层 99，即「元件体轮廓」（通常每件封装一块，个别元件被源数据拆成几块；尺寸
-    // 等于型号里的 L×W 本体、不含引脚，故小于含引脚的 STEP 模型包围盒）。
-    //
-    // 这个多边形**不写入** Altium 封装：Altium 用单独的 ComponentBody 记录
-    // (ObjectID=12) 表达元件本体，本导出器已按 STEP 顶点包围盒生成该记录——
-    // 多边形只是它在源作者坐标系下的副本。写入它曾两次有害：作为 Keep-Out +
-    // ISBOARDCUTOUT=TRUE 时它把本体从板上减掉；迁到 Mechanical 13 后仍是
-    // ComponentBody 之上的多余轮廓。
-    //
-    // 但几何参与必须保留：封装包围盒（placeBounds、padOffset 与 centerComponent
-    // 的居中）按全部图元计算，含这个轮廓。从计算中移除它就会移动封装原点与
-    // 既有焊盘位置。因此它照常转换、参与全部计算，只在输出组件的最后一步删除
-    // （见 bodyOutlineIndices）。
-    // 封装级的真实挖空另有通道：EasyEDA HOLE 记录 → 机械孔 → 带孔焊盘。
-    QList<int> bodyOutlineIndices;  // 元件体轮廓在 component.regions 中的下标。
+    // 保留原始区域。EasyEDA 的 99 层无法可靠区分外形与禁布，按 IR 的禁止区语义输出并报告。
     for (const IR::FootprintRegionIR& region : data.regions) {
-        if (region.isKeepOut || region.layer == IR::LayerType::KeepOut) {
-            bodyOutlineIndices.append(component.regions.size());
+        if (region.ambiguousKeepOut) {
+            m_diagnostics.append(
+                QStringLiteral("封装 %1 的 EasyEDA 99 层区域语义不明确，已按禁止区保留").arg(data.name));
         }
         component.regions.append(convertSolidRegion(region));
     }
@@ -260,8 +256,7 @@ AltiumPcbComponent ExporterAltiumFootprint::convertFootprint(const IR::Footprint
     QByteArray stepData;  // 待嵌入的 STEP 文件数据。
     QString modelName;  // 3D 模型显示名称。
     // 图元包围盒中心（镜像前的原始坐标），用于把模型放置换算为相对封装中心的偏移。
-    const AltiumFootprintBounds placeBounds =
-        AltiumFootprintGeometryNormalizer::computeBounds(component, false);
+    const AltiumFootprintBounds placeBounds = AltiumFootprintGeometryNormalizer::computeBounds(component, false);
     const double centerRawX = placeBounds.valid ? (placeBounds.minX + placeBounds.maxX) / 2.0 : 0.0;
     const double centerRawY = placeBounds.valid ? (placeBounds.minY + placeBounds.maxY) / 2.0 : 0.0;
     // 焊盘铜面 AABB 中心（毫米，画布坐标）：3D 模型应对齐到铜面中心而非位置点
@@ -281,7 +276,10 @@ AltiumPcbComponent ExporterAltiumFootprint::convertFootprint(const IR::Footprint
         const double y0 = pad.position.y() - ey;
         const double y1 = pad.position.y() + ey;
         if (!padsValid) {
-            padMinX = x0; padMaxX = x1; padMinY = y0; padMaxY = y1;
+            padMinX = x0;
+            padMaxX = x1;
+            padMinY = y0;
+            padMaxY = y1;
             padsValid = true;
         } else {
             padMinX = qMin(padMinX, x0);
@@ -298,7 +296,8 @@ AltiumPcbComponent ExporterAltiumFootprint::convertFootprint(const IR::Footprint
     // 焊盘中心补偿不适用。脚图案与孔图案的整体错位由 seating 阶段的 computeXYDelta
     // 按孔位脚组质心精确补偿（最终放置 = 各孔 − 对应脚质心）。
     bool hasThroughHolePad = false;  // 是否含通孔焊盘或机械孔。
-    double mountHoleMinX = 0.0, mountHoleMaxX = 0.0, mountHoleMinY = 0.0, mountHoleMaxY = 0.0;  // 安装孔包围盒（画布绝对毫米）。
+    double mountHoleMinX = 0.0, mountHoleMaxX = 0.0, mountHoleMinY = 0.0,
+           mountHoleMaxY = 0.0;  // 安装孔包围盒（画布绝对毫米）。
     double mountHoleMaxDrill = 0.0;  // 最大钻孔直径（毫米），安装孔判定。
     for (const IR::FootprintPadIR& pad : data.pads) {
         if (pad.holeSize > 0.2) {
@@ -336,21 +335,21 @@ AltiumPcbComponent ExporterAltiumFootprint::convertFootprint(const IR::Footprint
     }
     constexpr double rawUnitsPerMm = 10000.0 / 0.0254;  // 原始单位/毫米。
     // 安装孔中心相对图元包围盒中心（画布坐标）；Altium Y 镜像后为 (dx, -dy)。
-    const double mountHoleRelX = mountHoleMaxDrill > 0.2 ? (mountHoleMinX + mountHoleMaxX) / 2.0 - centerRawX / rawUnitsPerMm : 0.0;
-    const double mountHoleRelY = mountHoleMaxDrill > 0.2 ? (mountHoleMinY + mountHoleMaxY) / 2.0 - centerRawY / rawUnitsPerMm : 0.0;
+    const double mountHoleRelX =
+        mountHoleMaxDrill > 0.2 ? (mountHoleMinX + mountHoleMaxX) / 2.0 - centerRawX / rawUnitsPerMm : 0.0;
+    const double mountHoleRelY =
+        mountHoleMaxDrill > 0.2 ? (mountHoleMinY + mountHoleMaxY) / 2.0 - centerRawY / rawUnitsPerMm : 0.0;
     // 焊盘中心相对图元中心的偏移仅在小于阈值时补偿：超过阈值的封装（连接器安装脚、
     // 不对称引脚排等）的焊盘包围盒中心远离本体，按 KiCad 语义直接以网格中心对齐原点。
     constexpr double padCenterCompensationLimitMm = 0.6;  // 毫米；焊盘中心补偿上限。
-    const double padOffsetX = hasThroughHolePad
-                                 ? 0.0
-                                 : qBound(-padCenterCompensationLimitMm,
-                                          padCenterX - centerRawX / rawUnitsPerMm,
-                                          padCenterCompensationLimitMm);
-    const double padOffsetY = hasThroughHolePad
-                                 ? 0.0
-                                 : qBound(-padCenterCompensationLimitMm,
-                                          padCenterY - centerRawY / rawUnitsPerMm,
-                                          padCenterCompensationLimitMm);
+    const double padOffsetX = hasThroughHolePad ? 0.0
+                                                : qBound(-padCenterCompensationLimitMm,
+                                                         padCenterX - centerRawX / rawUnitsPerMm,
+                                                         padCenterCompensationLimitMm);
+    const double padOffsetY = hasThroughHolePad ? 0.0
+                                                : qBound(-padCenterCompensationLimitMm,
+                                                         padCenterY - centerRawY / rawUnitsPerMm,
+                                                         padCenterCompensationLimitMm);
     if (!model3DPath.isEmpty()) {
         stepData = loadStepData(model3DPath);
         modelName = AltiumWriterUtils::ensureStepExtension(QFileInfo(model3DPath).fileName());
@@ -359,7 +358,8 @@ AltiumPcbComponent ExporterAltiumFootprint::convertFootprint(const IR::Footprint
         for (const IR::Model3DIR& model3d : data.models3d) {
             if (model3d.hasStepData()) {
                 AltiumPcbComponent::Model3D model;  // 从 IR 转换的三维模型记录。
-                model.name = AltiumWriterUtils::toAltiumLatin1(AltiumWriterUtils::ensureStepExtension(model3d.name()));  // 模型名折算为 Latin-1。
+                model.name = AltiumWriterUtils::toAltiumLatin1(
+                    AltiumWriterUtils::ensureStepExtension(model3d.name()));  // 模型名折算为 Latin-1。
                 model.stepData = normalizeStepHeader(model3d.stepData());
                 const auto& rot = model3d.rotation();  // 模型旋转变换。
                 model.rotX = rot.x;
@@ -372,7 +372,8 @@ AltiumPcbComponent ExporterAltiumFootprint::convertFootprint(const IR::Footprint
                 // 构造几何的大坐标顶点污染；EasyEDA 的 translation 也不作用于 STEP。
                 double bMinX = 0.0, bMaxX = 0.0, bMinY = 0.0, bMaxY = 0.0, bMinZ = 0.0, bMaxZ = 0.0;
                 double legX = 0.0, legY = 0.0;  // 脚尖（最低顶点）中心（毫米，模型原始坐标）。
-                const bool boundsOk = stepVertexBounds(model.stepData, &bMinX, &bMaxX, &bMinY, &bMaxY, &bMinZ, &bMaxZ, &legX, &legY);
+                const bool boundsOk =
+                    stepVertexBounds(model.stepData, &bMinX, &bMaxX, &bMinY, &bMaxY, &bMinZ, &bMaxZ, &legX, &legY);
                 // Altium 先按 ROTX/ROTY/ROTZ 旋转网格再平移，故放置补偿要把模型侧
                 // 中心投到渲染平面再相减；绕 Z 轴 90/270 的模型（EasyEDA 常见）
                 // 脚图案/网格中心随之旋转，忽略旋转会把方形脚图案误判为已对齐。
@@ -420,32 +421,6 @@ AltiumPcbComponent ExporterAltiumFootprint::convertFootprint(const IR::Footprint
     // 为 3D 模型生成 ComponentBody（基于封装包围盒）
     if (!component.models.isEmpty()) {
         generateComponentBody(component);
-    }
-
-    // 元件体轮廓（EasyEDA SOLIDREGION 层 99）的去留取决于有没有 ComponentBody
-    // 能替代它。该记录只在封装带 3D 模型且包围盒有效时才生成（见
-    // generateComponentBody 的两处提前返回），所以判据取「本体记录确实存在」
-    // 而非「模型字段非空」：
-    //  · 有 ComponentBody —— 轮廓是它的源坐标系副本，从输出删除；
-    //  · 无 ComponentBody —— 轮廓是该封装唯一的本体表示，删掉就什么都不剩，
-    //    于是保留，并从 Keep-Out (56) 迁到 Top Assembly (Mechanical 13)：Altium
-    //    在本体 silhouette 层放图形，而 Keep-Out 是禁布框，画在那儿语义错误。
-    // 两种情形下几何参与都必须保留：封装包围盒（placeBounds、padOffset、
-    // centerComponent、generateComponentBody）按全部图元计算，含这个轮廓；更早
-    // 移除会移动封装原点与既有焊盘位置。这里只删记录或改层名，不触碰其余图元
-    // 的坐标与顺序，因此除该多边形自身外输出与删除前逐字节一致。
-    if (!component.bodies.isEmpty()) {
-        for (int i = bodyOutlineIndices.size() - 1; i >= 0; --i) {
-            component.regions.removeAt(bodyOutlineIndices.at(i));
-        }
-    } else {
-        const int silhouetteLayer =
-            AltiumLayerMap::fromLayerTypeToAltium(IR::LayerType::TopAssembly);
-        for (int index : bodyOutlineIndices) {
-            AltiumPcbRegion& region = component.regions[index];
-            region.layer = static_cast<uint8_t>(silhouetteLayer);
-            region.v7LayerName = AltiumLayerMap::toLayerName(silhouetteLayer);
-        }
     }
 
     return component;
@@ -617,9 +592,9 @@ AltiumPcbText ExporterAltiumFootprint::convertText(const IR::FootprintTextIR& te
 AltiumPcbRegion ExporterAltiumFootprint::convertSolidRegion(const IR::FootprintRegionIR& region) {
     AltiumPcbRegion altiumRegion;  // 转换后的 Altium 区域记录。
     altiumRegion.layer = static_cast<uint8_t>(AltiumLayerMap::fromLayerTypeToAltium(region.layer));
-    // 禁止区不等于板切割：Altium 的 ISBOARDCUTOUT 会从板上减去材料，而 keep-out
-    // 只是布线约束。封装图元一律不带该标志（源数据的本体轮廓已在调用处不写入，
-    // 真实的封装挖空走机械孔通道）。
+    // 禁止区用原生图元标志表示，并保留显式的铜层范围。
+    altiumRegion.isKeepOut = region.isKeepOut || region.layer == IR::LayerType::KeepOut;
+    altiumRegion.isLocked = region.isLocked;
     altiumRegion.v7LayerName = AltiumLayerMap::toLayerName(altiumRegion.layer);
 
     // IR vertices 已经是解析后的 QList<QPointF>，单位 mm
@@ -679,8 +654,15 @@ void ExporterAltiumFootprint::centerComponent(AltiumPcbComponent& component) {
  * @param legCenterY 输出最低顶点的 XY 中心 Y（毫米），可为 nullptr。
  * @return 成功提取到至少一个顶点时返回 true。
  */
-static bool stepVertexBounds(const QByteArray& step, double* minX, double* maxX, double* minY, double* maxY,
-                             double* minZ, double* maxZ, double* legCenterX, double* legCenterY) {
+static bool stepVertexBounds(const QByteArray& step,
+                             double* minX,
+                             double* maxX,
+                             double* minY,
+                             double* maxY,
+                             double* minZ,
+                             double* maxZ,
+                             double* legCenterX,
+                             double* legCenterY) {
     // 唯一解析内核：AltiumStepSeating::parseStepVertices（VERTEX_POINT→
     // CARTESIAN_POINT 映射、outlier 过滤、空格与 `$` 空名无关、悬空引用跳过）。
     // 此处此前维护同一语法的第二份拷贝——两个解析器对“同一个模型”的畸形输入
@@ -796,21 +778,17 @@ void ExporterAltiumFootprint::generateComponentBody(AltiumPcbComponent& componen
         body.overallHeightRaw = AltiumCoord::mmToRaw(qMax(component.height, 0.2));
         // Altium 重新导入 STEP 时把元件体轮廓与 standoff/overallheight 设为模型网格顶点
         // （VERTEX_POINT）的包围盒；按该行为设置使记录与 Altium 自身保存的字节一致。
-        double stepMinX = 0.0, stepMaxX = 0.0, stepMinY = 0.0, stepMaxY = 0.0, stepMinZ = 0.0, stepMaxZ = 0.0;
-        double legTipX = 0.0, legTipY = 0.0;  // 模型脚尖（最低顶点）中心（毫米）。
-        std::vector<AltiumSeatingHole> seatingHoles;  // 孔在模型坐标系中的几何形状（每模型重建）。
-        std::vector<AltiumStepPoint> stepVertices;  // STEP 网格顶点（seating/脚图案共用）。
-        const bool stepParsed =
-            stepVertexBounds(model.stepData, &stepMinX, &stepMaxX, &stepMinY, &stepMaxY, &stepMinZ, &stepMaxZ,
-                             &legTipX, &legTipY);
-        if (stepParsed) {
-            stepVertices = AltiumStepSeating::parseStepVertices(model.stepData);
+        const auto stepVertices =
+            AltiumStepSeating::parseStepVertices(model.stepData);  ///< 放置计算共用的 STEP 网格顶点。
+        const AltiumModelFrame frame =
+            AltiumStepSeating::modelFrame(model.rotX, model.rotY, model.rotZ);  ///< 模型旋转投影。
+        std::vector<AltiumSeatingHole> seatingHoles;  ///< STEP 坐标系中的孔腔。
+        if (!stepVertices.empty()) {
             // Altium 渲染 = M·p_step + XY 平移（M 见 modelFrame）：孔的 STEP 坐标
             // 必须按 M⁻¹ 投回模型坐标系，否则绕 Z 旋转 90/270 的模型脚图案与孔
             // 图案正交却因方形图案误判为“已对齐”。图元镜像后焊盘坐标已是 Altium
             // 渲染坐标系，故先取 (焊盘 − 模型 XY)，再逆投影；槽/方孔角度同样经
             // M⁻¹ 折算。
-            const AltiumModelFrame frame = AltiumStepSeating::modelFrame(model.rotX, model.rotY, model.rotZ);
             const auto buildHoles = [&]() {
                 std::vector<AltiumSeatingHole> holes;
                 const bool holeDebug = AltiumStepSeating::debugEnabled();
@@ -834,9 +812,15 @@ void ExporterAltiumFootprint::generateComponentBody(AltiumPcbComponent& componen
                             hole.rotationDeg = frame.angleToStep(-(pad.holeRotation + pad.rotation));
                         }
                         if (holeDebug) {
-                            qWarning().noquote() << QString::asprintf("[holes] %s hole x=%.2f y=%.2f r=%.2f shape=%d slotHalf=%.2f rot=%.1f",
-                                component.name.toLatin1().constData(), hole.center.x(), hole.center.y(),
-                                hole.radius, static_cast<int>(hole.shape), hole.segmentHalfLength, hole.rotationDeg);
+                            qWarning().noquote() << QString::asprintf(
+                                "[holes] %s hole x=%.2f y=%.2f r=%.2f shape=%d slotHalf=%.2f rot=%.1f",
+                                component.name.toLatin1().constData(),
+                                hole.center.x(),
+                                hole.center.y(),
+                                hole.radius,
+                                static_cast<int>(hole.shape),
+                                hole.segmentHalfLength,
+                                hole.rotationDeg);
                         }
                         holes.push_back(hole);
                     }
@@ -856,7 +840,9 @@ void ExporterAltiumFootprint::generateComponentBody(AltiumPcbComponent& componen
                         "[warn] %s XY: model frame unusable for planar checks (ROTX=%.0f ROTY=%.0f%s); "
                         "leg-to-hole alignment and hole-passability seating do not apply, "
                         "bbox-bottom lift fallback",
-                        component.name.toLatin1().constData(), model.rotX, model.rotY,
+                        component.name.toLatin1().constData(),
+                        model.rotX,
+                        model.rotY,
                         frame.mirrored ? ", flipped about X/Y" : ", tilted");
                 }
                 seatingHoles.clear();
@@ -869,18 +855,23 @@ void ExporterAltiumFootprint::generateComponentBody(AltiumPcbComponent& componen
                 const AltiumXYAlign xyAlign = AltiumStepSeating::computeXYDelta(stepVertices, seatingHoles);
                 if (AltiumStepSeating::debugEnabled()) {
                     qWarning().noquote() << QString::asprintf("[xy] %s legs=%zu/%zu holes=%zu/%zu round=%s",
-                                           component.name.toLatin1().constData(), xyAlign.legsPlaced,
-                                           xyAlign.legsTotal, xyAlign.holesFilled, xyAlign.holesTotal,
-                                           xyAlign.chordRound ? "chord" : "solid");
+                                                              component.name.toLatin1().constData(),
+                                                              xyAlign.legsPlaced,
+                                                              xyAlign.legsTotal,
+                                                              xyAlign.holesFilled,
+                                                              xyAlign.holesTotal,
+                                                              xyAlign.chordRound ? "chord" : "solid");
                 }
                 if (!xyAlign.warning.isEmpty()) {
-                    qWarning().noquote() << QString::asprintf("[warn] %s XY: %s", component.name.toLatin1().constData(),
-                                           xyAlign.warning.toLatin1().constData());
+                    qWarning().noquote() << QString::asprintf("[warn] %s XY: %s",
+                                                              component.name.toLatin1().constData(),
+                                                              xyAlign.warning.toLatin1().constData());
                 }
                 if (std::hypot(xyAlign.delta.x(), xyAlign.delta.y()) > 1e-6) {
                     qWarning().noquote() << QString::asprintf("[xyadj] %s delta=(%.3f,%.3f)",
-                                           component.name.toLatin1().constData(),
-                                           xyAlign.delta.x(), xyAlign.delta.y());
+                                                              component.name.toLatin1().constData(),
+                                                              xyAlign.delta.x(),
+                                                              xyAlign.delta.y());
                     // δ 在 STEP 坐标系里算出，平移作用在渲染平面：t += M·δ。
                     const QPointF deltaRender = frame.toRender(xyAlign.delta);
                     model.x += AltiumCoord::mmToRaw(deltaRender.x());
@@ -918,9 +909,13 @@ void ExporterAltiumFootprint::generateComponentBody(AltiumPcbComponent& componen
                 if (AltiumStepSeating::debugEnabled()) {
                     qWarning().noquote() << QString::asprintf(
                         "[smdchk] %s band-skipped=%d touched=%zu/%zu best-alt ROTZ+%d->%zu (variants=%d)",
-                        component.name.toLatin1().constData(), smdCheck.skipped ? 1 : 0,
-                        smdCheck.padsTouched, smdCheck.padsTotal, smdCheck.altDeg,
-                        smdCheck.altTouched, smdCheck.altVariants);
+                        component.name.toLatin1().constData(),
+                        smdCheck.skipped ? 1 : 0,
+                        smdCheck.padsTouched,
+                        smdCheck.padsTotal,
+                        smdCheck.altDeg,
+                        smdCheck.altTouched,
+                        smdCheck.altVariants);
                 }
                 // 开口条件与声称严格一致：存在 ΔROTZ 使【全部】焊盘被接触带触及，
                 // 而当前朝向没有全触及——“换一个朝向就全盘对上”是可证伪的陈述。
@@ -928,53 +923,73 @@ void ExporterAltiumFootprint::generateComponentBody(AltiumPcbComponent& componen
                 // 说的却不是这件事；半个都对不上的情况保持沉默——底部接触带
                 // 常常只是壳体塑料缘（一整圈顶点围成环，真触点在更高平面落在盘上），
                 // 顶点采样区分不了“缘”与“错位端子”，报出来是噪声。数字留在 [smdchk]。
-                if (!smdCheck.skipped && smdCheck.padsTotal > 0 && smdCheck.padsTouched < smdCheck.padsTotal
-                    && smdCheck.altDeg != 0 && smdCheck.altTouched == smdCheck.padsTotal) {
+                if (!smdCheck.skipped && smdCheck.padsTotal > 0 && smdCheck.padsTouched < smdCheck.padsTotal &&
+                    smdCheck.altDeg != 0 && smdCheck.altTouched == smdCheck.padsTotal) {
                     if (smdCheck.altVariants == 1) {
                         qWarning().noquote() << QString::asprintf(
                             "[warn] %s SMD terminals: %zu/%zu pads touched; ROTZ+%d would touch %zu/%zu "
                             "(stored model orientation does not match pads)",
-                            component.name.toLatin1().constData(), smdCheck.padsTouched,
-                            smdCheck.padsTotal, smdCheck.altDeg, smdCheck.altTouched,
+                            component.name.toLatin1().constData(),
+                            smdCheck.padsTouched,
+                            smdCheck.padsTotal,
+                            smdCheck.altDeg,
+                            smdCheck.altTouched,
                             smdCheck.padsTotal);
                     } else {
                         qWarning().noquote() << QString::asprintf(
                             "[warn] %s SMD terminals: %zu/%zu pads touched; ROTZ+%d and %d other "
                             "orientations tie at %zu/%zu - ambiguous, not moved",
-                            component.name.toLatin1().constData(), smdCheck.padsTouched,
-                            smdCheck.padsTotal, smdCheck.altDeg, smdCheck.altVariants - 1,
-                            smdCheck.altTouched, smdCheck.padsTotal);
+                            component.name.toLatin1().constData(),
+                            smdCheck.padsTouched,
+                            smdCheck.padsTotal,
+                            smdCheck.altDeg,
+                            smdCheck.altVariants - 1,
+                            smdCheck.altTouched,
+                            smdCheck.padsTotal);
                     }
                 }
             }
         }
         // 孔通行 seating（独立几何模块，下降首触）：坐面 = 最低不可通过孔的切片。
-        const AltiumSeatingResult seatingResult =
-            hasThroughHolePad && !seatingHoles.empty()
-                ? AltiumStepSeating::computeSeat(stepVertices, seatingHoles)
-                : AltiumSeatingResult{};
-        if (stepParsed) {
+        const AltiumSeatingResult seatingResult = hasThroughHolePad && !seatingHoles.empty()
+                                                      ? AltiumStepSeating::computeSeat(stepVertices, seatingHoles)
+                                                      : AltiumSeatingResult{};
+        if (!stepVertices.empty()) {
             body.model2dRotX = model.x;  // XY 自动对位可能修改放置，元件体记录取最终值。
             body.model2dRotY = model.y;
-            // 模型底面贴板：绕 X 或 Y 轴 180° 旋转后几何 Z 翻转，底面为 -stepMaxZ；
-            // Altium 按 ROTX/ROTY 自行翻转底层元件的渲染，包围盒按翻转后的底面抬升。
-            const bool zFlipped = (qAbs(model.rotX) > 90.0 && qAbs(model.rotX) < 270.0)
-                                || (qAbs(model.rotY) > 90.0 && qAbs(model.rotY) < 270.0);
-            const double bottom = zFlipped ? -stepMaxZ : stepMinZ;
-            const double height = stepMaxZ - stepMinZ;
+            double bottom = std::numeric_limits<double>::infinity();  ///< 旋转后最低顶点的高度（毫米）。
+            double top = -bottom;  ///< 旋转后最高顶点的高度（毫米）。
+            double stepMinX = stepVertices.front().x;  ///< 原始模型的左边界。
+            double stepMaxX = stepMinX;  ///< 原始模型的右边界。
+            double stepMinY = stepVertices.front().y;  ///< 原始模型的 Y 下界。
+            double stepMaxY = stepMinY;  ///< 原始模型的 Y 上界。
+            for (const AltiumStepPoint& vertex : stepVertices) {
+                const double z = frame.zx * vertex.x + frame.zy * vertex.y + frame.zz * vertex.z;  ///< 旋转后顶点高度。
+                bottom = qMin(bottom, z);
+                top = qMax(top, z);
+                stepMinX = qMin(stepMinX, vertex.x);
+                stepMaxX = qMax(stepMaxX, vertex.x);
+                stepMinY = qMin(stepMinY, vertex.y);
+                stepMaxY = qMax(stepMaxY, vertex.y);
+            }
+            const double height = top - bottom;  ///< 旋转后模型高度（毫米）。
             // 通孔元件高度完全由 seating 坐面（下降首触）抬升贴板：可通过孔的
             // 切片（引脚直段）穿入板下方；无坐面（无可解析顶点或全部切片可
             // 通过）时回退包围盒底面贴板。SMD 保持包围盒底面贴板的抬升规则。
-            double lift = hasThroughHolePad && seatingResult.valid ? -seatingResult.seat : -bottom;
+            const double lift =
+                hasThroughHolePad && seatingResult.valid ? -seatingResult.seat : -bottom;  ///< 最终离板平移量。
             if (hasThroughHolePad) {
                 if (AltiumStepSeating::debugEnabled()) {
                     qWarning().noquote() << QString::asprintf("[seating] %s seat=%.3f(valid=%d) lift=%.3f",
-                                   component.name.toLatin1().constData(), seatingResult.seat,
-                                   seatingResult.valid ? 1 : 0, lift);
+                                                              component.name.toLatin1().constData(),
+                                                              seatingResult.seat,
+                                                              seatingResult.valid ? 1 : 0,
+                                                              lift);
                 }
                 if (!seatingResult.valid) {
-                    qWarning().noquote() << QString::asprintf("[warn] %s seating: no first-touch slice resolved; fell back to bbox-bottom lift",
-                                       component.name.toLatin1().constData());
+                    qWarning().noquote() << QString::asprintf(
+                        "[warn] %s seating: no first-touch slice resolved; fell back to bbox-bottom lift",
+                        component.name.toLatin1().constData());
                 }
             }
             body.model3dDzRaw = AltiumCoord::mmToRaw(lift);

@@ -5145,13 +5145,14 @@ private slots:
         QVERIFY(tempDir.isValid());
 
         // 网格 [2,6]×[2,4]×z[0,3]：中心 (4,3,·)，明显不在模型原点。
-        QByteArray body = "\n#1=CARTESIAN_POINT(%1,(2.0,2.0,0.0));\n"
-                          "#2=CARTESIAN_POINT(%1,(6.0,2.0,0.0));\n"
-                          "#3=CARTESIAN_POINT(%1,(6.0,4.0,3.0));\n"
-                          "#4=CARTESIAN_POINT(%1,(2.0,4.0,3.0));\n"
-                          "#5=VERTEX_POINT(%1,#1);\n#6=VERTEX_POINT(%1,#2);\n"
-                          "#7=VERTEX_POINT(%1,#3);\n#8=VERTEX_POINT(%1,#4);\n"
-                          "ENDSEC;\nEND-ISO-10303-21;\n";
+        QByteArray body =
+            "\n#1=CARTESIAN_POINT(%1,(2.0,2.0,0.0));\n"
+            "#2=CARTESIAN_POINT(%1,(6.0,2.0,0.0));\n"
+            "#3=CARTESIAN_POINT(%1,(6.0,4.0,3.0));\n"
+            "#4=CARTESIAN_POINT(%1,(2.0,4.0,3.0));\n"
+            "#5=VERTEX_POINT(%1,#1);\n#6=VERTEX_POINT(%1,#2);\n"
+            "#7=VERTEX_POINT(%1,#3);\n#8=VERTEX_POINT(%1,#4);\n"
+            "ENDSEC;\nEND-ISO-10303-21;\n";
         QByteArray dollarTemplate = body;
         dollarTemplate.replace("%1", "$");
         QByteArray quotedTemplate = body;
@@ -5197,10 +5198,8 @@ private slots:
         const QMap<QString, QString>& dollarBody = bodyParams.value(QStringLiteral("STEP_DOLLAR"));
         const QMap<QString, QString>& quotedBody = bodyParams.value(QStringLiteral("STEP_QUOTED"));
         // 两种写法的放置偏移一致。
-        QCOMPARE(dollarBody.value(QStringLiteral("MODEL.2D.X")),
-                 quotedBody.value(QStringLiteral("MODEL.2D.X")));
-        QCOMPARE(dollarBody.value(QStringLiteral("MODEL.2D.Y")),
-                 quotedBody.value(QStringLiteral("MODEL.2D.Y")));
+        QCOMPARE(dollarBody.value(QStringLiteral("MODEL.2D.X")), quotedBody.value(QStringLiteral("MODEL.2D.X")));
+        QCOMPARE(dollarBody.value(QStringLiteral("MODEL.2D.Y")), quotedBody.value(QStringLiteral("MODEL.2D.Y")));
         // 且非零：XY = −meshCenter = (−4,−3)mm（对称单焊盘 → padOffset=0）。
         const auto expectedMil = [](double millimeters) {
             QString s = QString::number(AltiumCoord::mmToRaw(millimeters) / 10000.0, 'f', 4);
@@ -5210,8 +5209,7 @@ private slots:
                 s.chop(1);
             return s + QStringLiteral("mil");
         };
-        QVERIFY2(dollarBody.value(QStringLiteral("MODEL.2D.X")) != expectedMil(0.0),
-                 "顶点未被解析：偏移退化为 0");
+        QVERIFY2(dollarBody.value(QStringLiteral("MODEL.2D.X")) != expectedMil(0.0), "顶点未被解析：偏移退化为 0");
     }
 
     /**
@@ -5256,6 +5254,86 @@ private slots:
             "FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'))\n"
             "ENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n");
         QCOMPARE(ExporterAltiumFootprint::normalizeStepHeader(occt), occt);
+        for (const QByteArray& schema : {QByteArrayLiteral("CONFIG_CONTROL_DESIGN"),
+                                         QByteArrayLiteral("AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF")}) {
+            QByteArray other = easyda;  ///< 使用不同 schema 的完整源模型。
+            other.replace("AUTOMOTIVE_DESIGN", schema);
+            QCOMPARE(ExporterAltiumFootprint::normalizeStepHeader(other), other);
+        }
+    }
+
+    /**
+     * @brief 验证 SchLib 引脚记录保留输入、输出和电源的 ERC 电气类型。
+     */
+    void altiumSchLibPreservesElectricalTypes() {
+        QTemporaryDir directory;  ///< 用于回读 SchLib 的隔离目录。
+        QVERIFY(directory.isValid());
+        IR::SymbolComponentIR symbol;  ///< 同时拥有不同电气类型的符号。
+        symbol.name = QStringLiteral("PIN_TYPES");
+        const QList<IR::PinElectricalType> types = {IR::PinElectricalType::Input,
+                                                    IR::PinElectricalType::Output,
+                                                    IR::PinElectricalType::Power};  ///< 按写入顺序排列的引脚类型。
+        for (int index = 0; index < types.size(); ++index) {
+            IR::SymbolPinIR pin;  ///< 需要保留电气类型的引脚。
+            pin.designator = QString::number(index + 1);
+            pin.position = QPointF(0, index * 2.54);
+            pin.length = 2.54;
+            pin.electricalType = types.at(index);
+            symbol.pins.append(pin);
+        }
+        const QString path = directory.filePath(QStringLiteral("types.SchLib"));  ///< 待回读的符号库。
+        ExporterAltiumSymbol exporter;  ///< SchLib 导出器。
+        QVERIFY(exporter.exportSymbolLibrary({symbol}, QStringLiteral("types"), path, false, false));
+        AltiumSchLibReader reader;  ///< SchLib 记录读取器。
+        QVERIFY(reader.open(path));
+        QVector<AltiumSchLibReader::Record> records;  ///< 符号的原生记录。
+        QVERIFY(reader.readComponentRecords(0, &records));
+        QList<quint8> actual;  ///< 回读出的电气类型字节。
+        for (const auto& record : records) {
+            if (record.recordType == AltiumConstants::SCH_RECORD_PIN) {
+                // 二进制记录含 12 字节头、空短字符串和 FormalType。
+                QVERIFY(record.payload.size() > 14);
+                actual.append(static_cast<quint8>(record.payload.at(14)));
+            }
+        }
+        QCOMPARE(actual, QList<quint8>({0, 2, 7}));
+    }
+
+    /**
+     * @brief 验证双轴半周旋转后的模型最低点仍贴合板面。
+     */
+    void altiumDoubleHalfTurnSeatsAtTransformedBottom() {
+        QTemporaryDir directory;  ///< 隔离的回读输出目录。
+        QVERIFY(directory.isValid());
+        IR::FootprintComponentIR footprint;  ///< 含旋转模型的表贴封装。
+        footprint.name = QStringLiteral("DUAL_ROTATION");
+        IR::FootprintPadIR pad;  ///< 提供封装边界的铜焊盘。
+        pad.number = QStringLiteral("1");
+        pad.size = QSizeF(1, 1);
+        footprint.pads.append(pad);
+        IR::Model3DIR model;  ///< 原始 Z 范围为 1 至 4 毫米的模型。
+        model.setName(QStringLiteral("dual-rotation"));
+        model.setRotation(IR::Model3DVec3(180, 180, 0));
+        model.setStepData(
+            QByteArrayLiteral("ISO-10303-21;\nDATA;\n"
+                              "#1=CARTESIAN_POINT('',(0,0,1));#2=CARTESIAN_POINT('',(1,1,4));\n"
+                              "#3=VERTEX_POINT('',#1);#4=VERTEX_POINT('',#2);\n"
+                              "ENDSEC;\nEND-ISO-10303-21;\n"));
+        footprint.models3d.append(model);
+        const QString path = directory.filePath(QStringLiteral("rotation.PcbLib"));  ///< 要回读的库文件。
+        ExporterAltiumFootprint exporter;  ///< PcbLib 导出器。
+        QVERIFY(exporter.exportFootprintLibrary({footprint}, QStringLiteral("rotation"), path));
+        AltiumPcbLibReader reader;  ///< 库图元读取器。
+        QVERIFY(reader.open(path));
+        QVector<AltiumPcbLibReader::PrimitiveRecord> records;  ///< 封装中写出的图元。
+        QVERIFY(reader.readFootprintObjects(0, &records));
+        QString lift;  ///< 读取到的模型 Z 平移量。
+        for (const auto& record : records) {
+            if (record.hasComponentBodyFields) {
+                lift = record.componentBody.parameters.value(QStringLiteral("MODEL.3D.DZ"));
+            }
+        }
+        QCOMPARE(lift, QStringLiteral("-39.37mil"));
     }
 
     /**
@@ -5267,10 +5345,10 @@ private slots:
     void altiumImplementationLinkFoldsFootprintName() {
         IR::SymbolComponentIR symbol;
         symbol.name = QStringLiteral("FOLD_LINK");
-        symbol.footprintNames = {QStringLiteral("R−5%"),      // U+2212 减号
-                                 QStringLiteral("R-5%"),      // ASCII 减号——折算后同名
-                                 QStringLiteral("Клеммa"),    // 西里尔 → '?' 折叠
-                                 QStringLiteral("  ")};       // 空候选被忽略
+        symbol.footprintNames = {QStringLiteral("R−5%"),  // U+2212 减号
+                                 QStringLiteral("R-5%"),  // ASCII 减号——折算后同名
+                                 QStringLiteral("Клеммa"),  // 西里尔 → '?' 折叠
+                                 QStringLiteral("  ")};  // 空候选被忽略
         const auto impls = AltiumSymbolImplementationConverter::convert(symbol);
         QCOMPARE(impls.size(), 2);
         QCOMPARE(impls.at(0).modelName, QStringLiteral("R-5%"));

@@ -288,7 +288,8 @@ void AltiumPcbPrimitiveWriter::writeRegion(AltiumBinaryWriter& writer, const Alt
 
     writer.beginBlock();
     {
-        uint16_t flags = m_owner.encodePrimitiveFlags(false, false, false, false);  // 区域图元标志位。
+        const uint16_t flags =
+            m_owner.encodePrimitiveFlags(region.isLocked, false, false, region.isKeepOut);  ///< 区域图元标志位。
         m_owner.writeCommonPrimitiveHeader(writer, region.layer, flags);
 
         writer.writeUInt32(0);
@@ -376,8 +377,10 @@ void AltiumPcbPrimitiveWriter::writeComponentBody(AltiumBinaryWriter& writer, co
         params.emplace_back(QStringLiteral("BODYPROJECTION"), QString::number(body.bodyProjection));
         params.emplace_back(QStringLiteral("ARCRESOLUTION"), mil(body.arcResolutionRaw));
         params.emplace_back(QStringLiteral("BODYCOLOR3D"), QString::number(body.bodyColor3d));
-        params.append({"BODYOPACITY3D", QString::number(
-            m_owner.normalizeFiniteValue(body.bodyOpacity3d, 1.0, QStringLiteral("3D 元件体不透明度")), 'f', 3)});
+        params.append(
+            {"BODYOPACITY3D",
+             QString::number(
+                 m_owner.normalizeFiniteValue(body.bodyOpacity3d, 1.0, QStringLiteral("3D 元件体不透明度")), 'f', 3)});
         params.emplace_back(QStringLiteral("IDENTIFIER"), body.identifier);
         params.emplace_back(QStringLiteral("TEXTURE"), "");
         params.emplace_back(QStringLiteral("TEXTURECENTERX"), "0mil");
@@ -386,19 +389,29 @@ void AltiumPcbPrimitiveWriter::writeComponentBody(AltiumBinaryWriter& writer, co
         params.emplace_back(QStringLiteral("TEXTURESIZEY"), "0mil");
         params.emplace_back(QStringLiteral("TEXTUREROTATION"), " 0.00000000000000E+0000");
         params.emplace_back(QStringLiteral("MODELID"), body.modelId);
-        params.emplace_back(QStringLiteral("MODEL.CHECKSUM"), QString::number(static_cast<uint32_t>(body.modelChecksum)));
+        params.emplace_back(QStringLiteral("MODEL.CHECKSUM"),
+                            QString::number(static_cast<uint32_t>(body.modelChecksum)));
         params.emplace_back(QStringLiteral("MODEL.EMBED"), body.modelEmbed ? "TRUE" : "FALSE");
         params.emplace_back(QStringLiteral("MODEL.NAME"), body.modelName);
         params.emplace_back(QStringLiteral("MODEL.2D.X"), mil(static_cast<int32_t>(body.model2dRotX)));
         params.emplace_back(QStringLiteral("MODEL.2D.Y"), mil(static_cast<int32_t>(body.model2dRotY)));
-        params.append({"MODEL.2D.ROTATION", QString::number(
-            m_owner.normalizeFiniteValue(body.model2dRotation, 0.0, QStringLiteral("3D 元件体二维旋转")), 'f', 3)});
-        params.append({"MODEL.3D.ROTX", QString::number(
-            m_owner.normalizeFiniteValue(body.model3dRotX, 0.0, QStringLiteral("3D 元件体 X 旋转")), 'f', 3)});
-        params.append({"MODEL.3D.ROTY", QString::number(
-            m_owner.normalizeFiniteValue(body.model3dRotY, 0.0, QStringLiteral("3D 元件体 Y 旋转")), 'f', 3)});
-        params.append({"MODEL.3D.ROTZ", QString::number(
-            m_owner.normalizeFiniteValue(body.model3dRotZ, 0.0, QStringLiteral("3D 元件体 Z 旋转")), 'f', 3)});
+        params.append({"MODEL.2D.ROTATION",
+                       QString::number(
+                           m_owner.normalizeFiniteValue(body.model2dRotation, 0.0, QStringLiteral("3D 元件体二维旋转")),
+                           'f',
+                           3)});
+        params.append(
+            {"MODEL.3D.ROTX",
+             QString::number(
+                 m_owner.normalizeFiniteValue(body.model3dRotX, 0.0, QStringLiteral("3D 元件体 X 旋转")), 'f', 3)});
+        params.append(
+            {"MODEL.3D.ROTY",
+             QString::number(
+                 m_owner.normalizeFiniteValue(body.model3dRotY, 0.0, QStringLiteral("3D 元件体 Y 旋转")), 'f', 3)});
+        params.append(
+            {"MODEL.3D.ROTZ",
+             QString::number(
+                 m_owner.normalizeFiniteValue(body.model3dRotZ, 0.0, QStringLiteral("3D 元件体 Z 旋转")), 'f', 3)});
         params.emplace_back(QStringLiteral("MODEL.3D.DZ"), mil(body.model3dDzRaw));
         params.emplace_back(QStringLiteral("MODEL.MODELTYPE"), QString::number(body.modelType));
         params.emplace_back(QStringLiteral("MODEL.MODELSOURCE"), body.modelSource);

@@ -175,6 +175,7 @@ struct FootprintRegionIR {
     LayerType layer = LayerType::TopCopper;  ///< 所在层
     bool isKeepOut = false;  ///< 是否为禁止区
     bool isLocked = false;  ///< 是否锁定区域编辑。
+    bool ambiguousKeepOut = false;  ///< 源格式无法区分禁止区与本体轮廓。
 };
 
 /**

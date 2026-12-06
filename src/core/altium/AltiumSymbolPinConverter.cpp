@@ -160,6 +160,7 @@ AltiumSchPin AltiumSymbolPinConverter::convert(const IR::SymbolPinIR& pin) {
     altiumPin.length = pin.length > 0.0 ? AltiumCoord::mmToRaw(pin.length) : 100000;
     altiumPin.locationX = AltiumCoord::mmToRaw(pin.position.x());
     altiumPin.locationY = AltiumCoord::mmToRaw(pin.position.y());
+    // 减去沿外向轴的引脚长度，得到 Altium 图线起点。
     switch (altiumPin.orientation) {
         case AltiumModels::PinOrientation::Right:
             altiumPin.locationX -= altiumPin.length;
@@ -174,8 +175,9 @@ AltiumSchPin AltiumSymbolPinConverter::convert(const IR::SymbolPinIR& pin) {
             altiumPin.locationY += altiumPin.length;
             break;
     }
-    // Altium 原生符号惯例：普通引脚一律为 Passive（输入/输出方向由网络表决定）。
-    altiumPin.electricalType = AltiumModels::PinElectricalType::Passive;
+    // 原生引脚记录保留输入、输出、电源等类型，供 Altium ERC 使用。
+    altiumPin.electricalType =
+        static_cast<AltiumModels::PinElectricalType>(AltiumLayerMap::toAltiumElectricalType(pin.electricalType));
     // Altium 风格符号：名称和编号都由引脚记录内置承载（conglomerate 位 0x08/0x10）。
     // 当引脚名称与编号相同（常见于简单被动元件，如 1/1）时隐藏名称，避免重复标签。
     altiumPin.showName = !pin.name.trimmed().isEmpty() && pin.name.trimmed() != pin.designator.trimmed();
