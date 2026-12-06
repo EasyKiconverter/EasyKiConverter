@@ -32,6 +32,8 @@
 ### 权限控制 (Permissions)
 遵循最小权限原则，每个工作流显式声明所需的 `GITHUB_TOKEN` 权限（例如 `contents: read` 或 `contents: write`）。
 
+来自 fork 的 PR 在需要平台构建或 UI 测试时，先等待 `external-pr-build-approval` 环境审批。分类器、资源检查和其他工作流按各自规则执行。仓库级 fork 工作流审批仍可能要求维护者先批准运行。
+
 ### 按变更范围选择检查
 
 PR 工作流由 GitHub 事件触发；分支保护所需的检查工作流不使用 PR 级路径过滤，确保每个 PR 都能生成稳定状态。
@@ -96,6 +98,7 @@ flowchart TD
 | release.yml | ✓ | ✗ | ✓ | ✗ | ✓ |
 | deploy-docs.yml | ✓ | ✗ | ✗ | ✗ | ✓ |
 
+`label.yml` 使用 `pull_request_target` 事件处理来自 fork 的 PR，并只读取目标分支的标签配置。
 表中的 `✓` 表示工作流具备该事件触发器。当前分支保护所需的 `build.yml`、`clang-format.yml`、`actionlint.yml`、
 `comment-policy.yml`、`security.yml` 和 `docs-check.yml` 均不使用 PR 级路径过滤；前五个工作流在工作流内部
 根据分类结果跳过或执行任务，`docs-check.yml` 始终执行一致性、验证策略和样本校验。`push` 事件的构建与格式

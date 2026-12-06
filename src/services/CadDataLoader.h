@@ -43,6 +43,16 @@ public:
      * @return 包含获取和解析状态的任务结果
      */
     static CadFetchTaskResult fetchAndParseCadData(const QString& componentId, INetworkClient* networkClient = nullptr);
+
+    /**
+     * @brief 为 Altium 符号补充可用的 LCSC 目录分类。
+     * @param info 待补充分类和描述的符号元数据。
+     * @param componentId LCSC 元件编号。
+     * @param networkClient 可选网络客户端，为空时使用默认客户端。
+     */
+    static void enrichAltiumSymbol(SymbolInfo& info,
+                                   const QString& componentId,
+                                   INetworkClient* networkClient = nullptr);
 };
 
 }  // namespace EasyKiConverter

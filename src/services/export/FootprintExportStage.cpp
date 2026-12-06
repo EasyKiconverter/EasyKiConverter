@@ -1,5 +1,6 @@
 #include "FootprintExportStage.h"
 
+#include "AltiumFootprintNames.h"
 #include "FootprintModel3DPreparation.h"
 #include "KiCadLibraryTableManager.h"
 #include "core/ExporterFactory.h"
@@ -14,6 +15,7 @@
 #include <QDebug>
 #include <QDir>
 #include <QFile>
+#include <QMap>
 #include <QMutexLocker>
 #include <QSet>
 #include <QThread>
@@ -247,6 +249,15 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
     QList<IR::ComponentIR> componentIrList;  ///< 已收集的组合器件 IR 列表。
     QList<IR::SymbolComponentIR> symbolList;  ///< 已收集的符号 IR 列表。
     QStringList collectedIds;  ///< 已成功收集数据的元器件编号。
+    const bool altium = m_options.targetFormat == TargetEdaFormat::Altium;  ///< 是否输出 PcbLib。
+    const bool embedStep = m_options.needsEmbeddedModel3DStep();  ///< 是否嵌入 STEP 模型。
+    QMap<QString, QString> footprintNames = m_altiumFootprintNames;  ///< 与 SchLib 共用的封装名称映射。
+    if (altium && footprintNames.isEmpty()) {
+        // 单独运行封装阶段时由本阶段分配名称。
+        footprintNames = altiumFootprintNames(componentIds, cachedData, embedStep);
+    }
+    QMap<QString, qsizetype> footprintIndices;  ///< 已收集的 Altium 变体在输出列表中的位置。
+    QString modelConflict;  ///< 同一模型来源返回不一致内容时的诊断。
     QStringList failedIds;  ///< 收集或导出失败的元器件编号。
     int successCount = 0;  ///< 已成功完成导出的元器件数量。
     int skippedCount = 0;  ///< 被跳过的元器件数量。
@@ -354,8 +365,32 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
             FootprintModel3DPreparation::prepare(footprint, data, componentId, gen);
         }
 
-        if (data->footprintData())
-            footprintList.append(footprint);
+        if (data->footprintData()) {
+            const QString name = footprintNames.value(componentId);  ///< 当前封装的最终库名称。
+            if (altium && !embedStep) {
+                footprint.setModel3D(Model3DData());
+            }
+            if (!name.isEmpty()) {
+                FootprintInfo info = footprint.info();  ///< 含最终库名称的封装元数据。
+                info.name = name;
+                footprint.setInfo(info);
+            }
+            if (name.isEmpty() || !footprintIndices.contains(name)) {
+                if (!name.isEmpty()) {
+                    footprintIndices.insert(name, footprintList.size());
+                }
+                footprintList.append(footprint);
+            } else {
+                FootprintData& existing = footprintList[footprintIndices.value(name)];  ///< 已收集的等价封装。
+                const QByteArray previous = existing.model3D().step();  ///< 已收集的 STEP 数据。
+                const QByteArray current = footprint.model3D().step();  ///< 当前获得的 STEP 数据。
+                if (previous.isEmpty() && !current.isEmpty()) {
+                    existing = footprint;
+                } else if (!previous.isEmpty() && !current.isEmpty() && previous != current) {
+                    modelConflict = QStringLiteral("同一 Altium 封装 %1 的 STEP 来源返回了不同内容").arg(name);
+                }
+            }
+        }
         if (combinedTarget && data->symbolData()) {
             // 组合库必须使用完成 STEP 准备后的封装副本，否则模型准备结果会在重新转换组件时丢失。
             IR::ComponentIR componentIr = IR::toComponentIR(*data);  ///< 当前元器件的组合 IR。
@@ -398,35 +433,6 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         }
 
         qDebug() << "FootprintExportStage: Collected footprint for" << componentId;
-    }
-
-    if (m_options.targetFormat == TargetEdaFormat::Altium) {
-        // Altium PcbLib 要求封装名称（不区分大小写）唯一。实际 BOM 中多个
-        // 元件经常共用同一个封装，例如多个 C0603，但它们仍可能关联不同
-        // 的元件数据或三维模型，因此不能简单丢弃重复项。
-        QSet<QString> usedNames;  ///< 已使用的 Altium 封装名称集合。
-        for (int index = 0; index < footprintList.size(); ++index) {  // 当前封装索引。
-            FootprintData& footprint = footprintList[index];  ///< 当前待处理的封装。
-            FootprintInfo info = footprint.info();  ///< 当前封装基本信息。
-            const QString baseName = info.name.trimmed();  ///< 当前封装的原始名称。
-            QString uniqueName = baseName;  ///< 当前封装的候选唯一名称。
-            int suffix = 1;  ///< 名称冲突时使用的后缀序号。
-            while (usedNames.contains(uniqueName.toCaseFolded())) {
-                const QString componentId = collectedIds.value(index);  ///< 用于区分重名封装的元器件编号。
-                uniqueName = QStringLiteral("%1_%2").arg(baseName, componentId);
-                if (suffix > 1)
-                    uniqueName += QStringLiteral("_%1").arg(suffix);
-                ++suffix;
-            }
-
-            if (uniqueName != info.name) {
-                info.name = uniqueName;
-                footprint.setInfo(info);
-                qWarning() << "FootprintExportStage: Renamed duplicate Altium footprint" << baseName << "to"
-                           << uniqueName;
-            }
-            usedNames.insert(uniqueName.toCaseFolded());
-        }
     }
 
     if (m_cancelled.load()) {
@@ -524,6 +530,11 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
     }
 
     // 创建导出器（提前创建以获取格式自描述信息）
+    if (!modelConflict.isEmpty()) {
+        abortExport(modelConflict);
+        return;
+    }
+
     auto exporter = ExporterFactory::createFootprintExporter(m_options.targetFormat);  ///< 当前目标格式的封装导出器。
     if (!exporter) {
         abortExport(QStringLiteral("Failed to create footprint exporter for target format"));

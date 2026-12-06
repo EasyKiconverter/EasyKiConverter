@@ -1,6 +1,7 @@
 #include "CadDataLoader.h"
 
 #include "ConfigService.h"
+#include "LcscProductParser.h"
 #include "core/easyeda/EasyedaFootprintImporter.h"
 #include "core/easyeda/EasyedaSymbolImporter.h"
 #include "core/network/NetworkClient.h"
@@ -13,12 +14,37 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
 
 namespace EasyKiConverter {
 
 namespace {
 const QString EASYEDA_COMPONENT_API_ENDPOINT =  ///< EasyEDA CAD 数据接口模板。
     QStringLiteral("https://easyeda.com/api/products/%1/components?version=6.5.51");
+const QString LCSC_PRODUCT_PAGE_ENDPOINT =  ///< LCSC 英文产品详情页面模板。
+    QStringLiteral("https://www.lcsc.com/product-detail/%1.html");
+
+/**
+ * @brief 从 LCSC 产品详情页面获取英文描述与分类。
+ * @details 页面获取失败或不存在时返回空值，不影响 CAD 数据主流程。
+ * @param componentId LCSC 元件编号。
+ * @param networkClient 可选网络客户端；为空时使用全局客户端。
+ * @return 页面 JSON-LD 产品信息，失败时为空。
+ */
+std::optional<LcscProductInfo> fetchLcscProductPage(const QString& componentId, INetworkClient* networkClient) {
+    RetryPolicy policy;  ///< 可选元数据查询的请求策略。
+    policy.baseTimeoutMs = 2000;
+    policy.maxRetries = 0;
+    const QUrl pageUrl(LCSC_PRODUCT_PAGE_ENDPOINT.arg(componentId));  // 产品详情页面 URL。
+    const NetworkResult pageResult = networkClient  // 页面响应。
+                                         ? networkClient->get(pageUrl, ResourceType::ProductSearch, policy)
+                                         : NetworkClient::instance().get(pageUrl, ResourceType::ProductSearch, policy);
+    if (!pageResult.success) {
+        return std::nullopt;
+    }
+
+    return LcscProductParser::parseProductPage(pageResult.data);
+}
 }  // namespace
 
 /**
@@ -193,6 +219,28 @@ CadFetchTaskResult CadDataLoader::fetchAndParseCadData(const QString& componentI
 
     taskResult.success = true;
     return taskResult;
+}
+
+/**
+ * @brief 在 Altium 符号导出时补充缺失的分类和描述。
+ * @param info 当前符号的元数据。
+ * @param componentId LCSC 元件编号。
+ * @param networkClient 可选的网络客户端。
+ */
+void CadDataLoader::enrichAltiumSymbol(SymbolInfo& info, const QString& componentId, INetworkClient* networkClient) {
+    static const QRegularExpression lcscId(QStringLiteral("^C[0-9]+$"));  ///< LCSC 元件编号格式。
+    if (!info.tags.isEmpty() || !lcscId.match(componentId).hasMatch()) {
+        return;
+    }
+    const auto product = fetchLcscProductPage(componentId, networkClient);  ///< 可选的目录元数据。
+    if (!product) {
+        return;
+    }
+    info.tags = product->category.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+    if (info.description.isEmpty() && !product->description.contains(QLatin1Char('|')) &&
+        !product->description.contains(QChar::Null)) {
+        info.description = product->description;
+    }
 }
 
 }  // namespace EasyKiConverter

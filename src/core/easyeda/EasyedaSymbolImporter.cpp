@@ -28,6 +28,14 @@ QSharedPointer<SymbolData> EasyedaSymbolImporter::importSymbolData(const QJsonOb
     info.uuid = cadData["uuid"].toString();
     info.title = cadData["title"].toString();
     info.description = cadData["description"].toString();
+    // 元件分类标签：数组按序取每项，字符串视为单一分类；供导出层判断简单被动元件使用。
+    const QJsonValue tagsValue = cadData["tags"];
+    if (tagsValue.isArray()) {
+        for (const QJsonValue& tag : tagsValue.toArray())
+            info.tags.append(tag.toString().trimmed());
+    } else if (tagsValue.isString()) {
+        info.tags.append(tagsValue.toString().trimmed());
+    }
     info.docType = QString::number(cadData["docType"].toInt());
     info.type = QString::number(cadData["type"].toInt());
     info.thumb = cadData["thumb"].toString();

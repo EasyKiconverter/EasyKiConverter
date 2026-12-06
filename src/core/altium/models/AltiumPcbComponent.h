@@ -106,6 +106,8 @@ struct AltiumPcbRegion {
     QList<QList<QPointF>> holes;  ///< 孔洞轮廓
     uint8_t layer = 1;  ///< 区域所在层。
     bool isBoardCutout = false;  ///< 是否为板框切割区域。
+    bool isKeepOut = false;  ///< 是否为布线禁止区。
+    bool isLocked = false;  ///< 是否锁定区域编辑。
     int kind = 0;  ///< 区域类型编码。
     QString v7LayerName;  ///< V7 层名称（如 "MECHANICAL1", "TOP"）
     QString net;  ///< 网络名称
@@ -144,6 +146,7 @@ struct AltiumPcbComponentBody {
     double bodyOpacity3d = 1.0;  ///< 3D 不透明度
     int bodyProjection = 0;  ///< 投影方式
     QString modelId;  ///< 模型 ID（GUID）
+    QString identifier;  ///< 元件体标识符（封装名的 ASCII 码点逗号列表，Altium 格式）
     bool modelEmbed = true;  ///< 是否嵌入模型
     double model2dRotX = 0, model2dRotY = 0;  ///< 2D 模型绕 X/Y 轴的旋转角度。
     double model2dRotation = 0.0;  ///< 2D 模型旋转

@@ -19,6 +19,7 @@ from validate_ai_development import (
     validate_skill_index,
     validate_skill_metadata,
     validate_workflow_manifest,
+    validate_workflow_trigger_table,
     workflow_events,
 )
 
@@ -166,6 +167,17 @@ class ValidateAiDevelopmentTest(unittest.TestCase):
         self.assertEqual(validate_workflow_manifest(repository), [])
         self.assertIn("pull_request", workflow_events(repository / ".github/workflows/docs-check.yml"))
         self.assertIn("workflow_dispatch", workflow_events(repository / ".github/workflows/docs-check.yml"))
+
+    def test_pull_request_target_counts_as_pr_trigger(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            workflow = root / ".github/workflows/label.yml"
+            workflow.parent.mkdir(parents=True)
+            workflow.write_text("on:\n  pull_request_target:\n    types: [opened]\n", encoding="utf-8")
+            document = root / "workflows.md"
+            table = "| label.yml | ✗ | ✓ | ✗ | ✗ | ✗ |\n"
+            self.assertIn("pull_request_target", workflow_events(workflow))
+            self.assertEqual(validate_workflow_trigger_table(root, document, table), [])
 
     def test_capability_ledger_requires_status_dimensions(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -38,6 +38,7 @@ struct SymbolInfo {
     QString lcscId;  ///< LCSC 器件编号。
     QString jlcId;  ///< 嘉立创器件编号。
     QStringList aliases;  ///< 符号别名列表。
+    QStringList tags;  ///< 元件分类标签（EasyEDA 英文分类或 LCSC 页面分类）。
 
     // EasyEDA API 原始字段
     QString uuid;  ///< EasyEDA 对象唯一标识。

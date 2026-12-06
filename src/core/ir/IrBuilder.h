@@ -18,8 +18,10 @@
 #include "EasyedaPinTypeMap.h"
 #include "GeometryNormalizer.h"
 #include "SymbolIR.h"
+#include "core/utils/SvgPathParser.h"
 #include "models/SymbolData.h"
 
+#include <QLineF>
 #include <QRegularExpression>
 
 #include <algorithm>
@@ -40,6 +42,7 @@ inline SymbolComponentIR toSymbolIR(const SymbolData& data) {
     // 通用元数据
     ir.name = data.info().name;
     ir.description = data.info().description;
+    ir.tags = data.info().tags;
     ir.designatorPrefix = data.info().prefix;
     ir.aliases = data.info().aliases;
 
@@ -119,6 +122,28 @@ inline SymbolComponentIR toSymbolIR(const SymbolData& data) {
             }
 
             pir.direction = EasyedaPinTypeMap::toPinDirection(pin.settings.rotation);
+            // 只用与连接锚点相接的单条水平或垂直线推导引脚几何。
+            const QList<SvgPathSegment> stub = SvgPathParser::parseSegments(pathStr);  ///< 引脚图线的 SVG 段。
+            if (stub.size() == 1 && stub.first().type == SvgPathSegment::Type::Line) {
+                const QPointF anchor(pin.settings.posX, pin.settings.posY);  ///< EasyEDA 引脚连接点。
+                const QPointF start = stub.first().start;  ///< 图线起点。
+                const QPointF end = stub.first().end;  ///< 图线终点。
+                const double startDistance = QLineF(anchor, start).length();  ///< 起点到连接点的距离。
+                const double endDistance = QLineF(anchor, end).length();  ///< 终点到连接点的距离。
+                constexpr double endpointTolerance = 0.01;  ///< 锚点与 SVG 坐标的舍入容差（像素）。
+                const bool startIsTip = startDistance <= endpointTolerance;  ///< 起点是否为连接端。
+                const bool endIsTip = endDistance <= endpointTolerance;  ///< 终点是否为连接端。
+                if (startIsTip != endIsTip) {
+                    const QPointF delta = anchor - (startIsTip ? end : start);  ///< 主体端指向连接端的向量。
+                    if (std::abs(delta.y()) <= endpointTolerance) {
+                        pir.direction = delta.x() > 0.0 ? PinDirection::Right : PinDirection::Left;
+                        pir.length = std::abs(delta.x()) * EASYEDA_PX_TO_MM;
+                    } else if (std::abs(delta.x()) <= endpointTolerance) {
+                        pir.direction = delta.y() > 0.0 ? PinDirection::Down : PinDirection::Up;
+                        pir.length = std::abs(delta.y()) * EASYEDA_PX_TO_MM;
+                    }
+                }
+            }
             pir.electricalType = EasyedaPinTypeMap::toPinElectricalType(static_cast<int>(pin.settings.type));
 
             // 显示控制
@@ -361,59 +386,17 @@ inline SymbolComponentIR toSymbolIR(const SymbolData& data) {
             })));
         int partIdx = 0;  // 非公共部件的递增索引。
         for (const auto& part : data.parts()) {
-            // 图形使用 part 的显式原点（通常为 0,0）
-            const double gox = part.originX;  // 当前部件图形原点 X。
-            const double goy = part.originY;  // 当前部件图形原点 Y。
-
-            // 引脚使用 part 的几何边界框原点（与旧代码的 calculatePartBBox 一致）
-            double pox = part.originX;  // 当前部件引脚原点 X。
-            double poy = part.originY;  // 当前部件引脚原点 Y。
-            {
-                double minX = part.originX;  // 引脚/图形边界最小 X。
-                double minY = part.originY;  // 引脚/图形边界最小 Y。
-                for (const auto& pin : part.pins) {
-                    minX = qMin(minX, pin.settings.posX);
-                    minY = qMin(minY, pin.settings.posY);
-                }
-                for (const auto& rect : part.rectangles) {
-                    minX = qMin(minX, rect.posX);
-                    minY = qMin(minY, rect.posY);
-                }
-                for (const auto& circle : part.circles) {
-                    minX = qMin(minX, circle.centerX - circle.radius);
-                    minY = qMin(minY, circle.centerY - circle.radius);
-                }
-                for (const auto& pg : part.polygons) {
-                    QStringList pts = pg.points.split(" ");  // 多边形原始坐标字段。
-                    pts.removeAll("");
-                    for (int i = 0; i + 1 < pts.size(); i += 2) {
-                        minX = qMin(minX, pts[i].toDouble());
-                        minY = qMin(minY, pts[i + 1].toDouble());
-                    }
-                }
-                for (const auto& pl : part.polylines) {
-                    QStringList pts = pl.points.split(" ");  // 折线原始坐标字段。
-                    pts.removeAll("");
-                    for (int i = 0; i + 1 < pts.size(); i += 2) {
-                        minX = qMin(minX, pts[i].toDouble());
-                        minY = qMin(minY, pts[i + 1].toDouble());
-                    }
-                }
-                for (const auto& text : part.texts) {
-                    minX = qMin(minX, text.posX);
-                    minY = qMin(minY, text.posY);
-                }
-                if (minX < 1e30)
-                    pox = minX;
-                if (minY < 1e30)
-                    poy = minY;
-            }
+            // 多部件符号中每个部件自带逻辑原点（EasyEDA head 坐标，即该部件图形的
+            // 锚点）。引脚与图形必须使用同一原点折算：部件图形围绕原点居中，
+            // 引脚热点对准图形边缘，两者分别折算会产生部件内部错位。
+            const double gox = std::isfinite(part.originX) ? part.originX : 0.0;  // 当前部件统一折算原点 X。
+            const double goy = std::isfinite(part.originY) ? part.originY : 0.0;  // 当前部件统一折算原点 Y。
 
             const int irPartIndex = part.commonToAllParts ? -1 : partIdx;  // IR 中的部件索引。
 
-            // 引脚使用几何边界框原点；公共部件进入 Part Zero。
-            convertPins(part.pins, pox, poy, partIdx, part.commonToAllParts);
-            // 图形使用 part 显式原点
+            // 引脚与图形共用同一折算原点；公共部件进入 Part Zero。
+            convertPins(part.pins, gox, goy, partIdx, part.commonToAllParts);
+            // 图形按部件显式原点折算；有逻辑原点时引脚与其共用同一原点。
             convertRectangles(part.rectangles, gox, goy, irPartIndex);
             convertCircles(part.circles, gox, goy, irPartIndex);
             convertEllipses(part.ellipses, gox, goy, irPartIndex);

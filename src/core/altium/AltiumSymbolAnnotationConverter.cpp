@@ -50,7 +50,7 @@ AltiumSchTextFrame AltiumSymbolAnnotationConverter::convertTextFrame(const IR::S
     altiumFrame.locationY = AltiumCoord::mmToRaw(frame.y0);
     altiumFrame.cornerX = AltiumCoord::mmToRaw(frame.x1);
     altiumFrame.cornerY = AltiumCoord::mmToRaw(frame.y1);
-    altiumFrame.lineWidth = AltiumCoord::lineWidthMmToIndex(frame.strokeWidth);
+    altiumFrame.lineWidth = 1;  // Small 线宽，与主体边框一致。
     altiumFrame.lineStyle = toAltiumLineStyle(frame.strokeStyle);
     altiumFrame.color = toAltiumColor(frame.strokeColor);
     altiumFrame.areaColor = frame.isFilled ? toAltiumColor(frame.fillColor) : 0;
@@ -85,7 +85,7 @@ AltiumSchImage AltiumSymbolAnnotationConverter::convertImage(const IR::SymbolIma
     altiumImage.cornerX = AltiumCoord::mmToRaw(image.x1);
     altiumImage.cornerY = AltiumCoord::mmToRaw(image.y1);
     altiumImage.rotation = image.rotation;
-    altiumImage.lineWidth = AltiumCoord::lineWidthMmToIndex(image.strokeWidth);
+    altiumImage.lineWidth = 1;  // Small 线宽，与主体边框一致。
     altiumImage.lineStyle = toAltiumLineStyle(image.strokeStyle);
     altiumImage.color = toAltiumColor(image.strokeColor);
     altiumImage.areaColor = image.isFilled ? toAltiumColor(image.fillColor) : 0;

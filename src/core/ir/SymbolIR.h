@@ -419,6 +419,7 @@ struct SymbolComponentIR {
     QString name;  ///< 组件名称
     QString description;  ///< 组件描述
     QString designatorPrefix;  ///< 位号前缀（"U", "R", "C" 等）
+    QStringList tags;  ///< 元件分类标签（EasyEDA/LCSC 英文分类）
     int partCount = 1;  ///< 部件数（多部件符号）
     double originX = 0.0;  ///< 原点 X 坐标（mm）
     double originY = 0.0;  ///< 原点 Y 坐标（mm）

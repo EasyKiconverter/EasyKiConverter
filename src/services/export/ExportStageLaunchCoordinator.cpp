@@ -1,5 +1,6 @@
 #include "ExportStageLaunchCoordinator.h"
 
+#include "AltiumFootprintNames.h"
 #include "ComponentService.h"
 #include "DatasheetExportStage.h"
 #include "ExportRunPlan.h"
@@ -119,16 +120,24 @@ void ExportStageLaunchCoordinator::start(ParallelExportService& owner) {
         return;
     }
 
+    QMap<QString, QString> altiumNames;  ///< 当前导出批次唯一的 Altium 封装命名表。
+    if (owner.m_options.targetFormat == TargetEdaFormat::Altium && enableFootprint) {
+        altiumNames = altiumFootprintNames(
+            plan.exportableComponentIds, owner.m_cachedData, owner.m_options.needsEmbeddedModel3DStep());
+    }
+
     // 创建并启动各导出类型的 Stage。
     if (enableSymbol) {
         auto* stage = new SymbolExportStage(&owner);  ///< 新建的符号导出阶段。
         stage->setOptions(owner.m_options);
+        stage->setAltiumFootprintNames(altiumNames);
         owner.registerStageAndStart(stage, QStringLiteral("Symbol"), plan.exportableComponentIds, runGeneration);
     }
 
     if (enableFootprint) {
         auto* stage = new FootprintExportStage(&owner);  ///< 新建的封装导出阶段。
         stage->setOptions(owner.m_options);
+        stage->setAltiumFootprintNames(altiumNames);
         owner.registerStageAndStart(
             stage,
             plan.symbolOnlyCombinedLibrary ? QStringLiteral("Symbol") : QStringLiteral("Footprint"),
