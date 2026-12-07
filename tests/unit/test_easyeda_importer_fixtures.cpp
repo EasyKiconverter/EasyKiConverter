@@ -1085,6 +1085,60 @@ private slots:
         QCOMPARE(stub.position + QPointF(stub.length, 0), QPointF(10.16, 0.127));
     }
 
+    /**
+     * @brief 验证 authoring rotation 与 stub 几何相反的样本按几何推导方向。
+     * @details 样本基于真实两引脚器件的图形结构：pin1 的 rotation=0（应为 Right）
+     *          但 stub 从锚点向右画入主体（实际朝 Left）；pin2 的 rotation=180
+     *          （应为 Left）但 stub 从锚点向左画入主体（实际朝 Right）。
+     *          两个引脚的 rotation 都与绘制方向相反，方向必须完全来自 stub 几何。
+     */
+    void testSymbolStubDirectionFixturePrefersGeometryOverRotation() {
+        // error：测试期间收集的 fixture 错误信息。
+        QString error;
+        // fixture：stub 方向回归的本地脱敏符号样本。
+        const QJsonObject fixture = loadFixtureObject(QStringLiteral("easyeda/symbol_stub_direction_choke.json"),
+                                                      &error);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+
+        // importer：负责将 EasyEDA JSON 转换为符号模型的导入器。
+        EasyedaSymbolImporter importer;
+        // symbol：导入后的符号模型。
+        const QSharedPointer<SymbolData> symbol = importer.importSymbolData(fixture);
+        QVERIFY(symbol);
+        QCOMPARE(symbol->pins().size(), 2);
+
+        // symbolIr：由符号模型生成的统一中间表示。
+        const IR::SymbolComponentIR symbolIr = IR::toSymbolIR(*symbol);
+        QCOMPARE(symbolIr.pins.size(), 2);
+        // pin1：锚点在左、stub 向右画入主体的引脚。
+        QCOMPARE(symbolIr.pins.at(0).direction, IR::PinDirection::Left);
+        // pin2：锚点在右、stub 向左画入主体的引脚。
+        QCOMPARE(symbolIr.pins.at(1).direction, IR::PinDirection::Right);
+
+        // tempDir：测试输出所在的临时目录。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // outputPath：生成的 SchLib 文件路径。
+        const QString outputPath = QDir(tempDir.path()).filePath(QStringLiteral("stubdir.SchLib"));
+        // exporter：负责将 IR 写入 Altium SchLib 的导出器。
+        ExporterAltiumSymbol exporter;
+        QVERIFY(exporter.exportSymbolLibrary({symbolIr}, QStringLiteral("stubdir"), outputPath, false, false));
+
+        // reader：负责回读生成的 SchLib 文件。
+        AltiumSchLibReader reader;
+        QVERIFY2(reader.open(outputPath), qPrintable(reader.errorString()));
+        // records：Reader 解析出的记录集合。
+        QVector<AltiumSchLibReader::Record> records;
+        QVERIFY(reader.readComponentRecords(QStringLiteral("STUBDIR_SAMPLE"), &records));
+        // pinCount：回读到的二进制引脚记录数量。
+        int pinCount = 0;
+        for (const AltiumSchLibReader::Record& record : records) {  // record：当前回读的 SchLib 记录。
+            if (!record.hasParameters && record.recordType == 2)
+                ++pinCount;
+        }
+        QCOMPARE(pinCount, 2);
+    }
+
     // 验证几何规范化器接受不同类型的空白分隔符。
     /**
      * @brief 验证 testGeometryNormalizerAcceptsAllWhitespaceSeparators 测试场景。
