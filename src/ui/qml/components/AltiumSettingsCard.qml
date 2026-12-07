@@ -47,6 +47,16 @@ ColumnLayout {
                 }
             }
         }
+
+        StyledCheckBox {
+            text: qsTranslate("MainWindow", "保留引脚电气类型")
+            ToolTip.text: qsTranslate("MainWindow", "默认所有引脚写为 Passive（推荐）；开启后按源数据保留输入/输出/电源等类型，供 ERC 检查使用")
+            checked: altiumCard.exportSettingsController ? altiumCard.exportSettingsController.preserveAltiumPinTypes : false
+            onCheckedChanged: {
+                if (altiumCard.exportSettingsController)
+                    altiumCard.exportSettingsController.setPreserveAltiumPinTypes(checked);
+            }
+        }
     }
 
     // Altium 特有信息提示

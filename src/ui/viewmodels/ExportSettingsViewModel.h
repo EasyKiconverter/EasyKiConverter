@@ -37,6 +37,8 @@ class ExportSettingsViewModel : public QObject {
     Q_PROPERTY(bool debugMode READ debugMode WRITE setDebugMode NOTIFY debugModeChanged)
     Q_PROPERTY(bool exportSymbolDescription READ exportSymbolDescription WRITE setExportSymbolDescription NOTIFY
                    exportSymbolDescriptionChanged)
+    Q_PROPERTY(bool preserveAltiumPinTypes READ preserveAltiumPinTypes WRITE setPreserveAltiumPinTypes NOTIFY
+                   preserveAltiumPinTypesChanged)
     Q_PROPERTY(bool exportFootprintDescription READ exportFootprintDescription WRITE setExportFootprintDescription
                    NOTIFY exportFootprintDescriptionChanged)
     Q_PROPERTY(QString symbolLibraryDescription READ symbolLibraryDescription WRITE setSymbolLibraryDescription NOTIFY
@@ -166,6 +168,13 @@ public:
     }
 
     /**
+     * @brief 获取 Altium 引脚电气类型保留开关。
+     */
+    bool preserveAltiumPinTypes() const {
+        return m_preserveAltiumPinTypes;
+    }
+
+    /**
      * @brief 获取封装描述导出开关。
      */
     bool exportFootprintDescription() const {
@@ -243,6 +252,12 @@ public:
     Q_INVOKABLE void setExportMode(int mode);
     Q_INVOKABLE void setDebugMode(bool enabled);
     Q_INVOKABLE void setExportSymbolDescription(bool enabled);
+
+    /**
+     * @brief 设置 Altium 引脚电气类型保留开关。
+     * @param enabled 是否保留源引脚电气类型。
+     */
+    Q_INVOKABLE void setPreserveAltiumPinTypes(bool enabled);
     Q_INVOKABLE void setExportFootprintDescription(bool enabled);
     Q_INVOKABLE void setSymbolLibraryDescription(const QString& desc);
     Q_INVOKABLE void setFootprintLibraryDescription(const QString& desc);
@@ -276,6 +291,11 @@ signals:
     void requiresFullReplacementChanged();
     void debugModeChanged();
     void exportSymbolDescriptionChanged();
+
+    /**
+     * @brief Altium 引脚电气类型保留开关变化信号。
+     */
+    void preserveAltiumPinTypesChanged();
     void exportFootprintDescriptionChanged();
     void symbolLibraryDescriptionChanged();
     void footprintLibraryDescriptionChanged();
@@ -328,6 +348,7 @@ private:
     int m_exportMode;  ///< 保存追加、更新或覆盖导出模式。
     bool m_debugMode;  ///< 标记是否启用调试模式。
     bool m_exportSymbolDescription;  ///< 标记是否导出符号库描述。
+    bool m_preserveAltiumPinTypes = false;  ///< 标记是否保留 Altium 引脚源电气类型。
     bool m_exportFootprintDescription;  ///< 标记是否导出封装库描述。
     QString m_symbolLibraryDescription;  ///< 保存符号库描述。
     QString m_footprintLibraryDescription;  ///< 保存封装库描述。

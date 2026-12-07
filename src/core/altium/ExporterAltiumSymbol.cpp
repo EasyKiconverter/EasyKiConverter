@@ -574,7 +574,7 @@ AltiumSchComponent ExporterAltiumSymbol::convertSymbol(const IR::SymbolComponent
  * @return 转换后的 Altium 引脚。
  */
 AltiumSchPin ExporterAltiumSymbol::convertPin(const IR::SymbolPinIR& pin) {
-    return AltiumSymbolPinConverter::convert(pin);
+    return AltiumSymbolPinConverter::convert(pin, m_preserveSourcePinTypes);
 }
 
 /**

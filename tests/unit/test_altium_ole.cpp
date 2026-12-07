@@ -5841,6 +5841,85 @@ private slots:
             QCOMPARE(ExporterAltiumFootprint::normalizeStepHeader(other), other);
         }
     }
+
+    /**
+     * @brief 验证 SchLib 引脚默认一律写 Passive 电气类型。
+     * @details EasyEDA 目录数据的引脚类型没有统一标准，默认全部 Passive，
+     *          输入/输出方向由网络表决定。
+     */
+    void altiumSchLibDefaultsToPassivePinTypes() {
+        QTemporaryDir directory;  ///< 用于回读 SchLib 的隔离目录。
+        QVERIFY(directory.isValid());
+        IR::SymbolComponentIR symbol;  ///< 源数据带多种电气类型的符号。
+        symbol.name = QStringLiteral("PASSIVE_DEFAULT");
+        const QList<IR::PinElectricalType> types = {IR::PinElectricalType::Input,
+                                                    IR::PinElectricalType::Output,
+                                                    IR::PinElectricalType::Power};  ///< 按写入顺序排列的源类型。
+        for (int index = 0; index < types.size(); ++index) {
+            IR::SymbolPinIR pin;  ///< 源类型应被 Passive 覆盖的引脚。
+            pin.designator = QString::number(index + 1);
+            pin.position = QPointF(0, index * 2.54);
+            pin.length = 2.54;
+            pin.electricalType = types.at(index);
+            symbol.pins.append(pin);
+        }
+        const QString path = directory.filePath(QStringLiteral("passive.SchLib"));  ///< 待回读的符号库。
+        ExporterAltiumSymbol exporter;  ///< SchLib 导出器（默认不保留源类型）。
+        QVERIFY(exporter.exportSymbolLibrary({symbol}, QStringLiteral("passive"), path, false, false));
+        AltiumSchLibReader reader;  ///< SchLib 记录读取器。
+        QVERIFY(reader.open(path));
+        QVector<AltiumSchLibReader::Record> records;  ///< 符号的原生记录。
+        QVERIFY(reader.readComponentRecords(0, &records));
+        QList<quint8> actual;  ///< 回读出的电气类型字节。
+        for (const auto& record : records) {
+            if (record.recordType == AltiumConstants::SCH_RECORD_PIN) {
+                // 二进制记录含 12 字节头、空短字符串和 FormalType。
+                QVERIFY(record.payload.size() > 14);
+                actual.append(static_cast<quint8>(record.payload.at(14)));
+            }
+        }
+        const quint8 passive = static_cast<quint8>(AltiumModels::PinElectricalType::Passive);
+        QCOMPARE(actual, QList<quint8>({passive, passive, passive}));
+    }
+
+    /**
+     * @brief 验证开启保留开关后 SchLib 引脚保留源电气类型。
+     * @details 供需要 ERC 检查的主动器件使用：类型字节按源映射写入。
+     */
+    void altiumSchLibPreservesElectricalTypesWithFlag() {
+        QTemporaryDir directory;  ///< 用于回读 SchLib 的隔离目录。
+        QVERIFY(directory.isValid());
+        IR::SymbolComponentIR symbol;  ///< 同时拥有不同电气类型的符号。
+        symbol.name = QStringLiteral("PIN_TYPES");
+        const QList<IR::PinElectricalType> types = {IR::PinElectricalType::Input,
+                                                    IR::PinElectricalType::Output,
+                                                    IR::PinElectricalType::Power};  ///< 按写入顺序排列的引脚类型。
+        for (int index = 0; index < types.size(); ++index) {
+            IR::SymbolPinIR pin;  ///< 需要保留电气类型的引脚。
+            pin.designator = QString::number(index + 1);
+            pin.position = QPointF(0, index * 2.54);
+            pin.length = 2.54;
+            pin.electricalType = types.at(index);
+            symbol.pins.append(pin);
+        }
+        const QString path = directory.filePath(QStringLiteral("types.SchLib"));  ///< 待回读的符号库。
+        ExporterAltiumSymbol exporter;  ///< SchLib 导出器。
+        exporter.setPreserveSourcePinTypes(true);  // 开启源类型保留。
+        QVERIFY(exporter.exportSymbolLibrary({symbol}, QStringLiteral("types"), path, false, false));
+        AltiumSchLibReader reader;  ///< SchLib 记录读取器。
+        QVERIFY(reader.open(path));
+        QVector<AltiumSchLibReader::Record> records;  ///< 符号的原生记录。
+        QVERIFY(reader.readComponentRecords(0, &records));
+        QList<quint8> actual;  ///< 回读出的电气类型字节。
+        for (const auto& record : records) {
+            if (record.recordType == AltiumConstants::SCH_RECORD_PIN) {
+                // 二进制记录含 12 字节头、空短字符串和 FormalType。
+                QVERIFY(record.payload.size() > 14);
+                actual.append(static_cast<quint8>(record.payload.at(14)));
+            }
+        }
+        QCOMPARE(actual, QList<quint8>({0, 2, 7}));
+    }
     /**
      * @brief 验证双轴半周旋转后的模型最低点仍贴合板面。
      */

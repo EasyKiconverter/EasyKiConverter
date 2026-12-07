@@ -149,7 +149,7 @@ void applyElectricalDecoration(const IR::SymbolPinIR& pin, AltiumSchPin& altiumP
  * @param pin 统一 IR 中的引脚。
  * @return 转换后的 Altium 引脚记录。
  */
-AltiumSchPin AltiumSymbolPinConverter::convert(const IR::SymbolPinIR& pin) {
+AltiumSchPin AltiumSymbolPinConverter::convert(const IR::SymbolPinIR& pin, bool preserveSourceTypes) {
     AltiumSchPin altiumPin;  // 转换后的 Altium 引脚记录。
     altiumPin.name = pin.name;
     altiumPin.designator = pin.designator;
@@ -175,11 +175,17 @@ AltiumSchPin AltiumSymbolPinConverter::convert(const IR::SymbolPinIR& pin) {
             altiumPin.locationY += altiumPin.length;
             break;
     }
-    // Altium 原生符号惯例：普通引脚一律为 Passive（输入/输出方向由网络表决定）。
-    // EasyEDA 目录数据的引脚类型没有统一标准：同类被动元件常被标为 Input/Power，
-    // 保留源类型会在被动元件上画出方向箭头，并与 Passive 焊盘产生 ERC 类型冲突，
-    // 每个库都需要手工修正；网络驱动的比较反而更准确。
-    altiumPin.electricalType = AltiumModels::PinElectricalType::Passive;
+    if (preserveSourceTypes) {
+        // 保留源类型的映射分支：目录数据的引脚类型质量参差（被动元件常标
+        // Input/Power），仅在用户显式开启时写入，供需要 ERC 检查的主动器件使用。
+        altiumPin.electricalType =
+            static_cast<AltiumModels::PinElectricalType>(AltiumLayerMap::toAltiumElectricalType(pin.electricalType));
+    } else {
+        // Altium 原生符号惯例：普通引脚一律为 Passive（输入/输出方向由网络表决定）。
+        // EasyEDA 目录数据的引脚类型没有统一标准：同类被动元件常被标为 Input/Power，
+        // 保留源类型会在被动元件上画出方向箭头，并与 Passive 焊盘产生 ERC 类型冲突。
+        altiumPin.electricalType = AltiumModels::PinElectricalType::Passive;
+    }
     // Altium 风格符号：名称和编号都由引脚记录内置承载（conglomerate 位 0x08/0x10）。
     // 当引脚名称与编号相同（常见于简单被动元件，如 1/1）时隐藏名称，避免重复标签。
     altiumPin.showName = !pin.name.trimmed().isEmpty() && pin.name.trimmed() != pin.designator.trimmed();

@@ -245,6 +245,28 @@ void ConfigService::setExportSymbol(bool enabled) {
 }
 
 /**
+ * @brief 读取 Altium 引脚电气类型保留开关。
+ */
+bool ConfigService::getPreserveAltiumPinTypes() const {
+    QMutexLocker locker(&m_configMutex);
+    return m_config["preserveAltiumPinTypes"].toBool(false);
+}
+
+/**
+ * @brief 保存 Altium 引脚电气类型保留开关。
+ * @param enabled 是否保留源引脚电气类型（默认全部Passive）
+ */
+void ConfigService::setPreserveAltiumPinTypes(bool enabled) {
+    QMutexLocker locker(&m_configMutex);
+    m_config["preserveAltiumPinTypes"] = enabled;
+    emit configChanged();
+
+    // 释放锁后保存
+    locker.unlock();
+    saveIfNotBatching();
+}
+
+/**
  * @brief 读取封装导出开关。
  */
 bool ConfigService::getExportFootprint() const {

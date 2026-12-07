@@ -87,6 +87,7 @@ ExportOptions ExportOptionsBuilder::build(const ExportSettingsViewModel& viewMod
     options.weakNetworkSupport = viewModel.m_weakNetworkSupport;
     options.debugMode = viewModel.m_debugMode;
     options.exportSymbolDescription = viewModel.m_exportSymbolDescription;
+    options.preserveAltiumPinTypes = viewModel.m_preserveAltiumPinTypes;
     options.exportFootprintDescription = viewModel.m_exportFootprintDescription;
     options.symbolLibraryDescription = viewModel.m_symbolLibraryDescription;
     options.footprintLibraryDescription = viewModel.m_footprintLibraryDescription;
@@ -128,6 +129,7 @@ ExportOptions ExportOptionsBuilder::build(const ExportSettingsViewModel& viewMod
             << "Preview Images:" << options.exportPreviewImages << "Datasheet:" << options.exportDatasheet
             << "Client Weak Network Adaptation:" << options.weakNetworkSupport << "Update Mode:" << options.updateMode
             << "Debug Mode:" << options.debugMode << "Symbol Description:" << options.exportSymbolDescription
+            << "Preserve Altium Pin Types:" << options.preserveAltiumPinTypes
             << "Footprint Description:" << options.exportFootprintDescription
             << "Symbol Library Description:" << options.symbolLibraryDescription
             << "Footprint Library Description:" << options.footprintLibraryDescription;
