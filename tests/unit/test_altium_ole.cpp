@@ -1426,73 +1426,48 @@ private slots:
     }
 
     /**
-     * @brief 验证高引脚数部件会收紧过大的主体垂直空白。
-     * @details 主体边界应围绕本部件的水平引脚范围调整，不能保留源数据带来的无意义大段空白。
+     * @brief 验证两引脚被动元件的主体尺寸保持源绘制比例。
+     * @details 电阻类符号的主体是矮矩形且引脚位于主体内部，归一化不得按引脚
+     *          范围改写主体边界。
      */
-    void multipartBodyHeightFollowsIndependentPinRanges() {
-        // component：包含两个垂直空白明显不同的部件。
+    void twoPinBodyKeepsSourceProportions() {
+        // component：两引脚被动元件符号（矮矩形主体）。
         AltiumSchComponent component;
-        component.partCount = 2;
 
-        // firstBody：第一个部件的过高主体。
-        AltiumSchRectangle firstBody;
-        firstBody.locationX = -2000000;
-        firstBody.locationY = -100000000;
-        firstBody.cornerX = 2000000;
-        firstBody.cornerY = -50000000;
-        firstBody.ownerPartId = 1;
-        component.rectangles.append(firstBody);
+        // body：源绘制的 20×8 电阻主体（宽 2000000、高 800000 原始单位）。
+        AltiumSchRectangle body;
+        body.locationX = -1000000;
+        body.locationY = 400000;
+        body.cornerX = 1000000;
+        body.cornerY = -400000;
+        body.ownerPartId = 1;
+        component.rectangles.append(body);
 
-        // secondBody：第二个部件的过高主体。
-        AltiumSchRectangle secondBody = firstBody;
-        secondBody.locationY = 300000000;
-        secondBody.cornerY = 350000000;
-        secondBody.ownerPartId = 2;
-        component.rectangles.append(secondBody);
+        // rightPin：右侧引脚，主体端贴在主体右边界。
+        AltiumSchPin rightPin;
+        rightPin.ownerPartId = 1;
+        rightPin.locationX = 1000000;
+        rightPin.locationY = 0;
+        rightPin.length = 500000;
+        rightPin.orientation = AltiumModels::PinOrientation::Right;
+        component.pins.append(rightPin);
 
-        // firstPinIndex：第一个部件引脚的循环索引。
-        for (int firstPinIndex = 0; firstPinIndex < 3; ++firstPinIndex) {
-            // firstPin：第一个部件的右侧引脚。
-            AltiumSchPin firstPin;
-            firstPin.ownerPartId = 1;
-            firstPin.locationX = 3000000;
-            firstPin.locationY = -1000000 + firstPinIndex * 1000000;
-            firstPin.length = 500000;
-            firstPin.orientation = AltiumModels::PinOrientation::Right;
-            component.pins.append(firstPin);
-        }
-
-        // secondPinIndex：第二个部件引脚的循环索引。
-        for (int secondPinIndex = 0; secondPinIndex < 3; ++secondPinIndex) {
-            // secondPin：第二个部件的右侧引脚。
-            AltiumSchPin secondPin;
-            secondPin.ownerPartId = 2;
-            secondPin.locationX = 3000000;
-            secondPin.locationY = 399000000 + secondPinIndex * 1000000;
-            secondPin.length = 500000;
-            secondPin.orientation = AltiumModels::PinOrientation::Right;
-            component.pins.append(secondPin);
-        }
+        // leftPin：左侧引脚，主体端贴在主体左边界。
+        AltiumSchPin leftPin;
+        leftPin.ownerPartId = 1;
+        leftPin.locationX = -1000000;
+        leftPin.locationY = 0;
+        leftPin.length = 500000;
+        leftPin.orientation = AltiumModels::PinOrientation::Left;
+        component.pins.append(leftPin);
 
         AltiumSchSymbolGeometryNormalizer::normalize(component);
 
-        // normalizedFirstBody：归一化后的第一个部件主体。
-        const AltiumSchRectangle& normalizedFirstBody = component.rectangles.at(0);
-        // normalizedSecondBody：归一化后的第二个部件主体。
-        const AltiumSchRectangle& normalizedSecondBody = component.rectangles.at(1);
-        // firstHeight：第一个部件的归一化主体高度。
-        const int firstHeight = qAbs(normalizedFirstBody.cornerY - normalizedFirstBody.locationY);
-        // secondHeight：第二个部件的归一化主体高度。
-        const int secondHeight = qAbs(normalizedSecondBody.cornerY - normalizedSecondBody.locationY);
-        QCOMPARE(firstHeight, 4000000);
-        QCOMPARE(secondHeight, 4000000);
-        QVERIFY(component.pins.at(0).locationY >= qMin(normalizedFirstBody.locationY, normalizedFirstBody.cornerY));
-        QVERIFY(component.pins.at(0).locationY <= qMax(normalizedFirstBody.locationY, normalizedFirstBody.cornerY));
-        QVERIFY(component.pins.at(3).locationY >= qMin(normalizedSecondBody.locationY, normalizedSecondBody.cornerY));
-        QVERIFY(component.pins.at(3).locationY <= qMax(normalizedSecondBody.locationY, normalizedSecondBody.cornerY));
-        // defaultPinSpacing：源绘制间距必须原样保留（不重排、不吸附）。
-        const int defaultPinSpacing = qAbs(component.pins.at(1).locationY - component.pins.at(0).locationY);
-        QCOMPARE(defaultPinSpacing, 1000000);
+        // 主体尺寸必须保持源绘制比例：按引脚范围拉伸会把矮矩形变成方形，
+        // 越过导出端 thinGraphic 阈值后蓝色轮廓图形会被重绘为带填充的主体样式。
+        const AltiumSchRectangle& result = component.rectangles.first();
+        QCOMPARE(qAbs(result.cornerY - result.locationY), 800000);
+        QCOMPARE(qAbs(result.cornerX - result.locationX), 2000000);
     }
 
     /**
