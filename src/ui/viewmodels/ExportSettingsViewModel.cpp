@@ -405,6 +405,18 @@ void ExportSettingsViewModel::setExportSymbolDescription(bool enabled) {
 }
 
 /**
+ * @brief 设置 Altium 引脚电气类型保留开关。
+ * @param enabled 是否保留源引脚电气类型。
+ */
+void ExportSettingsViewModel::setPreserveAltiumPinTypes(bool enabled) {
+    if (m_preserveAltiumPinTypes != enabled) {
+        m_preserveAltiumPinTypes = enabled;
+        emit preserveAltiumPinTypesChanged();
+        m_configService->setPreserveAltiumPinTypes(enabled);
+    }
+}
+
+/**
  * @brief 设置是否导出封装描述信息。
  * @param enabled 开关状态。
  */
@@ -715,6 +727,8 @@ void ExportSettingsViewModel::loadFromConfig() {
     const int oldExportMode = m_exportMode;
     // 保存加载配置前的调试模式开关。
     const bool oldDebugMode = m_debugMode;
+    // 保存加载配置前的 Altium 引脚电气类型保留开关。
+    const bool oldPreserveAltiumPinTypes = m_preserveAltiumPinTypes;
     // 保存加载配置前的缓存目录路径。
     const QString oldCacheDir = m_cacheDir;
     // 保存加载配置前的磁盘缓存上限。
@@ -731,6 +745,7 @@ void ExportSettingsViewModel::loadFromConfig() {
     m_exportDatasheet = m_configService->getExportDatasheet();
     m_overwriteExistingFiles = m_configService->getOverwriteExistingFiles();
     m_weakNetworkSupport = m_configService->getWeakNetworkSupport();
+    m_preserveAltiumPinTypes = m_configService->getPreserveAltiumPinTypes();
     m_exportMode = qBound(0, m_configService->getExportMode(), 2);
     // 读取配置文件中保存的缓存目录路径。
     const QString configuredCacheDir = m_configService->getCacheDir();
@@ -786,6 +801,8 @@ void ExportSettingsViewModel::loadFromConfig() {
         emit exportModeChanged();
     if (m_debugMode != oldDebugMode)
         emit debugModeChanged();
+    if (m_preserveAltiumPinTypes != oldPreserveAltiumPinTypes)
+        emit preserveAltiumPinTypesChanged();
     // 非持久化字段始终发射（首次加载时需要通知 QML）
     emit exportSymbolDescriptionChanged();
     emit exportFootprintDescriptionChanged();
@@ -822,6 +839,7 @@ void ExportSettingsViewModel::resetConfig() {
     m_weakNetworkSupport = false;
     m_exportMode = 0;
     m_debugMode = false;
+    m_preserveAltiumPinTypes = false;
     m_exportSymbolDescription = true;
     m_exportFootprintDescription = true;
     m_symbolLibraryDescription.clear();
@@ -856,6 +874,7 @@ void ExportSettingsViewModel::resetConfig() {
     m_configService->setWeakNetworkSupport(m_weakNetworkSupport);
     m_configService->setExportMode(m_exportMode);
     m_configService->setDebugMode(m_debugMode);
+    m_configService->setPreserveAltiumPinTypes(m_preserveAltiumPinTypes);
     m_configService->setCacheDir(m_cacheDir);
     m_configService->setDiskCacheLimitMB(m_diskCacheLimitMB);
     m_configService->endBatchUpdate();
@@ -879,6 +898,7 @@ void ExportSettingsViewModel::resetConfig() {
     emit weakNetworkSupportChanged();
     emit exportModeChanged();
     emit debugModeChanged();
+    emit preserveAltiumPinTypesChanged();
     emit exportSymbolDescriptionChanged();
     emit exportFootprintDescriptionChanged();
     emit symbolLibraryDescriptionChanged();

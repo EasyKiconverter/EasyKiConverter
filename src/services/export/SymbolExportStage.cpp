@@ -4,6 +4,7 @@
 #include "DebugExportHelper.h"
 #include "KiCadLibraryTableManager.h"
 #include "core/ExporterFactory.h"
+#include "core/altium/ExporterAltiumSymbol.h"
 #include "core/horizon/HorizonPoolIntegration.h"
 #include "core/ir/SymbolDataConverter.h"
 #include "models/ComponentData.h"
@@ -286,6 +287,11 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
     if (!exporter) {
         abortExport(QStringLiteral("Failed to create symbol exporter for target format"));
         return;
+    }
+    // Altium 专属策略：默认设为 Passive，用户可选择保留源电气类型。
+    if (m_options.targetFormat == TargetEdaFormat::Altium) {
+        if (auto* altiumExporter = dynamic_cast<ExporterAltiumSymbol*>(exporter.get()))
+            altiumExporter->setPreserveSourcePinTypes(m_options.preserveAltiumPinTypes);
     }
 
     // 从导出器获取文件扩展名

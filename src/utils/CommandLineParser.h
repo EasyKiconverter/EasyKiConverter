@@ -266,6 +266,12 @@ public:
     bool updateMode() const;
 
     /**
+     * @brief 获取 Altium 引脚电气类型保留开关
+     * @return 启用返回 true，否则返回 false
+     */
+    bool preserveAltiumPinTypes() const;
+
+    /**
      * @brief 获取 3D 模型路径模式
      * @return 路径模式名称 (relative/absolute)
      */
@@ -368,6 +374,8 @@ private:
     QCommandLineOption m_quietOption;  ///< 静默输出选项。
     QCommandLineOption m_weakNetworkOption;  ///< 弱网络策略选项。
     QCommandLineOption m_updateModeOption;  ///< 导出更新模式选项。
+    QCommandLineOption m_preservePinTypesOption;  ///< Altium 引脚电气类型保留选项。
+    QCommandLineOption m_passivePinTypesOption;  ///< 显式将 Altium 引脚设为 Passive 的选项。
     QCommandLineOption m_3dPathModeOption;  ///< 三维模型路径模式选项。
     QCommandLineOption m_overwriteOption;  ///< 覆盖已有文件选项。
     QCommandLineOption m_symbolDescriptionOption;  ///< 符号库描述选项。

@@ -29,6 +29,14 @@ public:
     }
 
     /**
+     * @brief 设置引脚电气类型策略。
+     * @param preserve 是否保留源引脚的电气类型。默认 false 写为 Passive，true 保留源类型。
+     */
+    void setPreserveSourcePinTypes(bool preserve) {
+        m_preserveSourcePinTypes = preserve;
+    }
+
+    /**
      * @brief 导出单个符号到 SchLib 文件。
      * @param symbol 待导出的符号 IR。
      * @param filePath 输出文件路径。
@@ -181,6 +189,7 @@ private:
 
     AltiumSchLibWriter m_writer;  ///< Altium SchLib 文件写入器。
     QStringList m_diagnostics;  ///< 最近一次导出的非致命诊断信息。
+    bool m_preserveSourcePinTypes = false;  ///< 是否保留源引脚的电气类型（默认 Passive）。
 };
 
 }  // namespace EasyKiConverter

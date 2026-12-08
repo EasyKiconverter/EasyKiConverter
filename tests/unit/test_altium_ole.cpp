@@ -698,9 +698,8 @@ private slots:
     }
 
     /**
-     * @brief 验证简单被动元件隐藏引脚编号显示位，非被动元件保持编号。
-     * @details 电阻（2 引脚、分类 Resistors）的 conglomerate 位 0x10 应清除；
-     *          MOSFET（3 引脚、语义名称）保持显示编号。
+     * @brief 验证被动元件和主动元件均保留引脚编号显示状态。
+     * @details 电阻和 MOSFET 的源显示标志均应保留。
      */
     void passiveSymbolHidesPinDesignatorBit() {
         auto makeNumberedPin =
@@ -763,8 +762,8 @@ private slots:
         QVERIFY(readCfbStream(libraryPath, QStringLiteral("PASSIVE_R/Data"), resistorData));
         const QList<bool> resistorFlags = designatorVisible(resistorData);
         QCOMPARE(resistorFlags.size(), 2);
-        QVERIFY(!resistorFlags.at(0));
-        QVERIFY(!resistorFlags.at(1));
+        QVERIFY(resistorFlags.at(0));
+        QVERIFY(resistorFlags.at(1));
 
         // mosfetData：测试使用的文本或数据内容。
         QByteArray mosfetData;
@@ -774,6 +773,54 @@ private slots:
         QVERIFY(mosfetFlags.at(0));
         QVERIFY(mosfetFlags.at(1));
         QVERIFY(mosfetFlags.at(2));
+    }
+
+    /**
+     * @brief 验证无矩形和多部件符号的引脚显示标志与源数据一致。
+     */
+    void altiumPinVisibilityFollowsSourceAcrossParts() {
+        IR::SymbolComponentIR symbol;  // 包含不同显示设置的多部件符号。
+        symbol.name = QStringLiteral("PIN_VISIBILITY");
+        symbol.partCount = 2;
+        for (int i = 0; i < 4; ++i) {
+            IR::SymbolPinIR pin;  // 当前显示组合的源引脚。
+            pin.name = i == 0 ? QStringLiteral("1") : QStringLiteral("NAME%1").arg(i);
+            pin.designator = QString::number(i + 1);
+            pin.position = QPointF(i * 2.54, 0);
+            pin.length = 2.54;
+            pin.partIndex = i / 2;
+            pin.display.showName = (i & 1) == 0;
+            pin.display.showDesignator = (i & 2) == 0;
+            symbol.pins.append(pin);
+        }
+        IR::SymbolRectangleIR body;  // 仅第二部件具有矩形主体。
+        body.x0 = 0;
+        body.y0 = 0;
+        body.x1 = 5.08;
+        body.y1 = 5.08;
+        body.partIndex = 1;
+        symbol.rectangles.append(body);
+        QTemporaryDir directory;  // 回读 SchLib 的隔离目录。
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("visibility.SchLib"));  // 待检查的导出文件。
+        ExporterAltiumSymbol exporter;  // 待验证的符号导出器。
+        QVERIFY(exporter.exportSymbolLibrary({symbol}, QStringLiteral("visibility"), path, false, false));
+        AltiumSchLibReader reader;  // 用于检查原生引脚记录。
+        QVERIFY(reader.open(path));
+        QVector<AltiumSchLibReader::Record> records;  // 组件中的全部原生记录。
+        QVERIFY(reader.readComponentRecords(0, &records));
+        int index = 0;  // 当前回读的引脚顺序。
+        for (const auto& record : records) {
+            if (record.recordType != AltiumConstants::SCH_RECORD_PIN)
+                continue;
+            QVERIFY(record.payload.size() > 15);
+            QVERIFY(index < symbol.pins.size());
+            const quint8 flags = static_cast<quint8>(record.payload.at(15));  // 原生引脚显示位。
+            QCOMPARE(bool(flags & 0x08), symbol.pins.at(index).display.showName);
+            QCOMPARE(bool(flags & 0x10), symbol.pins.at(index).display.showDesignator);
+            ++index;
+        }
+        QCOMPARE(index, symbol.pins.size());
     }
 
     /**
@@ -835,6 +882,50 @@ private slots:
         QCOMPARE(movedParameter.orientation, 0);
         QVERIFY(preservedPinLabel.locationX != movedText.locationX ||
                 preservedPinLabel.locationY != movedText.locationY);
+    }
+
+    /**
+     * @brief 验证多部件中的小圆图元保留与主体及引脚的相对位置。
+     * @details 覆盖靠近左上角的圆点、远处装饰圆、极性圆及第二部件图元。
+     */
+    void multipartSmallEllipsesKeepSourcePositions() {
+        AltiumSchComponent component;  // 两个部件的符号。
+        component.partCount = 2;
+        for (int part = 1; part <= 2; ++part) {
+            AltiumSchRectangle body;  // 当前部件的主体矩形。
+            body.ownerPartId = part;
+            body.locationX = part * 10000000;
+            body.locationY = 0;
+            body.cornerX = body.locationX + 4000000;
+            body.cornerY = 4000000;
+            component.rectangles.append(body);
+            AltiumSchPin pin;  // 当前部件的连接引脚。
+            pin.ownerPartId = part;
+            pin.locationX = body.locationX;
+            pin.locationY = 2000000;
+            pin.length = 1000000;
+            component.pins.append(pin);
+            for (const QPoint& offset :
+                 {QPoint(100000, -100000), QPoint(-4000000, 5000000), QPoint(200000, -2000000)}) {
+                AltiumSchEllipse ellipse;  // 可能表示标记、极性或装饰的圆。
+                ellipse.ownerPartId = part;
+                ellipse.centerX = body.locationX + offset.x();
+                ellipse.centerY = body.cornerY + offset.y();
+                ellipse.radiusX = ellipse.radiusY = 200000;
+                component.ellipses.append(ellipse);
+            }
+        }
+        const AltiumSchComponent original = component;  // 保存源几何用于比较相对坐标。
+        AltiumSchSymbolGeometryNormalizer::normalize(component);
+        for (int i = 0; i < component.ellipses.size(); ++i) {
+            const int partIndex = i / 3;  // 当前圆所属部件的索引。
+            QCOMPARE(component.ellipses.at(i).centerX - component.rectangles.at(partIndex).locationX,
+                     original.ellipses.at(i).centerX - original.rectangles.at(partIndex).locationX);
+            QCOMPARE(component.ellipses.at(i).centerY - component.rectangles.at(partIndex).cornerY,
+                     original.ellipses.at(i).centerY - original.rectangles.at(partIndex).cornerY);
+            QCOMPARE(component.ellipses.at(i).centerX - component.pins.at(partIndex).locationX,
+                     original.ellipses.at(i).centerX - original.pins.at(partIndex).locationX);
+        }
     }
 
     /**
@@ -1191,95 +1282,10 @@ private slots:
         const int upConnectionY = component.pins.at(2).locationY + component.pins.at(2).length;
         // downConnectionY：下侧引脚连接端 Y 坐标。
         const int downConnectionY = component.pins.at(3).locationY - component.pins.at(3).length;
-        QCOMPARE(component.pins.at(0).locationX, bodyMaxX);
-        QCOMPARE(component.pins.at(1).locationX, bodyMinX);
-        QCOMPARE(component.pins.at(2).locationY, bodyMaxY);
-        QCOMPARE(component.pins.at(3).locationY, bodyMinY);
         QVERIFY(rightConnectionX > bodyMaxX);
         QVERIFY(leftConnectionX < bodyMinX);
         QVERIFY(upConnectionY > bodyMaxY);
         QVERIFY(downConnectionY < bodyMinY);
-    }
-
-    /**
-     * @brief 验证长引脚名称不会侵入符号主体中心。
-     * @details 通过扩展主体宽度并限制引脚文本字号，覆盖 EN/UVLO、PGOOD 等常见长名称布局。
-     */
-    void longPinLabelsStayInsideExpandedBody() {
-        // component：包含左右引脚和主体轮廓的测试符号。
-        AltiumSchComponent component;
-        // body：初始较窄的主体矩形，归一化时应按长名称扩展。
-        AltiumSchRectangle body;
-        body.locationX = -1000000;
-        body.locationY = -1000000;
-        body.cornerX = 1000000;
-        body.cornerY = 1000000;
-        component.rectangles.append(body);
-
-        // leftPin：左侧测试引脚。
-        AltiumSchPin leftPin;
-        leftPin.locationX = -2000000;
-        leftPin.locationY = 0;
-        leftPin.length = 350000;
-        leftPin.orientation = AltiumModels::PinOrientation::Left;
-        component.pins.append(leftPin);
-        // rightPin：右侧测试引脚。
-        AltiumSchPin rightPin = leftPin;
-        rightPin.locationX = 2000000;
-        rightPin.orientation = AltiumModels::PinOrientation::Right;
-        component.pins.append(rightPin);
-
-        // leftLabel：左侧长引脚名称。
-        AltiumSchText leftLabel;
-        leftLabel.text = QStringLiteral("EN/UVLO");
-        leftLabel.fontSizeMm = 2.0;
-        leftLabel.isPinLabel = true;
-        leftLabel.sourcePinIndex = 0;
-        component.texts.append(leftLabel);
-        // rightLabel：右侧长引脚名称。
-        AltiumSchText rightLabel = leftLabel;
-        rightLabel.text = QStringLiteral("PGOOD");
-        rightLabel.sourcePinIndex = 1;
-        component.texts.append(rightLabel);
-
-        AltiumSchSymbolGeometryNormalizer::normalize(component);
-
-        const AltiumSchRectangle& normalizedBody = component.rectangles.first();  // 扩展后的主体矩形。
-        const int bodyWidth = qAbs(normalizedBody.cornerX - normalizedBody.locationX);  // 主体宽度。
-        QVERIFY(bodyWidth > 2000000);
-        QCOMPARE(component.texts.at(0).fontSizeMm, 1.27);
-        QCOMPARE(component.texts.at(1).fontSizeMm, 1.27);
-        QVERIFY(component.texts.at(0).locationX > qMin(normalizedBody.locationX, normalizedBody.cornerX));
-        QVERIFY(component.texts.at(1).locationX < qMax(normalizedBody.locationX, normalizedBody.cornerX));
-    }
-
-    /**
-     * @brief 验证原生引脚名称参与主体宽度计算。
-     */
-    void nativePinNamesExpandNarrowBody() {
-        AltiumSchComponent component;  // 使用原生引脚文字的符号。
-        AltiumSchRectangle body;  // 尚未为长引脚名称留出空间的主体。
-        body.ownerPartId = 1;
-        body.locationX = -1000000;
-        body.cornerX = 1000000;
-        body.locationY = -1000000;
-        body.cornerY = 1000000;
-        component.rectangles.append(body);
-        AltiumSchPin pin;  // 名称由引脚记录直接显示，不创建文本图元。
-        pin.ownerPartId = 1;
-        pin.name = QStringLiteral("VERY_LONG_NATIVE_PIN_NAME");
-        pin.showName = true;
-        pin.orientation = AltiumModels::PinOrientation::Right;
-        pin.locationX = 1000000;
-        pin.length = 500000;
-        component.pins.append(pin);
-
-        AltiumSchSymbolGeometryNormalizer::normalize(component);
-
-        const auto& result = component.rectangles.first();  // 调整后的主体。
-        QVERIFY(qAbs(result.cornerX - result.locationX) > 2000000);
-        QCOMPARE(component.pins.first().locationX, qMax(result.locationX, result.cornerX));
-        QVERIFY(component.texts.isEmpty());
     }
 
     /**
@@ -1392,8 +1398,10 @@ private slots:
         const AltiumSchRectangle& normalizedSecondBody = component.rectangles.at(1);
         QCOMPARE(qAbs(normalizedFirstBody.cornerX - normalizedFirstBody.locationX), 2000000);
         QCOMPARE(qAbs(normalizedSecondBody.cornerX - normalizedSecondBody.locationX), 10000000);
-        QCOMPARE(component.pins.at(0).locationX, qMax(normalizedFirstBody.locationX, normalizedFirstBody.cornerX));
-        QCOMPARE(component.pins.at(1).locationX, qMax(normalizedSecondBody.locationX, normalizedSecondBody.cornerX));
+        QCOMPARE(component.pins.at(0).locationX - qMax(normalizedFirstBody.locationX, normalizedFirstBody.cornerX),
+                 2000000);
+        QCOMPARE(component.pins.at(1).locationX - qMax(normalizedSecondBody.locationX, normalizedSecondBody.cornerX),
+                 -2000000);
         QCOMPARE(component.texts.at(0).locationY, component.pins.at(0).locationY);
         QCOMPARE(component.texts.at(1).locationY, component.pins.at(1).locationY);
         QVERIFY(component.parameters.at(0).locationY <
@@ -1483,13 +1491,13 @@ private slots:
             if (pin.ownerPartId == 1) {
                 firstPartDesignators.insert(pin.designator);
                 QCOMPARE(pin.orientation, AltiumModels::PinOrientation::Right);
-                QCOMPARE(pin.locationX, qMax(normalizedFirstBody.locationX, normalizedFirstBody.cornerX));
+                QCOMPARE(pin.locationX - qMax(normalizedFirstBody.locationX, normalizedFirstBody.cornerX), 10000000);
                 QVERIFY(pin.locationY >= firstBodyMinY);
                 QVERIFY(pin.locationY <= firstBodyMaxY);
             } else if (pin.ownerPartId == 2) {
                 secondPartDesignators.insert(pin.designator);
                 QCOMPARE(pin.orientation, AltiumModels::PinOrientation::Right);
-                QCOMPARE(pin.locationX, qMax(normalizedSecondBody.locationX, normalizedSecondBody.cornerX));
+                QCOMPARE(pin.locationX - qMax(normalizedSecondBody.locationX, normalizedSecondBody.cornerX), 9900000);
                 QVERIFY(pin.locationY >= secondBodyMinY);
                 QVERIFY(pin.locationY <= secondBodyMaxY);
             } else {
@@ -1499,161 +1507,58 @@ private slots:
         QCOMPARE(firstPartDesignators.size(), firstPartPinCount);
         QCOMPARE(secondPartDesignators.size(), secondPartPinCount);
         QCOMPARE(firstPartDesignators.size() + secondPartDesignators.size(), component.pins.size());
-        // firstCompactSpacing：原生引脚文字加安全余量后的第一个部件间距。
+        // firstCompactSpacing：源绘制间距必须原样保留（不重排）。
         const int firstCompactSpacing = qAbs(component.pins.at(1).locationY - component.pins.at(0).locationY);
-        // secondCompactSpacing：原生引脚文字加安全余量后的第二个部件间距。
+        // secondCompactSpacing：第二个部件的源绘制间距同样保留。
         const int secondCompactSpacing =
             qAbs(component.pins.at(firstPartPinCount + 1).locationY - component.pins.at(firstPartPinCount).locationY);
-        QCOMPARE(firstCompactSpacing, 600000);
-        QCOMPARE(secondCompactSpacing, 600000);
+        QCOMPARE(firstCompactSpacing, 1000000);
+        QCOMPARE(secondCompactSpacing, 1000000);
     }
 
     /**
-     * @brief 验证中等密度部件和大字号引脚文字会选择安全间距。
-     * @details 16 个同侧引脚使用 75 mil 基础间距；大字号文字碰撞风险会进一步扩大到 90 mil。
+     * @brief 验证两引脚被动元件的主体尺寸保持源绘制比例。
+     * @details 电阻类符号的主体是矮矩形且引脚位于主体内部，归一化不得按引脚
+     *          范围改写主体边界。
      */
-    void adaptivePinSpacingRespectsDensityAndTextClearance() {
-        // component：包含中等密度引脚和大字号名称文本的测试符号。
+    void twoPinBodyKeepsSourceProportions() {
+        // component：两引脚被动元件符号（矮矩形主体）。
         AltiumSchComponent component;
-        // body：覆盖测试引脚范围的主体矩形。
+
+        // body：源绘制的 20×8 电阻主体（宽 2000000、高 800000 原始单位）。
         AltiumSchRectangle body;
-        body.locationX = -5000000;
-        body.locationY = -10000000;
-        body.cornerX = 5000000;
-        body.cornerY = 10000000;
-        body.ownerPartId = -1;
+        body.locationX = -1000000;
+        body.locationY = 400000;
+        body.cornerX = 1000000;
+        body.cornerY = -400000;
+        body.ownerPartId = 1;
         component.rectangles.append(body);
-        // pinOneMarker：位于主体左上角的 Pin-1 小圆标记。
-        AltiumSchEllipse pinOneMarker;
-        pinOneMarker.centerX = -4900000;
-        pinOneMarker.centerY = 9900000;
-        pinOneMarker.radiusX = 100000;
-        pinOneMarker.radiusY = 100000;
-        pinOneMarker.ownerPartId = -1;
-        component.ellipses.append(pinOneMarker);
 
-        // pinIndex：中等密度部件的引脚循环索引。
-        for (int pinIndex = 0; pinIndex < 16; ++pinIndex) {
-            // pin：当前测试引脚。
-            AltiumSchPin pin;
-            pin.ownerPartId = -1;
-            pin.locationX = 7000000;
-            pin.locationY = -7000000 + pinIndex * 1000000;
-            pin.length = 500000;
-            pin.orientation = AltiumModels::PinOrientation::Right;
-            pin.name = QStringLiteral("PIN_%1").arg(pinIndex);
-            component.pins.append(pin);
+        // rightPin：右侧引脚，主体端贴在主体右边界。
+        AltiumSchPin rightPin;
+        rightPin.ownerPartId = 1;
+        rightPin.locationX = 1000000;
+        rightPin.locationY = 0;
+        rightPin.length = 500000;
+        rightPin.orientation = AltiumModels::PinOrientation::Right;
+        component.pins.append(rightPin);
 
-            // label：当前引脚的大字号名称文本。
-            AltiumSchText label;
-            label.text = pin.name;
-            label.fontSizeMm = 2.0;
-            label.isDisplayed = true;
-            label.isPinLabel = true;
-            label.sourcePinIndex = pinIndex;
-            label.ownerPartId = -1;
-            component.texts.append(label);
-        }
+        // leftPin：左侧引脚，主体端贴在主体左边界。
+        AltiumSchPin leftPin;
+        leftPin.ownerPartId = 1;
+        leftPin.locationX = -1000000;
+        leftPin.locationY = 0;
+        leftPin.length = 500000;
+        leftPin.orientation = AltiumModels::PinOrientation::Left;
+        component.pins.append(leftPin);
 
         AltiumSchSymbolGeometryNormalizer::normalize(component);
 
-        // actualSpacing：归一化后相邻引脚的实际切线间距。
-        const int actualSpacing = qAbs(component.pins.at(1).locationY - component.pins.at(0).locationY);
-        QCOMPARE(actualSpacing, 900000);
-        // normalizedBody：归一化后的主体边界。
-        const AltiumSchRectangle& normalizedBody = component.rectangles.first();
-        // normalizedMarker：重新锚定后的 Pin-1 标记。
-        const AltiumSchEllipse& normalizedMarker = component.ellipses.first();
-        QCOMPARE(normalizedMarker.centerX, qMin(normalizedBody.locationX, normalizedBody.cornerX) + 1250000);
-        QCOMPARE(normalizedMarker.centerY, qMax(normalizedBody.locationY, normalizedBody.cornerY) - 1250000);
-    }
-
-    /**
-     * @brief 验证高引脚数部件会收紧过大的主体垂直空白。
-     * @details 主体边界应围绕本部件的水平引脚范围调整，不能保留源数据带来的无意义大段空白。
-     */
-    void multipartBodyHeightFollowsIndependentPinRanges() {
-        // component：包含两个垂直空白明显不同的部件。
-        AltiumSchComponent component;
-        component.partCount = 2;
-
-        // firstBody：第一个部件的过高主体。
-        AltiumSchRectangle firstBody;
-        firstBody.locationX = -2000000;
-        firstBody.locationY = -100000000;
-        firstBody.cornerX = 2000000;
-        firstBody.cornerY = -50000000;
-        firstBody.ownerPartId = 1;
-        component.rectangles.append(firstBody);
-
-        // secondBody：第二个部件的过高主体。
-        AltiumSchRectangle secondBody = firstBody;
-        secondBody.locationY = 300000000;
-        secondBody.cornerY = 350000000;
-        secondBody.ownerPartId = 2;
-        component.rectangles.append(secondBody);
-
-        // firstPinIndex：第一个部件引脚的循环索引。
-        for (int firstPinIndex = 0; firstPinIndex < 3; ++firstPinIndex) {
-            // firstPin：第一个部件的右侧引脚。
-            AltiumSchPin firstPin;
-            firstPin.ownerPartId = 1;
-            firstPin.locationX = 3000000;
-            firstPin.locationY = -1000000 + firstPinIndex * 1000000;
-            firstPin.length = 500000;
-            firstPin.orientation = AltiumModels::PinOrientation::Right;
-            component.pins.append(firstPin);
-        }
-
-        // secondPinIndex：第二个部件引脚的循环索引。
-        for (int secondPinIndex = 0; secondPinIndex < 3; ++secondPinIndex) {
-            // secondPin：第二个部件的右侧引脚。
-            AltiumSchPin secondPin;
-            secondPin.ownerPartId = 2;
-            secondPin.locationX = 3000000;
-            secondPin.locationY = 399000000 + secondPinIndex * 1000000;
-            secondPin.length = 500000;
-            secondPin.orientation = AltiumModels::PinOrientation::Right;
-            component.pins.append(secondPin);
-        }
-
-        AltiumSchSymbolGeometryNormalizer::normalize(component);
-
-        // normalizedFirstBody：归一化后的第一个部件主体。
-        const AltiumSchRectangle& normalizedFirstBody = component.rectangles.at(0);
-        // normalizedSecondBody：归一化后的第二个部件主体。
-        const AltiumSchRectangle& normalizedSecondBody = component.rectangles.at(1);
-        // firstHeight：第一个部件的归一化主体高度。
-        const int firstHeight = qAbs(normalizedFirstBody.cornerY - normalizedFirstBody.locationY);
-        // secondHeight：第二个部件的归一化主体高度。
-        const int secondHeight = qAbs(normalizedSecondBody.cornerY - normalizedSecondBody.locationY);
-        QCOMPARE(firstHeight, 4000000);
-        QCOMPARE(secondHeight, 4000000);
-        QVERIFY(component.pins.at(0).locationY >= qMin(normalizedFirstBody.locationY, normalizedFirstBody.cornerY));
-        QVERIFY(component.pins.at(0).locationY <= qMax(normalizedFirstBody.locationY, normalizedFirstBody.cornerY));
-        QVERIFY(component.pins.at(3).locationY >= qMin(normalizedSecondBody.locationY, normalizedSecondBody.cornerY));
-        QVERIFY(component.pins.at(3).locationY <= qMax(normalizedSecondBody.locationY, normalizedSecondBody.cornerY));
-        // firstBodyCenterY：第一个部件主体的垂直中心。
-        const int firstBodyCenterY = (normalizedFirstBody.locationY + normalizedFirstBody.cornerY) / 2;
-        // secondBodyCenterY：第二个部件主体的垂直中心。
-        const int secondBodyCenterY = (normalizedSecondBody.locationY + normalizedSecondBody.cornerY) / 2;
-        // firstPinCenterY：第一个部件两端引脚的垂直中心。
-        const int firstPinCenterY = (component.pins.at(0).locationY + component.pins.at(2).locationY) / 2;
-        // secondPinCenterY：第二个部件两端引脚的垂直中心。
-        const int secondPinCenterY = (component.pins.at(3).locationY + component.pins.at(5).locationY) / 2;
-        QVERIFY(qAbs(firstPinCenterY - firstBodyCenterY) <= 100000);
-        QVERIFY(qAbs(secondPinCenterY - secondBodyCenterY) <= 100000);
-        // defaultPinSpacing：普通部件仍使用 100 mil 默认间距。
-        const int defaultPinSpacing = qAbs(component.pins.at(1).locationY - component.pins.at(0).locationY);
-        QCOMPARE(defaultPinSpacing, 1000000);
-        // firstPinEdgeDelta：第一个部件引脚主体端与主体右边界的吸附误差。
-        const int firstPinEdgeDelta =
-            qAbs(component.pins.at(0).locationX - qMax(normalizedFirstBody.locationX, normalizedFirstBody.cornerX));
-        // secondPinEdgeDelta：第二个部件引脚主体端与主体右边界的吸附误差。
-        const int secondPinEdgeDelta =
-            qAbs(component.pins.at(3).locationX - qMax(normalizedSecondBody.locationX, normalizedSecondBody.cornerX));
-        QVERIFY(firstPinEdgeDelta <= 100000);
-        QVERIFY(secondPinEdgeDelta <= 100000);
+        // 主体尺寸必须保持源绘制比例：按引脚范围拉伸会把矮矩形变成方形，
+        // 越过导出端 thinGraphic 阈值后蓝色轮廓图形会被重绘为带填充的主体样式。
+        const AltiumSchRectangle& result = component.rectangles.first();
+        QCOMPARE(qAbs(result.cornerY - result.locationY), 800000);
+        QCOMPARE(qAbs(result.cornerX - result.locationX), 2000000);
     }
 
     /**
@@ -6029,9 +5934,72 @@ private slots:
     }
 
     /**
-     * @brief 验证 SchLib 引脚记录保留输入、输出和电源的 ERC 电气类型。
+     * @brief 验证无法整体对齐的连接端产生网格诊断。
      */
-    void altiumSchLibPreservesElectricalTypes() {
+    void altiumReportsPinsOffWireGrid() {
+        QTemporaryDir directory;  // 符号库输出目录。
+        QVERIFY(directory.isValid());
+        IR::SymbolComponentIR symbol;  // 含不同网格偏移引脚的符号。
+        symbol.name = QStringLiteral("OFF_GRID");
+        for (int i = 0; i < 2; ++i) {
+            IR::SymbolPinIR pin;  // 当前待导出的引脚。
+            pin.designator = QString::number(i + 1);
+            pin.position = QPointF(0, i * 1.27);
+            pin.length = 2.54;
+            symbol.pins.append(pin);
+        }
+        ExporterAltiumSymbol exporter;  // 符号库导出器。
+        QVERIFY(exporter.exportSymbolLibrary(
+            {symbol}, QStringLiteral("grid"), directory.filePath(QStringLiteral("grid.SchLib")), false, false));
+        QVERIFY(exporter.diagnostics().join(QLatin1Char(' ')).contains(QStringLiteral("100 mil")));
+    }
+
+    /**
+     * @brief 验证默认导出时 SchLib 引脚写为 Passive 电气类型。
+     * @details EasyEDA 目录数据的引脚类型没有统一标准，默认全部 Passive，
+     *          此处验证用户选择统一类型时的输出。
+     */
+    void altiumSchLibDefaultsToPassivePinTypes() {
+        QTemporaryDir directory;  ///< 用于回读 SchLib 的隔离目录。
+        QVERIFY(directory.isValid());
+        IR::SymbolComponentIR symbol;  ///< 源数据带多种电气类型的符号。
+        symbol.name = QStringLiteral("PASSIVE_DEFAULT");
+        const QList<IR::PinElectricalType> types = {IR::PinElectricalType::Input,
+                                                    IR::PinElectricalType::Output,
+                                                    IR::PinElectricalType::Power};  ///< 按写入顺序排列的源类型。
+        for (int index = 0; index < types.size(); ++index) {
+            IR::SymbolPinIR pin;  ///< 源类型应被 Passive 覆盖的引脚。
+            pin.designator = QString::number(index + 1);
+            pin.position = QPointF(0, index * 2.54);
+            pin.length = 2.54;
+            pin.electricalType = types.at(index);
+            symbol.pins.append(pin);
+        }
+        const QString path = directory.filePath(QStringLiteral("passive.SchLib"));  ///< 待回读的符号库。
+        ExporterAltiumSymbol exporter;  ///< SchLib 导出器。
+        // 验证默认采用 Passive。
+        QVERIFY(exporter.exportSymbolLibrary({symbol}, QStringLiteral("passive"), path, false, false));
+        AltiumSchLibReader reader;  ///< SchLib 记录读取器。
+        QVERIFY(reader.open(path));
+        QVector<AltiumSchLibReader::Record> records;  ///< 符号的原生记录。
+        QVERIFY(reader.readComponentRecords(0, &records));
+        QList<quint8> actual;  ///< 回读出的电气类型字节。
+        for (const auto& record : records) {
+            if (record.recordType == AltiumConstants::SCH_RECORD_PIN) {
+                // 二进制记录含 12 字节头、空短字符串和 FormalType。
+                QVERIFY(record.payload.size() > 14);
+                actual.append(static_cast<quint8>(record.payload.at(14)));
+            }
+        }
+        const quint8 passive = static_cast<quint8>(AltiumModels::PinElectricalType::Passive);
+        QCOMPARE(actual, QList<quint8>({passive, passive, passive}));
+    }
+
+    /**
+     * @brief 验证显式选择后 SchLib 引脚保留源电气类型。
+     * @details 供需要 ERC 检查的主动器件使用：类型字节按源映射写入。
+     */
+    void altiumSchLibPreservesElectricalTypesWithFlag() {
         QTemporaryDir directory;  ///< 用于回读 SchLib 的隔离目录。
         QVERIFY(directory.isValid());
         IR::SymbolComponentIR symbol;  ///< 同时拥有不同电气类型的符号。
@@ -6049,6 +6017,7 @@ private slots:
         }
         const QString path = directory.filePath(QStringLiteral("types.SchLib"));  ///< 待回读的符号库。
         ExporterAltiumSymbol exporter;  ///< SchLib 导出器。
+        exporter.setPreserveSourcePinTypes(true);  // 显式保留源类型。
         QVERIFY(exporter.exportSymbolLibrary({symbol}, QStringLiteral("types"), path, false, false));
         AltiumSchLibReader reader;  ///< SchLib 记录读取器。
         QVERIFY(reader.open(path));
@@ -6855,6 +6824,32 @@ private slots:
         QMap<QString, QString> duplicateParameters;
         QVERIFY(!duplicateReader.readCStringParameterBlock(&duplicateParameters));
         QVERIFY(duplicateReader.errorString().contains(QStringLiteral("重复键")));
+    }
+
+    /**
+     * @brief 验证普通键与 UTF-8 覆盖键的顺序及重复键处理。
+     */
+    void binaryReaderPrefersUtf8RegardlessOfFieldOrder() {
+        const QByteArray empty;  // 参数解析不需要底层二进制流。
+        const QByteArray unicode = QStringLiteral("新值").toUtf8();  // 覆盖普通编码字段的多字节内容。
+        for (const QByteArray& data :
+             {QByteArray("|KEY=old|%UTF8%KEY=") + unicode + '|', QByteArray("|%UTF8%KEY=") + unicode + "|KEY=old|"}) {
+            AltiumBinaryReader reader(empty);  // 用于解析参数块的读取器。
+            QMap<QString, QString> values;  // 参数解析结果。
+            QVERIFY(reader.parseCStringParameterData(data, &values));
+            QCOMPARE(values.value(QStringLiteral("KEY")), QStringLiteral("新值"));
+        }
+        for (const QByteArray& data : {QByteArray("|KEY=a|KEY=b|"),
+                                       QByteArray("|%UTF8%KEY=a|%UTF8%KEY=b|"),
+                                       QByteArray("|%UTF8%KEY=u|KEY=a|KEY=b|")}) {
+            AltiumBinaryReader reader(empty);  // 用于验证严格重复检测的读取器。
+            QMap<QString, QString> values;  // 参数解析结果。
+            QVERIFY(!reader.parseCStringParameterData(data, &values));
+        }
+        AltiumBinaryReader reader(empty);  // 允许重复键的读取器。
+        QMap<QString, QString> values;  // 宽松模式参数解析结果。
+        QVERIFY(reader.parseCStringParameterData(QByteArray("|%UTF8%KEY=u|KEY=a|KEY=b|"), &values, true));
+        QCOMPARE(values.value(QStringLiteral("KEY")), QStringLiteral("u"));
     }
 
     /**

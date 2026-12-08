@@ -76,6 +76,9 @@ ExportOptions CliContext::createExportOptions() const {
     // 更新模式
     options.updateMode = m_parser.updateMode();
 
+    // Altium 引脚电气类型保留（默认 Passive）
+    options.preserveAltiumPinTypes = m_parser.preserveAltiumPinTypes();
+
     // 3D 模型路径模式
     const QString pathMode = m_parser.model3DPathMode();  // 3D 模型路径模式文本。
     options.exportModel3DPathMode = (pathMode == QStringLiteral("absolute")) ? ExportOptions::MODEL_3D_PATH_ABSOLUTE

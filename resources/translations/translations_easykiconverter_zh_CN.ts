@@ -808,6 +808,16 @@
 <context>
     <name>MainWindow</name>
     <message>
+        <source>默认所有引脚为 Passive；开启后保留源电气类型用于 ERC，源数据错误可能影响检查结果</source>
+        <translation>默认所有引脚为 Passive；开启后保留源电气类型用于 ERC，源数据错误可能影响检查结果</translation>
+    </message>
+
+    <message>
+        <source>保留引脚电气类型</source>
+        <translation>保留引脚电气类型</translation>
+    </message>
+
+    <message>
         <location filename="../../src/ui/qml/MainWindow.qml" line="182"/>
         <source>选择 BOM 文件</source>
         <translation>选择 BOM 文件</translation>

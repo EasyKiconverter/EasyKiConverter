@@ -121,36 +121,46 @@ inline SymbolComponentIR toSymbolIR(const SymbolData& data) {
                     pir.length = qAbs(len) * EASYEDA_PX_TO_MM;
             }
 
+            // 仅使用连续、共线的直线段推导方向和长度，复杂路径回退到源旋转角。
             pir.direction = EasyedaPinTypeMap::toPinDirection(pin.settings.rotation);
-            // 只用与连接锚点相接的单条水平或垂直线推导引脚几何。
-            const QList<SvgPathSegment> stub = SvgPathParser::parseSegments(pathStr);  ///< 引脚图线的 SVG 段。
-            if (stub.size() == 1 && stub.first().type == SvgPathSegment::Type::Line) {
-                const QPointF anchor(pin.settings.posX, pin.settings.posY);  ///< EasyEDA 引脚连接点。
-                const QPointF start = stub.first().start;  ///< 图线起点。
-                const QPointF end = stub.first().end;  ///< 图线终点。
-                const double startDistance = QLineF(anchor, start).length();  ///< 起点到连接点的距离。
-                const double endDistance = QLineF(anchor, end).length();  ///< 终点到连接点的距离。
-                constexpr double endpointTolerance = 0.01;  ///< 锚点与 SVG 坐标的舍入容差（像素）。
-                const bool startIsTip = startDistance <= endpointTolerance;  ///< 起点是否为连接端。
-                const bool endIsTip = endDistance <= endpointTolerance;  ///< 终点是否为连接端。
-                if (startIsTip != endIsTip) {
-                    const QPointF delta = anchor - (startIsTip ? end : start);  ///< 主体端指向连接端的向量。
-                    if (std::abs(delta.y()) <= endpointTolerance) {
-                        pir.direction = delta.x() > 0.0 ? PinDirection::Right : PinDirection::Left;
-                        pir.length = std::abs(delta.x()) * EASYEDA_PX_TO_MM;
-                    } else if (std::abs(delta.x()) <= endpointTolerance) {
-                        pir.direction = delta.y() > 0.0 ? PinDirection::Down : PinDirection::Up;
-                        pir.length = std::abs(delta.y()) * EASYEDA_PX_TO_MM;
-                    }
+            const QList<SvgPathSegment> stub = SvgPathParser::parseSegments(pathStr);  // 引脚图线段。
+            constexpr double tolerance = 0.01;  // 共线和连续性容差（像素）。
+            if (!stub.isEmpty()) {
+                const QPointF start = stub.first().start;  // 引脚图线起点。
+                const QPointF end = stub.last().end;  // 引脚图线终点。
+                const QPointF delta = end - start;  // 完整图线方向向量。
+                bool straight = std::abs(delta.x()) <= tolerance || std::abs(delta.y()) <= tolerance;  // 是否轴对齐。
+                for (int i = 0; i < stub.size(); ++i) {
+                    const SvgPathSegment& segment = stub.at(i);  // 当前图线段。
+                    const QPointF segmentDelta = segment.end - segment.start;  // 当前段方向。
+                    straight = straight && segment.type == SvgPathSegment::Type::Line &&
+                               (i == 0 || QLineF(stub.at(i - 1).end, segment.start).length() <= tolerance) &&
+                               (std::abs(delta.x()) <= tolerance ? std::abs(segmentDelta.x()) <= tolerance
+                                                                 : std::abs(segmentDelta.y()) <= tolerance) &&
+                               QPointF::dotProduct(delta, segmentDelta) > 0;
+                }
+                const QPointF anchor(pin.settings.posX, pin.settings.posY);  // EasyEDA 引脚连接端。
+                const double startDistance = QLineF(anchor, start).length();  // 起点与锚点的距离。
+                const double endDistance = QLineF(anchor, end).length();  // 终点与锚点的距离。
+                constexpr double anchorTolerance = 1.0;  // 源数据锚点允许的舍入误差（像素）。
+                if (straight && qMin(startDistance, endDistance) <= anchorTolerance &&
+                    qMax(std::abs(delta.x()), std::abs(delta.y())) > tolerance) {
+                    const QPointF outward = startDistance <= endDistance ? -delta : delta;  // 主体端指向连接端。
+                    if (std::abs(outward.x()) > std::abs(outward.y()))
+                        pir.direction = outward.x() > 0 ? PinDirection::Right : PinDirection::Left;
+                    else
+                        pir.direction = outward.y() > 0 ? PinDirection::Down : PinDirection::Up;
+                    pir.length = qMax(std::abs(delta.x()), std::abs(delta.y())) * EASYEDA_PX_TO_MM;
                 }
             }
             pir.electricalType = EasyedaPinTypeMap::toPinElectricalType(static_cast<int>(pin.settings.type));
 
             // 显示控制
             pir.showName = pin.name.isDisplayed;
-            pir.showDesignator = pin.settings.isDisplayed;
+            pir.showDesignator = pin.number.isDisplayed;
+            pir.display.isVisible = pin.settings.isDisplayed;
             pir.display.showName = pin.name.isDisplayed;
-            pir.display.showDesignator = pin.settings.isDisplayed;
+            pir.display.showDesignator = pin.number.isDisplayed;
 
             // 引脚样式（语义层）
             pir.hasDot = pin.dot.isDisplayed;

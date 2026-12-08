@@ -1065,6 +1065,70 @@ private slots:
     }
 
     /**
+     * @brief 验证源引脚、名称和编号显示状态贯穿导入、缓存及 SchLib。
+     * @details 合成样本使用独立的可见标志和反相圆点，覆盖隐藏编号及隐藏整个引脚。
+     */
+    void testPinVisibilityFromSourceToAltium() {
+        QString error;  // 基础符号样本的读取错误。
+        QJsonObject fixture = loadFixtureObject(QStringLiteral("easyeda/symbol_basic.json"), &error);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QJsonObject data = fixture.value(QStringLiteral("dataStr")).toObject();  // 符号图元数据。
+        QJsonArray shapes;  // 各种显示状态的合成源记录。
+        shapes.append(
+            QStringLiteral("P~show~0~1~10~10~0~p1~0^^10~10^^M 10 10 h "
+                           "10~#000000^^1~20~10~0~N1~start~Arial~7^^0~15~10~0~1~start~Arial~7^^1~19~10^^0~"));
+        shapes.append(
+            QStringLiteral("P~show~0~2~10~20~0~p2~0^^10~20^^M 10 20 h "
+                           "10~#000000^^0~20~20~0~N2~start~Arial~7^^1~15~20~0~2~start~Arial~7^^0~19~20^^0~"));
+        shapes.append(
+            QStringLiteral("P~~0~3~10~30~0~p3~0^^10~30^^M 10 30 h "
+                           "10~#000000^^1~20~30~0~N3~start~Arial~7^^1~15~30~0~3~start~Arial~7^^0~19~30^^0~"));
+        data[QStringLiteral("shape")] = shapes;
+        fixture[QStringLiteral("dataStr")] = data;
+        EasyedaSymbolImporter importer;  // 源符号导入器。
+        const QSharedPointer<SymbolData> source = importer.importSymbolData(fixture);  // 解析后的符号。
+        QVERIFY(source);
+        QCOMPARE(source->pins().size(), 3);
+        QVERIFY(source->pins().at(0).settings.isDisplayed);
+        QVERIFY(source->pins().at(0).name.isDisplayed);
+        QVERIFY(!source->pins().at(0).number.isDisplayed);
+        QVERIFY(source->pins().at(0).dot.isDisplayed);
+        QVERIFY(!source->pins().at(1).name.isDisplayed);
+        QVERIFY(source->pins().at(1).number.isDisplayed);
+        QVERIFY(!source->pins().at(2).settings.isDisplayed);
+        SymbolData restored;  // 模拟模型缓存序列化后的符号。
+        QVERIFY(restored.fromJson(source->toJson()));
+        const IR::SymbolComponentIR ir = IR::toSymbolIR(restored);  // 统一符号中间表示。
+        QCOMPARE(ir.pins.size(), 3);
+        QVERIFY(!ir.pins.at(0).display.showDesignator);
+        QVERIFY(ir.pins.at(1).display.showDesignator);
+        QVERIFY(!ir.pins.at(1).display.showName);
+        QVERIFY(!ir.pins.at(2).display.isVisible);
+        QTemporaryDir directory;  // 导出文件隔离目录。
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("visibility.SchLib"));  // 符号库路径。
+        ExporterAltiumSymbol exporter;  // Altium 符号导出器。
+        QVERIFY(exporter.exportSymbolLibrary({ir}, QStringLiteral("visibility"), path, false, false));
+        AltiumSchLibReader reader;  // 回读符号库引脚记录。
+        QVERIFY(reader.open(path));
+        QVector<AltiumSchLibReader::Record> records;  // 原生组件记录。
+        QVERIFY(reader.readComponentRecords(0, &records));
+        int index = 0;  // 已检查的引脚序号。
+        for (const auto& record : records) {
+            if (record.recordType != AltiumConstants::SCH_RECORD_PIN)
+                continue;
+            QVERIFY(index < ir.pins.size());
+            QVERIFY(record.payload.size() > 15);
+            const quint8 flags = static_cast<quint8>(record.payload.at(15));  // 引脚可见性标志位。
+            QCOMPARE(bool(flags & 0x04), !ir.pins.at(index).display.isVisible);
+            QCOMPARE(bool(flags & 0x08), ir.pins.at(index).display.showName);
+            QCOMPARE(bool(flags & 0x10), ir.pins.at(index).display.showDesignator);
+            ++index;
+        }
+        QCOMPARE(index, 3);
+    }
+
+    /**
      * @brief 验证带负数分隔的绝对 SVG 线段保留正确的两端坐标。
      */
     void testSymbolStubPathWithTightSignedCoordinates() {
@@ -1083,6 +1147,134 @@ private slots:
         QCOMPARE(stub.direction, IR::PinDirection::Left);
         QCOMPARE(stub.position, QPointF(5.08, 0.127));
         QCOMPARE(stub.position + QPointF(stub.length, 0), QPointF(10.16, 0.127));
+    }
+
+    /**
+     * @brief 验证直线和连续多段引脚路径同时保留方向与完整长度。
+     */
+    void testStubGeometryPreservesLength() {
+        for (const QString& path :
+             {QStringLiteral("M10 0 L0 0"), QStringLiteral("M10 0 H5 H0"), QStringLiteral("M10 0 h-5 h-5")}) {
+            SymbolData data;  // 包含待验证引脚的符号。
+            SymbolPin pin{};  // 连接端位于左侧的引脚。
+            pin.settings.posX = 0;
+            pin.pinPath.path = path;
+            data.addPin(pin);
+            const IR::SymbolComponentIR symbol = IR::toSymbolIR(data);  // 转换后的符号。
+            QCOMPARE(symbol.pins.size(), 1);
+            QCOMPARE(symbol.pins.first().direction, IR::PinDirection::Left);
+            QVERIFY(qAbs(symbol.pins.first().length - 2.54) < 1e-6);
+        }
+    }
+
+    /**
+     * @brief 验证合成的横纵槽孔经导入和 PcbLib 导出保留旋转参数。
+     * @details 该用例只覆盖未提供槽孔定位点的输入，不推断真实器件的孔轴语义。
+     */
+    void testSyntheticSlotsPreservePadAndHoleRotation() {
+        QString error;  // 读取基础封装样本时的诊断。
+        QJsonObject fixture = loadFixtureObject(QStringLiteral("easyeda/footprint_basic.json"), &error);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QJsonObject package = fixture.value(QStringLiteral("packageDetail")).toObject();  // 封装定义。
+        QJsonObject data = package.value(QStringLiteral("dataStr")).toObject();  // EasyEDA 图元数据。
+        QJsonArray shapes;  // 含不同方向和旋转的合成通孔焊盘。
+        for (int vertical = 0; vertical < 2; ++vertical) {
+            for (int angle = 0; angle < 360; angle += 90) {
+                const int number = vertical * 4 + angle / 90 + 1;  // 当前焊盘编号。
+                shapes.append(QStringLiteral("PAD~rect~%1~20~%2~%3~11~~%4~2~~%5~pad%4~12~~Y~0")
+                                  .arg(number * 50)
+                                  .arg(vertical ? 8 : 20)
+                                  .arg(vertical ? 20 : 8)
+                                  .arg(number)
+                                  .arg(angle));
+            }
+        }
+        data[QStringLiteral("shape")] = shapes;
+        package[QStringLiteral("dataStr")] = data;
+        fixture[QStringLiteral("packageDetail")] = package;
+        EasyedaFootprintImporter importer;  // 源封装导入器。
+        const QSharedPointer<FootprintData> footprint = importer.importFootprintData(fixture);  // 解析后的封装。
+        QVERIFY(footprint);
+        const IR::FootprintComponentIR ir = IR::toFootprintIR(*footprint);  // 源字段转换后的封装。
+        QCOMPARE(ir.pads.size(), 8);
+        QTemporaryDir directory;  // 目标封装库的隔离目录。
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("slots.PcbLib"));  // 目标封装库路径。
+        ExporterAltiumFootprint exporter;  // 将封装 IR 转换为 PcbLib。
+        QVERIFY(exporter.exportFootprintLibrary({ir}, QStringLiteral("slots"), path));
+        AltiumPcbLibReader reader;  // 回读输出的 PcbLib。
+        QVERIFY(reader.open(path));
+        QVector<AltiumPcbLibReader::PrimitiveRecord> records;  // 输出的封装图元。
+        QVERIFY(reader.readFootprintObjects(ir.name, &records));
+        int count = 0;  // 已核对的槽孔数量。
+        for (const auto& record : records) {
+            if (record.objectId != AltiumConstants::PCB_OBJECT_PAD)
+                continue;
+            QVERIFY(record.hasPadFields);
+            const int number = record.designator.toInt();  // 源焊盘编号。
+            QVERIFY(number >= 1 && number <= 8);
+            QCOMPARE(record.pad.holeType, quint8(2));
+            // 封装画布 Y 轴镜像后，焊盘旋转方向随坐标系反转。
+            QCOMPARE(record.pad.rotation, -double(((number - 1) % 4) * 90));
+            QCOMPARE(record.pad.holeRotation, number > 4 ? 90.0 : 0.0);
+            QVERIFY(record.pad.holeSlotLengthRaw <= qMax(record.pad.sizeTopX, record.pad.sizeTopY));
+            ++count;
+        }
+        QCOMPARE(count, 8);
+    }
+
+    /**
+     * @brief 验证 authoring rotation 与 stub 几何相反的样本按几何推导方向。
+     * @details 样本基于真实两引脚器件的图形结构：pin1 的 rotation=0（应为 Right）
+     *          但 stub 从锚点向右画入主体（实际朝 Left）；pin2 的 rotation=180
+     *          （应为 Left）但 stub 从锚点向左画入主体（实际朝 Right）。
+     *          两个引脚的 rotation 都与绘制方向相反，方向必须完全来自 stub 几何。
+     */
+    void testSymbolStubDirectionFixturePrefersGeometryOverRotation() {
+        // error：测试期间收集的 fixture 错误信息。
+        QString error;
+        // fixture：stub 方向回归的本地脱敏符号样本。
+        const QJsonObject fixture =
+            loadFixtureObject(QStringLiteral("easyeda/symbol_stub_direction_choke.json"), &error);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+
+        // importer：负责将 EasyEDA JSON 转换为符号模型的导入器。
+        EasyedaSymbolImporter importer;
+        // symbol：导入后的符号模型。
+        const QSharedPointer<SymbolData> symbol = importer.importSymbolData(fixture);
+        QVERIFY(symbol);
+        QCOMPARE(symbol->pins().size(), 2);
+
+        // symbolIr：由符号模型生成的统一中间表示。
+        const IR::SymbolComponentIR symbolIr = IR::toSymbolIR(*symbol);
+        QCOMPARE(symbolIr.pins.size(), 2);
+        // pin1：锚点在左、stub 向右画入主体的引脚。
+        QCOMPARE(symbolIr.pins.at(0).direction, IR::PinDirection::Left);
+        // pin2：锚点在右、stub 向左画入主体的引脚。
+        QCOMPARE(symbolIr.pins.at(1).direction, IR::PinDirection::Right);
+
+        // tempDir：测试输出所在的临时目录。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // outputPath：生成的 SchLib 文件路径。
+        const QString outputPath = QDir(tempDir.path()).filePath(QStringLiteral("stubdir.SchLib"));
+        // exporter：负责将 IR 写入 Altium SchLib 的导出器。
+        ExporterAltiumSymbol exporter;
+        QVERIFY(exporter.exportSymbolLibrary({symbolIr}, QStringLiteral("stubdir"), outputPath, false, false));
+
+        // reader：负责回读生成的 SchLib 文件。
+        AltiumSchLibReader reader;
+        QVERIFY2(reader.open(outputPath), qPrintable(reader.errorString()));
+        // records：Reader 解析出的记录集合。
+        QVector<AltiumSchLibReader::Record> records;
+        QVERIFY(reader.readComponentRecords(QStringLiteral("STUBDIR_SAMPLE"), &records));
+        // pinCount：回读到的二进制引脚记录数量。
+        int pinCount = 0;
+        for (const AltiumSchLibReader::Record& record : records) {  // record：当前回读的 SchLib 记录。
+            if (!record.hasParameters && record.recordType == 2)
+                ++pinCount;
+        }
+        QCOMPARE(pinCount, 2);
     }
 
     // 验证几何规范化器接受不同类型的空白分隔符。
