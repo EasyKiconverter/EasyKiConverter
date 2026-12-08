@@ -698,9 +698,8 @@ private slots:
     }
 
     /**
-     * @brief 验证简单被动元件隐藏引脚编号显示位，非被动元件保持编号。
-     * @details 电阻（2 引脚、分类 Resistors）的 conglomerate 位 0x10 应清除；
-     *          MOSFET（3 引脚、语义名称）保持显示编号。
+     * @brief 验证被动元件和主动元件均保留引脚编号显示状态。
+     * @details 电阻和 MOSFET 的源显示标志均应保留。
      */
     void passiveSymbolHidesPinDesignatorBit() {
         auto makeNumberedPin =
@@ -763,8 +762,8 @@ private slots:
         QVERIFY(readCfbStream(libraryPath, QStringLiteral("PASSIVE_R/Data"), resistorData));
         const QList<bool> resistorFlags = designatorVisible(resistorData);
         QCOMPARE(resistorFlags.size(), 2);
-        QVERIFY(!resistorFlags.at(0));
-        QVERIFY(!resistorFlags.at(1));
+        QVERIFY(resistorFlags.at(0));
+        QVERIFY(resistorFlags.at(1));
 
         // mosfetData：测试使用的文本或数据内容。
         QByteArray mosfetData;
@@ -774,6 +773,54 @@ private slots:
         QVERIFY(mosfetFlags.at(0));
         QVERIFY(mosfetFlags.at(1));
         QVERIFY(mosfetFlags.at(2));
+    }
+
+    /**
+     * @brief 验证无矩形和多部件符号的引脚显示标志与源数据一致。
+     */
+    void altiumPinVisibilityFollowsSourceAcrossParts() {
+        IR::SymbolComponentIR symbol;  // 包含不同显示设置的多部件符号。
+        symbol.name = QStringLiteral("PIN_VISIBILITY");
+        symbol.partCount = 2;
+        for (int i = 0; i < 4; ++i) {
+            IR::SymbolPinIR pin;  // 当前显示组合的源引脚。
+            pin.name = i == 0 ? QStringLiteral("1") : QStringLiteral("NAME%1").arg(i);
+            pin.designator = QString::number(i + 1);
+            pin.position = QPointF(i * 2.54, 0);
+            pin.length = 2.54;
+            pin.partIndex = i / 2;
+            pin.display.showName = (i & 1) == 0;
+            pin.display.showDesignator = (i & 2) == 0;
+            symbol.pins.append(pin);
+        }
+        IR::SymbolRectangleIR body;  // 仅第二部件具有矩形主体。
+        body.x0 = 0;
+        body.y0 = 0;
+        body.x1 = 5.08;
+        body.y1 = 5.08;
+        body.partIndex = 1;
+        symbol.rectangles.append(body);
+        QTemporaryDir directory;  // 回读 SchLib 的隔离目录。
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("visibility.SchLib"));  // 待检查的导出文件。
+        ExporterAltiumSymbol exporter;  // 待验证的符号导出器。
+        QVERIFY(exporter.exportSymbolLibrary({symbol}, QStringLiteral("visibility"), path, false, false));
+        AltiumSchLibReader reader;  // 用于检查原生引脚记录。
+        QVERIFY(reader.open(path));
+        QVector<AltiumSchLibReader::Record> records;  // 组件中的全部原生记录。
+        QVERIFY(reader.readComponentRecords(0, &records));
+        int index = 0;  // 当前回读的引脚顺序。
+        for (const auto& record : records) {
+            if (record.recordType != AltiumConstants::SCH_RECORD_PIN)
+                continue;
+            QVERIFY(record.payload.size() > 15);
+            QVERIFY(index < symbol.pins.size());
+            const quint8 flags = static_cast<quint8>(record.payload.at(15));  // 原生引脚显示位。
+            QCOMPARE(bool(flags & 0x08), symbol.pins.at(index).display.showName);
+            QCOMPARE(bool(flags & 0x10), symbol.pins.at(index).display.showDesignator);
+            ++index;
+        }
+        QCOMPARE(index, symbol.pins.size());
     }
 
     /**

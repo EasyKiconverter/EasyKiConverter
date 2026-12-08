@@ -186,11 +186,10 @@ AltiumSchPin AltiumSymbolPinConverter::convert(const IR::SymbolPinIR& pin, bool 
         // 保留源类型会在被动元件上画出方向箭头，并与 Passive 焊盘产生 ERC 类型冲突。
         altiumPin.electricalType = AltiumModels::PinElectricalType::Passive;
     }
-    // Altium 风格符号：名称和编号都由引脚记录内置承载（conglomerate 位 0x08/0x10）。
-    // 当引脚名称与编号相同（常见于简单被动元件，如 1/1）时隐藏名称，避免重复标签。
-    altiumPin.showName = !pin.name.trimmed().isEmpty() && pin.name.trimmed() != pin.designator.trimmed();
-    altiumPin.showDesignator = true;
-    altiumPin.isHidden = false;
+    // 原生引脚记录分别保留名称和编号的显示状态。
+    altiumPin.showName = pin.display.showName;
+    altiumPin.showDesignator = pin.display.showDesignator;
+    altiumPin.isHidden = !pin.display.isVisible;
     // Altium 符号约定：引脚为纯黑色。toAltiumColor 会把黑色映射为默认深蓝，
     // 因此这里直接写 0x000000。
     altiumPin.color = 0x000000;

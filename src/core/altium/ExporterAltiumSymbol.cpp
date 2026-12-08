@@ -41,8 +41,7 @@ using AltiumWriterUtils::toAltiumLatin1;
  */
 void applyAltiumSymbolStyle(AltiumSchComponent& component) {
     // 简单被动元件（电阻/电容/电感/晶振/保险丝）判据：恰好 2 引脚、无语义名称、分类命中白名单。
-    // 用途：隐藏引脚编号（1/2 编号不携带语义，编号电气上仍保留，ERC 不受影响）；
-    // 并把其细矩形按图形重绘。
+    // 用途：将其细矩形按图形重绘，保留引脚的源显示状态。
     static const QRegularExpression passiveCategoryPattern(
         QStringLiteral("Resistor|Capacitor|Inductor|Crystal|Fuse"),
         QRegularExpression::CaseInsensitiveOption);  // 被动元件分类白名单。
@@ -54,11 +53,6 @@ void applyAltiumSymbolStyle(AltiumSchComponent& component) {
             simplePassive = false;  // 存在语义引脚名称时不算简单被动元件。
         }
     }
-    if (simplePassive) {
-        for (auto& pin : component.pins)
-            pin.showDesignator = false;
-    }
-
     // 矩形/圆角矩形与 EasyEDA 源矩形一一对应：主体矩形重绘为 Altium 主体样式；
     // 源符号没有矩形图元时不生成任何主体矩形。
     const uint32_t borderBrown =
@@ -98,18 +92,6 @@ void applyAltiumSymbolStyle(AltiumSchComponent& component) {
         rect.color = borderBrown;
         rect.areaColor = bodyFill;
         rect.isSolid = true;
-    }
-
-    // 符号没有主体矩形时同样隐藏引脚名称：无主体意味着纯图形符号，引脚只保留编号。
-    const bool hasBody = std::any_of(component.rectangles.begin(),
-                                     component.rectangles.end(),
-                                     [](const AltiumSchRectangle& rect) { return rect.isSolid; }) ||
-                         std::any_of(component.roundRectangles.begin(),
-                                     component.roundRectangles.end(),
-                                     [](const AltiumSchRoundRectangle& rect) { return rect.isSolid; });
-    if (!hasBody) {
-        for (auto& pin : component.pins)
-            pin.showName = false;
     }
 
     // 独立引脚标签/回退编号文本被丢弃：编号已并入引脚记录。

@@ -52,6 +52,7 @@ struct SymbolPinStyle {
  * 适用于需要精确控制文本位置的格式（如 Altium）。
  */
 struct SymbolPinDisplay {
+    bool isVisible = true;  ///< 是否显示整个引脚。
     bool showName = true;  ///< 是否显示引脚名称
     bool showDesignator = true;  ///< 是否显示引脚编号
     TextAnchor nameAnchor = TextAnchor::Start;  ///< 名称文本锚点

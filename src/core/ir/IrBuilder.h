@@ -157,9 +157,10 @@ inline SymbolComponentIR toSymbolIR(const SymbolData& data) {
 
             // 显示控制
             pir.showName = pin.name.isDisplayed;
-            pir.showDesignator = pin.settings.isDisplayed;
+            pir.showDesignator = pin.number.isDisplayed;
+            pir.display.isVisible = pin.settings.isDisplayed;
             pir.display.showName = pin.name.isDisplayed;
-            pir.display.showDesignator = pin.settings.isDisplayed;
+            pir.display.showDesignator = pin.number.isDisplayed;
 
             // 引脚样式（语义层）
             pir.hasDot = pin.dot.isDisplayed;
