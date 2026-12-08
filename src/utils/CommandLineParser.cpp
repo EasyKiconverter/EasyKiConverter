@@ -38,7 +38,9 @@ CommandLineParser::CommandLineParser(int argc, char* argv[])
     , m_quietOption(QStringList() << "q" << "quiet", "安静模式，减少输出")
     , m_weakNetworkOption("weak-network", "启用弱网模式（超时翻倍、增加重试次数、降低并发）")
     , m_updateModeOption("update-mode", "更新模式（仅导出缺失或已更改的文件）")
-    , m_preservePinTypesOption("preserve-altium-pin-types", "Altium 引脚保留源电气类型（默认全部 Passive）")
+    , m_preservePinTypesOption("preserve-altium-pin-types", "Altium 保留源引脚电气类型")
+    , m_passivePinTypesOption("altium-passive-pin-types",
+                              "Altium 引脚全部设为 Passive（默认；与保留参数同时使用时优先）")
     , m_3dPathModeOption("3d-path-mode", "3D 模型路径模式 (relative/absolute，默认: relative)", "mode", "relative")
     , m_overwriteOption("no-overwrite", "不覆盖已存在的文件（默认: 覆盖）")
     , m_symbolDescriptionOption("symbol-description", "符号库描述文本", "text")
@@ -109,6 +111,7 @@ void CommandLineParser::setupCliOptions() {
     m_parser.addOption(m_weakNetworkOption);
     m_parser.addOption(m_updateModeOption);
     m_parser.addOption(m_preservePinTypesOption);
+    m_parser.addOption(m_passivePinTypesOption);
     m_parser.addOption(m_3dPathModeOption);
     m_parser.addOption(m_overwriteOption);
     m_parser.addOption(m_symbolDescriptionOption);
@@ -605,7 +608,8 @@ bool CommandLineParser::updateMode() const {
  * @brief 返回 Altium 引脚电气类型保留开关。
  */
 bool CommandLineParser::preserveAltiumPinTypes() const {
-    return m_parser.isSet(m_preservePinTypesOption);
+    // 两个互斥选项同时出现时，明确选择 Passive 的参数优先。
+    return m_parser.isSet(m_preservePinTypesOption) && !m_parser.isSet(m_passivePinTypesOption);
 }
 
 /**

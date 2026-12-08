@@ -121,65 +121,36 @@ inline SymbolComponentIR toSymbolIR(const SymbolData& data) {
                     pir.length = qAbs(len) * EASYEDA_PX_TO_MM;
             }
 
-            // 方向由 stub 路径几何推导：锚点是引脚尖端，stub 另一端是主体侧端点。
-            // 不同源的绘制方向不同（有的从锚点向主体内画，电容类从主体向锚点外画），
-            // rotation 字段也可能反转，因此只有几何推导可靠；解析失败时回退 rotation。
-            // EasyEDA 画布 Y 轴向下：Δy 正为视觉朝下，Δx 正为视觉朝右。
+            // 仅使用连续、共线的直线段推导方向和长度，复杂路径回退到源旋转角。
             pir.direction = EasyedaPinTypeMap::toPinDirection(pin.settings.rotation);
-            // SVG 允许逗号、空白或完全无分隔的紧写法（`M 10,20`、`M40-0.5`、`h-10`）——
-            // 只认空白的旧正则会把 `M x,y` 的 y 当缺失补 0，起点静默错位；若错位后
-            // 仍离锚点 ≤1px，方向就按错的几何算（比回退 rotation 更糟）。
-            static const QRegularExpression stubCommand(
-                QStringLiteral("([MmLlHhVv])((?:[,\\s]*-?(?:\\d+\\.?\\d*|\\.\\d+)){1,2})"));  // stub 命令与数值。
-            // 数值提取按「可选负号+数字」匹配而非按分隔符切分：紧写法 `M40-0.5`
-            // 两数之间没有分隔符，按 [,空白] 切会得到整串 "40-0.5"，toDouble 判为
-            // 非法返回 0，起点静默错位。逐个匹配负号边界可同时覆盖两种写法。
-            static const QRegularExpression stubNumber(QStringLiteral("-?(?:\\d+\\.?\\d*|\\.\\d+)"));  // 单个数值。
-            QPointF stubStartPoint;  // stub 起始端点。
-            QPointF stubCursor;  // stub 当前端点。
-            bool hasStubStart = false;  // stub 起始端点是否解析成功。
-            auto stubIterator = stubCommand.globalMatch(pathStr);
-            while (stubIterator.hasNext()) {
-                const QRegularExpressionMatch match = stubIterator.next();
-                const QChar command = match.captured(1).at(0);  // stub 命令字母。
-                const bool relative = command.isLower();  // 命令是否为相对坐标。
-                QStringList stubArgs;  // stub 数值参数。
-                auto numberIterator = stubNumber.globalMatch(match.captured(2));
-                while (numberIterator.hasNext())
-                    stubArgs << numberIterator.next().captured();  // 按负号边界提取的数值。
-                double arg1 = stubArgs.value(0).toDouble();  // 第一个数值参数。
-                double arg2 = stubArgs.size() > 1 ? stubArgs.value(1).toDouble() : 0.0;  // 第二个数值参数（M/L 使用）。
-                if (command == QLatin1Char('M') || command == QLatin1Char('m')) {
-                    stubCursor = relative && hasStubStart ? QPointF(stubCursor.x() + arg1, stubCursor.y() + arg2)
-                                                          : QPointF(arg1, arg2);
-                    stubStartPoint = stubCursor;
-                    hasStubStart = true;
-                } else if (command == QLatin1Char('L') || command == QLatin1Char('l')) {
-                    stubCursor = relative ? QPointF(stubCursor.x() + arg1, stubCursor.y() + arg2) : QPointF(arg1, arg2);
-                } else if (command == QLatin1Char('H')) {
-                    stubCursor.setX(arg1);
-                } else if (command == QLatin1Char('h')) {
-                    stubCursor.setX(stubCursor.x() + arg1);
-                } else if (command == QLatin1Char('V')) {
-                    stubCursor.setY(arg1);
-                } else if (command == QLatin1Char('v')) {
-                    stubCursor.setY(stubCursor.y() + arg1);
+            const QList<SvgPathSegment> stub = SvgPathParser::parseSegments(pathStr);  // 引脚图线段。
+            constexpr double tolerance = 0.01;  // 共线和连续性容差（像素）。
+            if (!stub.isEmpty()) {
+                const QPointF start = stub.first().start;  // 引脚图线起点。
+                const QPointF end = stub.last().end;  // 引脚图线终点。
+                const QPointF delta = end - start;  // 完整图线方向向量。
+                bool straight = std::abs(delta.x()) <= tolerance || std::abs(delta.y()) <= tolerance;  // 是否轴对齐。
+                for (int i = 0; i < stub.size(); ++i) {
+                    const SvgPathSegment& segment = stub.at(i);  // 当前图线段。
+                    const QPointF segmentDelta = segment.end - segment.start;  // 当前段方向。
+                    straight = straight && segment.type == SvgPathSegment::Type::Line &&
+                               (i == 0 || QLineF(stub.at(i - 1).end, segment.start).length() <= tolerance) &&
+                               (std::abs(delta.x()) <= tolerance ? std::abs(segmentDelta.x()) <= tolerance
+                                                                 : std::abs(segmentDelta.y()) <= tolerance) &&
+                               QPointF::dotProduct(delta, segmentDelta) > 0;
                 }
-            }
-            if (hasStubStart && stubStartPoint != stubCursor) {
-                const QPointF anchor(pin.settings.posX, pin.settings.posY);  // 引脚锚点（尖端）。
-                const double startDistance = QLineF(stubStartPoint, anchor).length();  // 起始端到锚点的距离。
-                const double endDistance = QLineF(stubCursor, anchor).length();  // 末端到锚点的距离。
-                // 真实符号的锚点与 stub 某一端重合；夹具等无关 stub 回退 rotation。
-                if (std::min(startDistance, endDistance) <= 1.0) {
-                    const bool startIsTip = startDistance <= endDistance;  // 起始端是否为尖端。
-                    const QPointF tip = startIsTip ? stubStartPoint : stubCursor;  // 尖端端点。
-                    const QPointF body = startIsTip ? stubCursor : stubStartPoint;  // 主体侧端点。
-                    const QPointF delta = tip - body;  // 主体侧指向尖端的向量。
-                    if (std::abs(delta.x()) >= std::abs(delta.y()))
-                        pir.direction = delta.x() >= 0.0 ? PinDirection::Right : PinDirection::Left;
+                const QPointF anchor(pin.settings.posX, pin.settings.posY);  // EasyEDA 引脚连接端。
+                const double startDistance = QLineF(anchor, start).length();  // 起点与锚点的距离。
+                const double endDistance = QLineF(anchor, end).length();  // 终点与锚点的距离。
+                constexpr double anchorTolerance = 1.0;  // 源数据锚点允许的舍入误差（像素）。
+                if (straight && qMin(startDistance, endDistance) <= anchorTolerance &&
+                    qMax(std::abs(delta.x()), std::abs(delta.y())) > tolerance) {
+                    const QPointF outward = startDistance <= endDistance ? -delta : delta;  // 主体端指向连接端。
+                    if (std::abs(outward.x()) > std::abs(outward.y()))
+                        pir.direction = outward.x() > 0 ? PinDirection::Right : PinDirection::Left;
                     else
-                        pir.direction = delta.y() >= 0.0 ? PinDirection::Down : PinDirection::Up;
+                        pir.direction = outward.y() > 0 ? PinDirection::Down : PinDirection::Up;
+                    pir.length = qMax(std::abs(delta.x()), std::abs(delta.y())) * EASYEDA_PX_TO_MM;
                 }
             }
             pir.electricalType = EasyedaPinTypeMap::toPinElectricalType(static_cast<int>(pin.settings.type));

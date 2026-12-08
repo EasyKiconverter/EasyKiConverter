@@ -254,15 +254,14 @@ bool ConfigService::getPreserveAltiumPinTypes() const {
 
 /**
  * @brief 保存 Altium 引脚电气类型保留开关。
- * @param enabled 是否保留源引脚电气类型（默认全部Passive）
+ * @param enabled 是否保留源引脚电气类型（默认 Passive）
  */
 void ConfigService::setPreserveAltiumPinTypes(bool enabled) {
-    QMutexLocker locker(&m_configMutex);
-    m_config["preserveAltiumPinTypes"] = enabled;
+    {
+        QMutexLocker locker(&m_configMutex);  // 保护配置数据的互斥锁。
+        m_config["preserveAltiumPinTypes"] = enabled;
+    }
     emit configChanged();
-
-    // 释放锁后保存
-    locker.unlock();
     saveIfNotBatching();
 }
 
@@ -622,6 +621,7 @@ void ConfigService::initializeDefaultConfig() {
     m_config["outputPath"] = QStandardPaths::writableLocation(QStandardPaths::DesktopLocation);
     m_config["libName"] = "easyeda_convertlib";
     m_config["exportSymbol"] = true;
+    m_config["preserveAltiumPinTypes"] = false;  // 默认将 Altium 引脚设为 Passive。
     m_config["exportFootprint"] = true;
     m_config["exportModel3D"] = true;
     m_config["exportModel3DFormat"] = 3;  // 默认 3=Both (WRL+STEP)

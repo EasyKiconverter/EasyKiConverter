@@ -898,6 +898,7 @@ void ExportSettingsViewModel::resetConfig() {
     emit weakNetworkSupportChanged();
     emit exportModeChanged();
     emit debugModeChanged();
+    emit preserveAltiumPinTypesChanged();
     emit exportSymbolDescriptionChanged();
     emit exportFootprintDescriptionChanged();
     emit symbolLibraryDescriptionChanged();

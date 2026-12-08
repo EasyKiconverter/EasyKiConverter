@@ -27,6 +27,7 @@ class TestExportSettingsViewModel : public QObject {
 private slots:
     void init();
     void testLoadsCacheSettingsFromConfig();
+    void testPreservePinTypesResetAndNotification();
     void testRejectsUnsafeCacheDirWithoutChangingConfig();
     void testAcceptsCustomChildAndPersistsCacheDir();
     void testReportsMigrationFailureWithoutChangingConfig();
@@ -243,6 +244,19 @@ void TestExportSettingsViewModel::testReportsUnverifiableMigrationEntry() {
     QVERIFY(rejectionSpy.at(0).at(1).toString().contains(QStringLiteral("缓存迁移遇到无法验证的组件内容")));
     QVERIFY(rejectionSpy.at(0).at(1).toString().contains(unknownPath));
     QVERIFY(QFileInfo::exists(unknownPath));
+}
+
+/**
+ * @brief 验证恢复默认设置时同步更新引脚类型选项并通知界面。
+ */
+void TestExportSettingsViewModel::testPreservePinTypesResetAndNotification() {
+    ExportSettingsViewModel viewModel(nullptr);  // 受隔离配置管理的视图模型。
+    viewModel.setPreserveAltiumPinTypes(true);
+    QSignalSpy spy(&viewModel, &ExportSettingsViewModel::preserveAltiumPinTypesChanged);  // 设置变化通知。
+    viewModel.resetConfig();
+    QVERIFY(!viewModel.preserveAltiumPinTypes());
+    QVERIFY(!ConfigService::instance()->getPreserveAltiumPinTypes());
+    QCOMPARE(spy.count(), 1);
 }
 
 // 验证磁盘缓存上限会被限制在配置服务允许的范围内。

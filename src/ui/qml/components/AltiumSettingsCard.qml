@@ -50,7 +50,7 @@ ColumnLayout {
 
         StyledCheckBox {
             text: qsTranslate("MainWindow", "保留引脚电气类型")
-            ToolTip.text: qsTranslate("MainWindow", "默认所有引脚写为 Passive（推荐）；开启后按源数据保留输入/输出/电源等类型，供 ERC 检查使用")
+            ToolTip.text: qsTranslate("MainWindow", "默认所有引脚为 Passive；开启后保留源电气类型用于 ERC，源数据错误可能影响检查结果")
             checked: altiumCard.exportSettingsController ? altiumCard.exportSettingsController.preserveAltiumPinTypes : false
             onCheckedChanged: {
                 if (altiumCard.exportSettingsController)

@@ -1086,6 +1086,24 @@ private slots:
     }
 
     /**
+     * @brief 验证直线和连续多段引脚路径同时保留方向与完整长度。
+     */
+    void testStubGeometryPreservesLength() {
+        for (const QString& path :
+             {QStringLiteral("M10 0 L0 0"), QStringLiteral("M10 0 H5 H0"), QStringLiteral("M10 0 h-5 h-5")}) {
+            SymbolData data;  // 包含待验证引脚的符号。
+            SymbolPin pin{};  // 连接端位于左侧的引脚。
+            pin.settings.posX = 0;
+            pin.pinPath.path = path;
+            data.addPin(pin);
+            const IR::SymbolComponentIR symbol = IR::toSymbolIR(data);  // 转换后的符号。
+            QCOMPARE(symbol.pins.size(), 1);
+            QCOMPARE(symbol.pins.first().direction, IR::PinDirection::Left);
+            QVERIFY(qAbs(symbol.pins.first().length - 2.54) < 1e-6);
+        }
+    }
+
+    /**
      * @brief 验证 authoring rotation 与 stub 几何相反的样本按几何推导方向。
      * @details 样本基于真实两引脚器件的图形结构：pin1 的 rotation=0（应为 Right）
      *          但 stub 从锚点向右画入主体（实际朝 Left）；pin2 的 rotation=180
@@ -1096,8 +1114,8 @@ private slots:
         // error：测试期间收集的 fixture 错误信息。
         QString error;
         // fixture：stub 方向回归的本地脱敏符号样本。
-        const QJsonObject fixture = loadFixtureObject(QStringLiteral("easyeda/symbol_stub_direction_choke.json"),
-                                                      &error);
+        const QJsonObject fixture =
+            loadFixtureObject(QStringLiteral("easyeda/symbol_stub_direction_choke.json"), &error);
         QVERIFY2(error.isEmpty(), qPrintable(error));
 
         // importer：负责将 EasyEDA JSON 转换为符号模型的导入器。

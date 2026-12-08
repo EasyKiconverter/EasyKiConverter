@@ -76,7 +76,7 @@ ExportOptions CliContext::createExportOptions() const {
     // 更新模式
     options.updateMode = m_parser.updateMode();
 
-    // Altium 引脚电气类型保留（默认Passive）
+    // Altium 引脚电气类型保留（默认 Passive）
     options.preserveAltiumPinTypes = m_parser.preserveAltiumPinTypes();
 
     // 3D 模型路径模式

@@ -30,8 +30,7 @@ public:
 
     /**
      * @brief 设置引脚电气类型策略。
-     * @param preserve 是否保留源引脚的电气类型。默认false：一律写 Passive；
-     *        true：按源类型映射，供需要 ERC 检查的主动器件使用。
+     * @param preserve 是否保留源引脚的电气类型。默认 false 写为 Passive，true 保留源类型。
      */
     void setPreserveSourcePinTypes(bool preserve) {
         m_preserveSourcePinTypes = preserve;
@@ -190,7 +189,7 @@ private:
 
     AltiumSchLibWriter m_writer;  ///< Altium SchLib 文件写入器。
     QStringList m_diagnostics;  ///< 最近一次导出的非致命诊断信息。
-    bool m_preserveSourcePinTypes = false;  ///< 是否保留源引脚的电气类型（默认Passive）。
+    bool m_preserveSourcePinTypes = false;  ///< 是否保留源引脚的电气类型（默认 Passive）。
 };
 
 }  // namespace EasyKiConverter

@@ -5843,9 +5843,30 @@ private slots:
     }
 
     /**
-     * @brief 验证 SchLib 引脚默认一律写 Passive 电气类型。
+     * @brief 验证无法整体对齐的连接端产生网格诊断。
+     */
+    void altiumReportsPinsOffWireGrid() {
+        QTemporaryDir directory;  // 符号库输出目录。
+        QVERIFY(directory.isValid());
+        IR::SymbolComponentIR symbol;  // 含不同网格偏移引脚的符号。
+        symbol.name = QStringLiteral("OFF_GRID");
+        for (int i = 0; i < 2; ++i) {
+            IR::SymbolPinIR pin;  // 当前待导出的引脚。
+            pin.designator = QString::number(i + 1);
+            pin.position = QPointF(0, i * 1.27);
+            pin.length = 2.54;
+            symbol.pins.append(pin);
+        }
+        ExporterAltiumSymbol exporter;  // 符号库导出器。
+        QVERIFY(exporter.exportSymbolLibrary(
+            {symbol}, QStringLiteral("grid"), directory.filePath(QStringLiteral("grid.SchLib")), false, false));
+        QVERIFY(exporter.diagnostics().join(QLatin1Char(' ')).contains(QStringLiteral("100 mil")));
+    }
+
+    /**
+     * @brief 验证默认导出时 SchLib 引脚写为 Passive 电气类型。
      * @details EasyEDA 目录数据的引脚类型没有统一标准，默认全部 Passive，
-     *          输入/输出方向由网络表决定。
+     *          此处验证用户选择统一类型时的输出。
      */
     void altiumSchLibDefaultsToPassivePinTypes() {
         QTemporaryDir directory;  ///< 用于回读 SchLib 的隔离目录。
@@ -5864,7 +5885,8 @@ private slots:
             symbol.pins.append(pin);
         }
         const QString path = directory.filePath(QStringLiteral("passive.SchLib"));  ///< 待回读的符号库。
-        ExporterAltiumSymbol exporter;  ///< SchLib 导出器（默认不保留源类型）。
+        ExporterAltiumSymbol exporter;  ///< SchLib 导出器。
+        // 验证默认采用 Passive。
         QVERIFY(exporter.exportSymbolLibrary({symbol}, QStringLiteral("passive"), path, false, false));
         AltiumSchLibReader reader;  ///< SchLib 记录读取器。
         QVERIFY(reader.open(path));
@@ -5883,7 +5905,7 @@ private slots:
     }
 
     /**
-     * @brief 验证开启保留开关后 SchLib 引脚保留源电气类型。
+     * @brief 验证显式选择后 SchLib 引脚保留源电气类型。
      * @details 供需要 ERC 检查的主动器件使用：类型字节按源映射写入。
      */
     void altiumSchLibPreservesElectricalTypesWithFlag() {
@@ -5904,7 +5926,7 @@ private slots:
         }
         const QString path = directory.filePath(QStringLiteral("types.SchLib"));  ///< 待回读的符号库。
         ExporterAltiumSymbol exporter;  ///< SchLib 导出器。
-        exporter.setPreserveSourcePinTypes(true);  // 开启源类型保留。
+        exporter.setPreserveSourcePinTypes(true);  // 显式保留源类型。
         QVERIFY(exporter.exportSymbolLibrary({symbol}, QStringLiteral("types"), path, false, false));
         AltiumSchLibReader reader;  ///< SchLib 记录读取器。
         QVERIFY(reader.open(path));
@@ -5920,6 +5942,7 @@ private slots:
         }
         QCOMPARE(actual, QList<quint8>({0, 2, 7}));
     }
+
     /**
      * @brief 验证双轴半周旋转后的模型最低点仍贴合板面。
      */

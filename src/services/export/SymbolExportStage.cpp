@@ -288,7 +288,7 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
         abortExport(QStringLiteral("Failed to create symbol exporter for target format"));
         return;
     }
-    // Altium 专属策略：默认引脚一律 Passive，用户开启时保留源电气类型。
+    // Altium 专属策略：默认设为 Passive，用户可选择保留源电气类型。
     if (m_options.targetFormat == TargetEdaFormat::Altium) {
         if (auto* altiumExporter = dynamic_cast<ExporterAltiumSymbol*>(exporter.get()))
             altiumExporter->setPreserveSourcePinTypes(m_options.preserveAltiumPinTypes);

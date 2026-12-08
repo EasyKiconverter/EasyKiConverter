@@ -47,6 +47,7 @@ private slots:
     // 新增 CLI 标志：默认值
     void testWeakNetworkDefaultFalse();
     void testUpdateModeDefaultFalse();
+    void testAltiumPinTypeOptions();
     void test3dPathModeDefaultRelative();
     void testOverwriteDefaultTrue();
     void testNoOverwriteExplicit();
@@ -457,6 +458,34 @@ void TestCommandLineParser::testHasConvertCommand() {
     QVERIFY(p2->parse());
     QVERIFY2(!p2->hasConvertCommand(), "--version 不应设置 hasConvertCommand");
     delete p2;
+}
+
+/**
+ * @brief 验证新旧引脚类型参数及同时使用时 Passive 优先。
+ */
+void TestCommandLineParser::testAltiumPinTypeOptions() {
+    const QList<QPair<QStringList, bool>> cases = {
+        {{}, false},
+        {{QStringLiteral("--preserve-altium-pin-types")}, true},
+        {{QStringLiteral("--altium-passive-pin-types")}, false},
+        {{QStringLiteral("--preserve-altium-pin-types"), QStringLiteral("--altium-passive-pin-types")}, false},
+        {{QStringLiteral("--altium-passive-pin-types"), QStringLiteral("--preserve-altium-pin-types")}, false},
+    };  // 命令行参数组合和预期保留策略。
+    for (const auto& testCase : cases) {
+        QStringList args = {QStringLiteral("easykiconverter"),
+                            QStringLiteral("convert"),
+                            QStringLiteral("component"),
+                            QStringLiteral("-c"),
+                            QStringLiteral("C2040"),
+                            QStringLiteral("-o"),
+                            QStringLiteral("out")};  // 带有效转换命令的参数。
+        args.append(testCase.first);
+        auto* parser = makeParser(args);  // 当前参数组合的解析器。
+        QVERIFY(parser->parse());
+        QVERIFY(parser->validate());
+        QCOMPARE(parser->preserveAltiumPinTypes(), testCase.second);
+        delete parser;
+    }
 }
 
 // ========== 新增 CLI 标志：默认值 ==========

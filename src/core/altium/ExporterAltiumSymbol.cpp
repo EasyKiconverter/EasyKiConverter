@@ -718,6 +718,33 @@ AltiumSchEllipticalArc ExporterAltiumSymbol::convertEllipticalArc(const IR::Symb
  */
 void ExporterAltiumSymbol::centerComponent(AltiumSchComponent& component) {
     AltiumSchSymbolGeometryNormalizer::normalize(component);
+    // Altium 按 10 mil 分别舍入主体端和长度，检查实际写入后的连接端。
+    const auto stored = [](int value) { return value >= 0 ? (value + 50000) / 100000 : (value - 50000) / 100000; };
+    for (const AltiumSchPin& pin : component.pins) {
+        int x = stored(pin.locationX);  // 写入后的主体端横坐标（10 mil）。
+        int y = stored(pin.locationY);  // 写入后的主体端纵坐标（10 mil）。
+        const int length = stored(pin.length);  // 写入后的引脚长度（10 mil）。
+        // 根据朝向从主体端计算写入后的连接端。
+        switch (pin.orientation) {
+            case AltiumModels::PinOrientation::Right:
+                x += length;
+                break;
+            case AltiumModels::PinOrientation::Left:
+                x -= length;
+                break;
+            case AltiumModels::PinOrientation::Up:
+                y += length;
+                break;
+            case AltiumModels::PinOrientation::Down:
+                y -= length;
+                break;
+        }
+        if (x % 10 != 0 || y % 10 != 0) {
+            m_diagnostics.append(QStringLiteral("符号 %1 的引脚连接端未全部对齐 100 mil 网格；请调整布线网格以连接引脚")
+                                     .arg(component.name));
+            break;
+        }
+    }
 }
 
 }  // namespace EasyKiConverter

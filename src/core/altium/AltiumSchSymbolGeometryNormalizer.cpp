@@ -91,6 +91,7 @@ void AltiumSchSymbolGeometryNormalizer::normalize(AltiumSchComponent& component)
         if (pin.length >= kMinimumPinLength)
             continue;
         const int adjustment = kMinimumPinLength - pin.length;  // 延长时保持外部连接端的位置。
+        // 按方向移动主体端以保持连接端不变。
         switch (pin.orientation) {
             case AltiumModels::PinOrientation::Right:
                 pin.locationX -= adjustment;
