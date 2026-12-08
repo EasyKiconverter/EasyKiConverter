@@ -2,6 +2,16 @@
 
 Thank you for your interest in contributing to EasyKiConverter! This document provides guidelines for contributing to the project.
 
+## Mailing List and Task Coordination
+
+The [EasyKiConverter mailing list](https://groups.google.com/g/easykiconverter) is available for development proposals, user feedback, testing, and claiming tasks. Its address is `easykiconverter@googlegroups.com`. Everyone is welcome, including contributors using AI; contributors are responsible for their changes and should run applicable tests and report the results before submitting a PR. See the [AI-assisted contribution statement](https://github.com/EasyKiconverter/EasyKiConverter/issues/238).
+
+Use GitHub Issues to track problems, task status, and acceptance results, and Pull Requests to submit and review code. Before claiming work, check existing issues; describe the scope you plan to handle in the relevant email or issue, and link related emails, issues, and PRs. Update the issue when the work is complete or you can no longer continue; contributors sharing a task should identify their respective scopes.
+
+Use plain-text email and a clear subject. Keep related discussion in the same thread, quote only the necessary context, and reply inline. Screenshots and exported files can be added to the relevant issue or PR and linked from the email; check that private or third-party data may be shared publicly. GitHub PRs remain the project's code submission workflow; consult maintainers before submitting patches by email.
+
+Test reports should include the application and target EDA versions, operating system, component identifiers, export settings, reproduction steps, and expected and actual results. Include screenshots where practical for interface or export display problems. Before starting development, confirm the version branch with maintainers and create a topic branch from it.
+
 ## Getting Started
 
 ### Prerequisites
