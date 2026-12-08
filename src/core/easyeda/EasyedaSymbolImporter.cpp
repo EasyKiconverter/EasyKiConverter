@@ -392,7 +392,9 @@ SymbolPin EasyedaSymbolImporter::importPinData(const QString& pinData) {
             pin.name.text = segments[3][4];
             pin.name.textAnchor = segments[3][5];
             pin.name.font = segments[3][6];
-            pin.name.fontSize = segments[3][7].toDouble();
+            // 未提供字号时沿用模型默认值，避免将空字段误判为零字号。
+            if (!segments[3][7].trimmed().isEmpty())
+                pin.name.fontSize = segments[3][7].toDouble();
         }
 
         if (segments[4].size() >= 5) {
@@ -404,7 +406,8 @@ SymbolPin EasyedaSymbolImporter::importPinData(const QString& pinData) {
             pin.number.text = segments[4][4];
             pin.number.textAnchor = segments[4].value(5);
             pin.number.font = segments[4].value(6);
-            if (segments[4].size() > 7)
+            // 未提供字号时沿用模型默认值。
+            if (segments[4].size() > 7 && !segments[4][7].trimmed().isEmpty())
                 pin.number.fontSize = segments[4][7].toDouble();
             if (!pin.number.text.isEmpty())
                 pin.settings.spicePinNumber = pin.number.text;

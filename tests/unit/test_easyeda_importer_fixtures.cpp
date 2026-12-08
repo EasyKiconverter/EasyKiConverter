@@ -1065,6 +1065,25 @@ private slots:
     }
 
     /**
+     * @brief 验证真实元件的空字号字段采用有效默认值。
+     */
+    void testPinTextEmptyFontSizeUsesDefault() {
+        QString error;  // EasyEDA 元件数据的读取错误。
+        const QJsonObject fixture = loadFixtureObject(QStringLiteral("easyeda/C477928_cad_data.json"), &error);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        EasyedaSymbolImporter importer;  // EasyEDA 符号导入器。
+        const auto symbol = importer.importSymbolData(fixture);  // 解析后的真实符号。
+        QVERIFY(symbol);
+        QCOMPARE(symbol->pins().size(), 9);
+        for (const SymbolPin& pin : symbol->pins()) {
+            QCOMPARE(pin.name.fontSize, 7.0);
+            QCOMPARE(pin.number.fontSize, 7.0);
+        }
+        QVERIFY(!symbol->validationErrors().join(QLatin1Char(' ')).contains(QStringLiteral("invalid name geometry")));
+        QVERIFY(!symbol->validationErrors().join(QLatin1Char(' ')).contains(QStringLiteral("invalid number geometry")));
+    }
+
+    /**
      * @brief 验证源引脚、名称和编号显示状态贯穿导入、缓存及 SchLib。
      * @details 合成样本使用独立的可见标志和反相圆点，覆盖隐藏编号及隐藏整个引脚。
      */
