@@ -358,53 +358,7 @@ void AltiumSchSymbolGeometryNormalizer::normalize(AltiumSchComponent& component)
         }
     }
 
-    // 将每个部件的引脚主体端投影到本部件主体边界，避免部件之间互相扩大边界。
-    const auto normalizePartBody = [&](int ownerPartId) {
-        int bodyMinX = INT_MAX, bodyMinY = INT_MAX;  // 当前部件主体的最小边界。
-        int bodyMaxX = INT_MIN, bodyMaxY = INT_MIN;  // 当前部件主体的最大边界。
-        for (const auto& rect : component.rectangles) {
-            if (rect.ownerPartId != ownerPartId)
-                continue;
-            bodyMinX = qMin(bodyMinX, qMin(rect.locationX, rect.cornerX));
-            bodyMinY = qMin(bodyMinY, qMin(rect.locationY, rect.cornerY));
-            bodyMaxX = qMax(bodyMaxX, qMax(rect.locationX, rect.cornerX));
-            bodyMaxY = qMax(bodyMaxY, qMax(rect.locationY, rect.cornerY));
-        }
-        for (const auto& rect : component.roundRectangles) {
-            if (rect.ownerPartId != ownerPartId)
-                continue;
-            bodyMinX = qMin(bodyMinX, qMin(rect.locationX, rect.cornerX));
-            bodyMinY = qMin(bodyMinY, qMin(rect.locationY, rect.cornerY));
-            bodyMaxX = qMax(bodyMaxX, qMax(rect.locationX, rect.cornerX));
-            bodyMaxY = qMax(bodyMaxY, qMax(rect.locationY, rect.cornerY));
-        }
-        if (bodyMinX == INT_MAX)
-            return;
-
-        // 引脚连接端与主体尺寸都保持源绘制位置：不逐脚量化、不重排间距、
-        // 不投影到主体边界，也不按引脚范围改写主体高度。网格对齐已由前面的
-        // 整体平移（bestGridShift）统一完成，相对布局保持不变。
-        constexpr int kPinOneMarkerRadiusLimit = 300000;  // 识别 Pin-1 小圆标记的最大 30 mil 半径。
-        constexpr int kPinOneMarkerTolerance = 2000000;  // Pin-1 标记相对主体左上角允许的 200 mil 范围。
-        constexpr int kPinOneMarkerInset = 1250000;  // Pin-1 标记相对主体左上角的 125 mil 内缩，避开顶部引脚。
-        for (AltiumSchEllipse& ellipse : component.ellipses) {
-            if (ellipse.ownerPartId != ownerPartId || ellipse.radiusX > kPinOneMarkerRadiusLimit ||
-                ellipse.radiusY > kPinOneMarkerRadiusLimit)
-                continue;
-            // nearTopLeft：判断小椭圆是否仍位于主体左上角附近。
-            const bool nearTopLeft = ellipse.centerX <= bodyMinX + kPinOneMarkerTolerance &&
-                                     ellipse.centerY >= bodyMaxY - kPinOneMarkerTolerance;  // 是否接近主体左上角。
-            if (!nearTopLeft)
-                continue;
-            // 将 Pin-1 标记重新锚定到最终主体左上角，避免主体收紧后标记漂移。
-            ellipse.centerX = bodyMinX + kPinOneMarkerInset;
-            ellipse.centerY = bodyMaxY - kPinOneMarkerInset;
-        }
-    };
-    const int partCount = qMax(1, component.partCount);  // 当前符号的有效部件数量。
-    normalizePartBody(-1);
-    for (int part = 1; part <= partCount; ++part)
-        normalizePartBody(part);
+    // 椭圆图元没有标记用途信息，统一平移后保留其相对位置，避免移动极性或装饰图形。
 
     // 位号只归属第一个部件，并固定放在第一个部件主体的左上方。
     int firstPartMinX = INT_MAX, firstPartMaxY = INT_MIN;  // 第一个部件主体的左边界和上边界。

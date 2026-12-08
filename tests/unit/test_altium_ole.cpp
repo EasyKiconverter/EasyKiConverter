@@ -838,6 +838,50 @@ private slots:
     }
 
     /**
+     * @brief 验证多部件中的小圆图元保留与主体及引脚的相对位置。
+     * @details 覆盖靠近左上角的圆点、远处装饰圆、极性圆及第二部件图元。
+     */
+    void multipartSmallEllipsesKeepSourcePositions() {
+        AltiumSchComponent component;  // 两个部件的符号。
+        component.partCount = 2;
+        for (int part = 1; part <= 2; ++part) {
+            AltiumSchRectangle body;  // 当前部件的主体矩形。
+            body.ownerPartId = part;
+            body.locationX = part * 10000000;
+            body.locationY = 0;
+            body.cornerX = body.locationX + 4000000;
+            body.cornerY = 4000000;
+            component.rectangles.append(body);
+            AltiumSchPin pin;  // 当前部件的连接引脚。
+            pin.ownerPartId = part;
+            pin.locationX = body.locationX;
+            pin.locationY = 2000000;
+            pin.length = 1000000;
+            component.pins.append(pin);
+            for (const QPoint& offset :
+                 {QPoint(100000, -100000), QPoint(-4000000, 5000000), QPoint(200000, -2000000)}) {
+                AltiumSchEllipse ellipse;  // 可能表示标记、极性或装饰的圆。
+                ellipse.ownerPartId = part;
+                ellipse.centerX = body.locationX + offset.x();
+                ellipse.centerY = body.cornerY + offset.y();
+                ellipse.radiusX = ellipse.radiusY = 200000;
+                component.ellipses.append(ellipse);
+            }
+        }
+        const AltiumSchComponent original = component;  // 保存源几何用于比较相对坐标。
+        AltiumSchSymbolGeometryNormalizer::normalize(component);
+        for (int i = 0; i < component.ellipses.size(); ++i) {
+            const int partIndex = i / 3;  // 当前圆所属部件的索引。
+            QCOMPARE(component.ellipses.at(i).centerX - component.rectangles.at(partIndex).locationX,
+                     original.ellipses.at(i).centerX - original.rectangles.at(partIndex).locationX);
+            QCOMPARE(component.ellipses.at(i).centerY - component.rectangles.at(partIndex).cornerY,
+                     original.ellipses.at(i).centerY - original.rectangles.at(partIndex).cornerY);
+            QCOMPARE(component.ellipses.at(i).centerX - component.pins.at(partIndex).locationX,
+                     original.ellipses.at(i).centerX - original.pins.at(partIndex).locationX);
+        }
+    }
+
+    /**
      * @brief 验证多部件符号的位号位于第一个部件主体的左上方。
      * @details 位号由 SchLib 写入器独立生成，因此必须由几何归一化器显式提供位置，不能落到第二个部件或主体下方。
      */
@@ -6733,6 +6777,32 @@ private slots:
         QMap<QString, QString> duplicateParameters;
         QVERIFY(!duplicateReader.readCStringParameterBlock(&duplicateParameters));
         QVERIFY(duplicateReader.errorString().contains(QStringLiteral("重复键")));
+    }
+
+    /**
+     * @brief 验证普通键与 UTF-8 覆盖键的顺序及重复键处理。
+     */
+    void binaryReaderPrefersUtf8RegardlessOfFieldOrder() {
+        const QByteArray empty;  // 参数解析不需要底层二进制流。
+        const QByteArray unicode = QStringLiteral("新值").toUtf8();  // 覆盖普通编码字段的多字节内容。
+        for (const QByteArray& data :
+             {QByteArray("|KEY=old|%UTF8%KEY=") + unicode + '|', QByteArray("|%UTF8%KEY=") + unicode + "|KEY=old|"}) {
+            AltiumBinaryReader reader(empty);  // 用于解析参数块的读取器。
+            QMap<QString, QString> values;  // 参数解析结果。
+            QVERIFY(reader.parseCStringParameterData(data, &values));
+            QCOMPARE(values.value(QStringLiteral("KEY")), QStringLiteral("新值"));
+        }
+        for (const QByteArray& data : {QByteArray("|KEY=a|KEY=b|"),
+                                       QByteArray("|%UTF8%KEY=a|%UTF8%KEY=b|"),
+                                       QByteArray("|%UTF8%KEY=u|KEY=a|KEY=b|")}) {
+            AltiumBinaryReader reader(empty);  // 用于验证严格重复检测的读取器。
+            QMap<QString, QString> values;  // 参数解析结果。
+            QVERIFY(!reader.parseCStringParameterData(data, &values));
+        }
+        AltiumBinaryReader reader(empty);  // 允许重复键的读取器。
+        QMap<QString, QString> values;  // 宽松模式参数解析结果。
+        QVERIFY(reader.parseCStringParameterData(QByteArray("|%UTF8%KEY=u|KEY=a|KEY=b|"), &values, true));
+        QCOMPARE(values.value(QStringLiteral("KEY")), QStringLiteral("u"));
     }
 
     /**
