@@ -518,6 +518,26 @@ int validateRedBlackSubtree(const QVector<CfbDirectoryEntry>& entries,
     return leftHeight + (entry.color == 1 ? 1 : 0);
 }
 
+/**
+ * @brief 构造带主体矩形的最小单部件组件（追加写入测试用）
+ * @param name 组件名称
+ * @return 通过写入器输入校验的组件
+ */
+AltiumSchComponent makeSimpleAppendComponent(const QString& name) {
+    AltiumSchComponent component;
+    component.name = name;
+    component.description = name + QStringLiteral("_DESC");
+    // body：组件主体矩形。
+    AltiumSchRectangle body;
+    body.locationX = -2000000;
+    body.locationY = -2000000;
+    body.cornerX = 2000000;
+    body.cornerY = 2000000;
+    body.ownerPartId = 1;
+    component.rectangles.append(body);
+    return component;
+}
+
 }  // namespace
 
 /**
@@ -4788,9 +4808,11 @@ private slots:
     }
 
     /**
-     * @brief 验证 Altium 不会静默覆盖已有库
+     * @brief 验证追加失败不会破坏既有库，更新模式仍被显式拒绝
+     * @details 既有文件不是有效 SchLib 时，追加写入必须失败且保持文件原样；
+     *          更新模式会覆盖既有组件的手工修改，保持显式拒绝。
      */
-    void rejectsUnsupportedAltiumLibraryMerge() {
+    void appendFailureAndUpdateRejectionKeepLibraryIntact() {
         // tempDir：测试使用的文件系统路径。
         QTemporaryDir tempDir;
         QVERIFY(tempDir.isValid());
@@ -4809,16 +4831,327 @@ private slots:
         symbol.name = QStringLiteral("NEW_SYMBOL");
         // exporter：负责生成测试输出的导出器实例。
         ExporterAltiumSymbol exporter;
+        // 向非 SchLib 文件追加必须失败，且既有文件保持原样。
         QVERIFY(!exporter.exportSymbolLibrary({symbol}, QStringLiteral("existing"), outputPath, true, false));
         QVERIFY(!exporter.diagnostics().isEmpty());
-        QVERIFY(exporter.diagnostics().first().contains(QStringLiteral("暂不支持")));
+        QVERIFY(exporter.diagnostics().first().contains(QStringLiteral("追加写入失败")));
 
         QVERIFY(existingFile.open(QIODevice::ReadOnly));
         QCOMPARE(existingFile.readAll(), originalData);
         existingFile.close();
 
+        // 更新模式覆盖既有组件，保持显式拒绝。
         QVERIFY(!exporter.exportSymbolLibrary({symbol}, QStringLiteral("existing"), outputPath, false, true));
         QVERIFY(!exporter.diagnostics().isEmpty());
+        QVERIFY(exporter.diagnostics().first().contains(QStringLiteral("暂不支持")));
+    }
+
+    /**
+     * @brief 验证追加合并只添加缺失组件，既有组件 Data 流保持原始字节
+     * @details 同名组件被跳过；既有组件顺序保持在前；FileHeader 的 COMPCOUNT
+     *          与 WEIGHT 和合并后的实际记录数一致。
+     */
+    void appendMergesMissingComponentsAndPreservesExistingBytes() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // outputPath：测试使用的 SchLib 路径。
+        const QString outputPath = QDir(tempDir.path()).filePath(QStringLiteral("append-merge.SchLib"));
+
+        // writer：负责写入初始库的 SchLib 写入器。
+        AltiumSchLibWriter writer;
+        QVERIFY(writer.write({makeSimpleAppendComponent(QStringLiteral("APPEND_BASE_A")),
+                              makeSimpleAppendComponent(QStringLiteral("APPEND_BASE_B"))},
+                             outputPath,
+                             QStringLiteral("append-merge")));
+
+        // readerBefore：合并前读取既有 Data 流。
+        AltiumSchLibReader readerBefore;
+        QVERIFY(readerBefore.open(outputPath));
+        // dataBeforeA：组件 APPEND_BASE_A 的原始 Data 流。
+        QByteArray dataBeforeA;
+        QVERIFY(readerBefore.readComponentData(QStringLiteral("APPEND_BASE_A"), &dataBeforeA));
+        // dataBeforeB：组件 APPEND_BASE_B 的原始 Data 流。
+        QByteArray dataBeforeB;
+        QVERIFY(readerBefore.readComponentData(QStringLiteral("APPEND_BASE_B"), &dataBeforeB));
+        QVERIFY(!dataBeforeA.isEmpty());
+        QVERIFY(!dataBeforeB.isEmpty());
+
+        // duplicate：与既有组件同名，应被跳过。
+        AltiumSchComponent duplicate = makeSimpleAppendComponent(QStringLiteral("APPEND_BASE_A"));
+        duplicate.description = QStringLiteral("SHOULD_NOT_REPLACE_EXISTING");
+        // fresh：新组件，应被追加。
+        AltiumSchComponent fresh = makeSimpleAppendComponent(QStringLiteral("APPEND_FRESH_C"));
+
+        // appendWriter：负责追加合并的 SchLib 写入器。
+        AltiumSchLibWriter appendWriter;
+        QVERIFY(appendWriter.writeAppending(outputPath, {duplicate, fresh}, QStringLiteral("append-merge")));
+        // diagnostics：追加产生的诊断信息。
+        const QString diagnostics = appendWriter.diagnostics().join(QLatin1Char('\n'));
+        QVERIFY(diagnostics.contains(QStringLiteral("新增 1 个组件")));
+        QVERIFY(diagnostics.contains(QStringLiteral("跳过 1 个已存在组件")));
+
+        // reader：合并后的库读取器。
+        AltiumSchLibReader reader;
+        QVERIFY2(reader.open(outputPath), qPrintable(reader.errorString()));
+        QCOMPARE(reader.components().size(), 3);
+        QCOMPARE(reader.components().at(0).name, QStringLiteral("APPEND_BASE_A"));
+        QCOMPARE(reader.components().at(1).name, QStringLiteral("APPEND_BASE_B"));
+        QCOMPARE(reader.components().at(2).name, QStringLiteral("APPEND_FRESH_C"));
+
+        // dataAfterA：合并后组件 APPEND_BASE_A 的 Data 流。
+        QByteArray dataAfterA;
+        QVERIFY(reader.readComponentData(QStringLiteral("APPEND_BASE_A"), &dataAfterA));
+        // dataAfterB：合并后组件 APPEND_BASE_B 的 Data 流。
+        QByteArray dataAfterB;
+        QVERIFY(reader.readComponentData(QStringLiteral("APPEND_BASE_B"), &dataAfterB));
+        QCOMPARE(dataAfterA, dataBeforeA);
+        QCOMPARE(dataAfterB, dataBeforeB);
+
+        // headerParameters：合并后的 FileHeader 参数。
+        const QMap<QString, QString> headerParameters = reader.headerParameters();
+        QCOMPARE(headerParameters.value(QStringLiteral("COMPCOUNT")), QStringLiteral("3"));
+        int totalRecords = 0;  // 全部组件的记录数总和。
+        for (const auto& info : reader.components()) {
+            // records：当前组件的记录列表。
+            QVector<AltiumSchLibReader::Record> records;
+            QVERIFY(reader.readComponentRecords(info.name, &records));
+            QVERIFY(!records.isEmpty());
+            totalRecords += records.size();
+        }
+        QCOMPARE(headerParameters.value(QStringLiteral("WEIGHT")).toInt(), totalRecords);
+    }
+
+    /**
+     * @brief 验证追加时同名组件按大小写不敏感跳过，全部已存在时文件保持字节不变
+     */
+    void appendSkipsExistingNamesCaseInsensitivelyAndKeepsFileUntouched() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // outputPath：测试使用的 SchLib 路径。
+        const QString outputPath = QDir(tempDir.path()).filePath(QStringLiteral("append-case.SchLib"));
+
+        // writer：负责写入初始库的 SchLib 写入器。
+        AltiumSchLibWriter writer;
+        QVERIFY(writer.write({makeSimpleAppendComponent(QStringLiteral("MiXeD_CaSe_Append"))},
+                             outputPath,
+                             QStringLiteral("append-case")));
+
+        // fileBefore：合并前的完整文件字节。
+        QFile fileBefore(outputPath);
+        QVERIFY(fileBefore.open(QIODevice::ReadOnly));
+        // bytesBefore：合并前的完整文件字节。
+        const QByteArray bytesBefore = fileBefore.readAll();
+        fileBefore.close();
+
+        // sameNameDifferentCase：仅大小写不同的同名组件。
+        AltiumSchComponent sameNameDifferentCase = makeSimpleAppendComponent(QStringLiteral("mixed_case_append"));
+        // appendWriter：负责追加合并的 SchLib 写入器。
+        AltiumSchLibWriter appendWriter;
+        QVERIFY(appendWriter.writeAppending(outputPath, {sameNameDifferentCase}, QStringLiteral("append-case")));
+        // diagnostics：追加产生的诊断信息。
+        const QString diagnostics = appendWriter.diagnostics().join(QLatin1Char('\n'));
+        QVERIFY(diagnostics.contains(QStringLiteral("跳过 1 个已存在组件")));
+        QVERIFY(diagnostics.contains(QStringLiteral("文件未修改")));
+
+        // fileAfter：合并后的完整文件字节。
+        QFile fileAfter(outputPath);
+        QVERIFY(fileAfter.open(QIODevice::ReadOnly));
+        QCOMPARE(fileAfter.readAll(), bytesBefore);
+        fileAfter.close();
+    }
+
+    /**
+     * @brief 验证追加保留既有字体表顺序，新字体追加在表尾，UniqueID 避开既有值
+     */
+    void appendPreservesFontTableAndExtendsUniqueIds() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // outputPath：测试使用的 SchLib 路径。
+        const QString outputPath = QDir(tempDir.path()).filePath(QStringLiteral("append-fonts.SchLib"));
+
+        // base：使用默认字体的既有组件。
+        AltiumSchComponent base = makeSimpleAppendComponent(QStringLiteral("FONT_BASE"));
+        // baseText：既有组件的文本图元。
+        AltiumSchText baseText;
+        baseText.text = QStringLiteral("BASE");
+        baseText.locationX = 3000000;
+        baseText.locationY = 0;
+        base.texts.append(baseText);
+
+        // fresh：使用新字体的追加组件。
+        AltiumSchComponent fresh = makeSimpleAppendComponent(QStringLiteral("FONT_FRESH"));
+        // freshText：追加组件的文本图元。
+        AltiumSchText freshText;
+        freshText.text = QStringLiteral("FRESH");
+        freshText.fontName = QStringLiteral("Append Test Font");
+        freshText.fontSizeMm = 25.4 / 72.0 * 12.0;
+        freshText.locationX = 3000000;
+        freshText.locationY = 0;
+        fresh.texts.append(freshText);
+
+        // writer：负责写入初始库的 SchLib 写入器。
+        AltiumSchLibWriter writer;
+        QVERIFY(writer.write({base}, outputPath, QStringLiteral("append-fonts")));
+
+        // readerBefore：合并前的库读取器。
+        AltiumSchLibReader readerBefore;
+        QVERIFY(readerBefore.open(outputPath));
+        // fontsBefore：合并前的字体表。
+        const QVector<AltiumSchLibReader::FontInfo> fontsBefore = readerBefore.fonts();
+        QVERIFY(!fontsBefore.isEmpty());
+        // maxUniqueIdBefore：既有组件记录中的最大 UniqueID。
+        int maxUniqueIdBefore = 0;
+        {
+            // records：既有组件的记录列表。
+            QVector<AltiumSchLibReader::Record> records;
+            QVERIFY(readerBefore.readComponentRecords(QStringLiteral("FONT_BASE"), &records));
+            for (const auto& record : records) {
+                bool ok = false;
+                const int uniqueId = record.parameters.value(QStringLiteral("UniqueID")).toInt(&ok);
+                if (ok && uniqueId > maxUniqueIdBefore)
+                    maxUniqueIdBefore = uniqueId;
+            }
+        }
+        QVERIFY(maxUniqueIdBefore > 0);
+
+        // appendWriter：负责追加合并的 SchLib 写入器。
+        AltiumSchLibWriter appendWriter;
+        QVERIFY(appendWriter.writeAppending(outputPath, {fresh}, QStringLiteral("append-fonts")));
+
+        // reader：合并后的库读取器。
+        AltiumSchLibReader reader;
+        QVERIFY2(reader.open(outputPath), qPrintable(reader.errorString()));
+        // fonts：合并后的字体表。
+        const QVector<AltiumSchLibReader::FontInfo> fonts = reader.fonts();
+        QCOMPARE(fonts.size(), fontsBefore.size() + 1);
+        for (int i = 0; i < fontsBefore.size(); ++i) {
+            QCOMPARE(fonts.at(i).name, fontsBefore.at(i).name);
+            QCOMPARE(fonts.at(i).size, fontsBefore.at(i).size);
+        }
+        QCOMPARE(fonts.last().name, QStringLiteral("Append Test Font"));
+        QCOMPARE(fonts.last().size, 12);
+
+        // maxUniqueIdAfter：追加组件记录中的最大 UniqueID。
+        int maxUniqueIdAfter = 0;
+        {
+            // records：追加组件的记录列表。
+            QVector<AltiumSchLibReader::Record> records;
+            QVERIFY(reader.readComponentRecords(QStringLiteral("FONT_FRESH"), &records));
+            for (const auto& record : records) {
+                bool ok = false;
+                const int uniqueId = record.parameters.value(QStringLiteral("UniqueID")).toInt(&ok);
+                if (ok && uniqueId > maxUniqueIdAfter)
+                    maxUniqueIdAfter = uniqueId;
+            }
+        }
+        QVERIFY2(
+            maxUniqueIdAfter > maxUniqueIdBefore,
+            qPrintable(QStringLiteral("UniqueID %1 未避开既有最大值 %2").arg(maxUniqueIdAfter).arg(maxUniqueIdBefore)));
+    }
+
+    /**
+     * @brief 验证追加组件的存储键避开既有键，不产生 CFB 名称冲突
+     */
+    void appendAvoidsSectionKeyCollisions() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // outputPath：测试使用的 SchLib 路径。
+        const QString outputPath = QDir(tempDir.path()).filePath(QStringLiteral("append-keys.SchLib"));
+
+        // base：名称归一化后为 KEY_COLLIDE 的既有组件。
+        AltiumSchComponent base = makeSimpleAppendComponent(QStringLiteral("KEY/COLLIDE"));
+        // writer：负责写入初始库的 SchLib 写入器。
+        AltiumSchLibWriter writer;
+        QVERIFY(writer.write({base}, outputPath, QStringLiteral("append-keys")));
+
+        // readerBefore：合并前的库读取器。
+        AltiumSchLibReader readerBefore;
+        QVERIFY(readerBefore.open(outputPath));
+        QCOMPARE(readerBefore.components().at(0).sectionKey, QStringLiteral("KEY_COLLIDE"));
+
+        // fresh：名称与既有存储键相同的追加组件。
+        AltiumSchComponent fresh = makeSimpleAppendComponent(QStringLiteral("KEY_COLLIDE"));
+        // appendWriter：负责追加合并的 SchLib 写入器。
+        AltiumSchLibWriter appendWriter;
+        QVERIFY(appendWriter.writeAppending(outputPath, {fresh}, QStringLiteral("append-keys")));
+
+        // reader：合并后的库读取器；存储键重复时 open 会失败。
+        AltiumSchLibReader reader;
+        QVERIFY2(reader.open(outputPath), qPrintable(reader.errorString()));
+        QCOMPARE(reader.components().size(), 2);
+        QCOMPARE(reader.components().at(0).name, QStringLiteral("KEY/COLLIDE"));
+        QCOMPARE(reader.components().at(0).sectionKey, QStringLiteral("KEY_COLLIDE"));
+        QCOMPARE(reader.components().at(1).name, QStringLiteral("KEY_COLLIDE"));
+        QVERIFY(reader.components().at(1).sectionKey != QStringLiteral("KEY_COLLIDE"));
+    }
+
+    /**
+     * @brief 验证追加合并图片 Storage：既有条目字节保留，新图片重名时自动改名
+     */
+    void appendMergesImageStoragePreservingExistingEntries() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // outputPath：测试使用的 SchLib 路径。
+        const QString outputPath = QDir(tempDir.path()).filePath(QStringLiteral("append-images.SchLib"));
+        // imageData：测试使用的嵌入图片数据。
+        const QByteArray imageData = QByteArrayLiteral("append-image-payload");
+
+        const auto makeImageComponent = [&](const QString& name) {
+            // component：带嵌入图片的测试组件。
+            AltiumSchComponent component = makeSimpleAppendComponent(name);
+            // image：测试用图像数据。
+            AltiumSchImage image;
+            image.fileName = QStringLiteral("append_logo.png");
+            image.data = imageData;
+            image.embedImage = true;
+            image.cornerX = 100000;
+            image.cornerY = 100000;
+            component.images.append(image);
+            return component;
+        };
+
+        // writer：负责写入初始库的 SchLib 写入器。
+        AltiumSchLibWriter writer;
+        QVERIFY(writer.write(
+            {makeImageComponent(QStringLiteral("IMAGE_BASE"))}, outputPath, QStringLiteral("append-images")));
+
+        // readerBefore：合并前的库读取器。
+        AltiumSchLibReader readerBefore;
+        QVERIFY(readerBefore.open(outputPath));
+        // imagesBefore：合并前的图片 Storage 条目。
+        QVector<AltiumSchLibReader::ImageStorageEntry> imagesBefore;
+        QVERIFY(readerBefore.readImageStorage(&imagesBefore));
+        QCOMPARE(imagesBefore.size(), 1);
+        QCOMPARE(imagesBefore.at(0).name, QStringLiteral("append_logo.png"));
+        // dataBefore：既有组件的原始 Data 流。
+        QByteArray dataBefore;
+        QVERIFY(readerBefore.readComponentData(QStringLiteral("IMAGE_BASE"), &dataBefore));
+
+        // appendWriter：负责追加合并的 SchLib 写入器；图片与既有 Storage 重名。
+        AltiumSchLibWriter appendWriter;
+        QVERIFY(appendWriter.writeAppending(
+            outputPath, {makeImageComponent(QStringLiteral("IMAGE_FRESH"))}, QStringLiteral("append-images")));
+
+        // reader：合并后的库读取器。
+        AltiumSchLibReader reader;
+        QVERIFY2(reader.open(outputPath), qPrintable(reader.errorString()));
+        // images：合并后的图片 Storage 条目。
+        QVector<AltiumSchLibReader::ImageStorageEntry> images;
+        QVERIFY(reader.readImageStorage(&images));
+        QCOMPARE(images.size(), 2);
+        QCOMPARE(images.at(0).name, QStringLiteral("append_logo.png"));
+        QCOMPARE(images.at(0).compressedData, imagesBefore.at(0).compressedData);
+        QCOMPARE(images.at(1).name, QStringLiteral("append_logo_2.png"));
+
+        // dataAfter：既有组件合并后的 Data 流。
+        QByteArray dataAfter;
+        QVERIFY(reader.readComponentData(QStringLiteral("IMAGE_BASE"), &dataAfter));
+        QCOMPARE(dataAfter, dataBefore);
     }
 
     /**
