@@ -105,11 +105,15 @@ inline QString getSectionKey(const QString& name) {
 /**
  * @brief 为一组库条目生成互不冲突的 CFB storage 名称
  * @param names 原始库条目名称列表
+ * @param reservedKeys 已被占用的存储键；生成的键避开这些键（大小写折叠比较）。
  * @details CFB 名称比较不区分大小写；截断后的冲突通过 _2、_3 后缀消解。
+ *          追加写入已有库时使用 reservedKeys 保留既有组件的存储键。
  */
-inline QStringList makeUniqueSectionKeys(const QStringList& names) {
+inline QStringList makeUniqueSectionKeys(const QStringList& names, const QStringList& reservedKeys) {
     QStringList result;  // 生成后的唯一存储键列表。
     QSet<QString> used;  // 已使用的大小写折叠键集合。
+    for (const QString& reserved : reservedKeys)
+        used.insert(reserved.toCaseFolded());
     for (const QString& name : names) {
         const QString base = getSectionKey(name);  // 当前名称的基础存储键。
         QString candidate = base;  // 当前尝试使用的存储键。
@@ -122,6 +126,15 @@ inline QStringList makeUniqueSectionKeys(const QStringList& names) {
         result.append(candidate);
     }
     return result;
+}
+
+/**
+ * @brief 为一组库条目生成互不冲突的 CFB storage 名称
+ * @param names 原始库条目名称列表
+ * @details CFB 名称比较不区分大小写；截断后的冲突通过 _2、_3 后缀消解。
+ */
+inline QStringList makeUniqueSectionKeys(const QStringList& names) {
+    return makeUniqueSectionKeys(names, QStringList());
 }
 
 /**
