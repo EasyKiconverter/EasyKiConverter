@@ -3,6 +3,7 @@
 #include "core/altium/compound/OLECompoundReader.h"
 
 #include <QMap>
+#include <QPair>
 #include <QVector>
 
 namespace EasyKiConverter {
@@ -102,6 +103,16 @@ public:
      * @return 读取成功时返回 true
      */
     bool readComponentData(const QString& componentName, QByteArray* data) const;
+    /**
+     * @brief 读取指定组件 Storage 的全部直接子流
+     * @details Altium 实际保存在组件 Storage 中除 Data 外还存有逐引脚显示设置
+     *          （PinTextData、PinSymbolLineWidth、PinVerticalMarginData 等）；
+     *          追加合并需要把这些流原样保留，避免丢失手工设置。
+     * @param componentIndex 组件目录项索引
+     * @param streams 用于接收（流名称、原始字节）列表的输出指针
+     * @return 读取成功且组件 Storage 含 Data 流时返回 true
+     */
+    bool readComponentStorageStreams(int componentIndex, QVector<QPair<QString, QByteArray>>* streams) const;
     /**
      * @brief 拆分指定组件的 Data 记录
      * @details 不解释记录业务字段，保留每条记录的完整编码，确保未知记录可无损转发。

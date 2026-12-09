@@ -456,17 +456,18 @@ bool AltiumSchLibWriter::writeAppending(const QString& filePath,
     if (!AltiumSchInputValidator::validate(*this, componentsToAdd))
         return false;
 
-    // 收集既有组件的原始 Data 流、记录数和头部条目；同时收集组件记录中的最大 UniqueID。
-    QVector<QByteArray> existingDataStreams;
+    // 收集既有组件 Storage 全部子流的原始字节、记录数和头部条目；
+    // 同时收集组件记录中的最大 UniqueID。
+    QVector<QVector<QPair<QString, QByteArray>>> existingStorageStreams;
     QList<AltiumSchLibraryHeaderWriter::HeaderEntry> headerEntries;
-    existingDataStreams.reserve(existingComponents.size());
+    existingStorageStreams.reserve(existingComponents.size());
     headerEntries.reserve(existingComponents.size());
     int maxUniqueId = 0;
     for (int i = 0; i < existingComponents.size(); ++i) {
         const auto& existing = existingComponents.at(i);
-        QByteArray dataStream;
-        if (!reader.readComponentData(i, &dataStream)) {
-            m_diagnostics.append(QStringLiteral("Altium SchLib 追加写入失败，无法读取组件 %1 的数据: %2")
+        QVector<QPair<QString, QByteArray>> storageStreams;
+        if (!reader.readComponentStorageStreams(i, &storageStreams)) {
+            m_diagnostics.append(QStringLiteral("Altium SchLib 追加写入失败，无法读取组件 %1 的 Storage 流: %2")
                                      .arg(existing.name, reader.errorString()));
             return false;
         }
@@ -492,7 +493,7 @@ bool AltiumSchLibWriter::writeAppending(const QString& filePath,
              AltiumWriterUtils::parameterValueIgnoreCase(headerParameters, QStringLiteral("COMPDESCR%1").arg(i)),
              partCountText.isEmpty() ? QStringLiteral("2") : partCountText,
              static_cast<int>(records.size())});
-        existingDataStreams.append(dataStream);
+        existingStorageStreams.append(storageStreams);
     }
 
     // 初始化写入器状态：既有字体按原顺序入座，UniqueID 计数器避开既有值。
@@ -551,11 +552,14 @@ bool AltiumSchLibWriter::writeAppending(const QString& filePath,
         sectionKeyPairs.append({componentsToAdd[i].name, newKeys.at(i)});
     headerWriter.writeSectionKeys(ole, sectionKeyPairs);
 
-    // 既有组件：Data 流按原始字节复制，保证手工修改不丢失。
+    // 既有组件：Storage 的全部子流（Data 与 Altium 的逐引脚显示设置流
+    // PinTextData、PinSymbolLineWidth、PinVerticalMarginData 等）按原始字节复制，
+    // 保证手工修改和显示设置不丢失。
     for (int i = 0; i < existingComponents.size(); ++i) {
         const QString& sectionKey = existingComponents.at(i).sectionKey;
         ole.addStorage(sectionKey);
-        ole.writeStream(sectionKey, QStringLiteral("Data"), existingDataStreams.at(i));
+        for (const auto& stream : existingStorageStreams.at(i))
+            ole.writeStream(sectionKey, stream.first, stream.second);
     }
     // 新组件：按既有编码路径写入。
     for (int i = 0; i < componentsToAdd.size(); ++i)

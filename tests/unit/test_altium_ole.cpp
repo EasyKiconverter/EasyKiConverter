@@ -5279,6 +5279,87 @@ private slots:
     }
 
     /**
+     * @brief 验证追加合并保留既有组件 Storage 的全部子流
+     * @details Altium 实际保存在组件 Storage 中除 Data 外还有逐引脚显示设置
+     *          （PinTextData、PinVerticalMarginData 等）；合并结果必须原样保留
+     *          这些流，新增组件只应包含 Data 流。
+     */
+    void appendPreservesAllComponentStorageStreams() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // outputPath：测试使用的 SchLib 路径。
+        const QString outputPath = QDir(tempDir.path()).filePath(QStringLiteral("storage-streams.SchLib"));
+
+        // ole：构造基础库的 OLE 写入器。
+        OLECompoundWriter ole;
+        QVERIFY(ole.create());
+        // headerData：带尾部名称块的 FileHeader。
+        QByteArray headerData;
+        AltiumBinaryWriter headerWriter(headerData);
+        QMap<QString, QString> headerParams;
+        headerParams[QStringLiteral("HEADER")] =
+            QStringLiteral("Protel for Windows - Schematic Library Editor Binary File Version 5.0");
+        headerParams[QStringLiteral("WEIGHT")] = QStringLiteral("1");
+        headerParams[QStringLiteral("UNIQUEID")] = QStringLiteral("STREAM001");
+        headerParams[QStringLiteral("COMPCOUNT")] = QStringLiteral("1");
+        headerParams[QStringLiteral("LIBREF0")] = QStringLiteral("STREAM_BASE");
+        headerParams[QStringLiteral("COMPDESCR0")] = QStringLiteral("Base with pin streams");
+        headerParams[QStringLiteral("PARTCOUNT0")] = QStringLiteral("2");
+        headerWriter.writeCStringParameterBlock(headerParams);
+        headerWriter.writeInt32(1);
+        headerWriter.writeStringBlock(QStringLiteral("STREAM_BASE"));
+        QVERIFY(ole.writeStream(QStringLiteral("FileHeader"), headerData));
+        QVERIFY(ole.addStorage(QStringLiteral("STREAM_BASE")));
+
+        // componentData：单记录的 Data 流。
+        QByteArray componentData;
+        AltiumBinaryWriter componentWriter(componentData);
+        QMap<QString, QString> recordParams;
+        recordParams[QStringLiteral("RECORD")] = QStringLiteral("1");
+        recordParams[QStringLiteral("LibReference")] = QStringLiteral("STREAM_BASE");
+        recordParams[QStringLiteral("OwnerPartId")] = QStringLiteral("-1");
+        recordParams[QStringLiteral("IndexInSheet")] = QStringLiteral("-1");
+        componentWriter.writeCStringParameterBlock(recordParams);
+        QVERIFY(ole.writeStream(QStringLiteral("STREAM_BASE"), QStringLiteral("Data"), componentData));
+
+        // pinTextData/pinMarginData：Altium 的逐引脚显示设置流（任意字节）。
+        const QByteArray pinTextData("PIN_TEXT_BLOB" + QByteArray(64, '\xA7'));
+        const QByteArray pinMarginData("PIN_MARGIN_BLOB" + QByteArray(32, '\x5A'));
+        QVERIFY(ole.writeStream(QStringLiteral("STREAM_BASE"), QStringLiteral("PinTextData"), pinTextData));
+        QVERIFY(ole.writeStream(QStringLiteral("STREAM_BASE"), QStringLiteral("PinVerticalMarginData"), pinMarginData));
+        QVERIFY(ole.saveToFile(outputPath));
+
+        // appendWriter：负责追加合并的 SchLib 写入器。
+        AltiumSchLibWriter appendWriter;
+        QVERIFY(appendWriter.writeAppending(outputPath,
+                                            {makeSimpleAppendComponent(QStringLiteral("STREAM_FRESH"))},
+                                            QStringLiteral("storage-streams")));
+
+        // reader：合并后的库读取器。
+        AltiumSchLibReader reader;
+        QVERIFY2(reader.open(outputPath), qPrintable(reader.errorString()));
+        QCOMPARE(reader.components().size(), 2);
+
+        // existingStreams：既有组件合并后的全部子流。
+        QVector<QPair<QString, QByteArray>> existingStreams;
+        QVERIFY(reader.readComponentStorageStreams(0, &existingStreams));
+        QCOMPARE(existingStreams.size(), 3);
+        QMap<QString, QByteArray> streamsByName;
+        for (const auto& stream : existingStreams)
+            streamsByName[stream.first] = stream.second;
+        QCOMPARE(streamsByName.value(QStringLiteral("Data")), componentData);
+        QCOMPARE(streamsByName.value(QStringLiteral("PinTextData")), pinTextData);
+        QCOMPARE(streamsByName.value(QStringLiteral("PinVerticalMarginData")), pinMarginData);
+
+        // freshStreams：新增组件只应有 Data 流。
+        QVector<QPair<QString, QByteArray>> freshStreams;
+        QVERIFY(reader.readComponentStorageStreams(1, &freshStreams));
+        QCOMPARE(freshStreams.size(), 1);
+        QCOMPARE(freshStreams.at(0).first, QStringLiteral("Data"));
+    }
+
+    /**
      * @brief 验证导出器保持多部件结构和折线逐段展开逻辑
      * @details 符号多部件的 OWNERPARTID 正确映射，封装折线按段写入 Track，
      * 安装孔转为非电镀 MultiLayer pad，板框保留层和线宽

@@ -505,6 +505,50 @@ bool AltiumSchLibReader::readComponentData(const QString& componentName, QByteAr
 }
 
 /**
+ * @brief 读取指定组件 Storage 的全部直接子流（含 Data）
+ * @param componentIndexValue 组件目录项索引
+ * @param streams 用于接收（流名称、原始字节）列表的输出指针
+ * @return 读取成功且组件 Storage 含 Data 流时返回 true
+ */
+bool AltiumSchLibReader::readComponentStorageStreams(int componentIndexValue,
+                                                     QVector<QPair<QString, QByteArray>>* streams) const {
+    if (streams == nullptr) {
+        m_errorMessage = QStringLiteral("读取组件 Storage 流时输出指针为空");
+        return false;
+    }
+    streams->clear();
+    m_errorMessage.clear();
+    if (componentIndexValue < 0 || componentIndexValue >= m_components.size()) {
+        m_errorMessage = QStringLiteral("读取组件 Storage 流时组件索引无效");
+        return false;
+    }
+    const QString prefix = m_components.at(componentIndexValue).sectionKey + QStringLiteral("/");
+    bool hasData = false;  // 是否存在 Data 流。
+    const QStringList paths = m_oleReader.streamPaths();
+    for (const QString& path : paths) {
+        if (!path.startsWith(prefix))
+            continue;
+        const QString streamName = path.mid(prefix.size());
+        if (streamName.isEmpty() || streamName.contains(QLatin1Char('/')))
+            continue;  // 只考虑 Storage 的直接子流。
+        QByteArray data;
+        if (!m_oleReader.readStream(path, &data)) {
+            m_errorMessage = QStringLiteral("无法读取组件 Storage 流: %1").arg(path);
+            streams->clear();
+            return false;
+        }
+        hasData = hasData || streamName == QLatin1String("Data");
+        streams->append({streamName, data});
+    }
+    if (!hasData) {
+        m_errorMessage = QStringLiteral("组件 Storage 缺少 Data 流: %1").arg(prefix);
+        streams->clear();
+        return false;
+    }
+    return true;
+}
+
+/**
  * @brief 解析组件 Data 流中的参数记录和二进制记录，并校验索引连续性
  * @param componentIndexValue 组件目录项索引
  * @param records 用于接收记录列表的输出指针
