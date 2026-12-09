@@ -2,6 +2,7 @@
 
 #include "AltiumSchLibWriter.h"
 #include "utils/AltiumBinaryWriter.h"
+#include "utils/AltiumWriterUtils.h"
 
 #include <QByteArray>
 #include <QMap>
@@ -50,7 +51,7 @@ void AltiumSchLibraryHeaderWriter::writeComponentListParams(QMap<QString, QStrin
         const HeaderEntry& entry = entries.at(i);  // 当前文件头组件条目。
         params[keys.libRefPrefix + QString::number(i)] = entry.name;
         params[keys.compDescrPrefix + QString::number(i)] = entry.description;
-        params[keys.partCountPrefix + QString::number(i)] = QString::number(entry.partCountValue);
+        params[keys.partCountPrefix + QString::number(i)] = entry.partCount;
     }
 }
 
@@ -82,7 +83,8 @@ void AltiumSchLibraryHeaderWriter::writeFileHeader(OLECompoundWriter& ole,
     for (const AltiumSchComponent& component : components) {
         const int recordCount = m_owner.componentRecordCount(component);
         totalWeight += recordCount;
-        entries.append({component.name, component.description, qMax(1, component.partCount) + 1, recordCount});
+        entries.append(
+            {component.name, component.description, QString::number(qMax(1, component.partCount) + 1), recordCount});
     }
     params["WEIGHT"] = QString::number(totalWeight);
     params["MINORVERSION"] = "2";
@@ -124,7 +126,8 @@ void AltiumSchLibraryHeaderWriter::writeFileHeader(OLECompoundWriter& ole,
  */
 void AltiumSchLibraryHeaderWriter::writeMergedFileHeader(OLECompoundWriter& ole,
                                                          const QMap<QString, QString>& preservedParameters,
-                                                         const QList<HeaderEntry>& entries) {
+                                                         const QList<HeaderEntry>& entries,
+                                                         bool writeNameTail) {
     QMap<QString, QString> params = preservedParameters;  // 既有参数原样保留。
 
     // 字段名拼写沿用既有库的约定：Altium 实际保存为混合大小写（Weight、CompCount、
@@ -172,11 +175,16 @@ void AltiumSchLibraryHeaderWriter::writeMergedFileHeader(OLECompoundWriter& ole,
         totalWeight += entry.recordCount;
     params[weightKey] = QString::number(totalWeight);
 
-    QString uid;  // 本次库文件的随机唯一标识。
-    for (int i = 0; i < 8; ++i) {
-        uid += QChar('A' + QRandomGenerator::global()->bounded(26));
+    // 文件级 UniqueID 原样保留：追加不改变库的标识，仅在缺失时生成。
+    const QString existingUid =
+        AltiumWriterUtils::parameterValueIgnoreCase(preservedParameters, QStringLiteral("UniqueID"));
+    if (existingUid.isEmpty()) {
+        QString uid;  // 本次库文件的随机唯一标识。
+        for (int i = 0; i < 8; ++i) {
+            uid += QChar('A' + QRandomGenerator::global()->bounded(26));
+        }
+        params["UniqueID"] = uid;
     }
-    params["UniqueID"] = uid;
 
     writeFontTableParams(params);
     writeComponentListParams(params, entries, listKeys);
@@ -184,7 +192,8 @@ void AltiumSchLibraryHeaderWriter::writeMergedFileHeader(OLECompoundWriter& ole,
     QByteArray headerData;  // FileHeader 流缓冲区。
     AltiumBinaryWriter writer(headerData);  // FileHeader 二进制写入器。
     writer.writeCStringParameterBlockUtf8(params);
-    writeComponentNameTail(writer, entries);
+    if (writeNameTail)
+        writeComponentNameTail(writer, entries);
     ole.writeStream("FileHeader", headerData);
 }
 

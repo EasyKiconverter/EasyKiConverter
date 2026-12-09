@@ -31,7 +31,7 @@ public:
     struct HeaderEntry {
         QString name;  ///< 组件名称。
         QString description;  ///< 组件描述（COMPDESCR）。
-        int partCountValue = 2;  ///< 写入 FileHeader 的 PARTCOUNT 值（含公共 Part 0）。
+        QString partCount = QStringLiteral("2");  ///< 写入 FileHeader 的 PARTCOUNT 值（含公共 Part 0）。
         int recordCount = 0;  ///< 组件 Data 流的记录数，用于累计 WEIGHT。
     };
 
@@ -65,12 +65,16 @@ public:
      * @param ole SchLib 根 OLE 写入器。
      * @param preservedParameters 既有库 FileHeader 的参数表；未覆盖的字段原样保留。
      * @param entries 合并后的组件头部条目（既有组件在前，新增组件在后）。
+     * @param writeNameTail 是否写入尾部组件名称块；沿用既有库的结构
+     *        （Altium 实际保存没有该块，本写入器生成的库有）。
      * @details 组件列表相关字段（WEIGHT、COMPCOUNT、LIBREF、COMPDESCR、PARTCOUNT、
-     *          字体表和随机 UniqueID）按合并结果重写，其余字段保持不变。
+     *          字体表）按合并结果以既有拼写重写；文件级 UniqueID 与其余字段
+     *          原样保留，最大化维持原库形态。
      */
     void writeMergedFileHeader(OLECompoundWriter& ole,
                                const QMap<QString, QString>& preservedParameters,
-                               const QList<HeaderEntry>& entries);
+                               const QList<HeaderEntry>& entries,
+                               bool writeNameTail);
 
     /**
      * @brief 写入组件名称与存储键不一致时需要的 SectionKeys 流。

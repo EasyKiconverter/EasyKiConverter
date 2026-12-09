@@ -483,13 +483,14 @@ bool AltiumSchLibWriter::writeAppending(const QString& filePath,
             if (ok && uniqueId > maxUniqueId)
                 maxUniqueId = uniqueId;
         }
-        // 头部字段按大小写折叠读取：Altium 实际保存的拼写为 PartCount0 等混合大小写。
+        // 头部字段按大小写折叠读取并原样保留字符串：Altium 实际保存的拼写为
+        // PartCount0 等混合大小写，描述可能含换行等非 ASCII 内容，不做整数往返。
         const QString partCountText =
             AltiumWriterUtils::parameterValueIgnoreCase(headerParameters, QStringLiteral("PARTCOUNT%1").arg(i));
         headerEntries.append(
             {existing.name,
              AltiumWriterUtils::parameterValueIgnoreCase(headerParameters, QStringLiteral("COMPDESCR%1").arg(i)),
-             partCountText.isEmpty() ? 2 : partCountText.toInt(),
+             partCountText.isEmpty() ? QStringLiteral("2") : partCountText,
              static_cast<int>(records.size())});
         existingDataStreams.append(dataStream);
     }
@@ -526,8 +527,10 @@ bool AltiumSchLibWriter::writeAppending(const QString& filePath,
     const QStringList newKeys = AltiumWriterUtils::makeUniqueSectionKeys(newNames, existingKeys);
 
     for (const auto& component : componentsToAdd) {
-        headerEntries.append(
-            {component.name, component.description, qMax(1, component.partCount) + 1, componentRecordCount(component)});
+        headerEntries.append({component.name,
+                              component.description,
+                              QString::number(qMax(1, component.partCount) + 1),
+                              componentRecordCount(component)});
     }
 
     OLECompoundWriter ole;
@@ -538,7 +541,7 @@ bool AltiumSchLibWriter::writeAppending(const QString& filePath,
     }
 
     AltiumSchLibraryHeaderWriter headerWriter(*this);
-    headerWriter.writeMergedFileHeader(ole, headerParameters, headerEntries);
+    headerWriter.writeMergedFileHeader(ole, headerParameters, headerEntries, reader.headerHasNameTail());
 
     QVector<QPair<QString, QString>> sectionKeyPairs;
     sectionKeyPairs.reserve(existingComponents.size() + componentsToAdd.size());
@@ -558,16 +561,28 @@ bool AltiumSchLibWriter::writeAppending(const QString& filePath,
     for (int i = 0; i < componentsToAdd.size(); ++i)
         writeComponentStorage(ole, componentsToAdd.at(i), newKeys.at(i));
 
-    // 合并图片 Storage：既有条目原样保留，新条目追加。
-    QList<AltiumSchImageStorageEncoder::StorageImageEntry> mergedImages;
-    mergedImages.reserve(existingImages.size());
-    for (const auto& image : existingImages)
-        mergedImages.append({image.name, image.compressedData});
+    // 图片 Storage：没有新图片时原样保留既有流字节；有新图片时既有条目
+    // 字节保留、新条目追加后重新编码。既有库没有 Storage 且无新图片时不写入。
     const QList<AltiumSchImageStorageEncoder::StorageImageEntry> newImages =
         AltiumSchImageStorageEncoder::collectEntries(componentsToAdd, m_embeddedImageNames);
-    mergedImages.append(newImages);
-    AltiumSchImageStorageWriter imageStorageWriter(*this);
-    imageStorageWriter.write(ole, mergedImages);
+    if (newImages.isEmpty()) {
+        QByteArray rawStorage;  // 既有 Storage 流的原始字节。
+        if (!reader.readImageStorageRawStream(&rawStorage)) {
+            m_diagnostics.append(
+                QStringLiteral("Altium SchLib 追加写入失败，无法读取既有图片 Storage: %1").arg(reader.errorString()));
+            return false;
+        }
+        if (!rawStorage.isEmpty())
+            ole.writeStream(QStringLiteral("Storage"), rawStorage);
+    } else {
+        QList<AltiumSchImageStorageEncoder::StorageImageEntry> mergedImages;
+        mergedImages.reserve(existingImages.size() + newImages.size());
+        for (const auto& image : existingImages)
+            mergedImages.append({image.name, image.compressedData});
+        mergedImages.append(newImages);
+        AltiumSchImageStorageWriter imageStorageWriter(*this);
+        imageStorageWriter.write(ole, mergedImages);
+    }
 
     if (ole.hasError()) {
         m_diagnostics.append(QStringLiteral("Altium SchLib 追加写入失败，OLE 文档构建错误: %1").arg(ole.errorString()));

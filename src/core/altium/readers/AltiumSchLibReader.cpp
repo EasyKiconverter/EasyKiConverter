@@ -301,6 +301,7 @@ bool AltiumSchLibReader::open(const QString& filePath) {
     m_components.clear();
     m_headerParameters.clear();
     m_fonts.clear();
+    m_headerHasNameTail = false;
     m_errorMessage.clear();
 
     if (!m_oleReader.open(filePath))
@@ -363,6 +364,7 @@ bool AltiumSchLibReader::open(const QString& filePath) {
         }
         if (headerReader.hasError() || headerReader.remaining() != 0)
             return fail(QStringLiteral("SchLib FileHeader 末尾包含无效数据"));
+        m_headerHasNameTail = true;
     } else {
         // Altium 实际保存的 FileHeader 没有尾部名称块，组件名称只存在于 LibRefN 参数。
         for (int i = 0; i < componentCount; ++i) {
@@ -449,6 +451,14 @@ QVector<AltiumSchLibReader::ComponentInfo> AltiumSchLibReader::components() cons
  */
 QMap<QString, QString> AltiumSchLibReader::headerParameters() const {
     return m_headerParameters;
+}
+
+/**
+ * @brief 返回 FileHeader 是否带有尾部组件名称块
+ * @return 存在尾部名称块时返回 true
+ */
+bool AltiumSchLibReader::headerHasNameTail() const {
+    return m_headerHasNameTail;
 }
 
 /**
@@ -692,9 +702,9 @@ bool AltiumSchLibReader::readImageStorage(QVector<ImageStorageEntry>* entries) c
         return false;
     }
     bool expectedCountOk = true;  // 声明数量转换是否成功。
-    const int expectedCount = storageParameters.contains(QStringLiteral("Weight"))  // 声明的图片条目数量。
-                                  ? storageParameters.value(QStringLiteral("Weight")).toInt(&expectedCountOk)
-                                  : -1;
+    // Altium 实际保存在没有图片时写入不含 Weight 的占位 Storage 流；按 0 条目处理。
+    const QString weightText = AltiumWriterUtils::parameterValueIgnoreCase(storageParameters, QStringLiteral("Weight"));
+    const int expectedCount = weightText.isEmpty() ? 0 : weightText.toInt(&expectedCountOk);
     if (!expectedCountOk || expectedCount < 0) {
         m_errorMessage = QStringLiteral("SchLib 图片 Storage 的 Weight 无效");
         return false;
@@ -757,6 +767,27 @@ bool AltiumSchLibReader::readImageStorage(QVector<ImageStorageEntry>* entries) c
         m_errorMessage =
             QStringLiteral("SchLib 图片 Storage 数量不一致，声明 %1，实际 %2").arg(expectedCount).arg(entries->size());
         entries->clear();
+        return false;
+    }
+    return true;
+}
+
+/**
+ * @brief 原样读取根 /Storage 流的原始字节
+ * @param raw 用于接收原始流数据的输出指针；流不存在时置空并返回 true
+ * @return 读取成功时返回 true
+ */
+bool AltiumSchLibReader::readImageStorageRawStream(QByteArray* raw) const {
+    if (raw == nullptr) {
+        m_errorMessage = QStringLiteral("读取 SchLib 图片 Storage 原始流时输出指针为空");
+        return false;
+    }
+    raw->clear();
+    m_errorMessage.clear();
+    if (!m_oleReader.containsStream(QStringLiteral("Storage")))
+        return true;
+    if (!m_oleReader.readStream(QStringLiteral("Storage"), raw)) {
+        m_errorMessage = QStringLiteral("无法读取 SchLib 图片 Storage 流");
         return false;
     }
     return true;

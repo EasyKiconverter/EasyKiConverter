@@ -77,6 +77,13 @@ public:
      */
     QMap<QString, QString> headerParameters() const;
     /**
+     * @brief FileHeader 是否带有尾部组件名称块
+     * @details Altium 实际保存的 FileHeader 没有尾部名称块（组件名称仅在
+     *          LibRefN 参数中）；本写入器生成的库带有该块。追加合并沿用原结构。
+     * @return 存在尾部名称块时返回 true
+     */
+    bool headerHasNameTail() const;
+    /**
      * @brief 获取按 FontID 顺序排列的字体表
      * @return 字体表条目列表
      */
@@ -118,6 +125,13 @@ public:
      */
     bool readImageStorage(QVector<ImageStorageEntry>* entries) const;
     /**
+     * @brief 原样读取根 /Storage 流的原始字节
+     * @details 追加合并在没有新增图片时原样保留既有 Storage 流，避免重新编码。
+     * @param raw 用于接收原始流数据的输出指针；流不存在时置空并返回 true
+     * @return 读取成功时返回 true
+     */
+    bool readImageStorageRawStream(QByteArray* raw) const;
+    /**
      * @brief 获取最近一次错误说明
      * @return 最近一次错误说明；没有错误时为空
      */
@@ -136,6 +150,7 @@ private:
     QVector<ComponentInfo> m_components;  ///< 已解析的组件目录项。
     QMap<QString, QString> m_headerParameters;  ///< FileHeader 参数表。
     QVector<FontInfo> m_fonts;  ///< FileHeader 字体表。
+    bool m_headerHasNameTail = false;  ///< FileHeader 是否带尾部组件名称块。
     mutable QString m_errorMessage;  ///< 最近一次读取错误说明。
 };
 

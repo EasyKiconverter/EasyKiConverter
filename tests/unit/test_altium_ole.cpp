@@ -4899,6 +4899,8 @@ private slots:
         QCOMPARE(reader.components().at(0).name, QStringLiteral("APPEND_BASE_A"));
         QCOMPARE(reader.components().at(1).name, QStringLiteral("APPEND_BASE_B"));
         QCOMPARE(reader.components().at(2).name, QStringLiteral("APPEND_FRESH_C"));
+        // 原库带尾部名称块，合并结果沿用原结构。
+        QVERIFY(reader.headerHasNameTail());
 
         // dataAfterA：合并后组件 APPEND_BASE_A 的 Data 流。
         QByteArray dataAfterA;
@@ -5193,6 +5195,11 @@ private slots:
         headerParams[QStringLiteral("PartCount0")] = QStringLiteral("2");
         headerWriter.writeCStringParameterBlock(headerParams);
         QVERIFY(ole.writeStream(QStringLiteral("FileHeader"), headerData));
+        // Altium 无图片时的占位 Storage 流（头部块、无 Weight）：合并必须原样保留。
+        QByteArray placeholderData;
+        AltiumBinaryWriter placeholderWriter(placeholderData);
+        placeholderWriter.writeCStringParameterBlock({{QStringLiteral("HEADER"), QStringLiteral("Icon storage")}});
+        QVERIFY(ole.writeStream(QStringLiteral("Storage"), placeholderData));
         QVERIFY(ole.addStorage(QStringLiteral("ALT_STYLE_COMP")));
 
         // componentData：带字符串 UniqueID 的单记录 Data 流。
@@ -5210,13 +5217,18 @@ private slots:
         QVERIFY(ole.writeStream(QStringLiteral("ALT_STYLE_COMP"), QStringLiteral("Data"), componentData));
         QVERIFY(ole.saveToFile(outputPath));
 
-        // readerBefore：合并前读取既有 Data 流。
+        // readerBefore：合并前读取既有 Data 流与占位 Storage。
         AltiumSchLibReader readerBefore;
         QVERIFY2(readerBefore.open(outputPath), qPrintable(readerBefore.errorString()));
+        QVERIFY(readerBefore.headerHasNameTail() == false);
         // dataBefore：既有组件的原始 Data 流。
         QByteArray dataBefore;
         QVERIFY(readerBefore.readComponentData(QStringLiteral("ALT_STYLE_COMP"), &dataBefore));
         QVERIFY(!dataBefore.isEmpty());
+        // storageBefore：既有占位 Storage 流的原始字节。
+        QByteArray storageBefore;
+        QVERIFY(readerBefore.readImageStorageRawStream(&storageBefore));
+        QVERIFY(!storageBefore.isEmpty());
 
         // appendWriter：负责追加合并的 SchLib 写入器。
         AltiumSchLibWriter appendWriter;
@@ -5227,10 +5239,16 @@ private slots:
         AltiumSchLibReader reader;
         QVERIFY2(reader.open(outputPath), qPrintable(reader.errorString()));
         QCOMPARE(reader.components().size(), 2);
+        // 原库没有尾部名称块，合并结果沿用原结构。
+        QVERIFY(reader.headerHasNameTail() == false);
         // dataAfter：既有组件合并后的 Data 流。
         QByteArray dataAfter;
         QVERIFY(reader.readComponentData(QStringLiteral("ALT_STYLE_COMP"), &dataAfter));
         QCOMPARE(dataAfter, dataBefore);
+        // 无新图片时占位 Storage 流按原始字节保留。
+        QByteArray storageAfter;
+        QVERIFY(reader.readImageStorageRawStream(&storageAfter));
+        QCOMPARE(storageAfter, storageBefore);
 
         // header：合并后的 FileHeader 参数。
         const QMap<QString, QString> header = reader.headerParameters();
@@ -5243,6 +5261,11 @@ private slots:
         QCOMPARE(header.value(QStringLiteral("LibRef1")), QStringLiteral("ALT_FRESH_COMP"));
         QCOMPARE(header.value(QStringLiteral("CompDescr1")), QStringLiteral("ALT_FRESH_COMP_DESC"));
         QCOMPARE(header.value(QStringLiteral("PartCount1")), QStringLiteral("2"));
+        // 未触及的字段原样保留：库标识、版本与页面设置不变。
+        QCOMPARE(header.value(QStringLiteral("UniqueID")), QStringLiteral("ALTSTYLE01"));
+        QCOMPARE(header.value(QStringLiteral("MinorVersion")), QStringLiteral("9"));
+        QCOMPARE(header.value(QStringLiteral("SheetStyle")), QStringLiteral("9"));
+        QCOMPARE(header.value(QStringLiteral("BorderOn")), QStringLiteral("T"));
 
         // totalRecords：合并后全部组件的记录数，Weight 必须按原拼写键更新为该值。
         int totalRecords = 0;
