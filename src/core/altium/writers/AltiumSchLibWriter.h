@@ -40,6 +40,21 @@ public:
                const QString& libraryName = QString());
 
     /**
+     * @brief 向已有 SchLib 文件追加新组件
+     * @param filePath 已有 SchLib 文件路径；合并结果写回同一路径
+     * @param newComponents 待追加的新组件列表
+     * @param libraryName 库名称
+     * @return 成功返回 true；既有文件无法读取或校验失败返回 false
+     * @details 追加语义：名称与既有组件相同（不区分大小写）的组件被跳过；
+     *          既有组件的 Data 流按原始字节复制，手工修改不会被改写；
+     *          没有可追加的组件时不写文件。FileHeader、SectionKeys 和 Storage
+     *          按合并结果重写，既有库的其余头部字段原样保留。
+     */
+    bool writeAppending(const QString& filePath,
+                        const QList<AltiumSchComponent>& newComponents,
+                        const QString& libraryName = QString());
+
+    /**
      * @brief 获取最近一次写入产生的非致命诊断
      * @return 图片、字体、Owner、几何和文本等输入被跳过、规范化或回退时的诊断列表
      */
@@ -86,7 +101,8 @@ private:
     void writeTextRecord(AltiumBinaryWriter& writer, const AltiumSchText& text);
     void writeTextFrameRecord(AltiumBinaryWriter& writer, const AltiumSchTextFrame& frame);
     void writeImageRecord(AltiumBinaryWriter& writer, const AltiumSchImage& image);
-    void prepareImageStorageNames(const QList<AltiumSchComponent>& components);
+    void prepareImageStorageNames(const QList<AltiumSchComponent>& components,
+                                  const QStringList& reservedImageNames = QStringList());
     void writeImageStorage(OLECompoundWriter& ole, const QList<AltiumSchComponent>& components);
     void writeComponentParameterRecords(AltiumBinaryWriter& writer, const AltiumSchComponent& component);
     void writeImplementationRecords(AltiumBinaryWriter& writer, const AltiumSchComponent& component);

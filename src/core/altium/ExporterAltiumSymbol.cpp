@@ -189,12 +189,26 @@ bool ExporterAltiumSymbol::exportSymbolLibrary(const QList<IR::SymbolComponentIR
                                                bool updateMode,
                                                const QString& libraryDescription) {
     m_diagnostics.clear();
-    if ((appendMode || updateMode) && QFile::exists(filePath)) {
-        const QString diagnostic =
-            QStringLiteral("Altium SchLib 暂不支持在已有库上追加或更新，已拒绝覆盖: %1").arg(filePath);
+    const bool targetExists = QFile::exists(filePath);
+    if (targetExists && updateMode) {
+        // 更新会覆盖既有组件的手工修改，保持为单独的显式操作，当前不支持。
+        const QString diagnostic = QStringLiteral("Altium SchLib 暂不支持在已有库上更新，已拒绝覆盖: %1").arg(filePath);
         m_diagnostics.append(diagnostic);
         qWarning() << "ExporterAltiumSymbol:" << diagnostic;
         return false;
+    }
+    if (targetExists && appendMode) {
+        // 追加模式：在既有库上合并新组件，既有组件保持原始字节。
+        QList<AltiumSchComponent> components;  // 待追加的符号组件列表。
+        for (const IR::SymbolComponentIR& symbol : symbols) {
+            components.append(convertSymbol(symbol));
+        }
+        bool ok = m_writer.writeAppending(filePath, components, libName);
+        m_diagnostics.append(m_writer.diagnostics());
+        if (!ok) {
+            qWarning() << "ExporterAltiumSymbol: Failed to append symbol library to" << filePath;
+        }
+        return ok;
     }
 
     QList<AltiumSchComponent> components;  // 待写入符号库的组件列表。
