@@ -483,11 +483,14 @@ bool AltiumSchLibWriter::writeAppending(const QString& filePath,
             if (ok && uniqueId > maxUniqueId)
                 maxUniqueId = uniqueId;
         }
-        const QString partCountText = headerParameters.value(QStringLiteral("PARTCOUNT%1").arg(i), QStringLiteral("2"));
-        headerEntries.append({existing.name,
-                              headerParameters.value(QStringLiteral("COMPDESCR%1").arg(i)),
-                              partCountText.toInt(),
-                              static_cast<int>(records.size())});
+        // 头部字段按大小写折叠读取：Altium 实际保存的拼写为 PartCount0 等混合大小写。
+        const QString partCountText =
+            AltiumWriterUtils::parameterValueIgnoreCase(headerParameters, QStringLiteral("PARTCOUNT%1").arg(i));
+        headerEntries.append(
+            {existing.name,
+             AltiumWriterUtils::parameterValueIgnoreCase(headerParameters, QStringLiteral("COMPDESCR%1").arg(i)),
+             partCountText.isEmpty() ? 2 : partCountText.toInt(),
+             static_cast<int>(records.size())});
         existingDataStreams.append(dataStream);
     }
 

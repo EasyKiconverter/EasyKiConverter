@@ -36,6 +36,18 @@ public:
     };
 
     /**
+     * @brief FileHeader 组件列表字段的拼写
+     * @details 追加合并沿用既有库文件的大小写约定（Altium 实际保存为 CompCount、
+     *          LibRef0 等混合大小写）；完整重写使用全大写默认拼写。
+     */
+    struct ComponentListKeys {
+        QString countKey = QStringLiteral("COMPCOUNT");  ///< 组件数量字段名。
+        QString libRefPrefix = QStringLiteral("LIBREF");  ///< 组件名称列表字段前缀。
+        QString compDescrPrefix = QStringLiteral("COMPDESCR");  ///< 组件描述列表字段前缀。
+        QString partCountPrefix = QStringLiteral("PARTCOUNT");  ///< 部件数量列表字段前缀。
+    };
+
+    /**
      * @brief 创建绑定到 SchLib 主写入器的文件头写入器。
      * @param owner 所属的 SchLib 主写入器。
      */
@@ -88,8 +100,11 @@ private:
      * @brief 写入组件列表参数字段（COMPCOUNT、LIBREF、COMPDESCR、PARTCOUNT）。
      * @param params FileHeader 参数字段。
      * @param entries 合并后的组件头部条目。
+     * @param keys 字段名拼写（追加合并沿用既有库约定）。
      */
-    static void writeComponentListParams(QMap<QString, QString>& params, const QList<HeaderEntry>& entries);
+    static void writeComponentListParams(QMap<QString, QString>& params,
+                                         const QList<HeaderEntry>& entries,
+                                         const ComponentListKeys& keys);
 
     /**
      * @brief 追加 FileHeader 尾部的组件数量与名称块。

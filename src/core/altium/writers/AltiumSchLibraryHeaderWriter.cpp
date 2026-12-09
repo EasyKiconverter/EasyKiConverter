@@ -43,13 +43,14 @@ void AltiumSchLibraryHeaderWriter::writeFontTableParams(QMap<QString, QString>& 
  * @param entries 合并后的组件头部条目。
  */
 void AltiumSchLibraryHeaderWriter::writeComponentListParams(QMap<QString, QString>& params,
-                                                            const QList<HeaderEntry>& entries) {
-    params["COMPCOUNT"] = QString::number(entries.size());
+                                                            const QList<HeaderEntry>& entries,
+                                                            const ComponentListKeys& keys) {
+    params[keys.countKey] = QString::number(entries.size());
     for (int i = 0; i < entries.size(); ++i) {
         const HeaderEntry& entry = entries.at(i);  // 当前文件头组件条目。
-        params[QString("LIBREF%1").arg(i)] = entry.name;
-        params[QString("COMPDESCR%1").arg(i)] = entry.description;
-        params[QString("PARTCOUNT%1").arg(i)] = QString::number(entry.partCountValue);
+        params[keys.libRefPrefix + QString::number(i)] = entry.name;
+        params[keys.compDescrPrefix + QString::number(i)] = entry.description;
+        params[keys.partCountPrefix + QString::number(i)] = QString::number(entry.partCountValue);
     }
 }
 
@@ -106,7 +107,7 @@ void AltiumSchLibraryHeaderWriter::writeFileHeader(OLECompoundWriter& ole,
     params["SNAPGRIDSIZE"] = "10";
     params["VISIBLEGRIDON"] = "T";
     params["VISIBLEGRIDSIZE"] = "10";
-    writeComponentListParams(params, entries);
+    writeComponentListParams(params, entries, ComponentListKeys());
 
     QByteArray headerData;  // FileHeader 流缓冲区。
     AltiumBinaryWriter writer(headerData);  // FileHeader 二进制写入器。
@@ -125,13 +126,41 @@ void AltiumSchLibraryHeaderWriter::writeMergedFileHeader(OLECompoundWriter& ole,
                                                          const QMap<QString, QString>& preservedParameters,
                                                          const QList<HeaderEntry>& entries) {
     QMap<QString, QString> params = preservedParameters;  // 既有参数原样保留。
-    // 移除旧的组件列表字段，按合并结果重写。
-    const QStringList stalePrefixes = {
-        QStringLiteral("LIBREF"), QStringLiteral("COMPDESCR"), QStringLiteral("PARTCOUNT")};
+
+    // 字段名拼写沿用既有库的约定：Altium 实际保存为混合大小写（Weight、CompCount、
+    // LibRef0 等），按大小写折叠找到既有拼写后原位更新；库中没有该字段时用全大写默认。
+    const auto findKey = [](const QMap<QString, QString>& source, const QString& name) -> QString {
+        for (auto it = source.constBegin(); it != source.constEnd(); ++it) {
+            if (it.key().compare(name, Qt::CaseInsensitive) == 0)
+                return it.key();
+        }
+        return QString();
+    };
+    const auto findListPrefix =
+        [&findKey](const QMap<QString, QString>& source, const QString& name, const QString& fallback) -> QString {
+        const QString existing = findKey(source, name + QStringLiteral("0"));  // 列表首项字段名。
+        return existing.isEmpty() ? fallback : existing.left(existing.size() - 1);  // 去掉末尾索引。
+    };
+    const QString existingWeightKey = findKey(preservedParameters, QStringLiteral("WEIGHT"));
+    const QString weightKey = existingWeightKey.isEmpty() ? QStringLiteral("WEIGHT") : existingWeightKey;
+    ComponentListKeys listKeys;  // 组件列表字段拼写。
+    const QString countKey = findKey(preservedParameters, QStringLiteral("COMPCOUNT"));
+    if (!countKey.isEmpty())
+        listKeys.countKey = countKey;
+    listKeys.libRefPrefix = findListPrefix(preservedParameters, QStringLiteral("LIBREF"), listKeys.libRefPrefix);
+    listKeys.compDescrPrefix =
+        findListPrefix(preservedParameters, QStringLiteral("COMPDESCR"), listKeys.compDescrPrefix);
+    listKeys.partCountPrefix =
+        findListPrefix(preservedParameters, QStringLiteral("PARTCOUNT"), listKeys.partCountPrefix);
+
+    // 移除旧的组件列表字段（不区分大小写），按合并结果以既有拼写重写。
+    const QStringList stalePrefixes = {listKeys.libRefPrefix, listKeys.compDescrPrefix, listKeys.partCountPrefix};
     for (auto it = params.begin(); it != params.end();) {
-        const bool stale = std::any_of(stalePrefixes.cbegin(), stalePrefixes.cend(), [&it](const QString& prefix) {
-            return it.key().startsWith(prefix);
-        });
+        const QString upperKey = it.key().toUpper();  // 当前字段名的大写形式。
+        const bool stale =
+            std::any_of(stalePrefixes.cbegin(), stalePrefixes.cend(), [&upperKey](const QString& prefix) {
+                return upperKey.startsWith(prefix.toUpper());
+            });
         if (stale)
             it = params.erase(it);
         else
@@ -141,7 +170,7 @@ void AltiumSchLibraryHeaderWriter::writeMergedFileHeader(OLECompoundWriter& ole,
     int totalWeight = 0;  // 所有组件 Data 流的记录权重总和。
     for (const HeaderEntry& entry : entries)
         totalWeight += entry.recordCount;
-    params["WEIGHT"] = QString::number(totalWeight);
+    params[weightKey] = QString::number(totalWeight);
 
     QString uid;  // 本次库文件的随机唯一标识。
     for (int i = 0; i < 8; ++i) {
@@ -150,7 +179,7 @@ void AltiumSchLibraryHeaderWriter::writeMergedFileHeader(OLECompoundWriter& ole,
     params["UniqueID"] = uid;
 
     writeFontTableParams(params);
-    writeComponentListParams(params, entries);
+    writeComponentListParams(params, entries, listKeys);
 
     QByteArray headerData;  // FileHeader 流缓冲区。
     AltiumBinaryWriter writer(headerData);  // FileHeader 二进制写入器。

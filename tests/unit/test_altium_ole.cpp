@@ -4416,9 +4416,10 @@ private slots:
                                                          {QStringLiteral("Location.Y"), QStringLiteral("2")},
                                                          {QStringLiteral("Corner.X"), QStringLiteral("1")},
                                                          {QStringLiteral("Corner.Y"), QStringLiteral("3")}};
+        // RECORD=13 线段不在拒绝之列：Altium 实际库中水平/垂直线（单轴零跨度）
+        // 是常态，读取器只校验坐标格式，不校验跨度。
         for (const auto& testCase : {
                  std::pair{QStringLiteral("10"), QStringLiteral("圆角矩形边界尺寸无效")},
-                 std::pair{QStringLiteral("13"), QStringLiteral("线段边界尺寸无效")},
                  std::pair{QStringLiteral("14"), QStringLiteral("矩形边界尺寸无效")},
                  std::pair{QStringLiteral("28"), QStringLiteral("文本框边界尺寸无效")},
              }) {
@@ -5152,6 +5153,106 @@ private slots:
         QByteArray dataAfter;
         QVERIFY(reader.readComponentData(QStringLiteral("IMAGE_BASE"), &dataAfter));
         QCOMPARE(dataAfter, dataBefore);
+    }
+
+    /**
+     * @brief 验证追加合并兼容 Altium 实际保存的 FileHeader 拼写与结构
+     * @details Altium 保存的库使用混合大小写字段（Weight、CompCount、LibRef0）、
+     *          字符串 UniqueID，且 FileHeader 没有尾部名称块；合并结果必须沿用
+     *          既有拼写原位更新，不得产生大小写重复字段，既有 Data 流保持原始字节。
+     */
+    void appendMergesAltiumStyledLibraryKeepingHeaderSpelling() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // outputPath：测试使用的 SchLib 路径。
+        const QString outputPath = QDir(tempDir.path()).filePath(QStringLiteral("altium-style.SchLib"));
+
+        // ole：构造 Altium 拼写库的 OLE 写入器。
+        OLECompoundWriter ole;
+        QVERIFY(ole.create());
+        // headerData：混合大小写、无尾部名称块的 FileHeader。
+        QByteArray headerData;
+        AltiumBinaryWriter headerWriter(headerData);
+        QMap<QString, QString> headerParams;
+        headerParams[QStringLiteral("HEADER")] =
+            QStringLiteral("Protel for Windows - Schematic Library Editor Binary File Version 5.0");
+        headerParams[QStringLiteral("Weight")] = QStringLiteral("1");
+        headerParams[QStringLiteral("MinorVersion")] = QStringLiteral("9");
+        headerParams[QStringLiteral("UniqueID")] = QStringLiteral("ALTSTYLE01");
+        headerParams[QStringLiteral("FontIdCount")] = QStringLiteral("1");
+        headerParams[QStringLiteral("FontName1")] = QStringLiteral("Times New Roman");
+        headerParams[QStringLiteral("Size1")] = QStringLiteral("10");
+        headerParams[QStringLiteral("UseMBCS")] = QStringLiteral("T");
+        headerParams[QStringLiteral("IsBOC")] = QStringLiteral("T");
+        headerParams[QStringLiteral("SheetStyle")] = QStringLiteral("9");
+        headerParams[QStringLiteral("BorderOn")] = QStringLiteral("T");
+        headerParams[QStringLiteral("CompCount")] = QStringLiteral("1");
+        headerParams[QStringLiteral("LibRef0")] = QStringLiteral("ALT_STYLE_COMP");
+        headerParams[QStringLiteral("CompDescr0")] = QStringLiteral("Altium styled component");
+        headerParams[QStringLiteral("PartCount0")] = QStringLiteral("2");
+        headerWriter.writeCStringParameterBlock(headerParams);
+        QVERIFY(ole.writeStream(QStringLiteral("FileHeader"), headerData));
+        QVERIFY(ole.addStorage(QStringLiteral("ALT_STYLE_COMP")));
+
+        // componentData：带字符串 UniqueID 的单记录 Data 流。
+        QByteArray componentData;
+        AltiumBinaryWriter componentWriter(componentData);
+        QMap<QString, QString> recordParams;
+        recordParams[QStringLiteral("RECORD")] = QStringLiteral("1");
+        recordParams[QStringLiteral("LibReference")] = QStringLiteral("ALT_STYLE_COMP");
+        recordParams[QStringLiteral("ComponentDescription")] = QStringLiteral("Altium styled component");
+        recordParams[QStringLiteral("PartCount")] = QStringLiteral("2");
+        recordParams[QStringLiteral("OwnerPartId")] = QStringLiteral("-1");
+        recordParams[QStringLiteral("IndexInSheet")] = QStringLiteral("-1");
+        recordParams[QStringLiteral("UniqueID")] = QStringLiteral("ALTSTYLEID");
+        componentWriter.writeCStringParameterBlock(recordParams);
+        QVERIFY(ole.writeStream(QStringLiteral("ALT_STYLE_COMP"), QStringLiteral("Data"), componentData));
+        QVERIFY(ole.saveToFile(outputPath));
+
+        // readerBefore：合并前读取既有 Data 流。
+        AltiumSchLibReader readerBefore;
+        QVERIFY2(readerBefore.open(outputPath), qPrintable(readerBefore.errorString()));
+        // dataBefore：既有组件的原始 Data 流。
+        QByteArray dataBefore;
+        QVERIFY(readerBefore.readComponentData(QStringLiteral("ALT_STYLE_COMP"), &dataBefore));
+        QVERIFY(!dataBefore.isEmpty());
+
+        // appendWriter：负责追加合并的 SchLib 写入器。
+        AltiumSchLibWriter appendWriter;
+        QVERIFY(appendWriter.writeAppending(
+            outputPath, {makeSimpleAppendComponent(QStringLiteral("ALT_FRESH_COMP"))}, QStringLiteral("altium-style")));
+
+        // reader：合并后的库读取器。
+        AltiumSchLibReader reader;
+        QVERIFY2(reader.open(outputPath), qPrintable(reader.errorString()));
+        QCOMPARE(reader.components().size(), 2);
+        // dataAfter：既有组件合并后的 Data 流。
+        QByteArray dataAfter;
+        QVERIFY(reader.readComponentData(QStringLiteral("ALT_STYLE_COMP"), &dataAfter));
+        QCOMPARE(dataAfter, dataBefore);
+
+        // header：合并后的 FileHeader 参数。
+        const QMap<QString, QString> header = reader.headerParameters();
+        // 不得产生大小写重复字段：全部沿用既有拼写原位更新。
+        QVERIFY(!header.contains(QStringLiteral("COMPCOUNT")));
+        QVERIFY(!header.contains(QStringLiteral("WEIGHT")));
+        QVERIFY(!header.contains(QStringLiteral("LIBREF0")));
+        QCOMPARE(header.value(QStringLiteral("CompCount")), QStringLiteral("2"));
+        QCOMPARE(header.value(QStringLiteral("LibRef0")), QStringLiteral("ALT_STYLE_COMP"));
+        QCOMPARE(header.value(QStringLiteral("LibRef1")), QStringLiteral("ALT_FRESH_COMP"));
+        QCOMPARE(header.value(QStringLiteral("CompDescr1")), QStringLiteral("ALT_FRESH_COMP_DESC"));
+        QCOMPARE(header.value(QStringLiteral("PartCount1")), QStringLiteral("2"));
+
+        // totalRecords：合并后全部组件的记录数，Weight 必须按原拼写键更新为该值。
+        int totalRecords = 0;
+        for (const auto& info : reader.components()) {
+            QVector<AltiumSchLibReader::Record> records;
+            QVERIFY(reader.readComponentRecords(info.name, &records));
+            QVERIFY(!records.isEmpty());
+            totalRecords += records.size();
+        }
+        QCOMPARE(header.value(QStringLiteral("Weight")).toInt(), totalRecords);
     }
 
     /**

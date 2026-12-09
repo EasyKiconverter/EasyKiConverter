@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QMap>
 #include <QSet>
 #include <QString>
 #include <QStringList>
@@ -135,6 +136,39 @@ inline QStringList makeUniqueSectionKeys(const QStringList& names, const QString
  */
 inline QStringList makeUniqueSectionKeys(const QStringList& names) {
     return makeUniqueSectionKeys(names, QStringList());
+}
+
+/**
+ * @brief 按名称读取参数表中的值，名称匹配不区分大小写
+ * @details Altium 实际保存的 SchLib FileHeader 字段大小写混用（如 CompCount、LibRef0），
+ *          与本写入器的全大写拼写不同；精确匹配失败时按大小写折叠回退查找。
+ *          读取与追加合并共用，保证两种拼写的库都能解析并按原拼写回写。
+ * @param parameters 参数键值表
+ * @param name 参数名称
+ * @return 参数值；不存在时返回空字符串
+ */
+inline QString parameterValueIgnoreCase(const QMap<QString, QString>& parameters, const QString& name) {
+    const auto exact = parameters.constFind(name);  // 精确匹配的键值对。
+    if (exact != parameters.constEnd())
+        return exact.value();
+    for (auto it = parameters.constBegin(); it != parameters.constEnd(); ++it) {
+        if (it.key().compare(name, Qt::CaseInsensitive) == 0)
+            return it.value();
+    }
+    return QString();
+}
+
+/**
+ * @brief 按名称读取整数参数，名称匹配不区分大小写
+ * @param parameters 参数键值表
+ * @param name 参数名称
+ * @param fallback 参数缺失或无效时的回退值
+ * @return 参数值或回退值
+ */
+inline int parameterIntIgnoreCase(const QMap<QString, QString>& parameters, const QString& name, int fallback) {
+    bool ok = false;  // 参数转换是否成功。
+    const int value = parameterValueIgnoreCase(parameters, name).toInt(&ok);  // 转换后的整数值。
+    return ok ? value : fallback;
 }
 
 /**
