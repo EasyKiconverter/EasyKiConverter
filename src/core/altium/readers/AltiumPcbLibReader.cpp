@@ -2,7 +2,9 @@
 
 #include "core/altium/utils/AltiumBinaryReader.h"
 #include "core/altium/utils/AltiumConstants.h"
+#include "core/altium/utils/AltiumWriterUtils.h"
 
+#include <QHash>
 #include <QSet>
 
 #include <cmath>
@@ -59,6 +61,44 @@ bool readStringBlockPayload(const QByteArray& payload, QString* value) {
  */
 bool isStringBlockPayload(const QByteArray& payload) {
     return readStringBlockPayload(payload, nullptr);
+}
+
+/**
+ * @brief 按 Altium 存储键字符集从封装名称推导存储键候选
+ * @param name 封装名称
+ * @return 非法字符替换为下划线、截断到 31 字符后的存储键
+ * @details 真实库的存储键保留空格与常用标点，仅替换字母数字、下划线、连字符、
+ *          点与空格之外的字符，且受 CFB 目录项 31 字符上限约束；用于
+ *          SectionKeys 无记录时的回退解析。
+ */
+QString deriveStorageKey(const QString& name) {
+    QString key;  // 推导中的存储键候选。
+    key.reserve(qMin(name.size(), 31));
+    for (const QChar ch : name) {
+        if (key.size() >= 31)
+            break;
+        const bool keep = ch.unicode() < 128 &&
+                          (ch.isLetterOrNumber() || ch == QLatin1Char(' ') || ch == '_' || ch == '-' || ch == '.');
+        key += keep ? ch : QLatin1Char('_');
+    }
+    return key;
+}
+
+/**
+ * @brief 统一常见 Unicode 连字符码位为 ASCII 连字符
+ * @param text 输入文本
+ * @return 连字符类码位（U+2010–U+2015、U+2212）替换为 '-' 后的文本
+ * @details 部分真实库的存储名使用 Unicode 连字符而目录名使用 ASCII '-'，
+ *          回退匹配时需要该归一化。
+ */
+QString normalizeHyphens(const QString& text) {
+    QString normalized = text;  // 归一化中的文本。
+    for (int i = 0; i < normalized.size(); ++i) {
+        const ushort code = static_cast<ushort>(normalized.at(i).unicode());
+        if ((code >= 0x2010 && code <= 0x2015) || code == 0x2212)
+            normalized[i] = QLatin1Char('-');
+    }
+    return normalized;
 }
 
 /**
@@ -460,9 +500,9 @@ bool AltiumPcbLibReader::open(const QString& filePath) {
         return fail(QStringLiteral("PcbLib 缺少 FileHeader 流"));
     AltiumBinaryReader fileHeaderReader(fileHeaderData);
     int32_t versionLength = 0;  // 版本字符串长度。
+    // 版本前缀之后 Altium 会追加版本浮点数与库标识等尾部记录，只校验版本前缀。
     if (!fileHeaderReader.readInt32(&versionLength) || versionLength < 0 || versionLength > 255 ||
-        !fileHeaderReader.readPascalShortString(&m_fileVersion) || m_fileVersion.toLatin1().size() != versionLength ||
-        fileHeaderReader.remaining() != 0)
+        !fileHeaderReader.readPascalShortString(&m_fileVersion) || m_fileVersion.toLatin1().size() != versionLength)
         return fail(QStringLiteral("PcbLib FileHeader 无效"));
 
     QByteArray libraryData;  // Library/Data 流数据。
@@ -510,7 +550,9 @@ bool AltiumPcbLibReader::open(const QString& filePath) {
         for (uint32_t i = 0; i < keyCount; ++i) {
             QString libRef;  // SectionKeys 中的封装名称。
             QString sectionKey;  // 对应的 OLE 节名称。
-            if (!sectionKeyReader.readPascalString(&libRef) || !sectionKeyReader.readStringBlock(&sectionKey) ||
+            // 名称块存在两种编码：带终止字节的 Pascal 块与纯字符串块，
+            // readStringBlock 会跳过块内多余字节，两种均可解析。
+            if (!sectionKeyReader.readStringBlock(&libRef) || !sectionKeyReader.readStringBlock(&sectionKey) ||
                 libRef.isEmpty() || sectionKey.isEmpty())
                 return fail(QStringLiteral("PcbLib SectionKeys 映射不完整"));
             if (!names.contains(libRef))
@@ -526,16 +568,85 @@ bool AltiumPcbLibReader::open(const QString& filePath) {
             return fail(QStringLiteral("PcbLib SectionKeys 末尾包含无效数据"));
     }
 
-    QSet<QString> resolvedSectionKeys;  // 已解析的 OLE 节名称集合。
+    // 回退解析：真实库的存储键可能不同于目录名（字符替换、连字符码位差异、
+    // CFB 截断）且 SectionKeys 可能没有记录。先按显式映射、直接名称与推导键
+    // 解析；若仍有未解析或冲突的名称，再尝试整目录重新生成唯一键，
+    // 全部再生键命中现有存储时才采用。
+    QSet<QString> rootStorages;  // 根级存储名称集合。
+    QHash<QString, QString> normalizedStorages;  // 连字符归一化名称到实际存储名的映射。
+    QSet<QString> ambiguousStorages;  // 归一化名称命中多个存储的集合。
+    for (const QString& streamPath : m_oleReader.streamPaths()) {
+        const int slash = streamPath.indexOf(QLatin1Char('/'));
+        if (slash <= 0)
+            continue;
+        const QString storage = streamPath.left(slash);  // 根级存储名称。
+        rootStorages.insert(storage);
+        const QString normalized = normalizeHyphens(storage);
+        const auto existing = normalizedStorages.constFind(normalized);
+        if (existing == normalizedStorages.constEnd())
+            normalizedStorages.insert(normalized, storage);
+        else if (existing.value() != storage)
+            ambiguousStorages.insert(normalized);
+    }
+    auto resolveStorageKey = [&](const QString& name) -> QString {
+        if (rootStorages.contains(name))
+            return name;
+        const QString derived = deriveStorageKey(name);  // 推导的存储键候选。
+        if (rootStorages.contains(derived))
+            return derived;
+        const QString normalized = normalizeHyphens(derived);
+        if (ambiguousStorages.contains(normalized))
+            return QString();
+        const auto hit = normalizedStorages.constFind(normalized);
+        return hit == normalizedStorages.constEnd() ? QString() : hit.value();
+    };
+
+    QVector<ComponentInfo> resolved;  // 封装名称到存储键的映射列表。
+    QSet<QString> usedKeys;  // 已使用的大小写折叠存储键集合。
+    bool needsRegeneration = false;  // 是否需要整目录重新生成存储键。
     for (const QString& name : names) {
-        const QString sectionKey = sectionKeys.value(name, name);  // 当前封装对应的节名称。
-        if (resolvedSectionKeys.contains(sectionKey.toCaseFolded()))
-            return fail(QStringLiteral("PcbLib 封装存储键重复: %1").arg(sectionKey));
-        resolvedSectionKeys.insert(sectionKey.toCaseFolded());
-        const QString dataPath = sectionKey + QStringLiteral("/Data");  // 封装 Data 流路径。
+        const QString mapped = sectionKeys.value(name);  // SectionKeys 显式映射。
+        QString sectionKey = mapped.isEmpty() ? resolveStorageKey(name) : mapped;
+        if (sectionKey.isEmpty() || usedKeys.contains(sectionKey.toCaseFolded())) {
+            needsRegeneration = true;
+            sectionKey.clear();
+        } else {
+            usedKeys.insert(sectionKey.toCaseFolded());
+        }
+        resolved.append({name, sectionKey});
+    }
+    if (needsRegeneration) {
+        const QStringList nameList(names.begin(), names.end());  // 封装名称的列表视图。
+        const QStringList regenerated =
+            AltiumWriterUtils::makeUniqueSectionKeys(nameList);  // 重新生成的唯一存储键列表。
+        bool regeneratable = regenerated.size() == names.size();
+        for (int i = 0; regeneratable && i < regenerated.size(); ++i) {
+            if (!rootStorages.contains(regenerated.at(i)))
+                regeneratable = false;
+        }
+        if (regeneratable) {
+            resolved.clear();
+            usedKeys.clear();
+            for (int i = 0; i < names.size(); ++i) {
+                const QString mapped = sectionKeys.value(names.at(i));  // SectionKeys 显式映射。
+                const QString sectionKey = mapped.isEmpty() ? regenerated.at(i) : mapped;
+                resolved.append({names.at(i), sectionKey});
+                usedKeys.insert(sectionKey.toCaseFolded());
+            }
+        }
+    }
+
+    QSet<QString> resolvedSectionKeys;  // 已解析的 OLE 节名称集合。
+    for (const ComponentInfo& info : resolved) {
+        if (info.sectionKey.isEmpty())
+            return fail(QStringLiteral("PcbLib 缺少封装 Data 流: %1").arg(info.name));
+        if (resolvedSectionKeys.contains(info.sectionKey.toCaseFolded()))
+            return fail(QStringLiteral("PcbLib 封装存储键重复: %1").arg(info.sectionKey));
+        resolvedSectionKeys.insert(info.sectionKey.toCaseFolded());
+        const QString dataPath = info.sectionKey + QStringLiteral("/Data");  // 封装 Data 流路径。
         if (!m_oleReader.containsStream(dataPath))
             return fail(QStringLiteral("PcbLib 缺少封装 Data 流: %1").arg(dataPath));
-        m_components.append({name, sectionKey});
+        m_components.append(info);
     }
     return true;
 }

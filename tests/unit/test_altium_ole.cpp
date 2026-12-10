@@ -7835,6 +7835,227 @@ private slots:
             QDir(tempDir.path()).filePath(QStringLiteral("case-mismatched-pcb-section-key.PcbLib"))));
         QVERIFY(caseMismatchedReader.errorString().contains(QStringLiteral("SectionKeys 包含未知封装")));
     }
+
+    /**
+     * @brief 验证 PcbLib 读取器容忍 FileHeader 尾部记录，并解析纯字符串块编码的 SectionKeys
+     */
+    void pcbLibReaderToleratesFileHeaderTailAndStringBlockSectionKeys() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+
+        // writer：负责构造测试用 OLE 容器。
+        OLECompoundWriter writer;
+        QVERIFY2(writer.create(), "OLE 容器创建失败");
+
+        // fileHeader：模拟 Altium 真实输出的带尾部记录文件头。
+        QByteArray fileHeader;
+        AltiumBinaryWriter fileHeaderWriter(fileHeader);
+        // version：格式版本字符串。
+        const QByteArray version = QByteArrayLiteral("PCB 6.0 Binary Library File");
+        fileHeaderWriter.writeInt32(version.size());
+        fileHeaderWriter.writePascalShortString(QString::fromLatin1(version));
+        fileHeaderWriter.writeDouble(5.01);
+        fileHeaderWriter.writeInt32(8);
+        fileHeaderWriter.writeUInt8(8);
+        fileHeaderWriter.writeBytes(QByteArrayLiteral("TESTID01"));
+        QVERIFY(writer.writeStream(QStringLiteral("FileHeader"), fileHeader));
+
+        // libraryData：元数据块加封装目录。
+        QByteArray libraryData;
+        AltiumBinaryWriter libraryWriter(libraryData);
+        libraryWriter.beginBlock();
+        libraryWriter.writeBytes(QByteArrayLiteral("metadata"));
+        libraryWriter.endBlock();
+        libraryWriter.writeUInt32(1);
+        libraryWriter.writeStringBlock(QStringLiteral("FP-1"));
+        QVERIFY(writer.addStorage(QStringLiteral("Library")));
+        QVERIFY(writer.writeStream(QStringLiteral("Library"), QStringLiteral("Data"), libraryData));
+
+        // sectionKeyData：名称与键均为纯字符串块的真实编码。
+        QByteArray sectionKeyData;
+        AltiumBinaryWriter sectionKeyWriter(sectionKeyData);
+        sectionKeyWriter.writeUInt32(1);
+        sectionKeyWriter.writeStringBlock(QStringLiteral("FP-1"));
+        sectionKeyWriter.writeStringBlock(QStringLiteral("FP_1"));
+        QVERIFY(writer.writeStream(QStringLiteral("SectionKeys"), sectionKeyData));
+
+        // footprintData：封装 Data 流内容。
+        QVERIFY(writer.addStorage(QStringLiteral("FP_1")));
+        QVERIFY(
+            writer.writeStream(QStringLiteral("FP_1"), QStringLiteral("Data"), QByteArrayLiteral("footprint-data")));
+        QVERIFY(writer.saveToFile(QDir(tempDir.path()).filePath(QStringLiteral("tolerant.PcbLib"))));
+
+        // reader：负责回读生成内容的 reader 实例。
+        AltiumPcbLibReader reader;
+        QVERIFY2(reader.open(QDir(tempDir.path()).filePath(QStringLiteral("tolerant.PcbLib"))),
+                 qPrintable(reader.errorString()));
+        QCOMPARE(reader.fileVersion(), QStringLiteral("PCB 6.0 Binary Library File"));
+        // components：测试使用的缓存或元器件对象。
+        const auto components = reader.components();
+        QCOMPARE(components.size(), 1);
+        QCOMPARE(components.first().name, QStringLiteral("FP-1"));
+        QCOMPARE(components.first().sectionKey, QStringLiteral("FP_1"));
+    }
+
+    /**
+     * @brief 验证 PcbLib 读取器在没有 SectionKeys 记录时回退推导存储键
+     */
+    void pcbLibReaderFallsBackToDerivedStorageKey() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+
+        // writer：负责构造测试用 OLE 容器。
+        OLECompoundWriter writer;
+        QVERIFY2(writer.create(), "OLE 容器创建失败");
+
+        // fileHeader：标准 32 字节文件头。
+        QByteArray fileHeader;
+        AltiumBinaryWriter fileHeaderWriter(fileHeader);
+        // version：格式版本字符串。
+        const QByteArray version = QByteArrayLiteral("PCB 6.0 Binary Library File");
+        fileHeaderWriter.writeInt32(version.size());
+        fileHeaderWriter.writePascalShortString(QString::fromLatin1(version));
+        QVERIFY(writer.writeStream(QStringLiteral("FileHeader"), fileHeader));
+
+        // libraryData：目录名含冒号，存储键为字符替换后的形式。
+        QByteArray libraryData;
+        AltiumBinaryWriter libraryWriter(libraryData);
+        libraryWriter.beginBlock();
+        libraryWriter.writeBytes(QByteArrayLiteral("metadata"));
+        libraryWriter.endBlock();
+        libraryWriter.writeUInt32(1);
+        libraryWriter.writeStringBlock(QStringLiteral("CON: WAGO 734"));
+        QVERIFY(writer.addStorage(QStringLiteral("Library")));
+        QVERIFY(writer.writeStream(QStringLiteral("Library"), QStringLiteral("Data"), libraryData));
+
+        // footprintData：封装存储使用推导后的键名。
+        QVERIFY(writer.addStorage(QStringLiteral("CON_ WAGO 734")));
+        QVERIFY(writer.writeStream(
+            QStringLiteral("CON_ WAGO 734"), QStringLiteral("Data"), QByteArrayLiteral("footprint-data")));
+        QVERIFY(writer.saveToFile(QDir(tempDir.path()).filePath(QStringLiteral("derived-key.PcbLib"))));
+
+        // reader：负责回读生成内容的 reader 实例。
+        AltiumPcbLibReader reader;
+        QVERIFY2(reader.open(QDir(tempDir.path()).filePath(QStringLiteral("derived-key.PcbLib"))),
+                 qPrintable(reader.errorString()));
+        // components：测试使用的缓存或元器件对象。
+        const auto components = reader.components();
+        QCOMPARE(components.size(), 1);
+        QCOMPARE(components.first().name, QStringLiteral("CON: WAGO 734"));
+        QCOMPARE(components.first().sectionKey, QStringLiteral("CON_ WAGO 734"));
+    }
+
+    /**
+     * @brief 验证 PcbLib 读取器通过连字符归一化解析 Unicode 连字符存储键
+     */
+    void pcbLibReaderResolvesUnicodeHyphenStorageKey() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+
+        // writer：负责构造测试用 OLE 容器。
+        OLECompoundWriter writer;
+        QVERIFY2(writer.create(), "OLE 容器创建失败");
+
+        // fileHeader：标准 32 字节文件头。
+        QByteArray fileHeader;
+        AltiumBinaryWriter fileHeaderWriter(fileHeader);
+        // version：格式版本字符串。
+        const QByteArray version = QByteArrayLiteral("PCB 6.0 Binary Library File");
+        fileHeaderWriter.writeInt32(version.size());
+        fileHeaderWriter.writePascalShortString(QString::fromLatin1(version));
+        QVERIFY(writer.writeStream(QStringLiteral("FileHeader"), fileHeader));
+
+        // libraryData：目录名使用 ASCII 连字符。
+        QByteArray libraryData;
+        AltiumBinaryWriter libraryWriter(libraryData);
+        libraryWriter.beginBlock();
+        libraryWriter.writeBytes(QByteArrayLiteral("metadata"));
+        libraryWriter.endBlock();
+        libraryWriter.writeUInt32(1);
+        libraryWriter.writeStringBlock(QStringLiteral("TDK ICS-40740"));
+        QVERIFY(writer.addStorage(QStringLiteral("Library")));
+        QVERIFY(writer.writeStream(QStringLiteral("Library"), QStringLiteral("Data"), libraryData));
+
+        // storageName：存储名使用 U+2010 连字符，与目录名码位不同。
+        const QString storageName = QStringLiteral("TDK ICS\u201040740");
+        QVERIFY(writer.addStorage(storageName));
+        QVERIFY(writer.writeStream(storageName, QStringLiteral("Data"), QByteArrayLiteral("footprint-data")));
+        QVERIFY(writer.saveToFile(QDir(tempDir.path()).filePath(QStringLiteral("hyphen-key.PcbLib"))));
+
+        // reader：负责回读生成内容的 reader 实例。
+        AltiumPcbLibReader reader;
+        QVERIFY2(reader.open(QDir(tempDir.path()).filePath(QStringLiteral("hyphen-key.PcbLib"))),
+                 qPrintable(reader.errorString()));
+        // components：测试使用的缓存或元器件对象。
+        const auto components = reader.components();
+        QCOMPARE(components.size(), 1);
+        QCOMPARE(components.first().name, QStringLiteral("TDK ICS-40740"));
+        QCOMPARE(components.first().sectionKey, storageName);
+    }
+
+    /**
+     * @brief 验证 PcbLib 读取器在缺少 SectionKeys 时回退到重新生成的存储键
+     */
+    void pcbLibReaderFallsBackToRegeneratedStorageKeys() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+
+        // names：截断后基础键冲突的长名称。
+        const QStringList names = {QStringLiteral("CAP-SMD_BD6.3-L6.6-W6.6-LS7.2-FD"),
+                                   QStringLiteral("CAP-SMD_BD6.3-L6.6-W6.6-LS7.2-FD_4"),
+                                   QStringLiteral("R0402")};
+        // keys：与写入端一致的重新生成存储键。
+        const QStringList keys = AltiumWriterUtils::makeUniqueSectionKeys(names);
+        QVERIFY(keys.at(0) != keys.at(1));
+
+        // writer：负责构造测试用 OLE 容器。
+        OLECompoundWriter writer;
+        QVERIFY2(writer.create(), "OLE 容器创建失败");
+
+        // fileHeader：标准 32 字节文件头。
+        QByteArray fileHeader;
+        AltiumBinaryWriter fileHeaderWriter(fileHeader);
+        // version：格式版本字符串。
+        const QByteArray version = QByteArrayLiteral("PCB 6.0 Binary Library File");
+        fileHeaderWriter.writeInt32(version.size());
+        fileHeaderWriter.writePascalShortString(QString::fromLatin1(version));
+        QVERIFY(writer.writeStream(QStringLiteral("FileHeader"), fileHeader));
+
+        // libraryData：元数据块加封装目录，无 SectionKeys。
+        QByteArray libraryData;
+        AltiumBinaryWriter libraryWriter(libraryData);
+        libraryWriter.beginBlock();
+        libraryWriter.writeBytes(QByteArrayLiteral("metadata"));
+        libraryWriter.endBlock();
+        libraryWriter.writeUInt32(static_cast<quint32>(names.size()));
+        for (const QString& name : names)
+            libraryWriter.writeStringBlock(name);
+        QVERIFY(writer.addStorage(QStringLiteral("Library")));
+        QVERIFY(writer.writeStream(QStringLiteral("Library"), QStringLiteral("Data"), libraryData));
+
+        // 封装存储：按重新生成的键建立。
+        for (const QString& key : keys) {
+            QVERIFY(writer.addStorage(key));
+            QVERIFY(writer.writeStream(key, QStringLiteral("Data"), QByteArrayLiteral("footprint-data")));
+        }
+        QVERIFY(writer.saveToFile(QDir(tempDir.path()).filePath(QStringLiteral("regenerated-keys.PcbLib"))));
+
+        // reader：负责回读生成内容的 reader 实例。
+        AltiumPcbLibReader reader;
+        QVERIFY2(reader.open(QDir(tempDir.path()).filePath(QStringLiteral("regenerated-keys.PcbLib"))),
+                 qPrintable(reader.errorString()));
+        // components：测试使用的缓存或元器件对象。
+        const auto components = reader.components();
+        QCOMPARE(components.size(), 3);
+        for (int i = 0; i < components.size(); ++i) {
+            QCOMPARE(components.at(i).name, names.at(i));
+            QCOMPARE(components.at(i).sectionKey, keys.at(i));
+        }
+    }
 };
 
 QTEST_GUILESS_MAIN(TestAltiumOle)
