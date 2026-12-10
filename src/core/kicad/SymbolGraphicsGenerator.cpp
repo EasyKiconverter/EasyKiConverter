@@ -107,56 +107,18 @@ QString SymbolGraphicsGenerator::generatePin(const IR::SymbolPinIR& pin) const {
         pinName = pinNumber;
     }
 
-    const bool useOriginalNamePosition = pin.hasNamePosition && !pinName.isEmpty();  // 是否保留原始名称位置。
-    const QString nameHide = useOriginalNamePosition ? QStringLiteral(" hide") : QString();  // 名称字段隐藏标记。
-
     // 使用 IR 方向枚举获取 KiCad 角度
     double kicadOrientation = KiCadTypeMap::toKicadAngle(pin.direction);
 
     content += QString("    (pin %1 %2\n").arg(kicadPinType, kicadPinStyle);
     content += QString("      (at %1 %2 %3)\n").arg(x, 0, 'f', 2).arg(y, 0, 'f', 2).arg(kicadOrientation, 0, 'f', 0);
     content += QString("      (length %1)\n").arg(length, 0, 'f', 2);
-    if (useOriginalNamePosition) {
-        content +=
-            QString("      (name \"%1\" (effects (font (size 1.27 1.27) (thickness 0))%2))\n").arg(pinName, nameHide);
-    } else {
-        content += QString("      (name \"%1\" (effects (font (size 1.27 1.27) (thickness 0) )))\n").arg(pinName);
-    }
+    // 使用原生引脚名称，避免额外绘制与隐藏名称重复的文本。
+    content += QString("      (name \"%1\" (effects (font (size 1.27 1.27) (thickness 0) )))\n").arg(pinName);
     // 引脚编号使用 KiCad 原生字段，避免把原始编号再绘制成倾斜的普通文本图元。
     content += QString("      (number \"%1\" (effects (font (size 1.27 1.27) (thickness 0) )))\n").arg(pinNumber);
     content += "    )\n";
 
-    auto kicadJustification = [](const QString& anchor) {
-        const QString normalized = anchor.trimmed().toLower();  // 统一后的文本锚点名称。
-        if (normalized == QStringLiteral("start") || normalized == QStringLiteral("left"))
-            return QStringLiteral(" (justify left)");
-        if (normalized == QStringLiteral("end") || normalized == QStringLiteral("right"))
-            return QStringLiteral(" (justify right)");
-        if (normalized == QStringLiteral("top"))
-            return QStringLiteral(" (justify top)");
-        if (normalized == QStringLiteral("bottom"))
-            return QStringLiteral(" (justify bottom)");
-        return QString();
-    };
-    auto appendOriginalText =
-        [&](const QString& text, const QPointF& position, double rotation, const QString& anchor, double fontSizeMm) {
-            double textRotation = rotation;  // KiCad 文本旋转角度。
-            if (textRotation != 0.0)
-                textRotation = 360.0 - textRotation;
-            const double size = fontSizeMm > 0.0 ? fontSizeMm : 1.27;  // 文本字号，单位为毫米。
-            content += "    (text\n";
-            content += QString("      \"%1\"\n").arg(text);
-            content += QString("      (at %1 %2 %3)\n")
-                           .arg(position.x() - m_originX, 0, 'f', 2)
-                           .arg(position.y() - m_originY, 0, 'f', 2)
-                           .arg(textRotation, 0, 'f', 0);
-            content += QString("      (effects (font (size %1 %1) (thickness 0.1))%2)\n")
-                           .arg(size, 0, 'f', 2)
-                           .arg(kicadJustification(anchor));
-            content += "    )\n";
-        };
-    if (useOriginalNamePosition)
-        appendOriginalText(pinName, pin.namePosition, pin.nameRotation, pin.nameAnchor, pin.nameFontSizeMm);
     return content;
 }
 

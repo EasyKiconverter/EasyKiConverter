@@ -27,10 +27,24 @@
       (effects (font (size 1.27 1.27) (thickness 0) ) hide)
     )
     (property
+      "Datasheet"
+      ""
+      (id 3)
+      (at 0.00 -7.62 0)
+      (effects (font (size 1.27 1.27) (thickness 0) ) hide)
+    )
+    (property
+      "Description"
+      ""
+      (id 4)
+      (at 0.00 -10.16 0)
+      (effects (font (size 1.27 1.27) (thickness 0) ) hide)
+    )
+    (property
       "LCSC Part"
       "C12345"
       (id 5)
-      (at 0.00 -7.62 0)
+      (at 0.00 -12.70 0)
       (effects (font (size 1.27 1.27) (thickness 0) ) hide)
     )
   )

@@ -96,6 +96,12 @@ public:
     QString language() const;
 
     /**
+     * @brief 判断用户是否显式指定界面语言。
+     * @return 指定 --language 时返回 true。
+     */
+    bool isLanguageSet() const;
+
+    /**
      * @brief 获取主题设置
      * @return 主题名称 (dark/light)
      */

@@ -22,7 +22,7 @@
 
 ## Key Features
 
-*   **Multiple Targets**: Supports the implemented library export paths for KiCad, Altium, Xpedition, PADS, Eagle, P-CAD, and CADSTAR; each target's symbol, footprint, component-association, and 3D model scope is documented separately, and unsupported data produces diagnostics.
+*   **Multiple Export Targets**: Export EasyEDA component data to formats for KiCad, Altium Designer, LibrePCB, Horizon EDA, Xpedition, Allegro PCB, PADS, Eagle, P-CAD, CADSTAR, and OrCAD Capture. Support for symbols, footprints, device associations, and 3D models varies by format; see the release notes for the features available in your version.
 *   **Multi-unit Symbols**: Support for multi-unit symbol conversion.
 *   **Efficient Batch Processing**: Multi-threaded parallel conversion and BOM file import support, fully utilizing multi-core performance.
 *   **Modern Experience**: Fluid UI based on Qt Quick, supporting dark/light theme switching.

@@ -127,9 +127,9 @@ private slots:
     }
 
     /**
-     * @brief 验证 generatePinUsesOriginalNamePositionAndNativeNumber 测试场景。
+     * @brief 验证原始文本坐标不会导致引脚名称和编号被重复绘制。
      */
-    void generatePinUsesOriginalNamePositionAndNativeNumber() {
+    void generatePinUsesNativeNameAndNumber() {
         // generator：测试用生成器对象。
         SymbolGraphicsGenerator generator;
         // pin：测试用引脚数据。
@@ -149,10 +149,11 @@ private slots:
         // output：测试得到的实际结果数据。
         const QString output = generator.generatePin(pin);
 
-        QVERIFY(output.contains(QStringLiteral("(name \"IN\" (effects (font (size 1.27 1.27) (thickness 0)) hide))")));
+        QVERIFY(output.contains(QStringLiteral("(name \"IN\" (effects (font (size 1.27 1.27) (thickness 0) )))")));
         QVERIFY(output.contains(QStringLiteral("(number \"1\" (effects (font (size 1.27 1.27) (thickness 0) )))")));
-        QVERIFY(output.contains(QStringLiteral("(at -5.08 2.54 270)")));
-        QVERIFY(output.contains(QStringLiteral("(justify left)")));
+        QVERIFY(output.contains(QStringLiteral("(at 0.00 0.00 180)")));
+        QVERIFY(output.contains(QStringLiteral("(length 2.54)")));
+        QVERIFY(!output.contains(QStringLiteral("(text")));
         QVERIFY(!output.contains(QStringLiteral("\n      \"1\"\n")));
     }
 

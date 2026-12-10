@@ -36,6 +36,7 @@ private slots:
     void testCacheSizeInvalid();
     void testCliRequiredOptionValidation();
     void testGlobalOptionValidation();
+    void testLanguageExplicitness();
 
     // 补全脚本契约（验证不再暴露不存在的命令）
     void testCompletionScriptNoHelpVersionSubcommands();
@@ -107,6 +108,25 @@ CommandLineParser* TestCommandLineParser::makeParser(const QStringList& args) {
 }
 
 // ========== CLI 模式检测 ==========
+
+/**
+ * @brief 验证语言默认值与用户显式指定的选项可区分。
+ */
+void TestCommandLineParser::testLanguageExplicitness() {
+    // 默认语言存在时也不应被视为用户指定。
+    auto* parser = makeParser({"easykiconverter"});
+    QVERIFY(parser->parse());
+    QCOMPARE(parser->language(), QStringLiteral("zh_CN"));
+    QVERIFY(!parser->isLanguageSet());
+    delete parser;
+
+    // 显式选项可覆盖已保存的语言。
+    parser = makeParser({"easykiconverter", "--language", "zh_CN"});
+    QVERIFY(parser->parse());
+    QVERIFY(parser->isLanguageSet());
+    QCOMPARE(parser->language(), QStringLiteral("zh_CN"));
+    delete parser;
+}
 
 /**
  * @brief 验证 testParseStoredArgv 测试场景。
