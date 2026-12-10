@@ -561,6 +561,46 @@ QByteArray readFileBytes(const QString& path) {
     return file.readAll();
 }
 
+/**
+ * @brief 构造 PcbLib FileHeader 流字节（可选 Altium 尾部记录）
+ * @param withAltiumTail 是否追加 Altium 真实输出的版本浮点数与库标识尾部记录
+ * @return FileHeader 流字节
+ */
+QByteArray makePcbLibFileHeader(bool withAltiumTail) {
+    QByteArray fileHeader;
+    AltiumBinaryWriter headerWriter(fileHeader);
+    // version：格式版本字符串。
+    const QByteArray version = QByteArrayLiteral("PCB 6.0 Binary Library File");
+    headerWriter.writeInt32(version.size());
+    headerWriter.writePascalShortString(QString::fromLatin1(version));
+    if (withAltiumTail) {
+        headerWriter.writeDouble(5.01);
+        headerWriter.writeInt32(8);
+        headerWriter.writeUInt8(8);
+        headerWriter.writeBytes(QByteArrayLiteral("TESTID01"));
+    }
+    return fileHeader;
+}
+
+/**
+ * @brief 读取 OLE 容器全部流（测试断言用）
+ * @param path 容器文件路径
+ * @return 流路径到原始字节的映射；打开失败时为空
+ */
+QMap<QString, QByteArray> snapshotOleStreams(const QString& path) {
+    OLECompoundReader reader;
+    QMap<QString, QByteArray> streams;
+    if (!reader.open(path))
+        return streams;
+    for (const QString& streamPath : reader.streamPaths()) {
+        QByteArray data;
+        if (!reader.readStream(streamPath, &data))
+            continue;
+        streams.insert(streamPath, data);
+    }
+    return streams;
+}
+
 }  // namespace
 
 /**
@@ -7872,16 +7912,7 @@ private slots:
         QVERIFY2(writer.create(), "OLE 容器创建失败");
 
         // fileHeader：模拟 Altium 真实输出的带尾部记录文件头。
-        QByteArray fileHeader;
-        AltiumBinaryWriter fileHeaderWriter(fileHeader);
-        // version：格式版本字符串。
-        const QByteArray version = QByteArrayLiteral("PCB 6.0 Binary Library File");
-        fileHeaderWriter.writeInt32(version.size());
-        fileHeaderWriter.writePascalShortString(QString::fromLatin1(version));
-        fileHeaderWriter.writeDouble(5.01);
-        fileHeaderWriter.writeInt32(8);
-        fileHeaderWriter.writeUInt8(8);
-        fileHeaderWriter.writeBytes(QByteArrayLiteral("TESTID01"));
+        const QByteArray fileHeader = makePcbLibFileHeader(true);
         QVERIFY(writer.writeStream(QStringLiteral("FileHeader"), fileHeader));
 
         // libraryData：元数据块加封装目录。
@@ -7934,12 +7965,7 @@ private slots:
         QVERIFY2(writer.create(), "OLE 容器创建失败");
 
         // fileHeader：标准 32 字节文件头。
-        QByteArray fileHeader;
-        AltiumBinaryWriter fileHeaderWriter(fileHeader);
-        // version：格式版本字符串。
-        const QByteArray version = QByteArrayLiteral("PCB 6.0 Binary Library File");
-        fileHeaderWriter.writeInt32(version.size());
-        fileHeaderWriter.writePascalShortString(QString::fromLatin1(version));
+        const QByteArray fileHeader = makePcbLibFileHeader(false);
         QVERIFY(writer.writeStream(QStringLiteral("FileHeader"), fileHeader));
 
         // libraryData：目录名含冒号，存储键为字符替换后的形式。
@@ -7983,12 +8009,7 @@ private slots:
         QVERIFY2(writer.create(), "OLE 容器创建失败");
 
         // fileHeader：标准 32 字节文件头。
-        QByteArray fileHeader;
-        AltiumBinaryWriter fileHeaderWriter(fileHeader);
-        // version：格式版本字符串。
-        const QByteArray version = QByteArrayLiteral("PCB 6.0 Binary Library File");
-        fileHeaderWriter.writeInt32(version.size());
-        fileHeaderWriter.writePascalShortString(QString::fromLatin1(version));
+        const QByteArray fileHeader = makePcbLibFileHeader(false);
         QVERIFY(writer.writeStream(QStringLiteral("FileHeader"), fileHeader));
 
         // libraryData：目录名使用 ASCII 连字符。
@@ -8040,12 +8061,7 @@ private slots:
         QVERIFY2(writer.create(), "OLE 容器创建失败");
 
         // fileHeader：标准 32 字节文件头。
-        QByteArray fileHeader;
-        AltiumBinaryWriter fileHeaderWriter(fileHeader);
-        // version：格式版本字符串。
-        const QByteArray version = QByteArrayLiteral("PCB 6.0 Binary Library File");
-        fileHeaderWriter.writeInt32(version.size());
-        fileHeaderWriter.writePascalShortString(QString::fromLatin1(version));
+        const QByteArray fileHeader = makePcbLibFileHeader(false);
         QVERIFY(writer.writeStream(QStringLiteral("FileHeader"), fileHeader));
 
         // libraryData：元数据块加封装目录，无 SectionKeys。
@@ -8106,16 +8122,7 @@ private slots:
             return false;
 
         // fileHeader：版本前缀加 Altium 尾部记录（版本浮点数与库标识）。
-        QByteArray fileHeader;
-        AltiumBinaryWriter fileHeaderWriter(fileHeader);
-        // version：格式版本字符串。
-        const QByteArray version = QByteArrayLiteral("PCB 6.0 Binary Library File");
-        fileHeaderWriter.writeInt32(version.size());
-        fileHeaderWriter.writePascalShortString(QString::fromLatin1(version));
-        fileHeaderWriter.writeDouble(5.01);
-        fileHeaderWriter.writeInt32(8);
-        fileHeaderWriter.writeUInt8(8);
-        fileHeaderWriter.writeBytes(QByteArrayLiteral("TESTID01"));
+        const QByteArray fileHeader = makePcbLibFileHeader(true);
         if (!writer.writeStream(QStringLiteral("FileHeader"), fileHeader))
             return false;
 
@@ -8248,36 +8255,29 @@ private slots:
         QVERIFY(createAppendFixturePcbLib(
             path, {QStringLiteral("OLD1"), QStringLiteral("OLD2")}, {}, true, true, {}, false));
 
-        // beforeReader：合并前的 OLE 读取器。
-        OLECompoundReader beforeReader;
-        QVERIFY2(beforeReader.open(path), qPrintable(beforeReader.errorString()));
-        QMap<QString, QByteArray> beforeStreams;  // 合并前全部流的原始字节。
-        for (const QString& streamPath : beforeReader.streamPaths()) {
-            QByteArray data;
-            QVERIFY2(beforeReader.readStream(streamPath, &data), qPrintable(streamPath));
-            beforeStreams.insert(streamPath, data);
-        }
+        // beforeStreams：合并前全部流的原始字节。
+        const QMap<QString, QByteArray> beforeStreams = snapshotOleStreams(path);
+        QVERIFY(!beforeStreams.isEmpty());
         QVERIFY(beforeStreams.contains(QStringLiteral("OLD1/UniqueIDPrimitiveInformation/Data")));
 
         // writer：负责追加合并的写入器。
         AltiumPcbLibWriter writer;
         QVERIFY(writer.writeAppending(path, {makeSimpleAppendPcbComponent(QStringLiteral("NEW1"))}));
 
-        // afterReader：合并后的 OLE 读取器。
-        OLECompoundReader afterReader;
-        QVERIFY2(afterReader.open(path), qPrintable(afterReader.errorString()));
+        // afterStreams：合并后全部流的原始字节。
+        const QMap<QString, QByteArray> afterStreams = snapshotOleStreams(path);
+        QVERIFY(!afterStreams.isEmpty());
         // 除 Library/Data（目录扩展属合法变更）外，全部既有流字节一致。
         for (auto it = beforeStreams.constBegin(); it != beforeStreams.constEnd(); ++it) {
             if (it.key() == QLatin1String("Library/Data"))
                 continue;
-            QByteArray afterData;
-            QVERIFY2(afterReader.readStream(it.key(), &afterData), qPrintable(it.key()));
-            QCOMPARE(afterData, it.value());
+            QVERIFY2(afterStreams.contains(it.key()), qPrintable(it.key()));
+            QCOMPARE(afterStreams.value(it.key()), it.value());
         }
 
         // afterLibraryData：合并后的库目录流。
-        QByteArray afterLibraryData;
-        QVERIFY(afterReader.readStream(QStringLiteral("Library/Data"), &afterLibraryData));
+        const QByteArray afterLibraryData = afterStreams.value(QStringLiteral("Library/Data"));
+        QVERIFY(!afterLibraryData.isEmpty());
         // beforeLibraryData：合并前的库目录流。
         const QByteArray beforeLibraryData = beforeStreams.value(QStringLiteral("Library/Data"));
         AltiumBinaryReader beforeLibraryReader(beforeLibraryData);
@@ -8309,8 +8309,8 @@ private slots:
         QByteArray newData;
         QVERIFY(reader.readFootprintStream(QStringLiteral("NEW1"), QStringLiteral("Data"), &newData));
         // 新封装镜像源库的大写唯一标识嵌套存储拼写。
-        QVERIFY(afterReader.containsStream(QStringLiteral("NEW1/UniqueIDPrimitiveInformation/Data")));
-        QVERIFY(!afterReader.containsStream(QStringLiteral("NEW1/UniqueIdPrimitiveInformation/Data")));
+        QVERIFY(afterStreams.contains(QStringLiteral("NEW1/UniqueIDPrimitiveInformation/Data")));
+        QVERIFY(!afterStreams.contains(QStringLiteral("NEW1/UniqueIdPrimitiveInformation/Data")));
     }
 
     /**
@@ -8609,15 +8609,9 @@ private slots:
         ExporterAltiumFootprint exporter;
         QVERIFY(exporter.exportFootprintLibrary({base}, QStringLiteral("export-append"), pcbPath, true, false));
 
-        // beforeReader：合并前的 OLE 读取器。
-        OLECompoundReader beforeReader;
-        QVERIFY2(beforeReader.open(pcbPath), qPrintable(beforeReader.errorString()));
-        QMap<QString, QByteArray> beforeStreams;  // 合并前全部流的原始字节。
-        for (const QString& streamPath : beforeReader.streamPaths()) {
-            QByteArray data;
-            QVERIFY2(beforeReader.readStream(streamPath, &data), qPrintable(streamPath));
-            beforeStreams.insert(streamPath, data);
-        }
+        // beforeStreams：合并前全部流的原始字节。
+        const QMap<QString, QByteArray> beforeStreams = snapshotOleStreams(pcbPath);
+        QVERIFY(!beforeStreams.isEmpty());
 
         // added：追加的新封装 IR；duplicate：与既有封装同名的 IR（应跳过）。
         IR::FootprintComponentIR added;
@@ -8637,16 +8631,15 @@ private slots:
         QCOMPARE(components.at(0).name, QStringLiteral("BASE_FP"));
         QCOMPARE(components.at(1).name, QStringLiteral("NEW_FP"));
 
-        // afterReader：合并后的 OLE 读取器。
-        OLECompoundReader afterReader;
-        QVERIFY2(afterReader.open(pcbPath), qPrintable(afterReader.errorString()));
+        // afterStreams：合并后全部流的原始字节。
+        const QMap<QString, QByteArray> afterStreams = snapshotOleStreams(pcbPath);
+        QVERIFY(!afterStreams.isEmpty());
         // 除 Library/Data（目录扩展属合法变更）外，全部既有流字节一致。
         for (auto it = beforeStreams.constBegin(); it != beforeStreams.constEnd(); ++it) {
             if (it.key() == QLatin1String("Library/Data"))
                 continue;
-            QByteArray afterData;
-            QVERIFY2(afterReader.readStream(it.key(), &afterData), qPrintable(it.key()));
-            QCOMPARE(afterData, it.value());
+            QVERIFY2(afterStreams.contains(it.key()), qPrintable(it.key()));
+            QCOMPARE(afterStreams.value(it.key()), it.value());
         }
     }
 

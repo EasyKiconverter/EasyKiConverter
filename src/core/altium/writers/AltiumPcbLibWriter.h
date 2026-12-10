@@ -78,6 +78,14 @@ private:
                                 const OLECompoundReader& source,
                                 const QList<AltiumPcbComponent>& componentsToAdd,
                                 const QStringList& newKeys);
+    static QVector<QPair<QString, QString>> collectSectionKeyMappings(const QList<AltiumPcbComponent>& components,
+                                                                      const QStringList& sectionKeys);
+    QString probeUidStorageName(const QStringList& sourcePaths, const QSet<QString>& footprintKeysFolded);
+    bool existingModelBaseline(const OLECompoundReader& source,
+                               const QStringList& sourcePaths,
+                               quint32* existingModelCount,
+                               int* modelNumberBase);
+    bool mergeLibraryData(OLECompoundWriter& ole, const OLECompoundReader& source, const QStringList& newNames);
     bool copyStorageStreams(OLECompoundWriter& ole,
                             const OLECompoundReader& source,
                             const QStringList& sourcePaths,

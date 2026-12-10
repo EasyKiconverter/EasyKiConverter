@@ -69,7 +69,9 @@ bool isStringBlockPayload(const QByteArray& payload) {
  * @return 非法字符替换为下划线、截断到 31 字符后的存储键
  * @details 真实库的存储键保留空格与常用标点，仅替换字母数字、下划线、连字符、
  *          点与空格之外的字符，且受 CFB 目录项 31 字符上限约束；用于
- *          SectionKeys 无记录时的回退解析。
+ *          SectionKeys 无记录时的回退解析。与写入侧 AltiumWriterUtils::getSectionKey
+ *          刻意保持分离：本函数保留空格且无空值回退，后者将空格替换为下划线，
+ *          两者的字符集差异对应各自路径的真实库形态，不应合并。
  */
 QString deriveStorageKey(const QString& name) {
     QString key;  // 推导中的存储键候选。
