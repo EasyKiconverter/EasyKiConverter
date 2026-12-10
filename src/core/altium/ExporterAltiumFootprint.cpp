@@ -150,17 +150,33 @@ bool ExporterAltiumFootprint::exportFootprintLibrary(const QList<IR::FootprintCo
                                                      const QString& filePath,
                                                      bool preferWrl,
                                                      bool exportStep,
+                                                     bool appendMode,
+                                                     bool updateMode,
                                                      const QString& libraryDescription,
                                                      const QString& libraryKeywords,
                                                      bool useAbsolutePaths,
                                                      const QString& model3DBaseDir) {
     m_diagnostics.clear();
+    const bool targetExists = QFile::exists(filePath);
+    if (targetExists && updateMode) {
+        // 更新模式会覆盖既有封装的手工修改，须作为独立的显式操作开放，此处显式拒绝。
+        const QString diagnostic = QStringLiteral("Altium PcbLib 暂不支持在已有库上更新，已拒绝覆盖: %1").arg(filePath);
+        m_diagnostics.append(diagnostic);
+        qWarning() << "ExporterAltiumFootprint:" << diagnostic;
+        return false;
+    }
     QList<AltiumPcbComponent> components;  // 待写入封装库的组件列表。
     for (const IR::FootprintComponentIR& fp : footprints) {
         // 对于库级别导出，3D 模型路径在后续处理
         components.append(convertFootprint(fp));
     }
-    bool ok = m_writer.write(components, filePath, libName);  // PcbLib 写入结果。
+    bool ok;  // PcbLib 写入结果。
+    if (targetExists && appendMode) {
+        // 追加模式：在既有库上合并新封装，既有封装保持原始字节。
+        ok = m_writer.writeAppending(filePath, components);
+    } else {
+        ok = m_writer.write(components, filePath, libName);
+    }
     m_diagnostics.append(m_writer.diagnostics());
     if (!ok) {
         qWarning() << "ExporterAltiumFootprint: Failed to write footprint library to" << filePath;

@@ -8543,6 +8543,101 @@ private slots:
         QCOMPARE(components.at(0).sectionKey, QStringLiteral("SHORT"));
         QVERIFY(components.at(1).sectionKey != QStringLiteral("SHORT"));
     }
+
+    /**
+     * @brief 验证 Altium 封装导出器在追加模式下合并新封装并保留既有封装原始字节
+     */
+    void exportFootprintLibraryAppendModeMergesIntoExistingLibrary() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // pcbPath：测试使用的 PcbLib 路径。
+        const QString pcbPath = QDir(tempDir.path()).filePath(QStringLiteral("export-append.PcbLib"));
+
+        // base：首次创建的既有封装 IR。
+        IR::FootprintComponentIR base;
+        base.name = QStringLiteral("BASE_FP");
+        // exporter：负责生成测试输出的导出器实例。
+        ExporterAltiumFootprint exporter;
+        QVERIFY(exporter.exportFootprintLibrary({base}, QStringLiteral("export-append"), pcbPath, true, false));
+
+        // beforeReader：合并前的 OLE 读取器。
+        OLECompoundReader beforeReader;
+        QVERIFY2(beforeReader.open(pcbPath), qPrintable(beforeReader.errorString()));
+        QMap<QString, QByteArray> beforeStreams;  // 合并前全部流的原始字节。
+        for (const QString& streamPath : beforeReader.streamPaths()) {
+            QByteArray data;
+            QVERIFY2(beforeReader.readStream(streamPath, &data), qPrintable(streamPath));
+            beforeStreams.insert(streamPath, data);
+        }
+
+        // added：追加的新封装 IR；duplicate：与既有封装同名的 IR（应跳过）。
+        IR::FootprintComponentIR added;
+        added.name = QStringLiteral("NEW_FP");
+        IR::FootprintComponentIR duplicate;
+        duplicate.name = QStringLiteral("base_fp");
+        QVERIFY(exporter.exportFootprintLibrary(
+            {added, duplicate}, QStringLiteral("export-append"), pcbPath, true, false, true, false));
+        QVERIFY(exporter.diagnostics().join(QStringLiteral("; ")).contains(QStringLiteral("跳过")));
+
+        // reader：合并后的库读取器。
+        AltiumPcbLibReader reader;
+        QVERIFY2(reader.open(pcbPath), qPrintable(reader.errorString()));
+        // components：测试使用的缓存或元器件对象。
+        const auto components = reader.components();
+        QCOMPARE(components.size(), 2);
+        QCOMPARE(components.at(0).name, QStringLiteral("BASE_FP"));
+        QCOMPARE(components.at(1).name, QStringLiteral("NEW_FP"));
+
+        // afterReader：合并后的 OLE 读取器。
+        OLECompoundReader afterReader;
+        QVERIFY2(afterReader.open(pcbPath), qPrintable(afterReader.errorString()));
+        // 除 Library/Data（目录扩展属合法变更）外，全部既有流字节一致。
+        for (auto it = beforeStreams.constBegin(); it != beforeStreams.constEnd(); ++it) {
+            if (it.key() == QLatin1String("Library/Data"))
+                continue;
+            QByteArray afterData;
+            QVERIFY2(afterReader.readStream(it.key(), &afterData), qPrintable(it.key()));
+            QCOMPARE(afterData, it.value());
+        }
+    }
+
+    /**
+     * @brief 验证 Altium 封装导出器追加失败不破坏既有库，更新模式仍被显式拒绝
+     */
+    void exportFootprintLibraryAppendFailureAndUpdateRejectionKeepLibraryIntact() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // pcbPath：测试使用的 PcbLib 路径。
+        const QString pcbPath = QDir(tempDir.path()).filePath(QStringLiteral("corrupt.PcbLib"));
+        QFile corruptFile(pcbPath);
+        QVERIFY(corruptFile.open(QIODevice::WriteOnly));
+        // originalData：测试使用的文本或数据内容。
+        const QByteArray originalData = QByteArrayLiteral("not-a-library");
+        QCOMPARE(corruptFile.write(originalData), originalData.size());
+        corruptFile.close();
+
+        // footprint：测试用封装 IR。
+        IR::FootprintComponentIR footprint;
+        footprint.name = QStringLiteral("NEW_FP");
+        // exporter：负责生成测试输出的导出器实例。
+        ExporterAltiumFootprint exporter;
+        // 向非 PcbLib 文件追加必须失败，且既有文件保持原样。
+        QVERIFY(!exporter.exportFootprintLibrary(
+            {footprint}, QStringLiteral("corrupt"), pcbPath, true, false, true, false));
+        QVERIFY(!exporter.diagnostics().isEmpty());
+
+        QFile checkFile(pcbPath);
+        QVERIFY(checkFile.open(QIODevice::ReadOnly));
+        QCOMPARE(checkFile.readAll(), originalData);
+        checkFile.close();
+
+        // 更新模式覆盖既有封装，保持显式拒绝。
+        QVERIFY(!exporter.exportFootprintLibrary(
+            {footprint}, QStringLiteral("corrupt"), pcbPath, true, false, false, true));
+        QVERIFY(exporter.diagnostics().join(QStringLiteral("; ")).contains(QStringLiteral("暂不支持")));
+    }
 };
 
 QTEST_GUILESS_MAIN(TestAltiumOle)

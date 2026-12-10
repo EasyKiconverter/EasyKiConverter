@@ -747,6 +747,8 @@ bool ExporterAllegroFootprint::exportFootprintLibrary(const QList<IR::FootprintC
                                                       const QString& filePath,
                                                       bool preferWrl,
                                                       bool exportStep,
+                                                      bool,
+                                                      bool,
                                                       const QString& libraryDescription,
                                                       const QString& libraryKeywords,
                                                       bool useAbsolutePaths,
@@ -986,8 +988,17 @@ bool ExporterAllegroFootprint::exportComponentLibrary(const QList<IR::ComponentI
         symbols.append(component.symbol);
     }
 
-    if (!exportFootprintLibrary(
-            footprints, libName, filePath, false, exportModel3D, QString(), QString(), false, model3DBaseDir))
+    if (!exportFootprintLibrary(footprints,
+                                libName,
+                                filePath,
+                                false,
+                                exportModel3D,
+                                false,
+                                false,
+                                QString(),
+                                QString(),
+                                false,
+                                model3DBaseDir))
         return false;
 
     QJsonArray symbolEntries;  ///< 组件库 manifest 中的符号条目数组。

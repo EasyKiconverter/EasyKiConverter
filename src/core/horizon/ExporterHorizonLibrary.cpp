@@ -1965,6 +1965,8 @@ bool ExporterHorizonLibrary::exportFootprintLibrary(const QList<IR::FootprintCom
                                                     const QString& filePath,
                                                     bool,
                                                     bool exportStep,
+                                                    bool,
+                                                    bool,
                                                     const QString&,
                                                     const QString&,
                                                     bool,

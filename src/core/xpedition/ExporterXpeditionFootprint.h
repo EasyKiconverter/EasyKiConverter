@@ -57,6 +57,8 @@ public:
                                 const QString& filePath,
                                 bool preferWrl = true,
                                 bool exportStep = false,
+                                bool appendMode = false,
+                                bool updateMode = false,
                                 const QString& libraryDescription = QString(),
                                 const QString& libraryKeywords = QString(),
                                 bool useAbsolutePaths = false,
