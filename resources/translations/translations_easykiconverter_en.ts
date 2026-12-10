@@ -2023,6 +2023,14 @@ Output: Symbols %1 · Footprints %2 · 3D %3</translation>
         <source>删除</source>
         <translation>Delete</translation>
     </message>
+    <message>
+        <source>使用缓存导出</source>
+        <translation>Exported from cache</translation>
+    </message>
+    <message>
+        <source>已保留已有文件</source>
+        <translation>Existing file retained</translation>
+    </message>
 </context>
 <context>
     <name>SliderDialogBase</name>

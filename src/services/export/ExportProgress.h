@@ -125,6 +125,8 @@ struct ExportItemStatus {
     };
 
     Status status = Status::Pending;  ///< 当前状态
+    bool reusedOutput = false;  ///< 是否保留了已存在的导出结果。
+    bool usedCachedSource = false;  ///< 是否使用缓存数据生成了导出结果。
     QString errorMessage;  ///< 错误信息（当status为Failed时有效）
     QStringList diagnostics;  ///< 非致命输入诊断（不阻断导出）
     QString filePath;  ///< 导出文件路径（当status为Success时有效）

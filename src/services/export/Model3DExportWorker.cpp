@@ -211,6 +211,8 @@ void Model3DExportWorker::run() {
             objData.clear();
         }
         if (!objData.isEmpty()) {
+            if (m_data->modelObjFromCache())
+                m_usedCachedSource.store(true);
             // 预加载阶段已经取得有效 OBJ 时也写入公共缓存，避免后续导出重复下载。
             cache->saveModel3D(uuid, objData, QStringLiteral("obj"), gen);
         }
@@ -222,10 +224,13 @@ void Model3DExportWorker::run() {
                            << uuid;
                 objData.clear();
             }
+            if (!objData.isEmpty())
+                m_usedCachedSource.store(true);
             const QByteArray cachedWrl = cache->loadModel3D(uuid, QStringLiteral("wrl"));  ///< 缓存中的 WRL 数据。
             if (objData.isEmpty() && !cachedWrl.isEmpty() && Exporter3DModel::hasUsableWrlGeometry(cachedWrl) &&
                 cache->copyModel3DToFile(uuid, QStringLiteral("wrl"), wrlWritePath)) {
                 usedWrlCache = true;
+                m_usedCachedSource.store(true);
                 qDebug() << "Model3DExportWorker: WRL cache fallback for" << uuid;
             } else if (objData.isEmpty() && !cachedWrl.isEmpty()) {
                 qWarning() << "Model3DExportWorker: Ignoring malformed cached WRL for" << m_componentId << "uuid"
@@ -268,6 +273,8 @@ void Model3DExportWorker::run() {
     // STEP 文件保持服务器原始坐标系，优先使用磁盘缓存
     if (error.isEmpty() && needStep && !m_cancelled.load()) {
         QByteArray stepData = sourceModel.step();  ///< STEP 原始模型数据。
+        if (m_data->modelStepFromCache() && Exporter3DModel::hasUsableStepData(stepData))
+            m_usedCachedSource.store(true);
         if (!stepData.isEmpty() && !Exporter3DModel::hasUsableStepData(stepData)) {
             qWarning() << "Model3DExportWorker: Ignoring malformed preloaded STEP for" << m_componentId << "uuid"
                        << uuid;
@@ -284,6 +291,8 @@ void Model3DExportWorker::run() {
             const QByteArray cachedStep = cache->loadModel3D(uuid, QStringLiteral("step"));  ///< 缓存中的 STEP 数据。
             if (!cachedStep.isEmpty() && Exporter3DModel::hasUsableStepData(cachedStep)) {
                 stepCacheHit = cache->copyModel3DToFile(uuid, QStringLiteral("step"), stepWritePath);
+                if (stepCacheHit)
+                    m_usedCachedSource.store(true);
             } else if (!cachedStep.isEmpty()) {
                 qWarning() << "Model3DExportWorker: Ignoring malformed cached STEP for" << m_componentId << "uuid"
                            << uuid;

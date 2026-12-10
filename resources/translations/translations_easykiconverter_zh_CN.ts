@@ -2094,6 +2094,14 @@
         <source>删除</source>
         <translation>删除</translation>
     </message>
+    <message>
+        <source>使用缓存导出</source>
+        <translation>使用缓存导出</translation>
+    </message>
+    <message>
+        <source>已保留已有文件</source>
+        <translation>已保留已有文件</translation>
+    </message>
 </context>
 <context>
     <name>SliderDialogBase</name>

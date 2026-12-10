@@ -430,13 +430,13 @@ void ExportProgressViewModel::handleItemStatusChanged(const QString& componentId
                 statusText = "in_progress";
                 break;
             case ExportItemStatus::Status::Success:
-                statusText = "success";
+                statusText = status.reusedOutput ? "reused" : (status.usedCachedSource ? "cached" : "success");
                 break;
             case ExportItemStatus::Status::Failed:
                 statusText = "failed";
                 break;
             case ExportItemStatus::Status::Skipped:
-                statusText = "skipped";
+                statusText = status.reusedOutput ? "reused" : "skipped";
                 break;
         }
         result[typeStatusKey(typeName)] = statusText;

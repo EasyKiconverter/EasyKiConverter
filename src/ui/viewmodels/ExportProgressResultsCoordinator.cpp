@@ -176,7 +176,8 @@ void ExportProgressResultsCoordinator::updateOverallItemStatus(const ExportProgr
         const QString status = result.value(rule.statusKey, "pending").toString();
         anyFailed = anyFailed || status == "failed";
         anyInProgress = anyInProgress || status == "in_progress";
-        allDone = allDone && (status == "success" || status == "failed" || status == "skipped");
+        allDone = allDone && (status == "success" || status == "cached" || status == "reused" || status == "failed" ||
+                              status == "skipped");
     }
 
     if (!hasEnabledType) {

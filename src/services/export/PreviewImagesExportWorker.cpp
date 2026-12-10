@@ -58,6 +58,8 @@ void PreviewImagesExportWorker::run() {
 
     // 检查预览图数据是否可用
     QList<QByteArray> previewDataList = m_data->previewImageData();  ///< 内存中的预览图数据列表。
+    if (m_data->previewFromCache())
+        m_usedCachedSource.store(true);
 
     // 用磁盘缓存补齐内存列表中的空槽位，避免部分回调形成的空洞阻断缓存复用。
     ComponentCacheService* cache = ComponentCacheService::instance();  ///< 组件缓存服务实例。
@@ -68,6 +70,8 @@ void PreviewImagesExportWorker::run() {
             continue;
         }
         cachedPreviewData[i] = cache->loadPreviewImage(m_componentId, i);
+        if (!cachedPreviewData[i].isEmpty())
+            m_usedCachedSource.store(true);
     }
     previewDataList.clear();
     for (const QByteArray& imageData : std::as_const(cachedPreviewData)) {  // 当前缓存预览图数据。

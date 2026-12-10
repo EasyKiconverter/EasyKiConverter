@@ -212,6 +212,53 @@ private slots:
     }
 
     /**
+     * @brief 验证缓存来源和保留已有输出可区分且计入已完成状态。
+     */
+    void cachedAndReusedResultsAreComplete() {
+        ParallelExportService service;  ///< 被测导出服务。
+        ExportProgressViewModel viewModel(&service, nullptr, nullptr);  ///< 被测结果视图模型。
+        viewModel.startExport({"C2040"},
+                              "/tmp/easykiconverter-test",
+                              "testlib",
+                              true,
+                              true,
+                              true,
+                              0,
+                              0,
+                              false,
+                              false,
+                              false,
+                              false,
+                              false);
+        ExportItemStatus cached;  ///< 使用缓存源数据的成功状态。
+        cached.status = ExportItemStatus::Status::Success;
+        cached.usedCachedSource = true;
+        ExportItemStatus reused;  ///< 保留已有模型文件的状态。
+        reused.status = ExportItemStatus::Status::Skipped;
+        reused.reusedOutput = true;
+        for (const QString& type : {QStringLiteral("Symbol"), QStringLiteral("Footprint")}) {
+            QVERIFY(QMetaObject::invokeMethod(&viewModel,
+                                              "handleItemStatusChanged",
+                                              Qt::DirectConnection,
+                                              Q_ARG(QString, QStringLiteral("C2040")),
+                                              Q_ARG(QString, type),
+                                              Q_ARG(ExportItemStatus, cached)));
+        }
+        QVERIFY(QMetaObject::invokeMethod(&viewModel,
+                                          "handleItemStatusChanged",
+                                          Qt::DirectConnection,
+                                          Q_ARG(QString, QStringLiteral("C2040")),
+                                          Q_ARG(QString, QStringLiteral("Model3D")),
+                                          Q_ARG(ExportItemStatus, reused)));
+        QVERIFY(QMetaObject::invokeMethod(&viewModel, "flushPendingUpdates", Qt::DirectConnection));
+        const QVariantMap result = viewModel.resultsList().first().toMap();  ///< 当前元器件的界面结果。
+        QCOMPARE(result.value("symbolStatus").toString(), QStringLiteral("cached"));
+        QCOMPARE(result.value("footprintStatus").toString(), QStringLiteral("cached"));
+        QCOMPARE(result.value("model3DStatus").toString(), QStringLiteral("reused"));
+        QCOMPARE(result.value("status").toString(), QStringLiteral("success"));
+    }
+
+    /**
      * @brief 验证 cancelExportMarksPendingItemsCancelledAndResetsState 测试场景。
      */
     void cancelExportMarksPendingItemsCancelledAndResetsState() {

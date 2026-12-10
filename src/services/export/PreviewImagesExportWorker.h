@@ -76,6 +76,14 @@ public:
     }
 
     /**
+     * @brief 判断本次导出是否使用磁盘缓存。
+     * @return 使用缓存时返回 true。
+     */
+    bool usedCachedSource() const {
+        return m_usedCachedSource.load();
+    }
+
+    /**
      * @brief 设置导出选项。
      * @param options 导出选项。
      */
@@ -97,6 +105,7 @@ private:
     ExportOptions m_options;  ///< 导出选项
     uint64_t m_cacheGeneration = 0;  ///< 接收任务数据时捕获的缓存代次
     std::atomic<bool> m_cancelled{false};  ///< 取消标志
+    std::atomic<bool> m_usedCachedSource{false};  ///< 是否读取了有效的预览图缓存。
 };
 
 }  // namespace EasyKiConverter

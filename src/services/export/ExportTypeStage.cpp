@@ -342,9 +342,13 @@ void ExportTypeStage::completeItemProgress(QObject* worker,
  * @brief 完成一个无需执行导出的元器件，并将其计入跳过统计。
  * @param worker 工作对象。
  * @param componentId 元器件编号。
- * @param reason 失败原因。
+ * @param reason 跳过原因。
+ * @param reusedOutput 是否保留了已有输出。
  */
-void ExportTypeStage::completeSkippedItemProgress(QObject* worker, const QString& componentId, const QString& reason) {
+void ExportTypeStage::completeSkippedItemProgress(QObject* worker,
+                                                  const QString& componentId,
+                                                  const QString& reason,
+                                                  bool reusedOutput) {
     bool shouldStartNext = false;  ///< 是否还有待处理元器件需要启动。
     bool hasActiveWorkers = false;  ///< 是否仍有其他 Worker 在执行。
     {
@@ -366,6 +370,7 @@ void ExportTypeStage::completeSkippedItemProgress(QObject* worker, const QString
 
         ExportItemStatus& status = it.value();  ///< 当前元器件的可写状态记录。
         status.status = ExportItemStatus::Status::Skipped;
+        status.reusedOutput = reusedOutput;
         status.errorMessage = reason;
         status.endTime = QDateTime::currentDateTime();
         statusSnapshot = status;

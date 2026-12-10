@@ -54,6 +54,8 @@ void DatasheetExportWorker::run() {
     // 检查数据手册数据是否可用（URL或数据二选一）
     QString datasheetUrl = m_data->datasheet();  ///< 数据手册来源 URL。
     QByteArray datasheetData = m_data->datasheetData();  ///< 内存中的数据手册原始数据。
+    if (!datasheetData.isEmpty() && m_data->datasheetFromCache())
+        m_usedCachedSource.store(true);
 
     qDebug() << "DatasheetExportWorker: Exporting" << m_componentId;
 
@@ -62,6 +64,7 @@ void DatasheetExportWorker::run() {
         ComponentCacheService* cache = ComponentCacheService::instance();  ///< 组件缓存服务实例。
         datasheetData = cache->loadDatasheet(m_componentId);  ///< 从磁盘缓存读取的数据手册数据。
         if (!datasheetData.isEmpty()) {
+            m_usedCachedSource.store(true);
             qDebug() << "DatasheetExportWorker: Loaded datasheet from cache for" << m_componentId;
         }
     }

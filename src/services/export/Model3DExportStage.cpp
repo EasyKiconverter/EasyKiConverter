@@ -272,7 +272,8 @@ void Model3DExportStage::startWorker(QObject* worker,
                 (!needWrl || wrlExists) && (!needStep || stepExists);  ///< 所有请求模型是否均已存在。
             if (allRequestedExist) {
                 m_componentPaths.remove(componentId);
-                completeSkippedItemProgress(exportWorker, componentId, QStringLiteral("3D model file already exists"));
+                completeSkippedItemProgress(
+                    exportWorker, componentId, QStringLiteral("3D model file already exists"), true);
                 delete exportWorker;
                 return;
             }
@@ -288,7 +289,8 @@ void Model3DExportStage::startWorker(QObject* worker,
             }
             if (workerOptions.exportModel3DFormat == ExportOptions::MODEL_3D_FORMAT_NONE) {
                 m_componentPaths.remove(componentId);
-                completeSkippedItemProgress(exportWorker, componentId, QStringLiteral("3D model file already exists"));
+                completeSkippedItemProgress(
+                    exportWorker, componentId, QStringLiteral("3D model file already exists"), true);
                 delete exportWorker;
                 return;
             }
@@ -330,6 +332,12 @@ void Model3DExportStage::startWorker(QObject* worker,
                 }
             }
 
+            if (success && exportWorker->usedCachedSource()) {
+                QMutexLocker locker(&stagePtr->m_progressMutex);
+                auto item = stagePtr->m_progress.itemStatus.find(componentId);  ///< 当前元器件状态。
+                if (item != stagePtr->m_progress.itemStatus.end())
+                    item->usedCachedSource = true;
+            }
             stagePtr->completeItemProgress(exportWorker, componentId, success, error);
             exportWorker->deleteLater();
         },

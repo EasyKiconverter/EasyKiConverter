@@ -6,6 +6,7 @@
 #include "core/ExporterFactory.h"
 #include "core/horizon/HorizonPoolIntegration.h"
 #include "core/ir/SymbolDataConverter.h"
+#include "core/kicad/ExporterSymbol.h"
 #include "models/ComponentData.h"
 #include "services/CadDataLoader.h"
 
@@ -165,6 +166,10 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
             }
             progressSnapshot = m_progress;
         }
+        for (const QString& componentId : componentIds) {
+            const auto status = progressSnapshot.itemStatus.value(componentId);  ///< 当前元器件的最终状态。
+            emit itemStatusChanged(componentId, status);
+        }
         emit progressChanged(progressSnapshot);
     };
 
@@ -217,10 +222,14 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
         successCount++;
 
         ExportItemStatus status;  ///< 当前元器件收集完成状态。
-        status.status = ExportItemStatus::Status::Success;
+        status.status = ExportItemStatus::Status::InProgress;
         status.diagnostics = data->symbolData()->validationErrors();
         if (!status.diagnostics.isEmpty()) {
             qWarning() << "SymbolExportStage: Input diagnostics for" << componentId << status.diagnostics;
+        }
+        {
+            QMutexLocker locker(&m_progressMutex);
+            m_progress.itemStatus[componentId].diagnostics = status.diagnostics;
         }
         emit itemStatusChanged(componentId, status);
 
@@ -498,6 +507,21 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
     qDebug() << "SymbolExportStage: Completed. Success:" << successCount << "Failed:" << failedIds.size();
 
     finalizeProgress(true, QString());
+
+    // 仅在库提交成功后发布实际保留的已有符号。
+    if (auto* kicadExporter = dynamic_cast<ExporterSymbol*>(exporter.get())) {
+        const QSet<QString> reusedNames = kicadExporter->reusedSymbolNames();  ///< 导出器保留的符号名称。
+        for (const QString& componentId : collectedIds) {
+            const auto data = cachedData.value(componentId);  ///< 当前元器件的预加载数据。
+            if (!data || !data->symbolData() || !reusedNames.contains(data->symbolData()->info().name))
+                continue;
+            ExportItemStatus status;  ///< 已保留的符号最终状态。
+            status.status = ExportItemStatus::Status::Success;
+            status.reusedOutput = true;
+            status.endTime = QDateTime::currentDateTime();
+            emit itemStatusChanged(componentId, status);
+        }
+    }
 
     m_isExporting.store(false);
     m_isRunning.store(false);

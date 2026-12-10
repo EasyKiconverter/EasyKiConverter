@@ -2746,6 +2746,9 @@ private slots:
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
         QCOMPARE(completedSpy.at(0).at(2).toInt(), 1);
 
+        // 已存在的模型文件应与无模型可导出的普通跳过区分。
+        QVERIFY(stage.getProgress().itemStatus.value(QStringLiteral("C_SKIP")).reusedOutput);
+
         // resultManifest：跳过后读取的关联清单内容。
         QFile resultManifest(manifestPath);
         QVERIFY(resultManifest.open(QIODevice::ReadOnly | QIODevice::Text));

@@ -249,6 +249,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
     QList<IR::ComponentIR> componentIrList;  ///< 已收集的组合器件 IR 列表。
     QList<IR::SymbolComponentIR> symbolList;  ///< 已收集的符号 IR 列表。
     QStringList collectedIds;  ///< 已成功收集数据的元器件编号。
+    QMap<QString, ExportItemStatus> embeddedResults;  ///< 等待库事务提交的嵌入式模型状态。
     const bool altium = m_options.targetFormat == TargetEdaFormat::Altium;  ///< 是否输出 PcbLib。
     const bool embedStep = m_options.needsEmbeddedModel3DStep();  ///< 是否嵌入 STEP 模型。
     QMap<QString, QString> footprintNames = m_altiumFootprintNames;  ///< 与 SchLib 共用的封装名称映射。
@@ -361,8 +362,9 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         if (data->footprintData()) {
             footprint = *data->footprintData();
         }
+        bool modelUsedCache = false;  ///< 模型准备是否使用了有效缓存。
         if (needsFootprint && m_options.needsEmbeddedModel3DStep()) {
-            FootprintModel3DPreparation::prepare(footprint, data, componentId, gen);
+            FootprintModel3DPreparation::prepare(footprint, data, componentId, gen, &modelUsedCache);
         }
 
         if (data->footprintData()) {
@@ -403,7 +405,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         successCount++;
 
         ExportItemStatus status;  ///< 当前元器件收集完成状态。
-        status.status = ExportItemStatus::Status::Success;
+        status.status = ExportItemStatus::Status::InProgress;
         if (data->symbolData())
             status.diagnostics.append(data->symbolData()->validationErrors());
         if (data->footprintData())
@@ -419,6 +421,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
             ExportItemStatus modelStatus;  ///< 当前元器件的嵌入式模型状态。
             if (!footprint.model3D().step().isEmpty()) {
                 modelStatus.status = ExportItemStatus::Status::Success;
+                modelStatus.usedCachedSource = modelUsedCache;
             } else {
                 modelStatus.status = ExportItemStatus::Status::Failed;
                 modelStatus.errorMessage = m_options.targetFormat == TargetEdaFormat::Allegro
@@ -429,7 +432,10 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
                                                ? QStringLiteral("Horizon Pool 缺少 STEP 3D 模型")
                                                : QStringLiteral("STEP 3D model was not embedded in PcbLib");
             }
-            emit embeddedModel3DStatusChanged(componentId, modelStatus);
+            if (modelStatus.status == ExportItemStatus::Status::Success)
+                embeddedResults.insert(componentId, modelStatus);
+            else
+                emit embeddedModel3DStatusChanged(componentId, modelStatus);
         }
 
         qDebug() << "FootprintExportStage: Collected footprint for" << componentId;
@@ -832,6 +838,18 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
     // 注意：不在这里清理临时目录，由 ParallelExportService 统一管理
 
     qDebug() << "FootprintExportStage: Completed. Success:" << successCount << "Failed:" << failedIds.size();
+
+    // 模型已经随封装提交后再发布嵌入结果，避免提前显示完成。
+    for (auto it = embeddedResults.cbegin(); it != embeddedResults.cend(); ++it)
+        emit embeddedModel3DStatusChanged(it.key(), it.value());
+
+    // 只有事务提交成功后才发布封装成功状态。
+    for (const QString& componentId : collectedIds) {
+        ExportItemStatus status = getProgress().itemStatus.value(componentId);  ///< 当前元器件的最终状态。
+        status.status = ExportItemStatus::Status::Success;
+        status.endTime = QDateTime::currentDateTime();
+        publishItemStatus(componentId, status);
+    }
 
     m_isExporting.store(false);
     m_isRunning.store(false);

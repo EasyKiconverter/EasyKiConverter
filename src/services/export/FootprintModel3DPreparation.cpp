@@ -206,11 +206,15 @@ double zOffsetMmToEasyEdaUnits(double zOffsetMm) {
  * @param componentData 元器件缓存数据。
  * @param componentId 元器件编号。
  * @param generation 当前缓存代次。
+ * @param usedCache 可选输出，指示是否使用了模型缓存。
  */
 void prepare(FootprintData& footprint,
              const QSharedPointer<ComponentData>& componentData,
              const QString& componentId,
-             uint64_t generation) {
+             uint64_t generation,
+             bool* usedCache) {
+    if (usedCache)
+        *usedCache = false;
     Model3DData model3D = footprint.model3D();  ///< 当前封装的三维模型描述。
     if (componentData->model3DData() && !componentData->model3DData()->uuid().isEmpty()) {
         model3D.setUuid(componentData->model3DData()->uuid());
@@ -227,8 +231,12 @@ void prepare(FootprintData& footprint,
 
     QByteArray stepData =
         componentData->model3DData() ? componentData->model3DData()->step() : QByteArray();  ///< STEP 数据。
+    if (usedCache && componentData->modelStepFromCache() && Exporter3DModel::hasUsableStepData(stepData))
+        *usedCache = true;
     if (stepData.isEmpty()) {
         stepData = ComponentCacheService::instance()->loadModel3D(model3D.uuid(), QStringLiteral("step"));
+        if (usedCache && Exporter3DModel::hasUsableStepData(stepData))
+            *usedCache = true;
     }
     if (!stepData.isEmpty() && !Exporter3DModel::hasUsableStepData(stepData)) {
         qWarning() << "FootprintModel3DPreparation: Ignoring malformed cached STEP for" << componentId << "uuid"
@@ -260,6 +268,8 @@ void prepare(FootprintData& footprint,
     }
 
     QByteArray objData = componentData->model3DObjRaw();  ///< OBJ 三维模型数据。
+    if (usedCache && componentData->modelObjFromCache() && Exporter3DModel::hasUsableObjGeometry(objData))
+        *usedCache = true;
     if (objData.isEmpty() && componentData->model3DData()) {
         objData = componentData->model3DData()->rawObj().toUtf8();
     }
@@ -272,6 +282,8 @@ void prepare(FootprintData& footprint,
     }
     if (objData.isEmpty()) {
         objData = ComponentCacheService::instance()->loadModel3D(model3D.uuid(), QStringLiteral("obj"));
+        if (usedCache && Exporter3DModel::hasUsableObjGeometry(objData))
+            *usedCache = true;
     }
     if (!objData.isEmpty() && !Exporter3DModel::hasUsableObjGeometry(objData)) {
         objData.clear();
@@ -280,6 +292,8 @@ void prepare(FootprintData& footprint,
     QByteArray wrlData;  ///< WRL 三维模型数据。
     if (objData.isEmpty()) {
         wrlData = ComponentCacheService::instance()->loadModel3D(model3D.uuid(), QStringLiteral("wrl"));
+        if (usedCache && Exporter3DModel::hasUsableWrlGeometry(wrlData))
+            *usedCache = true;
     }
     if (!wrlData.isEmpty() && !Exporter3DModel::hasUsableWrlGeometry(wrlData)) {
         wrlData.clear();

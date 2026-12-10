@@ -183,6 +183,12 @@ void PreviewImagesExportStage::startWorker(QObject* worker,
                 }
             }
 
+            if (success && exportWorker->usedCachedSource()) {
+                QMutexLocker locker(&stagePtr->m_progressMutex);
+                auto item = stagePtr->m_progress.itemStatus.find(componentId);  ///< 当前元器件状态。
+                if (item != stagePtr->m_progress.itemStatus.end())
+                    item->usedCachedSource = true;
+            }
             stagePtr->completeItemProgress(exportWorker, componentId, success, error);
             exportWorker->deleteLater();
         },
