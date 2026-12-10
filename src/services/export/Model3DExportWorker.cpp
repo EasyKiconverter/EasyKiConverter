@@ -15,17 +15,22 @@
 #include <QMutexLocker>
 #include <QtConcurrent>
 
+#include <array>
+#include <chrono>
+#include <mutex>
+
 namespace EasyKiConverter {
 
 namespace {
 
 /**
- * @brief 返回模型下载临界区，避免相同 UUID 并发穿透缓存。
- * @return 进程内共享的模型下载互斥量。
+ * @brief 返回模型下载临界区，避免同一 UUID 并发穿透缓存。
+ * @param uuid 模型唯一标识。
+ * @return 对应分片的进程内共享互斥量。
  */
-QMutex& modelDownloadMutex() {
-    static QMutex mutex;  ///< 保护相同模型 UUID 下载操作的进程内互斥量。
-    return mutex;
+QMutex& modelDownloadMutex(const QString& uuid) {
+    static std::array<QMutex, 64> mutexes;  ///< 按模型标识分片的下载互斥量。
+    return mutexes[qHash(uuid) % mutexes.size()];
 }
 
 }  // namespace
@@ -217,7 +222,13 @@ void Model3DExportWorker::run() {
             cache->saveModel3D(uuid, objData, QStringLiteral("obj"), gen);
         }
         if (objData.isEmpty()) {
-            QMutexLocker downloadLocker(&modelDownloadMutex());  ///< 保护模型缓存读取和下载的锁。
+            std::unique_lock<QMutex> downloadLocker(modelDownloadMutex(uuid), std::defer_lock);  ///< 同模型下载锁。
+            while (!m_cancelled.load() && !downloadLocker.try_lock_for(std::chrono::milliseconds(100))) {
+            }
+            if (!downloadLocker.owns_lock()) {
+                emit completed(m_componentId, false, QStringLiteral("Cancelled"));
+                return;
+            }
             objData = cache->loadModel3D(uuid, QStringLiteral("obj"));
             if (!objData.isEmpty() && !Exporter3DModel::hasUsableObjGeometry(objData)) {
                 qWarning() << "Model3DExportWorker: Ignoring malformed cached OBJ for" << m_componentId << "uuid"
@@ -236,7 +247,8 @@ void Model3DExportWorker::run() {
                 qWarning() << "Model3DExportWorker: Ignoring malformed cached WRL for" << m_componentId << "uuid"
                            << uuid;
             }
-            if (objData.isEmpty() && !usedWrlCache && !exporter.downloadObjDataSync(uuid, &objData, &error)) {
+            if (objData.isEmpty() && !usedWrlCache && !m_cancelled.load() &&
+                !exporter.downloadObjDataSync(uuid, &objData, &error)) {
                 if (error.isEmpty()) {
                     error = QStringLiteral("Failed to download OBJ data for WRL export");
                 }
@@ -287,7 +299,13 @@ void Model3DExportWorker::run() {
 
         bool stepCacheHit = false;  ///< 是否命中并复制了 STEP 缓存。
         if (stepData.isEmpty()) {
-            QMutexLocker downloadLocker(&modelDownloadMutex());  ///< 保护模型缓存读取和下载的锁。
+            std::unique_lock<QMutex> downloadLocker(modelDownloadMutex(uuid), std::defer_lock);  ///< 同模型下载锁。
+            while (!m_cancelled.load() && !downloadLocker.try_lock_for(std::chrono::milliseconds(100))) {
+            }
+            if (!downloadLocker.owns_lock()) {
+                emit completed(m_componentId, false, QStringLiteral("Cancelled"));
+                return;
+            }
             const QByteArray cachedStep = cache->loadModel3D(uuid, QStringLiteral("step"));  ///< 缓存中的 STEP 数据。
             if (!cachedStep.isEmpty() && Exporter3DModel::hasUsableStepData(cachedStep)) {
                 stepCacheHit = cache->copyModel3DToFile(uuid, QStringLiteral("step"), stepWritePath);
@@ -315,6 +333,8 @@ void Model3DExportWorker::run() {
 
         if (stepCacheHit) {
             qDebug() << "Model3DExportWorker: STEP cache hit for" << m_componentId << "uuid" << uuid;
+        } else if (stepData.isEmpty() && error.isEmpty() && !m_cancelled.load()) {
+            error = QStringLiteral("STEP model data is empty or unavailable");
         } else if (!stepData.isEmpty()) {
             Model3DData modelData = buildModelData();  ///< STEP 转换用模型描述。
             modelData.setStep(stepData);

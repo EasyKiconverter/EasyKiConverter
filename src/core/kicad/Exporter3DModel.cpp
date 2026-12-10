@@ -547,8 +547,8 @@ bool Exporter3DModel::downloadModelDataSync(const QString& uuid,
     m_currentUuid = uuid;
 
     RetryPolicy policy;  ///< 三维模型请求的重试策略。
-    policy.maxRetries = 3;
-    policy.baseTimeoutMs = 60000;
+    policy.maxRetries = 1;
+    policy.baseTimeoutMs = 30000;
 
     const QString url = getModelUrl(uuid, format);  ///< 三维模型下载地址。
     const ResourceType resourceType =

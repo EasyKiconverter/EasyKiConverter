@@ -389,12 +389,12 @@ void ParallelExportService::cancelExport() {
     m_exportStages.clear();
     m_runningExportStages = 0;
 
-    NetworkClient::instance().cancelAllRequests();
     for (const QPointer<ExportTypeStage>& stage : std::as_const(stagesToCancel)) {
         if (stage) {
             stage->cancel();
         }
     }
+    NetworkClient::instance().cancelAllRequests();
     cleanupRetiredExportStages();
 
     QTimer::singleShot(0, this, [this]() {

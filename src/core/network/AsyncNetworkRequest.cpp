@@ -205,7 +205,7 @@ bool AsyncNetworkRequest::isCancelled() const {
  * @return 请求已完成时返回 true。
  */
 bool AsyncNetworkRequest::isFinished() const {
-    return m_finished.loadRelaxed() != 0;
+    return m_finished.loadAcquire() != 0;
 }
 
 /**
@@ -647,6 +647,10 @@ bool AsyncNetworkRequest::shouldRetryInternal(int statusCode, QNetworkReply::Net
         return true;
     }
 
+    // 明确的客户端错误（例如模型不存在）不能作为瞬时网络错误重试。
+    if (statusCode >= 400 && statusCode < 500)
+        return false;
+
     // 网络层瞬时错误可重试，明确的业务拒绝不重试。
     switch (error) {
         case QNetworkReply::TimeoutError:
@@ -702,13 +706,12 @@ void AsyncNetworkRequest::cleanupAttempt() {
  * @return 本次调用成功写入并发布结果时返回 true。
  */
 bool AsyncNetworkRequest::completeWithResult(const NetworkResult& result) {
-    if (!m_finished.testAndSetOrdered(0, 1)) {
-        return false;
-    }
-
     {
         QMutexLocker locker(&m_resultMutex);
+        if (m_finished.loadRelaxed() != 0)
+            return false;
         m_result = result;
+        m_finished.storeRelease(1);
     }
 
     emit finished(result);

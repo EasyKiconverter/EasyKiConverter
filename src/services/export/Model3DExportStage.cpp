@@ -190,6 +190,10 @@ void Model3DExportStage::cancel() {
     {
         QMutexLocker locker(&m_workerMutex);
         m_pendingComponents.clear();
+        for (QObject* worker : std::as_const(m_activeWorkers)) {
+            if (auto* modelWorker = qobject_cast<Model3DExportWorker*>(worker))
+                modelWorker->cancel();
+        }
         hasActiveWorkers = !m_activeWorkers.isEmpty();
         if (!hasActiveWorkers) {
             m_isRunning.store(false);
