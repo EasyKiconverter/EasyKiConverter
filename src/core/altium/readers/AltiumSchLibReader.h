@@ -91,11 +91,11 @@ public:
     QVector<FontInfo> fonts() const;
     /**
      * @brief 获取指定组件的 Data 流
-     * @param componentIndex 组件目录项索引
+     * @param componentIndexValue 组件目录项索引
      * @param data 用于接收流数据的输出指针
      * @return 读取成功时返回 true
      */
-    bool readComponentData(int componentIndex, QByteArray* data) const;
+    bool readComponentData(int componentIndexValue, QByteArray* data) const;
     /**
      * @brief 获取指定组件的 Data 流
      * @param componentName 组件名称
@@ -108,19 +108,19 @@ public:
      * @details Altium 实际保存在组件 Storage 中除 Data 外还存有逐引脚显示设置
      *          （PinTextData、PinSymbolLineWidth、PinVerticalMarginData 等）；
      *          追加合并需要把这些流原样保留，避免丢失手工设置。
-     * @param componentIndex 组件目录项索引
+     * @param componentIndexValue 组件目录项索引
      * @param streams 用于接收（流名称、原始字节）列表的输出指针
      * @return 读取成功且组件 Storage 含 Data 流时返回 true
      */
-    bool readComponentStorageStreams(int componentIndex, QVector<QPair<QString, QByteArray>>* streams) const;
+    bool readComponentStorageStreams(int componentIndexValue, QVector<QPair<QString, QByteArray>>* streams) const;
     /**
      * @brief 拆分指定组件的 Data 记录
      * @details 不解释记录业务字段，保留每条记录的完整编码，确保未知记录可无损转发。
-     * @param componentIndex 组件目录项索引
+     * @param componentIndexValue 组件目录项索引
      * @param records 用于接收记录列表的输出指针
      * @return 解析成功时返回 true
      */
-    bool readComponentRecords(int componentIndex, QVector<Record>* records) const;
+    bool readComponentRecords(int componentIndexValue, QVector<Record>* records) const;
     /**
      * @brief 按组件名称拆分 Data 记录
      * @param componentName 组件名称

@@ -159,6 +159,22 @@ inline QString parameterValueIgnoreCase(const QMap<QString, QString>& parameters
 }
 
 /**
+ * @brief 判断参数表中是否存在指定名称的键，名称匹配不区分大小写
+ * @param parameters 参数键值表
+ * @param name 参数名称
+ * @return 存在对应键时返回 true
+ */
+inline bool parameterExistsIgnoreCase(const QMap<QString, QString>& parameters, const QString& name) {
+    if (parameters.contains(name))
+        return true;
+    for (auto it = parameters.constBegin(); it != parameters.constEnd(); ++it) {
+        if (it.key().compare(name, Qt::CaseInsensitive) == 0)
+            return true;
+    }
+    return false;
+}
+
+/**
  * @brief 按名称读取整数参数，名称匹配不区分大小写
  * @param parameters 参数键值表
  * @param name 参数名称

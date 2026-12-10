@@ -93,7 +93,7 @@ bool validateGraphicParameters(const QMap<QString, QString>& parameters, int rec
         int fraction = 0;  // 坐标小数部分。
         // Altium 实际保存会省略值为 0 的整数坐标字段，但小数部分可能单独出现
         // （如 Location.Y_Frac=-50000 表示 -0.5）；缺失的整数部分按 0 处理。
-        if (foldedParameters.contains(name.toCaseFolded()) && !readInt(name, true, 0, &integer))
+        if (!readInt(name, false, 0, &integer))
             return false;
         if (!readInt(name + QStringLiteral("_Frac"), false, 0, &fraction) || fraction <= -100000 || fraction >= 100000)
             return false;
@@ -108,7 +108,10 @@ bool validateGraphicParameters(const QMap<QString, QString>& parameters, int rec
         const double value = it.value().toDouble(&ok);  // 转换后的浮点值。
         return ok && std::isfinite(value);
     };
-    const auto validateBounds = [&]() {
+    // 校验边界坐标字段：坐标存在时先校验格式（整数/小数部分可解析且在范围内）；
+    // requireNonDegenerate 为 true 时还要求两个轴都有非零跨度（矩形/文本框等图元），
+    // 线段（RECORD=13）传 false，允许水平/垂直线的单轴零跨度。
+    const auto validateBounds = [&readCoordinate, &foldedParameters](bool requireNonDegenerate = true) {
         const QStringList coordinateNames = {QStringLiteral("Location.X"),  // 边界坐标字段名称。
                                              QStringLiteral("Location.Y"),
                                              QStringLiteral("Corner.X"),
@@ -128,7 +131,7 @@ bool validateGraphicParameters(const QMap<QString, QString>& parameters, int rec
             !readCoordinate(QStringLiteral("Corner.X"), &cornerX) ||
             !readCoordinate(QStringLiteral("Corner.Y"), &cornerY))
             return false;
-        return locationX != cornerX && locationY != cornerY;
+        return !requireNonDegenerate || (locationX != cornerX && locationY != cornerY);
     };
 
     if (recordType == 5 || recordType == 6 || recordType == 7) {
@@ -149,8 +152,8 @@ bool validateGraphicParameters(const QMap<QString, QString>& parameters, int rec
     }
 
     if (recordType == 8 || recordType == 9 || recordType == 11 || recordType == 12) {
-        // 半径与坐标采用相同编码：整数部分+小数部分合成；Altium 实际保存可能
-        // 省略值为 0 的整数部分只留 Radius_Frac（SamacSys 库中的小圆即如此）。
+        // 半径与坐标采用相同编码：整数部分与小数部分合成；Altium 实际保存可能
+        // 省略值为 0 的整数部分，只保留 Radius_Frac。
         qint64 radius = 0;  // 主半径（整数*100000+分数的合成值）。
         if (!readCoordinate(QStringLiteral("Radius"), &radius) || radius <= 0)
             return failValidation(QStringLiteral("Radius 无效"));
@@ -196,7 +199,9 @@ bool validateGraphicParameters(const QMap<QString, QString>& parameters, int rec
         }
     }
     // RECORD=13 线段允许单轴零跨度（水平/垂直线是常态），不做边界尺寸校验；
-    // 坐标字段存在时仍由 readCoordinate 校验格式。
+    // 坐标字段存在时仍校验格式。
+    if (recordType == 13 && !validateBounds(false))
+        return failValidation(QStringLiteral("线段坐标无效"));
     if (recordType == 30 && !validateBounds())
         return failValidation(QStringLiteral("图片边界尺寸无效"));
     if (recordType == 30 && !readFiniteDouble(QStringLiteral("Rotation")))
@@ -419,6 +424,8 @@ bool AltiumSchLibReader::open(const QString& filePath) {
                 parameters, QStringLiteral("SectionKey%1").arg(i));  // OLE 节名称。
             if (libRef.isEmpty() || sectionKey.isEmpty())
                 return fail(QStringLiteral("SchLib SectionKeys 映射不完整"));
+            // SectionKeys 的组件名称必须与组件列表精确一致：大小写不符属于
+            // 不一致文件，显式拒绝而不是猜测映射；重复检测则不区分大小写。
             if (!names.contains(libRef))
                 return fail(QStringLiteral("SchLib SectionKeys 包含未知组件: %1").arg(libRef));
             if (mappedComponents.contains(libRef.toCaseFolded()) ||
@@ -692,14 +699,11 @@ bool AltiumSchLibReader::readComponentRecords(int componentIndexValue, QVector<R
         // 图元参数记录和二进制引脚共享同一个内容序号。首条内容记录的
         // IndexInSheet=0 可以省略，但后续记录必须紧接前一条内容记录；
         // 否则写入端可能漏掉图元，Altium 的绘制顺序也会发生偏移。
-        const bool hasOwnerPartField =
-            record.parameters.contains(QStringLiteral("OWNERPARTID")) ||  // 是否存在部件字段。
-            record.parameters.contains(QStringLiteral("OwnerPartId"));
-        // 判断当前参数记录是否参与内容序号校验。Altium 的内容序号由二进制引脚和
-        // 图元/实现记录共享：带显式序号（>= 0）的记录其序号必须等于流内槽位；
-        // 但 Altium 可能在部分记录（如 RECORD=14）上省略 IndexInSheet——这类记录
-        // 仍按流内顺序占一个槽位，只是不做断言。隐藏参数记录（RECORD=41 且无序号）
-        // 不占槽位、不参与。
+        const bool hasOwnerPartField =  // 是否存在部件字段（键拼写大小写不敏感）。
+            AltiumWriterUtils::parameterExistsIgnoreCase(record.parameters, QStringLiteral("OWNERPARTID"));
+        // 内容序号由二进制引脚与图元/实现记录共享：显式序号（>= 0）必须等于流内
+        // 槽位；省略序号的记录按流内顺序占位但不做断言；RECORD=41 且无序号的记录
+        // 不占位、不参与。
         const bool isIndexedParameter = record.hasParameters && hasOwnerPartField && record.recordType != 1 &&
                                         record.recordType != 34 &&
                                         (record.indexInSheet >= 0 || record.recordType != 41);

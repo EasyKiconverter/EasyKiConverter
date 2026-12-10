@@ -19,6 +19,7 @@
 #include "utils/AltiumWriterUtils.h"
 
 #include <QDebug>
+#include <QFile>
 #include <QIODevice>
 #include <QPair>
 #include <QSet>
@@ -418,6 +419,12 @@ bool AltiumSchLibWriter::writeAppending(const QString& filePath,
         qWarning() << "AltiumSchLibWriter: Refusing to append without an output path";
         return false;
     }
+    // 追加只面向既有库：目标文件不存在属于调用方错误，显式拒绝而不是静默成功。
+    if (!QFile::exists(filePath)) {
+        m_diagnostics.append(QStringLiteral("Altium SchLib 追加写入失败，目标文件不存在: %1").arg(filePath));
+        qWarning() << "AltiumSchLibWriter: Refusing to append to a missing library file:" << filePath;
+        return false;
+    }
     if (newComponents.isEmpty()) {
         m_diagnostics.append(QStringLiteral("Altium SchLib 追加写入的组件列表为空，无需追加"));
         return true;
@@ -498,10 +505,11 @@ bool AltiumSchLibWriter::writeAppending(const QString& filePath,
         existingStorageStreams.append(storageStreams);
     }
 
-    // 初始化写入器状态：既有字体按原顺序入座，UniqueID 计数器避开既有值。
+    // 初始化写入器状态：既有字体逐条原样入座（不去重，重复项也保留，
+    // 避免既有组件记录引用的 FontID 越界或错位），UniqueID 计数器避开既有值。
     m_fontRegistry.clear();
     for (const auto& font : reader.fonts())
-        m_fontRegistry.getOrAdd(font.name, font.size, font.bold, font.italic, font.underline);
+        m_fontRegistry.addEntry(font.name, font.size, font.bold, font.italic, font.underline);
     m_uniqueIdCounter = maxUniqueId;
     m_nextIndexInSheet = 0;
     m_libraryName = libraryName;

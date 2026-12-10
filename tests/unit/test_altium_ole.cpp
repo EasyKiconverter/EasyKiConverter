@@ -4439,6 +4439,12 @@ private slots:
                                    {QStringLiteral("TextMargin_Frac"), QStringLiteral("-1")}};
         verifyRejectedRecord(
             negativeFractionalMargin, QStringLiteral("TextMargin 无效"), QStringLiteral("NEGATIVE_FRACTIONAL_MARGIN"));
+
+        // 线段坐标字段存在时仍校验格式：坐标值必须可解析。
+        verifyRejectedRecord(
+            {{QStringLiteral("RECORD"), QStringLiteral("13")}, {QStringLiteral("Location.X"), QStringLiteral("abc")}},
+            QStringLiteral("线段坐标无效"),
+            QStringLiteral("INVALID_LINE_COORDS"));
     }
 
     /**
@@ -5220,7 +5226,7 @@ private slots:
         // readerBefore：合并前读取既有 Data 流与占位 Storage。
         AltiumSchLibReader readerBefore;
         QVERIFY2(readerBefore.open(outputPath), qPrintable(readerBefore.errorString()));
-        QVERIFY(readerBefore.headerHasNameTail() == false);
+        QVERIFY(!readerBefore.headerHasNameTail());
         // dataBefore：既有组件的原始 Data 流。
         QByteArray dataBefore;
         QVERIFY(readerBefore.readComponentData(QStringLiteral("ALT_STYLE_COMP"), &dataBefore));
@@ -5240,7 +5246,7 @@ private slots:
         QVERIFY2(reader.open(outputPath), qPrintable(reader.errorString()));
         QCOMPARE(reader.components().size(), 2);
         // 原库没有尾部名称块，合并结果沿用原结构。
-        QVERIFY(reader.headerHasNameTail() == false);
+        QVERIFY(!reader.headerHasNameTail());
         // dataAfter：既有组件合并后的 Data 流。
         QByteArray dataAfter;
         QVERIFY(reader.readComponentData(QStringLiteral("ALT_STYLE_COMP"), &dataAfter));
@@ -5475,6 +5481,153 @@ private slots:
         QByteArray mergedData;
         QVERIFY(mergedReader.readComponentData(QStringLiteral("UPPER_BASE"), &mergedData));
         QCOMPARE(mergedData, componentData);
+    }
+
+    /**
+     * @brief 验证追加合并原样保留既有字体表中的重复项，新字体追加在表尾
+     * @details 既有组件记录按 FontID 引用字体表；若合并时对既有表去重，
+     *          表长度缩短会让既有引用越界或错位，因此必须逐条原样保留。
+     */
+    void appendKeepsDuplicateFontEntriesVerbatim() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // outputPath：测试使用的 SchLib 路径。
+        const QString outputPath = QDir(tempDir.path()).filePath(QStringLiteral("append-dup-fonts.SchLib"));
+
+        // ole：构造基础库的 OLE 写入器。
+        OLECompoundWriter ole;
+        QVERIFY(ole.create());
+        // headerData：含重复字体表项（Arial10 出现两次）的 FileHeader。
+        QByteArray headerData;
+        AltiumBinaryWriter headerWriter(headerData);
+        QMap<QString, QString> headerParams;
+        headerParams[QStringLiteral("HEADER")] =
+            QStringLiteral("Protel for Windows - Schematic Library Editor Binary File Version 5.0");
+        headerParams[QStringLiteral("Weight")] = QStringLiteral("4");
+        headerParams[QStringLiteral("UniqueID")] = QStringLiteral("DUPFONT1");
+        headerParams[QStringLiteral("CompCount")] = QStringLiteral("1");
+        headerParams[QStringLiteral("LibRef0")] = QStringLiteral("FONT_DUP_BASE");
+        headerParams[QStringLiteral("CompDescr0")] = QStringLiteral("Base with duplicated font entries");
+        headerParams[QStringLiteral("PartCount0")] = QStringLiteral("2");
+        headerParams[QStringLiteral("FontIdCount")] = QStringLiteral("2");
+        headerParams[QStringLiteral("FontName1")] = QStringLiteral("Arial");
+        headerParams[QStringLiteral("Size1")] = QStringLiteral("10");
+        headerParams[QStringLiteral("FontName2")] = QStringLiteral("Arial");
+        headerParams[QStringLiteral("Size2")] = QStringLiteral("10");
+        headerWriter.writeCStringParameterBlock(headerParams);
+        QVERIFY(ole.writeStream(QStringLiteral("FileHeader"), headerData));
+        QVERIFY(ole.addStorage(QStringLiteral("FONT_DUP_BASE")));
+
+        // componentData：既有组件记录，设计符 FontID=2 指向第二个重复项。
+        QByteArray componentData;
+        {
+            AltiumBinaryWriter componentWriter(componentData);
+            QMap<QString, QString> params;
+            params[QStringLiteral("RECORD")] = QStringLiteral("1");
+            params[QStringLiteral("LIBREFERENCE")] = QStringLiteral("FONT_DUP_BASE");
+            params[QStringLiteral("OWNERPARTID")] = QStringLiteral("-1");
+            params[QStringLiteral("INDEXINSHEET")] = QStringLiteral("-1");
+            componentWriter.writeCStringParameterBlock(params);
+        }
+        {
+            AltiumBinaryWriter componentWriter(componentData);
+            QMap<QString, QString> params;
+            params[QStringLiteral("RECORD")] = QStringLiteral("6");
+            params[QStringLiteral("INDEXINSHEET")] = QStringLiteral("0");
+            params[QStringLiteral("OWNERPARTID")] = QStringLiteral("1");
+            params[QStringLiteral("LINEWIDTH")] = QStringLiteral("1");
+            params[QStringLiteral("COLOR")] = QStringLiteral("0");
+            params[QStringLiteral("LOCATIONCOUNT")] = QStringLiteral("2");
+            params[QStringLiteral("X1")] = QStringLiteral("-10");
+            params[QStringLiteral("Y1")] = QStringLiteral("0");
+            params[QStringLiteral("X2")] = QStringLiteral("-6");
+            params[QStringLiteral("Y2")] = QStringLiteral("0");
+            componentWriter.writeCStringParameterBlock(params);
+        }
+        {
+            AltiumBinaryWriter componentWriter(componentData);
+            QMap<QString, QString> params;
+            params[QStringLiteral("RECORD")] = QStringLiteral("14");
+            params[QStringLiteral("ISNOTACCESIBLE")] = QStringLiteral("T");
+            params[QStringLiteral("OWNERPARTID")] = QStringLiteral("1");
+            componentWriter.writeCStringParameterBlock(params);
+        }
+        {
+            AltiumBinaryWriter componentWriter(componentData);
+            QMap<QString, QString> params;
+            params[QStringLiteral("RECORD")] = QStringLiteral("34");
+            params[QStringLiteral("NAME")] = QStringLiteral("Designator");
+            params[QStringLiteral("TEXT")] = QStringLiteral("R?");
+            params[QStringLiteral("OWNERPARTID")] = QStringLiteral("-1");
+            params[QStringLiteral("INDEXINSHEET")] = QStringLiteral("-1");
+            params[QStringLiteral("FontID")] = QStringLiteral("2");
+            componentWriter.writeCStringParameterBlock(params);
+        }
+        QVERIFY(ole.writeStream(QStringLiteral("FONT_DUP_BASE"), QStringLiteral("Data"), componentData));
+        QVERIFY(ole.saveToFile(outputPath));
+
+        // fresh：使用新字体的追加组件。
+        AltiumSchComponent fresh = makeSimpleAppendComponent(QStringLiteral("FONT_DUP_FRESH"));
+        // freshText：追加组件的文本图元。
+        AltiumSchText freshText;
+        freshText.text = QStringLiteral("FRESH");
+        freshText.fontName = QStringLiteral("Dup Test Font");
+        freshText.fontSizeMm = 25.4 / 72.0 * 12.0;
+        freshText.locationX = 3000000;
+        freshText.locationY = 0;
+        fresh.texts.append(freshText);
+
+        // appendWriter：追加合并写入器。
+        AltiumSchLibWriter appendWriter;
+        QVERIFY2(appendWriter.writeAppending(outputPath, {fresh}, QStringLiteral("append-dup-fonts")),
+                 qPrintable(appendWriter.diagnostics().join(QStringLiteral("; "))));
+
+        // mergedReader：合并后的库读取器。
+        AltiumSchLibReader mergedReader;
+        QVERIFY2(mergedReader.open(outputPath), qPrintable(mergedReader.errorString()));
+        QCOMPARE(mergedReader.components().size(), 2);
+        // fonts：重复项原样保留，新字体追加在表尾。
+        const QVector<AltiumSchLibReader::FontInfo> fonts = mergedReader.fonts();
+        QCOMPARE(fonts.size(), 3);
+        QCOMPARE(fonts.at(0).name, QStringLiteral("Arial"));
+        QCOMPARE(fonts.at(0).size, 10);
+        QCOMPARE(fonts.at(1).name, QStringLiteral("Arial"));
+        QCOMPARE(fonts.at(1).size, 10);
+        QCOMPARE(fonts.at(2).name, QStringLiteral("Dup Test Font"));
+        QCOMPARE(fonts.at(2).size, 12);
+        // 既有组件记录（FontID=2 指向第二个重复项）必须仍可解析。
+        QVector<AltiumSchLibReader::Record> mergedRecords;
+        QVERIFY2(mergedReader.readComponentRecords(QStringLiteral("FONT_DUP_BASE"), &mergedRecords),
+                 qPrintable(mergedReader.errorString()));
+        // mergedData：既有 Data 流字节保持。
+        QByteArray mergedData;
+        QVERIFY(mergedReader.readComponentData(QStringLiteral("FONT_DUP_BASE"), &mergedData));
+        QCOMPARE(mergedData, componentData);
+    }
+
+    /**
+     * @brief 验证追加写入显式拒绝不存在的目标文件
+     * @details 追加只面向既有库；目标文件缺失属于调用方错误，必须显式失败，
+     *          空组件列表也不能掩盖缺失文件。
+     */
+    void appendRejectsMissingTargetFile() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // missingPath：不存在的目标 SchLib 路径。
+        const QString missingPath = QDir(tempDir.path()).filePath(QStringLiteral("append-missing.SchLib"));
+
+        // writer：追加写入器。
+        AltiumSchLibWriter writer;
+        QVERIFY(!writer.writeAppending(missingPath,
+                                       {makeSimpleAppendComponent(QStringLiteral("APPEND_MISSING"))},
+                                       QStringLiteral("append-missing")));
+        QVERIFY(!QFile::exists(missingPath));
+        QVERIFY(writer.diagnostics().join(QStringLiteral("\n")).contains(QStringLiteral("目标文件不存在")));
+
+        // 空组件列表同样不能掩盖缺失文件。
+        QVERIFY(!writer.writeAppending(missingPath, QList<AltiumSchComponent>(), QStringLiteral("append-missing")));
     }
 
     /**

@@ -156,14 +156,22 @@ void AltiumSchLibraryHeaderWriter::writeMergedFileHeader(OLECompoundWriter& ole,
     listKeys.partCountPrefix =
         findListPrefix(preservedParameters, QStringLiteral("PARTCOUNT"), listKeys.partCountPrefix);
 
-    // 移除旧的组件列表字段（不区分大小写），按合并结果以既有拼写重写。
-    const QStringList stalePrefixes = {listKeys.libRefPrefix, listKeys.compDescrPrefix, listKeys.partCountPrefix};
+    // 移除旧的组件列表与字体表字段（不区分大小写），组件列表按既有拼写、
+    // 字体表按标准拼写重写，避免残留过期字段或大小写重复键。
+    const QStringList stalePrefixes = {listKeys.libRefPrefix.toUpper(),
+                                       listKeys.compDescrPrefix.toUpper(),
+                                       listKeys.partCountPrefix.toUpper(),
+                                       QStringLiteral("FONTIDCOUNT"),
+                                       QStringLiteral("FONTNAME"),
+                                       QStringLiteral("SIZE"),
+                                       QStringLiteral("BOLD"),
+                                       QStringLiteral("ITALIC"),
+                                       QStringLiteral("UNDERLINE")};
     for (auto it = params.begin(); it != params.end();) {
         const QString upperKey = it.key().toUpper();  // 当前字段名的大写形式。
-        const bool stale =
-            std::any_of(stalePrefixes.cbegin(), stalePrefixes.cend(), [&upperKey](const QString& prefix) {
-                return upperKey.startsWith(prefix.toUpper());
-            });
+        const bool stale = std::any_of(stalePrefixes.cbegin(),
+                                       stalePrefixes.cend(),
+                                       [&upperKey](const QString& prefix) { return upperKey.startsWith(prefix); });
         if (stale)
             it = params.erase(it);
         else

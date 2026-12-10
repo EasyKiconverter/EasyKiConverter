@@ -191,7 +191,7 @@ bool ExporterAltiumSymbol::exportSymbolLibrary(const QList<IR::SymbolComponentIR
     m_diagnostics.clear();
     const bool targetExists = QFile::exists(filePath);
     if (targetExists && updateMode) {
-        // 更新会覆盖既有组件的手工修改，保持为单独的显式操作，当前不支持。
+        // 更新模式会覆盖既有组件的手工修改，须作为独立的显式操作开放，此处显式拒绝。
         const QString diagnostic = QStringLiteral("Altium SchLib 暂不支持在已有库上更新，已拒绝覆盖: %1").arg(filePath);
         m_diagnostics.append(diagnostic);
         qWarning() << "ExporterAltiumSymbol:" << diagnostic;
