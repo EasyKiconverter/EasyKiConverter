@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QMap>
 #include <QSet>
 #include <QString>
 #include <QStringList>
@@ -105,11 +106,15 @@ inline QString getSectionKey(const QString& name) {
 /**
  * @brief 为一组库条目生成互不冲突的 CFB storage 名称
  * @param names 原始库条目名称列表
+ * @param reservedKeys 已被占用的存储键；生成的键避开这些键（大小写折叠比较）。
  * @details CFB 名称比较不区分大小写；截断后的冲突通过 _2、_3 后缀消解。
+ *          追加写入已有库时使用 reservedKeys 保留既有组件的存储键。
  */
-inline QStringList makeUniqueSectionKeys(const QStringList& names) {
+inline QStringList makeUniqueSectionKeys(const QStringList& names, const QStringList& reservedKeys) {
     QStringList result;  // 生成后的唯一存储键列表。
     QSet<QString> used;  // 已使用的大小写折叠键集合。
+    for (const QString& reserved : reservedKeys)
+        used.insert(reserved.toCaseFolded());
     for (const QString& name : names) {
         const QString base = getSectionKey(name);  // 当前名称的基础存储键。
         QString candidate = base;  // 当前尝试使用的存储键。
@@ -122,6 +127,64 @@ inline QStringList makeUniqueSectionKeys(const QStringList& names) {
         result.append(candidate);
     }
     return result;
+}
+
+/**
+ * @brief 为一组库条目生成互不冲突的 CFB storage 名称
+ * @param names 原始库条目名称列表
+ * @details CFB 名称比较不区分大小写；截断后的冲突通过 _2、_3 后缀消解。
+ */
+inline QStringList makeUniqueSectionKeys(const QStringList& names) {
+    return makeUniqueSectionKeys(names, QStringList());
+}
+
+/**
+ * @brief 按名称读取参数表中的值，名称匹配不区分大小写
+ * @details Altium 实际保存的 SchLib FileHeader 字段大小写混用（如 CompCount、LibRef0），
+ *          与本写入器的全大写拼写不同；精确匹配失败时按大小写折叠回退查找。
+ *          读取与追加合并共用，保证两种拼写的库都能解析并按原拼写回写。
+ * @param parameters 参数键值表
+ * @param name 参数名称
+ * @return 参数值；不存在时返回空字符串
+ */
+inline QString parameterValueIgnoreCase(const QMap<QString, QString>& parameters, const QString& name) {
+    const auto exact = parameters.constFind(name);  // 精确匹配的键值对。
+    if (exact != parameters.constEnd())
+        return exact.value();
+    for (auto it = parameters.constBegin(); it != parameters.constEnd(); ++it) {
+        if (it.key().compare(name, Qt::CaseInsensitive) == 0)
+            return it.value();
+    }
+    return QString();
+}
+
+/**
+ * @brief 判断参数表中是否存在指定名称的键，名称匹配不区分大小写
+ * @param parameters 参数键值表
+ * @param name 参数名称
+ * @return 存在对应键时返回 true
+ */
+inline bool parameterExistsIgnoreCase(const QMap<QString, QString>& parameters, const QString& name) {
+    if (parameters.contains(name))
+        return true;
+    for (auto it = parameters.constBegin(); it != parameters.constEnd(); ++it) {
+        if (it.key().compare(name, Qt::CaseInsensitive) == 0)
+            return true;
+    }
+    return false;
+}
+
+/**
+ * @brief 按名称读取整数参数，名称匹配不区分大小写
+ * @param parameters 参数键值表
+ * @param name 参数名称
+ * @param fallback 参数缺失或无效时的回退值
+ * @return 参数值或回退值
+ */
+inline int parameterIntIgnoreCase(const QMap<QString, QString>& parameters, const QString& name, int fallback) {
+    bool ok = false;  // 参数转换是否成功。
+    const int value = parameterValueIgnoreCase(parameters, name).toInt(&ok);  // 转换后的整数值。
+    return ok ? value : fallback;
 }
 
 /**

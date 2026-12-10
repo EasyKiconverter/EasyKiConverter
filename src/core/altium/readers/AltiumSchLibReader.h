@@ -3,6 +3,7 @@
 #include "core/altium/compound/OLECompoundReader.h"
 
 #include <QMap>
+#include <QPair>
 #include <QVector>
 
 namespace EasyKiConverter {
@@ -77,17 +78,24 @@ public:
      */
     QMap<QString, QString> headerParameters() const;
     /**
+     * @brief FileHeader 是否带有尾部组件名称块
+     * @details Altium 实际保存的 FileHeader 没有尾部名称块（组件名称仅在
+     *          LibRefN 参数中）；本写入器生成的库带有该块。追加合并沿用原结构。
+     * @return 存在尾部名称块时返回 true
+     */
+    bool headerHasNameTail() const;
+    /**
      * @brief 获取按 FontID 顺序排列的字体表
      * @return 字体表条目列表
      */
     QVector<FontInfo> fonts() const;
     /**
      * @brief 获取指定组件的 Data 流
-     * @param componentIndex 组件目录项索引
+     * @param componentIndexValue 组件目录项索引
      * @param data 用于接收流数据的输出指针
      * @return 读取成功时返回 true
      */
-    bool readComponentData(int componentIndex, QByteArray* data) const;
+    bool readComponentData(int componentIndexValue, QByteArray* data) const;
     /**
      * @brief 获取指定组件的 Data 流
      * @param componentName 组件名称
@@ -96,13 +104,23 @@ public:
      */
     bool readComponentData(const QString& componentName, QByteArray* data) const;
     /**
+     * @brief 读取指定组件 Storage 的全部直接子流
+     * @details Altium 实际保存在组件 Storage 中除 Data 外还存有逐引脚显示设置
+     *          （PinTextData、PinSymbolLineWidth、PinVerticalMarginData 等）；
+     *          追加合并需要把这些流原样保留，避免丢失手工设置。
+     * @param componentIndexValue 组件目录项索引
+     * @param streams 用于接收（流名称、原始字节）列表的输出指针
+     * @return 读取成功且组件 Storage 含 Data 流时返回 true
+     */
+    bool readComponentStorageStreams(int componentIndexValue, QVector<QPair<QString, QByteArray>>* streams) const;
+    /**
      * @brief 拆分指定组件的 Data 记录
      * @details 不解释记录业务字段，保留每条记录的完整编码，确保未知记录可无损转发。
-     * @param componentIndex 组件目录项索引
+     * @param componentIndexValue 组件目录项索引
      * @param records 用于接收记录列表的输出指针
      * @return 解析成功时返回 true
      */
-    bool readComponentRecords(int componentIndex, QVector<Record>* records) const;
+    bool readComponentRecords(int componentIndexValue, QVector<Record>* records) const;
     /**
      * @brief 按组件名称拆分 Data 记录
      * @param componentName 组件名称
@@ -117,6 +135,13 @@ public:
      * @return 读取成功时返回 true
      */
     bool readImageStorage(QVector<ImageStorageEntry>* entries) const;
+    /**
+     * @brief 原样读取根 /Storage 流的原始字节
+     * @details 追加合并在没有新增图片时原样保留既有 Storage 流，避免重新编码。
+     * @param raw 用于接收原始流数据的输出指针；流不存在时置空并返回 true
+     * @return 读取成功时返回 true
+     */
+    bool readImageStorageRawStream(QByteArray* raw) const;
     /**
      * @brief 获取最近一次错误说明
      * @return 最近一次错误说明；没有错误时为空
@@ -136,6 +161,7 @@ private:
     QVector<ComponentInfo> m_components;  ///< 已解析的组件目录项。
     QMap<QString, QString> m_headerParameters;  ///< FileHeader 参数表。
     QVector<FontInfo> m_fonts;  ///< FileHeader 字体表。
+    bool m_headerHasNameTail = false;  ///< FileHeader 是否带尾部组件名称块。
     mutable QString m_errorMessage;  ///< 最近一次读取错误说明。
 };
 

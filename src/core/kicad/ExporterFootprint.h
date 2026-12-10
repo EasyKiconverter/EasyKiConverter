@@ -71,6 +71,8 @@ public:
      * @param filePath 输出目录路径（.pretty 目录）
      * @param preferWrl 是否优先使用 WRL 格式（默认 true，向后兼容）
      * @param exportStep 是否同时导出 STEP 格式（默认 false，向后兼容）
+     * @param appendMode 是否在已有库上追加（仅单文件格式支持；目录格式由导出阶段合并）
+     * @param updateMode 是否请求更新模式（替换已有封装；当前所有格式均不支持）
      * @param libraryDescription 库描述
      * @param libraryKeywords 库关键词
      * @param useAbsolutePaths 3D模型路径是否使用绝对路径（默认 false，使用相对路径）
@@ -82,6 +84,8 @@ public:
                                 const QString& filePath,
                                 bool preferWrl = true,
                                 bool exportStep = false,
+                                bool appendMode = false,
+                                bool updateMode = false,
                                 const QString& libraryDescription = QString(),
                                 const QString& libraryKeywords = QString(),
                                 bool useAbsolutePaths = false,

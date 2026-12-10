@@ -38,6 +38,8 @@ public:
      * @param filePath Horizon Pool 根目录。
      * @param preferWrl 兼容通用接口的参数；Horizon 按 IR 中实际可用模型格式写入。
      * @param exportStep 是否写入 IR 中的 STEP 数据。
+     * @param appendMode 是否在已有库上追加（仅单文件格式支持；目录格式由导出阶段合并）
+     * @param updateMode 是否请求更新模式（替换已有封装；当前所有格式均不支持）
      * @param libraryDescription 兼容通用接口的库描述参数，Horizon 当前不单独序列化。
      * @param libraryKeywords 兼容通用接口的关键词参数，Horizon 当前不单独序列化。
      * @param useAbsolutePaths 兼容通用接口的路径模式参数；Horizon 使用 Pool 内部相对文件名。
@@ -48,6 +50,8 @@ public:
                                 const QString& filePath,
                                 bool preferWrl = true,
                                 bool exportStep = false,
+                                bool appendMode = false,
+                                bool updateMode = false,
                                 const QString& libraryDescription = QString(),
                                 const QString& libraryKeywords = QString(),
                                 bool useAbsolutePaths = false,

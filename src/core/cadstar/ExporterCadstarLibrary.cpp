@@ -369,11 +369,17 @@ bool ExporterCadstarLibrary::exportFootprintLibrary(const QList<IR::FootprintCom
                                                     const QString& filePath,
                                                     bool,
                                                     bool,
+                                                    bool appendMode,
+                                                    bool updateMode,
                                                     const QString& libraryDescription,
                                                     const QString&,
                                                     bool,
                                                     const QString&) {
     m_diagnostics.clear();
+    if (appendMode || updateMode) {
+        m_diagnostics.append(QStringLiteral("CADSTAR ASCII 库当前只支持完整重写，不支持追加或更新模式"));
+        return false;
+    }
     Q_UNUSED(libName);
     if (footprints.isEmpty()) {
         m_diagnostics.append(QStringLiteral("CADSTAR: 没有可导出的封装"));

@@ -31,6 +31,19 @@ public:
     int getOrAdd(const QString& fontName, int fontSize, bool bold = false, bool italic = false, bool underline = false);
 
     /**
+     * @brief 按原样追加一条字体记录并返回其 1-based ID，不做去重。
+     * @details 追加合并既有库时使用：既有字体表必须逐条原样保留（包括重复项），
+     *          否则既有组件记录引用的 FontID 可能越界或错位。
+     * @param fontName 字体名称
+     * @param fontSize 字体大小（磅）
+     * @param bold 是否加粗
+     * @param italic 是否倾斜
+     * @param underline 是否带下划线
+     * @return 字体表中的 1-based ID
+     */
+    int addEntry(const QString& fontName, int fontSize, bool bold = false, bool italic = false, bool underline = false);
+
+    /**
      * @brief 预注册组件中所有文本图元使用的字体。
      * @param components 待读取字体信息的组件列表
      */

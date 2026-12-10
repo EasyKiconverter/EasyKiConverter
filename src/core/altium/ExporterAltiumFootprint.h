@@ -54,6 +54,8 @@ public:
      * @param filePath 输出文件路径。
      * @param preferWrl 是否优先使用 WRL 模型。
      * @param exportStep 是否导出 STEP 模型。
+     * @param appendMode 是否在已有库上追加（仅单文件格式支持；目录格式由导出阶段合并）
+     * @param updateMode 是否请求更新模式（替换已有封装；当前所有格式均不支持）
      * @param libraryDescription 库描述。
      * @param libraryKeywords 库关键词。
      * @param useAbsolutePaths 是否使用绝对模型路径。
@@ -65,6 +67,8 @@ public:
                                 const QString& filePath,
                                 bool preferWrl = true,
                                 bool exportStep = false,
+                                bool appendMode = false,
+                                bool updateMode = false,
                                 const QString& libraryDescription = QString(),
                                 const QString& libraryKeywords = QString(),
                                 bool useAbsolutePaths = false,
