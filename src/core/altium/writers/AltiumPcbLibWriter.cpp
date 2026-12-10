@@ -227,6 +227,7 @@ bool AltiumPcbLibWriter::writeAppending(const QString& filePath, const QList<Alt
     const QStringList newKeys = AltiumWriterUtils::makeUniqueSectionKeys(newNames, rootStorageOrder);
 
     // 新封装镜像源库唯一标识嵌套存储的拼写（真实库使用大写 ID）。
+    // 拼写取自第一个命中既有封装的嵌套存储；源库拼写混杂或缺失时沿用默认拼写。
     QString uidStorageName = QStringLiteral("UniqueIdPrimitiveInformation");
     for (const QString& path : sourcePaths) {
         const int firstSlash = path.indexOf(QLatin1Char('/'));
@@ -275,6 +276,8 @@ bool AltiumPcbLibWriter::writeAppending(const QString& filePath, const QList<Alt
             newModels.append(model);
     }
     // 新模型编号自既有基线延续，避免与既有编号流冲突。
+    // 基线以 Header 计数与最大编号流两者取大；异常库（Header 缺失或流名非数字）
+    // 下基线可能偏低，但既有流已按原始字节复制且读取端以流为准解析。
     const int modelNumberBase = qMax<int>(static_cast<int>(existingModelCount), maxModelNumber + 1);
 
     if (!skippedNames.isEmpty()) {
@@ -292,6 +295,10 @@ bool AltiumPcbLibWriter::writeAppending(const QString& filePath, const QList<Alt
         return false;
     }
     QSet<QString> createdStorages;
+
+    // 说明：本函数内对 ole.writeStream 的直接调用不逐一检查返回值，写入失败会记录在
+    // OLE 文档错误中，由保存前的 hasError 检查统一兜底；合并与复制辅助函数内部仍
+    // 逐项检查以便尽早失败。此间任何显式失败路径都发生在写入目标文件之前。
 
     // FileHeader 逐字节复制（含版本尾部记录与库标识）。
     QByteArray fileHeader;
@@ -431,8 +438,9 @@ bool AltiumPcbLibWriter::writeAppending(const QString& filePath, const QList<Alt
  * @param componentsToAdd 待追加的封装列表
  * @param newKeys 新封装的存储键列表
  * @return 写入成功时返回 true
- * @details 既有条目按原始块字节保留；键与名称不同的新映射按 StringBlock 编码追加
- *          （与 Altium 自身写入的编码一致）；无既有流且无新映射时不写流。
+ * @details 既有条目按原始块字节保留；键与名称不同的新映射按 Altium 的既有编码追加
+ *          （名称为带终止字节的 Pascal 块，键为字符串块，与全新写入路径一致）；
+ *          无既有流且无新映射时不写流。
  */
 bool AltiumPcbLibWriter::writeMergedSectionKeys(OLECompoundWriter& ole,
                                                 const OLECompoundReader& source,
@@ -491,7 +499,7 @@ bool AltiumPcbLibWriter::writeMergedSectionKeys(OLECompoundWriter& ole,
     writer.writeUInt32(existingCount + static_cast<quint32>(newMappings.size()));
     writer.writeBytes(existingEntries);
     for (const auto& mapping : newMappings) {
-        writer.writeStringBlock(mapping.first);
+        writer.writePascalString(mapping.first);
         writer.writeStringBlock(mapping.second);
     }
     if (!ole.writeStream(QStringLiteral("SectionKeys"), data)) {

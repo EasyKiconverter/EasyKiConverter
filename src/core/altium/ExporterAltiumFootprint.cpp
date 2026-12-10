@@ -175,6 +175,13 @@ bool ExporterAltiumFootprint::exportFootprintLibrary(const QList<IR::FootprintCo
         // 追加模式：在既有库上合并新封装，既有封装保持原始字节。
         ok = m_writer.writeAppending(filePath, components);
     } else {
+        if (appendMode && !targetExists) {
+            // 目标库不存在时追加请求退化为全新创建（例如既有库在复制前已被移除）。
+            const QString diagnostic =
+                QStringLiteral("Altium PcbLib 目标库不存在，追加请求退化为全新创建: %1").arg(filePath);
+            m_diagnostics.append(diagnostic);
+            qWarning() << "ExporterAltiumFootprint:" << diagnostic;
+        }
         ok = m_writer.write(components, filePath, libName);
     }
     m_diagnostics.append(m_writer.diagnostics());

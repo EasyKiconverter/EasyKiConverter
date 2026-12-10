@@ -8545,6 +8545,54 @@ private slots:
     }
 
     /**
+     * @brief 验证向全新写入器生成的库追加时 SectionKeys 按同一编码合并
+     * @details 全新写入路径以带终止字节的 Pascal 块记录名称、字符串块记录存储键；
+     *          追加后既有条目保持原始字节，新映射采用相同编码，读取端可解析全部映射。
+     */
+    void appendMergesSectionKeysWrittenByFreshWriter() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // path：测试使用的 PcbLib 路径。
+        const QString path = QDir(tempDir.path()).filePath(QStringLiteral("fresh-keys.PcbLib"));
+
+        // base：名称含空格、存储键与名称不同的既有封装。
+        AltiumPcbComponent base = makeSimpleAppendPcbComponent(QStringLiteral("FP ONE"));
+        // writer：负责生成测试输出的写入器实例。
+        AltiumPcbLibWriter writer;
+        QVERIFY(writer.write({base}, path, QStringLiteral("fresh-keys")));
+
+        // beforeOle：追加前的 OLE 读取器，用于提取 SectionKeys 原始字节。
+        OLECompoundReader beforeOle;
+        QVERIFY2(beforeOle.open(path), qPrintable(beforeOle.errorString()));
+        QByteArray beforeKeys;
+        QVERIFY2(beforeOle.readStream(QStringLiteral("SectionKeys"), &beforeKeys),
+                 qPrintable(QStringLiteral("SectionKeys 流缺失")));
+
+        // appended：名称同样需要显式映射的新封装。
+        QVERIFY(writer.writeAppending(path, {makeSimpleAppendPcbComponent(QStringLiteral("FP TWO"))}));
+
+        // afterOle：追加后的 OLE 读取器。
+        OLECompoundReader afterOle;
+        QVERIFY2(afterOle.open(path), qPrintable(afterOle.errorString()));
+        QByteArray afterKeys;
+        QVERIFY(afterOle.readStream(QStringLiteral("SectionKeys"), &afterKeys));
+        // 既有条目字节原样保留：跳过计数头后，新流以旧条目字节开头。
+        QVERIFY(afterKeys.mid(4).startsWith(beforeKeys.mid(4)));
+
+        // reader：合并后的库读取器，验证全部名称到存储键的映射可解析。
+        AltiumPcbLibReader reader;
+        QVERIFY2(reader.open(path), qPrintable(reader.errorString()));
+        // components：测试使用的缓存或元器件对象。
+        const auto components = reader.components();
+        QCOMPARE(components.size(), 2);
+        QCOMPARE(components.at(0).name, QStringLiteral("FP ONE"));
+        QCOMPARE(components.at(0).sectionKey, QStringLiteral("FP_ONE"));
+        QCOMPARE(components.at(1).name, QStringLiteral("FP TWO"));
+        QCOMPARE(components.at(1).sectionKey, QStringLiteral("FP_TWO"));
+    }
+
+    /**
      * @brief 验证 Altium 封装导出器在追加模式下合并新封装并保留既有封装原始字节
      */
     void exportFootprintLibraryAppendModeMergesIntoExistingLibrary() {
