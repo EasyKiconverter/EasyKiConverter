@@ -200,6 +200,14 @@ QString CommandLineParser::language() const {
 }
 
 /**
+ * @brief 判断用户是否显式设置语言选项。
+ * @return 指定 --language 时返回 true。
+ */
+bool CommandLineParser::isLanguageSet() const {
+    return m_parser.isSet(m_languageOption);
+}
+
+/**
  * @brief 返回规范化后的主题名称。
  */
 QString CommandLineParser::theme() const {

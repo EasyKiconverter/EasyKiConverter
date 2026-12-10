@@ -116,7 +116,10 @@ void applyCacheConfiguration(const EasyKiConverter::CommandLineParser& parser) {
         diskCacheLimitMB = parser.diskCacheLimitMB();
     }
 
-    cacheService->setCacheDir(cacheDir);
+    // 服务构造时已检查默认目录；仅在目标目录不同或初始化失败时重新设置。
+    if (cacheService->cacheDir().isEmpty() || QDir::cleanPath(cacheService->cacheDir()) != QDir::cleanPath(cacheDir)) {
+        cacheService->setCacheDir(cacheDir);
+    }
     cacheService->setDiskCacheLimit(diskCacheLimitMB);
 }
 
@@ -734,13 +737,13 @@ int main(int argc, char* argv[]) {
     }
 
     // 处理命令行参数 - 语言设置
-    if (!cmdParser.language().isEmpty()) {
+    if (cmdParser.isLanguageSet()) {
         // 语言管理器实例。
         auto* langManager = EasyKiConverter::LanguageManager::instance();
         // 当前语言。
         QString lang = cmdParser.language();
         if (lang == "zh_CN" || lang == "en") {
-            langManager->setLanguage(lang);
+            langManager->setLanguage(lang, /*force=*/true);
             qDebug() << "通过命令行设置语言为:" << lang;
         } else {
             qWarning() << "无效的语言设置:" << lang << "，支持的选项: zh_CN, en";
