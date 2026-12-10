@@ -538,6 +538,29 @@ AltiumSchComponent makeSimpleAppendComponent(const QString& name) {
     return component;
 }
 
+/**
+ * @brief 构造通过写入器输入校验的最小 PcbLib 封装（追加写入测试用）
+ * @param name 封装名称
+ * @return 无图元的最小封装
+ */
+AltiumPcbComponent makeSimpleAppendPcbComponent(const QString& name) {
+    AltiumPcbComponent component;
+    component.name = name;
+    return component;
+}
+
+/**
+ * @brief 读取文件全部字节（测试断言用）
+ * @param path 文件路径
+ * @return 文件内容；读取失败时为空
+ */
+QByteArray readFileBytes(const QString& path) {
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return QByteArray();
+    return file.readAll();
+}
+
 }  // namespace
 
 /**
@@ -8055,6 +8078,470 @@ private slots:
             QCOMPARE(components.at(i).name, names.at(i));
             QCOMPARE(components.at(i).sectionKey, keys.at(i));
         }
+    }
+
+    /**
+     * @brief 构造追加合并测试用的真实风格 PcbLib 源库
+     * @param path 输出文件路径
+     * @param catalogNames 目录中的封装名称列表
+     * @param storageKeys 封装存储键列表；为空时使用 catalogNames
+     * @param withNestedStorages 是否写入嵌套 PrimitiveGuids 与大写 UniqueIDPrimitiveInformation
+     * @param withModels 是否写入两个内嵌 3D 模型
+     * @param sectionKeyRefs SectionKeys 名称到键映射；为空时不写该流
+     * @param withOrphan 是否写入目录之外的孤儿存储 MANUAL_EDIT
+     * @return 构造成功时返回 true
+     */
+    bool createAppendFixturePcbLib(const QString& path,
+                                   const QStringList& catalogNames,
+                                   const QStringList& storageKeys,
+                                   bool withNestedStorages,
+                                   bool withModels,
+                                   const QVector<QPair<QString, QString>>& sectionKeyRefs,
+                                   bool withOrphan) {
+        // keys：实际使用的存储键列表。
+        const QStringList keys = storageKeys.isEmpty() ? catalogNames : storageKeys;
+        // writer：负责构造测试用 OLE 容器。
+        OLECompoundWriter writer;
+        if (!writer.create())
+            return false;
+
+        // fileHeader：版本前缀加 Altium 尾部记录（版本浮点数与库标识）。
+        QByteArray fileHeader;
+        AltiumBinaryWriter fileHeaderWriter(fileHeader);
+        // version：格式版本字符串。
+        const QByteArray version = QByteArrayLiteral("PCB 6.0 Binary Library File");
+        fileHeaderWriter.writeInt32(version.size());
+        fileHeaderWriter.writePascalShortString(QString::fromLatin1(version));
+        fileHeaderWriter.writeDouble(5.01);
+        fileHeaderWriter.writeInt32(8);
+        fileHeaderWriter.writeUInt8(8);
+        fileHeaderWriter.writeBytes(QByteArrayLiteral("TESTID01"));
+        if (!writer.writeStream(QStringLiteral("FileHeader"), fileHeader))
+            return false;
+
+        // sectionKeyData：名称与键均为纯字符串块的真实编码。
+        if (!sectionKeyRefs.isEmpty()) {
+            QByteArray sectionKeyData;
+            AltiumBinaryWriter sectionKeyWriter(sectionKeyData);
+            sectionKeyWriter.writeUInt32(static_cast<quint32>(sectionKeyRefs.size()));
+            for (const auto& ref : sectionKeyRefs) {
+                sectionKeyWriter.writeStringBlock(ref.first);
+                sectionKeyWriter.writeStringBlock(ref.second);
+            }
+            if (!writer.writeStream(QStringLiteral("SectionKeys"), sectionKeyData))
+                return false;
+        }
+
+        // libraryHeader：库 Header 流。
+        if (!writer.addStorage(QStringLiteral("Library")))
+            return false;
+        QByteArray libraryHeader;
+        AltiumBinaryWriter libraryHeaderWriter(libraryHeader);
+        libraryHeaderWriter.writeUInt32(1);
+        if (!writer.writeStream(QStringLiteral("Library"), QStringLiteral("Header"), libraryHeader))
+            return false;
+
+        // libraryData：参数块加封装目录。
+        QByteArray libraryData;
+        AltiumBinaryWriter libraryWriter(libraryData);
+        libraryWriter.beginBlock();
+        libraryWriter.writeBytes(QByteArrayLiteral("|FILENAME=fixture|KIND=Protel_Advanced_PCB_Library"));
+        libraryWriter.endBlock();
+        libraryWriter.writeUInt32(static_cast<quint32>(catalogNames.size()));
+        for (const QString& name : catalogNames)
+            libraryWriter.writeStringBlock(name);
+        if (!writer.writeStream(QStringLiteral("Library"), QStringLiteral("Data"), libraryData))
+            return false;
+
+        // embeddedFonts：嵌入字体流，合并时原样保留。
+        if (!writer.writeStream(
+                QStringLiteral("Library"), QStringLiteral("EmbeddedFonts"), QByteArrayLiteral("font-blob")))
+            return false;
+
+        // modelsStorage：两个既有内嵌模型（编号流 0 和 1）。
+        if (withModels) {
+            if (!writer.addStorage(QStringLiteral("Library"), QStringLiteral("Models")))
+                return false;
+            QByteArray modelsHeader;
+            AltiumBinaryWriter modelsHeaderWriter(modelsHeader);
+            modelsHeaderWriter.writeUInt32(2);
+            if (!writer.writeStream(QStringLiteral("Library/Models"), QStringLiteral("Header"), modelsHeader))
+                return false;
+            QByteArray modelsData;
+            AltiumBinaryWriter modelsWriter(modelsData);
+            for (int i = 0; i < 2; ++i) {
+                QByteArray metadata = QByteArray("EMBED=TRUE|ID=EXISTING-") + QByteArray::number(i);
+                metadata.append('\0');
+                modelsWriter.writeInt32(metadata.size());
+                modelsWriter.writeBytes(metadata);
+            }
+            if (!writer.writeStream(QStringLiteral("Library/Models"), QStringLiteral("Data"), modelsData))
+                return false;
+            for (int i = 0; i < 2; ++i) {
+                // stepExisting：既有模型的压缩 STEP 数据。
+                const QByteArray stepExisting = QByteArray("step-existing-") + QByteArray::number(i);
+                if (!writer.writeStream(
+                        QStringLiteral("Library/Models"), QString::number(i), qCompress(stepExisting, 6).mid(4)))
+                    return false;
+            }
+        }
+
+        // footprintStorages：核心四条流与可选嵌套存储。
+        for (int i = 0; i < keys.size(); ++i) {
+            const QString& key = keys.at(i);
+            if (!writer.addStorage(key))
+                return false;
+            QByteArray footprintHeader;
+            AltiumBinaryWriter footprintHeaderWriter(footprintHeader);
+            footprintHeaderWriter.writeUInt32(1);
+            if (!writer.writeStream(key, QStringLiteral("Header"), footprintHeader) ||
+                !writer.writeStream(key, QStringLiteral("Parameters"), QByteArrayLiteral("params-blob")) ||
+                !writer.writeStream(key, QStringLiteral("WideStrings"), QByteArrayLiteral("wide-blob")) ||
+                !writer.writeStream(key, QStringLiteral("Data"), QByteArrayLiteral("existing-footprint-data")))
+                return false;
+            if (withNestedStorages) {
+                if (!writer.addStorage(key, QStringLiteral("PrimitiveGuids")) ||
+                    !writer.addStorage(key, QStringLiteral("UniqueIDPrimitiveInformation")))
+                    return false;
+                if (!writer.writeStream(key + QStringLiteral("/PrimitiveGuids"),
+                                        QStringLiteral("Header"),
+                                        QByteArrayLiteral("guid-hdr")) ||
+                    !writer.writeStream(key + QStringLiteral("/PrimitiveGuids"),
+                                        QStringLiteral("Data"),
+                                        QByteArrayLiteral("guid-data")) ||
+                    !writer.writeStream(key + QStringLiteral("/UniqueIDPrimitiveInformation"),
+                                        QStringLiteral("Header"),
+                                        QByteArrayLiteral("uid-hdr")) ||
+                    !writer.writeStream(key + QStringLiteral("/UniqueIDPrimitiveInformation"),
+                                        QStringLiteral("Data"),
+                                        QByteArrayLiteral("uid-data")))
+                    return false;
+            }
+        }
+
+        // fileVersionInfo：系统存储，合并时原样保留。
+        if (!writer.addStorage(QStringLiteral("FileVersionInfo")) ||
+            !writer.writeStream(
+                QStringLiteral("FileVersionInfo"), QStringLiteral("Header"), QByteArrayLiteral("fvi-hdr")) ||
+            !writer.writeStream(
+                QStringLiteral("FileVersionInfo"), QStringLiteral("Data"), QByteArrayLiteral("fvi-data")))
+            return false;
+
+        // orphanStorage：目录之外的根存储，模拟手工添加。
+        if (withOrphan &&
+            (!writer.addStorage(QStringLiteral("MANUAL_EDIT")) ||
+             !writer.writeStream(
+                 QStringLiteral("MANUAL_EDIT"), QStringLiteral("Data"), QByteArrayLiteral("manual-data"))))
+            return false;
+        return writer.saveToFile(path);
+    }
+
+    /**
+     * @brief 验证 PcbLib 追加逐字节保留既有封装流、文件头与 Library 资源，并扩展目录
+     */
+    void appendPreservesExistingStreamsAndExtendsCatalog() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // path：测试使用的 PcbLib 路径。
+        const QString path = QDir(tempDir.path()).filePath(QStringLiteral("preserve.PcbLib"));
+        QVERIFY(createAppendFixturePcbLib(
+            path, {QStringLiteral("OLD1"), QStringLiteral("OLD2")}, {}, true, true, {}, false));
+
+        // beforeReader：合并前的 OLE 读取器。
+        OLECompoundReader beforeReader;
+        QVERIFY2(beforeReader.open(path), qPrintable(beforeReader.errorString()));
+        QMap<QString, QByteArray> beforeStreams;  // 合并前全部流的原始字节。
+        for (const QString& streamPath : beforeReader.streamPaths()) {
+            QByteArray data;
+            QVERIFY2(beforeReader.readStream(streamPath, &data), qPrintable(streamPath));
+            beforeStreams.insert(streamPath, data);
+        }
+        QVERIFY(beforeStreams.contains(QStringLiteral("OLD1/UniqueIDPrimitiveInformation/Data")));
+
+        // writer：负责追加合并的写入器。
+        AltiumPcbLibWriter writer;
+        QVERIFY(writer.writeAppending(path, {makeSimpleAppendPcbComponent(QStringLiteral("NEW1"))}));
+
+        // afterReader：合并后的 OLE 读取器。
+        OLECompoundReader afterReader;
+        QVERIFY2(afterReader.open(path), qPrintable(afterReader.errorString()));
+        // 除 Library/Data（目录扩展属合法变更）外，全部既有流字节一致。
+        for (auto it = beforeStreams.constBegin(); it != beforeStreams.constEnd(); ++it) {
+            if (it.key() == QLatin1String("Library/Data"))
+                continue;
+            QByteArray afterData;
+            QVERIFY2(afterReader.readStream(it.key(), &afterData), qPrintable(it.key()));
+            QCOMPARE(afterData, it.value());
+        }
+
+        // afterLibraryData：合并后的库目录流。
+        QByteArray afterLibraryData;
+        QVERIFY(afterReader.readStream(QStringLiteral("Library/Data"), &afterLibraryData));
+        // beforeLibraryData：合并前的库目录流。
+        const QByteArray beforeLibraryData = beforeStreams.value(QStringLiteral("Library/Data"));
+        AltiumBinaryReader beforeLibraryReader(beforeLibraryData);
+        QByteArray metadata;
+        QVERIFY(beforeLibraryReader.readBlock(&metadata));
+        quint32 beforeCount = 0;
+        QVERIFY(beforeLibraryReader.readUInt32(&beforeCount));
+        const int beforeNamesOffset = beforeLibraryData.size() - beforeLibraryReader.remaining();
+        QCOMPARE(beforeCount, quint32(2));
+        // 参数块字节一致，既有目录名称原样保留，计数与新名称扩展。
+        AltiumBinaryReader afterLibraryReader(afterLibraryData);
+        QByteArray afterMetadata;
+        QVERIFY(afterLibraryReader.readBlock(&afterMetadata));
+        QCOMPARE(afterMetadata, metadata);
+        quint32 afterCount = 0;
+        QVERIFY(afterLibraryReader.readUInt32(&afterCount));
+        QCOMPARE(afterCount, quint32(3));
+        const int afterNamesOffset = afterLibraryData.size() - afterLibraryReader.remaining();
+        QVERIFY(afterLibraryData.mid(afterNamesOffset).startsWith(beforeLibraryData.mid(beforeNamesOffset)));
+        QVERIFY(afterLibraryData.endsWith(QByteArrayLiteral("NEW1")));
+
+        // reader：合并后的库读取器。
+        AltiumPcbLibReader reader;
+        QVERIFY2(reader.open(path), qPrintable(reader.errorString()));
+        // components：测试使用的缓存或元器件对象。
+        const auto components = reader.components();
+        QCOMPARE(components.size(), 3);
+        QCOMPARE(components.at(2).name, QStringLiteral("NEW1"));
+        QByteArray newData;
+        QVERIFY(reader.readFootprintStream(QStringLiteral("NEW1"), QStringLiteral("Data"), &newData));
+        // 新封装镜像源库的大写唯一标识嵌套存储拼写。
+        QVERIFY(afterReader.containsStream(QStringLiteral("NEW1/UniqueIDPrimitiveInformation/Data")));
+        QVERIFY(!afterReader.containsStream(QStringLiteral("NEW1/UniqueIdPrimitiveInformation/Data")));
+    }
+
+    /**
+     * @brief 验证 PcbLib 追加按大小写不敏感跳过同名封装且全部存在时不重写文件
+     */
+    void appendSkipsExistingNamesCaseInsensitivelyWithoutRewrite() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // path：测试使用的 PcbLib 路径。
+        const QString path = QDir(tempDir.path()).filePath(QStringLiteral("skip.PcbLib"));
+        QVERIFY(createAppendFixturePcbLib(path, {QStringLiteral("Alpha")}, {}, false, false, {}, false));
+        // beforeBytes：合并前的文件字节。
+        const QByteArray beforeBytes = readFileBytes(path);
+
+        // writer：负责追加合并的写入器。
+        AltiumPcbLibWriter writer;
+        QVERIFY(writer.writeAppending(path,
+                                      {makeSimpleAppendPcbComponent(QStringLiteral("alpha")),
+                                       makeSimpleAppendPcbComponent(QStringLiteral("ALPHA"))}));
+        QCOMPARE(readFileBytes(path), beforeBytes);
+        QVERIFY(writer.diagnostics().join(QStringLiteral("; ")).contains(QStringLiteral("文件未修改")));
+
+        // emptyWriter：空列表追加写入器。
+        AltiumPcbLibWriter emptyWriter;
+        QVERIFY(emptyWriter.writeAppending(path, {}));
+        QCOMPARE(readFileBytes(path), beforeBytes);
+    }
+
+    /**
+     * @brief 验证 PcbLib 追加拒绝不存在的目标文件
+     */
+    void appendPcbLibRejectsMissingTargetFile() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // path：测试使用的 PcbLib 路径。
+        const QString path = QDir(tempDir.path()).filePath(QStringLiteral("missing.PcbLib"));
+        // writer：负责追加合并的写入器。
+        AltiumPcbLibWriter writer;
+        QVERIFY(!writer.writeAppending(path, {makeSimpleAppendPcbComponent(QStringLiteral("X"))}));
+        QVERIFY(writer.diagnostics().join(QStringLiteral("; ")).contains(QStringLiteral("目标文件不存在")));
+        QVERIFY(!QFile::exists(path));
+    }
+
+    /**
+     * @brief 验证 PcbLib 追加在目标库损坏时失败且不修改文件
+     */
+    void appendFailsafeOnCorruptLibrary() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // path：测试使用的 PcbLib 路径。
+        const QString path = QDir(tempDir.path()).filePath(QStringLiteral("corrupt.PcbLib"));
+        QFile corruptFile(path);
+        QVERIFY(corruptFile.open(QIODevice::WriteOnly));
+        corruptFile.write(QByteArrayLiteral("this-is-not-a-library"));
+        corruptFile.close();
+        // beforeBytes：损坏前的文件字节。
+        const QByteArray beforeBytes = readFileBytes(path);
+
+        // writer：负责追加合并的写入器。
+        AltiumPcbLibWriter writer;
+        QVERIFY(!writer.writeAppending(path, {makeSimpleAppendPcbComponent(QStringLiteral("X"))}));
+        QCOMPARE(readFileBytes(path), beforeBytes);
+    }
+
+    /**
+     * @brief 验证 PcbLib 追加合并 SectionKeys：既有条目字节保留，新映射追加
+     */
+    void appendMergesSectionKeysPreservingExistingEntries() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // path：测试使用的 PcbLib 路径。
+        const QString path = QDir(tempDir.path()).filePath(QStringLiteral("section-keys-merge.PcbLib"));
+        QVERIFY(createAppendFixturePcbLib(path,
+                                          {QStringLiteral("A/B"), QStringLiteral("FP1")},
+                                          {QStringLiteral("A_B"), QStringLiteral("FP1")},
+                                          false,
+                                          false,
+                                          {{QStringLiteral("A/B"), QStringLiteral("A_B")}},
+                                          false));
+
+        // sourceReader：源库读取器，验证映射可解析。
+        AltiumPcbLibReader sourceReader;
+        QVERIFY2(sourceReader.open(path), qPrintable(sourceReader.errorString()));
+        QCOMPARE(sourceReader.components().at(0).sectionKey, QStringLiteral("A_B"));
+        // beforeSectionKeys：源库 SectionKeys 原始字节。
+        OLECompoundReader beforeReader;
+        QVERIFY2(beforeReader.open(path), qPrintable(beforeReader.errorString()));
+        QByteArray beforeSectionKeys;
+        QVERIFY(beforeReader.readStream(QStringLiteral("SectionKeys"), &beforeSectionKeys));
+
+        // writer：负责追加合并的写入器。
+        AltiumPcbLibWriter writer;
+        QVERIFY(writer.writeAppending(path, {makeSimpleAppendPcbComponent(QStringLiteral("C:D"))}));
+
+        // reader：合并后的库读取器。
+        AltiumPcbLibReader reader;
+        QVERIFY2(reader.open(path), qPrintable(reader.errorString()));
+        // components：测试使用的缓存或元器件对象。
+        const auto components = reader.components();
+        QCOMPARE(components.size(), 3);
+        QCOMPARE(components.at(0).sectionKey, QStringLiteral("A_B"));
+        QCOMPARE(components.at(2).name, QStringLiteral("C:D"));
+        QCOMPARE(components.at(2).sectionKey, QStringLiteral("C_D"));
+
+        // afterReader：合并后的 OLE 读取器。
+        OLECompoundReader afterReader;
+        QVERIFY2(afterReader.open(path), qPrintable(afterReader.errorString()));
+        QVERIFY(afterReader.containsStream(QStringLiteral("C_D/Data")));
+        // SectionKeys：计数扩展且既有条目原始块字节保留。
+        QByteArray afterSectionKeys;
+        QVERIFY(afterReader.readStream(QStringLiteral("SectionKeys"), &afterSectionKeys));
+        AltiumBinaryReader sectionReader(afterSectionKeys);
+        quint32 count = 0;
+        QVERIFY(sectionReader.readUInt32(&count));
+        QCOMPARE(count, quint32(2));
+        QVERIFY(afterSectionKeys.mid(4).startsWith(beforeSectionKeys.mid(4)));
+        QVERIFY(afterSectionKeys.contains(QByteArrayLiteral("C:D")));
+        QVERIFY(afterSectionKeys.contains(QByteArrayLiteral("C_D")));
+    }
+
+    /**
+     * @brief 验证 PcbLib 追加内嵌 3D 模型时编号自既有基线延续
+     */
+    void appendEmbeds3DModelsContinuingExistingNumbering() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // path：测试使用的 PcbLib 路径。
+        const QString path = QDir(tempDir.path()).filePath(QStringLiteral("models-merge.PcbLib"));
+        QVERIFY(createAppendFixturePcbLib(path, {QStringLiteral("MODEL_FP")}, {}, false, true, {}, false));
+
+        // beforeReader：合并前的 OLE 读取器。
+        OLECompoundReader beforeReader;
+        QVERIFY2(beforeReader.open(path), qPrintable(beforeReader.errorString()));
+        QByteArray beforeModelsData;
+        QVERIFY(beforeReader.readStream(QStringLiteral("Library/Models/Data"), &beforeModelsData));
+
+        // component：带一个新 3D 模型的追加封装。
+        AltiumPcbComponent component = makeSimpleAppendPcbComponent(QStringLiteral("MODEL_NEW"));
+        AltiumPcbComponent::Model3D model;
+        model.name = QStringLiteral("NEW_MODEL.STEP");
+        model.stepData = QByteArray("step-new");
+        component.models.append(model);
+
+        // writer：负责追加合并的写入器。
+        AltiumPcbLibWriter writer;
+        QVERIFY(writer.writeAppending(path, {component}));
+
+        // reader：合并后的 OLE 读取器。
+        OLECompoundReader reader;
+        QVERIFY2(reader.open(path), qPrintable(reader.errorString()));
+        // modelsHeader：合并后的模型计数。
+        QByteArray modelsHeader;
+        QVERIFY(reader.readStream(QStringLiteral("Library/Models/Header"), &modelsHeader));
+        AltiumBinaryReader headerReader(modelsHeader);
+        quint32 modelCount = 0;
+        QVERIFY(headerReader.readUInt32(&modelCount));
+        QCOMPARE(modelCount, quint32(3));
+        // modelsData：既有元数据字节保留，新条目追加。
+        QByteArray modelsData;
+        QVERIFY(reader.readStream(QStringLiteral("Library/Models/Data"), &modelsData));
+        QVERIFY(modelsData.startsWith(beforeModelsData));
+        QVERIFY(modelsData.contains(QByteArrayLiteral("NEW_MODEL.STEP")));
+        // 既有编号流字节一致。
+        QByteArray numbered;
+        QVERIFY(reader.readStream(QStringLiteral("Library/Models/0"), &numbered));
+        QCOMPARE(numbered, qCompress(QByteArrayLiteral("step-existing-0"), 6).mid(4));
+        QVERIFY(reader.readStream(QStringLiteral("Library/Models/1"), &numbered));
+        QCOMPARE(numbered, qCompress(QByteArrayLiteral("step-existing-1"), 6).mid(4));
+        // 新模型编号延续为 2，解压后与源数据一致。
+        QByteArray newNumbered;
+        QVERIFY(reader.readStream(QStringLiteral("Library/Models/2"), &newNumbered));
+        QByteArray sizeHeader(4, '\0');
+        const quint32 stepSize = 8;  // "step-new" 的字节数。
+        sizeHeader[0] = static_cast<char>((stepSize >> 24) & 0xff);
+        sizeHeader[1] = static_cast<char>((stepSize >> 16) & 0xff);
+        sizeHeader[2] = static_cast<char>((stepSize >> 8) & 0xff);
+        sizeHeader[3] = static_cast<char>(stepSize & 0xff);
+        QCOMPARE(qUncompress(sizeHeader + newNumbered), QByteArray("step-new"));
+    }
+
+    /**
+     * @brief 验证 PcbLib 追加保留目录之外的孤儿存储
+     */
+    void appendPreservesOrphanStorage() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // path：测试使用的 PcbLib 路径。
+        const QString path = QDir(tempDir.path()).filePath(QStringLiteral("orphan.PcbLib"));
+        QVERIFY(createAppendFixturePcbLib(path, {QStringLiteral("FP1")}, {}, false, false, {}, true));
+
+        // writer：负责追加合并的写入器。
+        AltiumPcbLibWriter writer;
+        QVERIFY(writer.writeAppending(path, {makeSimpleAppendPcbComponent(QStringLiteral("NEW1"))}));
+
+        // reader：合并后的 OLE 读取器。
+        OLECompoundReader reader;
+        QVERIFY2(reader.open(path), qPrintable(reader.errorString()));
+        QByteArray orphanData;
+        QVERIFY(reader.readStream(QStringLiteral("MANUAL_EDIT/Data"), &orphanData));
+        QCOMPARE(orphanData, QByteArrayLiteral("manual-data"));
+    }
+
+    /**
+     * @brief 验证 PcbLib 追加的新封装存储键避开既有键冲突
+     */
+    void appendAvoidsStorageKeyCollisions() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // path：测试使用的 PcbLib 路径。
+        const QString path = QDir(tempDir.path()).filePath(QStringLiteral("key-collision.PcbLib"));
+        QVERIFY(createAppendFixturePcbLib(path, {QStringLiteral("SHORT")}, {}, false, false, {}, false));
+
+        // fresh：名称归一化后与既有存储键冲突的追加封装（尾随空格）。
+        AltiumPcbLibWriter writer;
+        QVERIFY(writer.writeAppending(path, {makeSimpleAppendPcbComponent(QStringLiteral("SHORT "))}));
+
+        // reader：合并后的库读取器。
+        AltiumPcbLibReader reader;
+        QVERIFY2(reader.open(path), qPrintable(reader.errorString()));
+        // components：测试使用的缓存或元器件对象。
+        const auto components = reader.components();
+        QCOMPARE(components.size(), 2);
+        QCOMPARE(components.at(0).sectionKey, QStringLiteral("SHORT"));
+        QVERIFY(components.at(1).sectionKey != QStringLiteral("SHORT"));
     }
 };
 

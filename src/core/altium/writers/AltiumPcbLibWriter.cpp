@@ -2,6 +2,9 @@
 
 #include "AltiumPcbInputValidator.h"
 #include "AltiumPcbPrimitiveWriter.h"
+#include "compound/OLECompoundReader.h"
+#include "readers/AltiumPcbLibReader.h"
+#include "utils/AltiumBinaryReader.h"
 #include "utils/AltiumConstants.h"
 #include "utils/AltiumCoord.h"
 #include "utils/AltiumLayerMap.h"
@@ -9,8 +12,10 @@
 
 #include <QDateTime>
 #include <QDebug>
+#include <QFile>
 #include <QFileInfo>
 #include <QLocale>
+#include <QSet>
 #include <QtEndian>
 
 #include <cmath>
@@ -124,6 +129,462 @@ bool AltiumPcbLibWriter::write(const QList<AltiumPcbComponent>& components,
     bool result = ole.saveToFile(filePath);  // OLE 文件保存结果。
     qDebug() << "AltiumPcbLibWriter::write: saveToFile result:" << result << "filePath:" << filePath;
     return result;
+}
+
+/**
+ * @brief 向既有 PcbLib 库追加封装
+ * @param filePath 既有库文件路径
+ * @param newComponents 待追加的封装列表
+ * @return 写入成功时返回 true
+ * @details 既有封装 Storage、Library 资源与文件级流按原始字节复制，保留手工修改与
+ *          Altium 特有结构（嵌套图元标识存储、嵌入字体、编号 3D 模型等）；同名封装
+ *          （不区分大小写）跳过；新封装按既有编码路径写入，3D 模型编号自既有基线延续。
+ */
+bool AltiumPcbLibWriter::writeAppending(const QString& filePath, const QList<AltiumPcbComponent>& newComponents) {
+    m_diagnostics.clear();
+    if (filePath.trimmed().isEmpty()) {
+        m_diagnostics.append(QStringLiteral("Altium PcbLib 追加写入的输出路径为空，已拒绝"));
+        qWarning() << "AltiumPcbLibWriter: Refusing to append without an output path";
+        return false;
+    }
+    // 追加只面向既有库：目标文件不存在属于调用方错误，显式拒绝而不是静默成功。
+    if (!QFile::exists(filePath)) {
+        m_diagnostics.append(QStringLiteral("Altium PcbLib 追加写入失败，目标文件不存在: %1").arg(filePath));
+        qWarning() << "AltiumPcbLibWriter: Refusing to append to a missing library file:" << filePath;
+        return false;
+    }
+    if (newComponents.isEmpty()) {
+        m_diagnostics.append(QStringLiteral("Altium PcbLib 追加写入的封装列表为空，无需追加"));
+        return true;
+    }
+
+    // 读取既有库：封装目录与全部原始流字节。
+    AltiumPcbLibReader reader;
+    if (!reader.open(filePath)) {
+        m_diagnostics.append(
+            QStringLiteral("Altium PcbLib 追加写入失败，无法读取既有库 %1: %2").arg(filePath, reader.errorString()));
+        qWarning() << "AltiumPcbLibWriter: Failed to read existing library for append:" << reader.errorString();
+        return false;
+    }
+    OLECompoundReader source;
+    if (!source.open(filePath)) {
+        m_diagnostics.append(
+            QStringLiteral("Altium PcbLib 追加写入失败，无法打开 OLE 容器 %1: %2").arg(filePath, source.errorString()));
+        qWarning() << "AltiumPcbLibWriter: Failed to open OLE container for append:" << filePath;
+        return false;
+    }
+    const QVector<AltiumPcbLibReader::ComponentInfo> existingComponents = reader.components();
+    const QStringList sourcePaths = source.streamPaths();
+
+    // 按名称过滤新封装：与既有封装同名（不区分大小写）的跳过，保留手工修改。
+    QSet<QString> existingNamesFolded;
+    for (const auto& existing : existingComponents)
+        existingNamesFolded.insert(existing.name.toCaseFolded());
+    QList<AltiumPcbComponent> componentsToAdd;
+    QStringList skippedNames;
+    for (const AltiumPcbComponent& component : newComponents) {
+        if (existingNamesFolded.contains(component.name.toCaseFolded()))
+            skippedNames.append(component.name);
+        else
+            componentsToAdd.append(component);
+    }
+    if (componentsToAdd.isEmpty()) {
+        m_diagnostics.append(
+            QStringLiteral("Altium PcbLib 追加写入：新增 0 个封装，跳过 %1 个已存在封装（%2），文件未修改")
+                .arg(skippedNames.size())
+                .arg(skippedNames.join(QStringLiteral(", "))));
+        return true;
+    }
+    if (!validateComponents(componentsToAdd, filePath))
+        return false;
+
+    // 根存储首现顺序；目录之外的孤儿存储（含手工添加）原样保留。
+    QStringList rootStorageOrder;
+    QSet<QString> seenRootStorages;
+    for (const QString& path : sourcePaths) {
+        const int slash = path.indexOf(QLatin1Char('/'));
+        if (slash <= 0)
+            continue;
+        const QString storage = path.left(slash);
+        if (!seenRootStorages.contains(storage)) {
+            seenRootStorages.insert(storage);
+            rootStorageOrder.append(storage);
+        }
+    }
+    QSet<QString> footprintKeysFolded;
+    for (const auto& existing : existingComponents)
+        footprintKeysFolded.insert(existing.sectionKey.toCaseFolded());
+    QStringList orphanStorages;
+    for (const QString& storage : rootStorageOrder) {
+        if (storage != QLatin1String("Library") && !footprintKeysFolded.contains(storage.toCaseFolded()))
+            orphanStorages.append(storage);
+    }
+
+    // 新封装存储键避开全部既有根存储。
+    QStringList newNames;
+    for (const AltiumPcbComponent& component : componentsToAdd)
+        newNames.append(component.name);
+    const QStringList newKeys = AltiumWriterUtils::makeUniqueSectionKeys(newNames, rootStorageOrder);
+
+    // 新封装镜像源库唯一标识嵌套存储的拼写（真实库使用大写 ID）。
+    QString uidStorageName = QStringLiteral("UniqueIdPrimitiveInformation");
+    for (const QString& path : sourcePaths) {
+        const int firstSlash = path.indexOf(QLatin1Char('/'));
+        const int secondSlash = path.indexOf(QLatin1Char('/'), firstSlash + 1);
+        if (firstSlash <= 0 || secondSlash <= firstSlash)
+            continue;
+        if (!footprintKeysFolded.contains(path.left(firstSlash).toCaseFolded()))
+            continue;
+        const QString nested = path.mid(firstSlash + 1, secondSlash - firstSlash - 1);
+        if (nested.compare(QStringLiteral("UniqueIdPrimitiveInformation"), Qt::CaseInsensitive) == 0) {
+            uidStorageName = nested;
+            break;
+        }
+    }
+
+    // 既有 3D 模型基线：Header 计数与最大编号流。
+    quint32 existingModelCount = 0;
+    if (source.containsStream(QStringLiteral("Library/Models/Header"))) {
+        QByteArray modelsHeader;
+        if (!source.readStream(QStringLiteral("Library/Models/Header"), &modelsHeader)) {
+            m_diagnostics.append(QStringLiteral("Altium PcbLib 追加写入失败，无法读取 Library/Models/Header"));
+            return false;
+        }
+        AltiumBinaryReader modelsHeaderReader(modelsHeader);
+        if (!modelsHeaderReader.readUInt32(&existingModelCount)) {
+            m_diagnostics.append(QStringLiteral("Altium PcbLib 追加写入失败，Library/Models/Header 无效"));
+            return false;
+        }
+    }
+    int maxModelNumber = -1;
+    const QString modelsPrefix = QStringLiteral("Library/Models/");
+    for (const QString& path : sourcePaths) {
+        if (!path.startsWith(modelsPrefix))
+            continue;
+        const QString leaf = path.mid(modelsPrefix.size());
+        if (leaf.contains(QLatin1Char('/')))
+            continue;
+        bool ok = false;
+        const int number = leaf.toInt(&ok);
+        if (ok && number > maxModelNumber)
+            maxModelNumber = number;
+    }
+    QList<AltiumPcbComponent::Model3D> newModels;
+    for (const AltiumPcbComponent& component : componentsToAdd) {
+        for (const AltiumPcbComponent::Model3D& model : component.models)
+            newModels.append(model);
+    }
+    // 新模型编号自既有基线延续，避免与既有编号流冲突。
+    const int modelNumberBase = qMax<int>(static_cast<int>(existingModelCount), maxModelNumber + 1);
+
+    if (!skippedNames.isEmpty()) {
+        m_diagnostics.append(QStringLiteral("Altium PcbLib 追加写入：新增 %1 个封装，跳过 %2 个已存在封装（%3）")
+                                 .arg(componentsToAdd.size())
+                                 .arg(skippedNames.size())
+                                 .arg(skippedNames.join(QStringLiteral(", "))));
+    }
+
+    m_wideStrings.clear();
+    OLECompoundWriter ole;
+    if (!ole.create()) {
+        m_diagnostics.append(QStringLiteral("Altium PcbLib 追加写入失败，无法创建 OLE 文档: %1").arg(filePath));
+        qWarning() << "AltiumPcbLibWriter: Failed to create OLE document for append:" << filePath;
+        return false;
+    }
+    QSet<QString> createdStorages;
+
+    // FileHeader 逐字节复制（含版本尾部记录与库标识）。
+    QByteArray fileHeader;
+    if (!source.readStream(QStringLiteral("FileHeader"), &fileHeader)) {
+        m_diagnostics.append(QStringLiteral("Altium PcbLib 追加写入失败，无法读取 FileHeader"));
+        return false;
+    }
+    ole.writeStream(QStringLiteral("FileHeader"), fileHeader);
+
+    // 其余文件级流原样复制（SectionKeys 单独走合并路径）。
+    for (const QString& path : sourcePaths) {
+        if (path.contains(QLatin1Char('/')) || path == QLatin1String("FileHeader") ||
+            path == QLatin1String("SectionKeys"))
+            continue;
+        QByteArray data;
+        if (!source.readStream(path, &data)) {
+            m_diagnostics.append(QStringLiteral("Altium PcbLib 追加写入失败，无法读取流 %1").arg(path));
+            return false;
+        }
+        ole.writeStream(path, data);
+    }
+
+    // SectionKeys：既有映射条目按原始块字节保留，新映射追加在后。
+    if (!writeMergedSectionKeys(ole, source, componentsToAdd, newKeys))
+        return false;
+
+    // Library 存储：Data 合并扩展，Models 单独处理，其余子树（含 Header）递归原样复制。
+    if (!ensureStorage(ole, QStringLiteral("Library"), createdStorages))
+        return false;
+
+    // Library/Data：参数块与既有目录字节原样保留，计数与新名称扩展。
+    QByteArray libraryData;
+    if (!source.readStream(QStringLiteral("Library/Data"), &libraryData)) {
+        m_diagnostics.append(QStringLiteral("Altium PcbLib 追加写入失败，无法读取 Library/Data"));
+        return false;
+    }
+    {
+        AltiumBinaryReader libraryReader(libraryData);
+        QByteArray metadata;
+        if (!libraryReader.readBlock(&metadata)) {
+            m_diagnostics.append(QStringLiteral("Altium PcbLib 追加写入失败，Library/Data 参数块无效: %1")
+                                     .arg(libraryReader.errorString()));
+            return false;
+        }
+        quint32 existingCatalogCount = 0;
+        if (!libraryReader.readUInt32(&existingCatalogCount)) {
+            m_diagnostics.append(QStringLiteral("Altium PcbLib 追加写入失败，Library/Data 目录计数无效"));
+            return false;
+        }
+        const int catalogNamesOffset = libraryData.size() - libraryReader.remaining();  // 目录名称区偏移。
+        QByteArray mergedData = libraryData.left(catalogNamesOffset - 4);  // 参数块原始字节。
+        AltiumBinaryWriter mergedWriter(mergedData);
+        mergedWriter.writeUInt32(existingCatalogCount + static_cast<quint32>(newNames.size()));
+        mergedData.append(libraryData.mid(catalogNamesOffset));  // 既有目录名称原样保留。
+        for (const QString& name : newNames)
+            mergedWriter.writeStringBlock(name);
+        ole.writeStream(QStringLiteral("Library"), QStringLiteral("Data"), mergedData);
+    }
+
+    // Library 子树：Data 与 Models 单独处理，其余（嵌入字体、纹理、参考库等）原样复制。
+    if (!copyStorageStreams(ole,
+                            source,
+                            sourcePaths,
+                            QStringLiteral("Library"),
+                            {QStringLiteral("Data"), QStringLiteral("Models")},
+                            createdStorages))
+        return false;
+
+    // Models 存储：无新模型时全部原样复制；有新模型时 Header/Data 扩展、编号流延续。
+    if (newModels.isEmpty()) {
+        if (!copyStorageStreams(ole, source, sourcePaths, QStringLiteral("Library/Models"), {}, createdStorages))
+            return false;
+    } else {
+        if (!ensureStorage(ole, QStringLiteral("Library/Models"), createdStorages))
+            return false;
+        if (!copyStorageStreams(ole,
+                                source,
+                                sourcePaths,
+                                QStringLiteral("Library/Models"),
+                                {QStringLiteral("Header"), QStringLiteral("Data")},
+                                createdStorages))
+            return false;
+        QByteArray modelsHeader;
+        AltiumBinaryWriter modelsHeaderWriter(modelsHeader);
+        modelsHeaderWriter.writeUInt32(existingModelCount + static_cast<quint32>(newModels.size()));
+        ole.writeStream(QStringLiteral("Library/Models"), QStringLiteral("Header"), modelsHeader);
+        QByteArray modelData;
+        if (source.containsStream(QStringLiteral("Library/Models/Data"))) {
+            if (!source.readStream(QStringLiteral("Library/Models/Data"), &modelData)) {
+                m_diagnostics.append(QStringLiteral("Altium PcbLib 追加写入失败，无法读取 Library/Models/Data"));
+                return false;
+            }
+        }
+        for (const AltiumPcbComponent::Model3D& model : newModels)
+            modelData.append(buildModelMetadataEntry(model));
+        ole.writeStream(QStringLiteral("Library/Models"), QStringLiteral("Data"), modelData);
+        for (int i = 0; i < newModels.size(); ++i) {
+            if (!newModels[i].stepData.isEmpty()) {
+                QByteArray compressed = qCompress(newModels[i].stepData, 6);  // STEP 压缩数据。
+                ole.writeStream(
+                    QStringLiteral("Library/Models"), QString::number(modelNumberBase + i), compressed.mid(4));
+            }
+        }
+    }
+
+    // 既有封装 Storage：全部子流（含嵌套图元标识存储）递归按原始字节复制。
+    for (const auto& existing : existingComponents) {
+        if (!copyStorageStreams(ole, source, sourcePaths, existing.sectionKey, {}, createdStorages))
+            return false;
+    }
+
+    // 孤儿存储：目录之外的根存储原样保留。
+    for (const QString& orphan : orphanStorages) {
+        if (!copyStorageStreams(ole, source, sourcePaths, orphan, {}, createdStorages))
+            return false;
+    }
+
+    // 新封装：按既有编码路径写入，唯一标识嵌套存储拼写镜像源库。
+    for (int i = 0; i < componentsToAdd.size(); ++i)
+        writeFootprintStorage(ole, componentsToAdd.at(i), newKeys.at(i), uidStorageName);
+
+    if (ole.hasError()) {
+        m_diagnostics.append(QStringLiteral("Altium PcbLib 追加写入失败，OLE 文档结构错误: %1").arg(ole.errorString()));
+        qWarning() << "AltiumPcbLibWriter: Failed to construct OLE document for append:" << ole.errorString();
+        return false;
+    }
+
+    const bool saved = ole.saveToFile(filePath);  // OLE 文件保存结果。
+    qDebug() << "AltiumPcbLibWriter::writeAppending: saveToFile result:" << saved << "filePath:" << filePath;
+    return saved;
+}
+
+/**
+ * @brief 合并写入 SectionKeys 流
+ * @param ole 目标 OLE 写入器
+ * @param source 源 OLE 读取器
+ * @param componentsToAdd 待追加的封装列表
+ * @param newKeys 新封装的存储键列表
+ * @return 写入成功时返回 true
+ * @details 既有条目按原始块字节保留；键与名称不同的新映射按 StringBlock 编码追加
+ *          （与 Altium 自身写入的编码一致）；无既有流且无新映射时不写流。
+ */
+bool AltiumPcbLibWriter::writeMergedSectionKeys(OLECompoundWriter& ole,
+                                                const OLECompoundReader& source,
+                                                const QList<AltiumPcbComponent>& componentsToAdd,
+                                                const QStringList& newKeys) {
+    QVector<QPair<QString, QString>> newMappings;  // 键与名称不同的新映射。
+    for (int i = 0; i < componentsToAdd.size(); ++i) {
+        if (newKeys.at(i) != componentsToAdd.at(i).name)
+            newMappings.append({componentsToAdd.at(i).name, newKeys.at(i)});
+    }
+
+    // 解析既有条目，逐块记录原始字节。
+    QByteArray existingEntries;  // 既有条目的原始字节（不含计数）。
+    quint32 existingCount = 0;  // 既有条目数量。
+    const bool hasSectionKeys = source.containsStream(QStringLiteral("SectionKeys"));
+    if (hasSectionKeys) {
+        QByteArray sectionKeyData;
+        if (!source.readStream(QStringLiteral("SectionKeys"), &sectionKeyData)) {
+            m_diagnostics.append(QStringLiteral("Altium PcbLib 追加写入失败，无法读取 SectionKeys"));
+            return false;
+        }
+        AltiumBinaryReader sectionReader(sectionKeyData);
+        if (!sectionReader.readUInt32(&existingCount)) {
+            m_diagnostics.append(QStringLiteral("Altium PcbLib 追加写入失败，SectionKeys 计数无效"));
+            return false;
+        }
+        AltiumBinaryWriter entryWriter(existingEntries);
+        for (quint32 i = 0; i < existingCount; ++i) {
+            for (int block = 0; block < 2; ++block) {
+                quint32 blockSize = 0;
+                if (!sectionReader.readUInt32(&blockSize) || blockSize < 1 ||
+                    blockSize > static_cast<quint32>(sectionReader.remaining())) {
+                    m_diagnostics.append(QStringLiteral("Altium PcbLib 追加写入失败，SectionKeys 条目 %1 无效").arg(i));
+                    return false;
+                }
+                QByteArray blockData;
+                if (!sectionReader.readBytes(static_cast<int>(blockSize), &blockData)) {
+                    m_diagnostics.append(QStringLiteral("Altium PcbLib 追加写入失败，SectionKeys 条目 %1 无效").arg(i));
+                    return false;
+                }
+                entryWriter.writeUInt32(blockSize);
+                entryWriter.writeBytes(blockData);
+            }
+        }
+        if (sectionReader.hasError() || sectionReader.remaining() != 0) {
+            m_diagnostics.append(QStringLiteral("Altium PcbLib 追加写入失败，SectionKeys 末尾包含无效数据"));
+            return false;
+        }
+    }
+
+    if (!hasSectionKeys && newMappings.isEmpty())
+        return true;  // 无既有流且无新映射，不写流（与全新写入行为一致）。
+
+    QByteArray data;
+    AltiumBinaryWriter writer(data);
+    writer.writeUInt32(existingCount + static_cast<quint32>(newMappings.size()));
+    writer.writeBytes(existingEntries);
+    for (const auto& mapping : newMappings) {
+        writer.writeStringBlock(mapping.first);
+        writer.writeStringBlock(mapping.second);
+    }
+    if (!ole.writeStream(QStringLiteral("SectionKeys"), data)) {
+        m_diagnostics.append(QStringLiteral("Altium PcbLib 追加写入失败，无法写入 SectionKeys"));
+        return false;
+    }
+    return true;
+}
+
+/**
+ * @brief 递归复制存储下的全部流（原始字节）
+ * @param ole 目标 OLE 写入器
+ * @param source 源 OLE 读取器
+ * @param sourcePaths 源文件全部流路径列表
+ * @param storagePath 源存储路径
+ * @param excludedRelativePaths 排除的相对路径列表（精确匹配或路径前缀）
+ * @param createdStorages 已创建存储路径集合（避免重复创建）
+ * @return 复制成功时返回 true
+ * @details 存储本身仅在出现第一条需要写入的流时创建，避免生成源文件中不存在的空存储。
+ */
+bool AltiumPcbLibWriter::copyStorageStreams(OLECompoundWriter& ole,
+                                            const OLECompoundReader& source,
+                                            const QStringList& sourcePaths,
+                                            const QString& storagePath,
+                                            const QStringList& excludedRelativePaths,
+                                            QSet<QString>& createdStorages) {
+    const QString prefix = storagePath + QLatin1Char('/');
+    for (const QString& path : sourcePaths) {
+        if (!path.startsWith(prefix))
+            continue;
+        const QString relative = path.mid(prefix.size());
+        bool excluded = false;
+        for (const QString& exclusion : excludedRelativePaths) {
+            if (relative == exclusion || relative.startsWith(exclusion + QLatin1Char('/'))) {
+                excluded = true;
+                break;
+            }
+        }
+        if (excluded)
+            continue;
+        QByteArray data;
+        if (!source.readStream(path, &data)) {
+            m_diagnostics.append(
+                QStringLiteral("Altium PcbLib 追加写入失败，无法读取流 %1: %2").arg(path, source.errorString()));
+            return false;
+        }
+        // 拆分存储路径与流名称；中间存储按需逐级创建。
+        const int slash = relative.lastIndexOf(QLatin1Char('/'));
+        QString storageForStream = storagePath;
+        QString streamName = relative;
+        if (slash >= 0) {
+            streamName = relative.mid(slash + 1);
+            storageForStream = storagePath + QLatin1Char('/') + relative.left(slash);
+            if (!ensureStorage(ole, storageForStream, createdStorages))
+                return false;
+        }
+        if (!ensureStorage(ole, storagePath, createdStorages))
+            return false;
+        if (!ole.writeStream(storageForStream, streamName, data)) {
+            m_diagnostics.append(QStringLiteral("Altium PcbLib 追加写入失败，无法写入流 %1").arg(path));
+            return false;
+        }
+    }
+    return true;
+}
+
+/**
+ * @brief 确保存储存在于目标文档（逐级创建父存储）
+ * @param ole 目标 OLE 写入器
+ * @param storagePath 存储路径
+ * @param createdStorages 已创建存储路径集合
+ * @return 创建成功时返回 true
+ */
+bool AltiumPcbLibWriter::ensureStorage(OLECompoundWriter& ole,
+                                       const QString& storagePath,
+                                       QSet<QString>& createdStorages) {
+    if (storagePath.isEmpty() || createdStorages.contains(storagePath))
+        return true;
+    const int slash = storagePath.lastIndexOf(QLatin1Char('/'));
+    bool ok = false;
+    if (slash < 0) {
+        ok = ole.addStorage(storagePath);
+    } else {
+        if (!ensureStorage(ole, storagePath.left(slash), createdStorages))
+            return false;
+        ok = ole.addStorage(storagePath.left(slash), storagePath.mid(slash + 1));
+    }
+    if (!ok) {
+        m_diagnostics.append(QStringLiteral("Altium PcbLib 追加写入失败，无法创建存储 %1").arg(storagePath));
+        return false;
+    }
+    createdStorages.insert(storagePath);
+    return true;
 }
 
 /**
@@ -365,6 +826,42 @@ QString AltiumPcbLibWriter::buildLibraryMetadata(const QString& filePath) const 
 }
 
 /**
+ * @brief 编码单个 3D 模型的 Models/Data 元数据条目
+ * @param model 3D 模型数据
+ * @return i32 长度前缀加元数据文本与终止字节的完整条目
+ * @details 元数据字段以竖线分隔；校验和按 Altium 3D 引擎算法计算（uint32），
+ *          以无符号 32 位十进制写入。
+ */
+QByteArray AltiumPcbLibWriter::buildModelMetadataEntry(const AltiumPcbComponent::Model3D& model) {
+    const auto safeMetadataValue = [](QString value) {  // 清理模型元数据分隔符。
+        value.replace('|', ' ');
+        value.replace('\0', ' ');
+        value.replace('\r', ' ');
+        value.replace('\n', ' ');
+        return value;
+    };
+    const QString id = safeMetadataValue(model.id.isEmpty() ? model.name : model.id);  // 模型标识。
+    const QString checksum = QString::number(AltiumWriterUtils::stepModelChecksum(model.stepData));
+    const QString metadata =
+        QString("EMBED=TRUE|MODELSOURCE=Undefined|ID=%1|ROTX=%2|ROTY=%3|ROTZ=%4|DZ=%5|CHECKSUM=%6|NAME=%7")
+            .arg(id,
+                 QString::number(normalizeFiniteValue(model.rotX, 0.0, QStringLiteral("3D 模型 X 旋转")), 'f', 3),
+                 QString::number(normalizeFiniteValue(model.rotY, 0.0, QStringLiteral("3D 模型 Y 旋转")), 'f', 3),
+                 QString::number(normalizeFiniteValue(model.rotZ, 0.0, QStringLiteral("3D 模型 Z 旋转")), 'f', 3),
+                 QString::number(
+                     AltiumCoord::mmToRaw(normalizeFiniteValue(model.dz, 0.0, QStringLiteral("3D 模型 Z 偏移")))),
+                 checksum,
+                 safeMetadataValue(model.name));
+    QByteArray entry;  // 完整元数据条目。
+    QByteArray encoded = metadata.toLatin1();  // 模型元数据编码结果。
+    encoded.append('\0');
+    AltiumBinaryWriter writer(entry);
+    writer.writeInt32(encoded.size());
+    writer.writeBytes(encoded);
+    return entry;
+}
+
+/**
  * @brief 写入 Models 存储
  * @param ole 目标 OLE 写入器
  * @param components 封装列表
@@ -388,33 +885,8 @@ void AltiumPcbLibWriter::writeModelsStorage(OLECompoundWriter& ole, const QList<
 
     // Data 流（模型元数据）
     QByteArray modelData;  // Models/Data 流数据。
-    AltiumBinaryWriter modelWriter(modelData);  // 模型元数据写入器。
-    const auto safeMetadataValue = [](QString value) {  // 清理模型元数据分隔符。
-        value.replace('|', ' ');
-        value.replace('\0', ' ');
-        value.replace('\r', ' ');
-        value.replace('\n', ' ');
-        return value;
-    };
-    for (const AltiumPcbComponent::Model3D& model : allModels) {
-        const QString id = safeMetadataValue(model.id.isEmpty() ? model.name : model.id);  // 模型标识。
-        // 校验和按 Altium 3D 引擎算法计算（uint32），以无符号 32 位十进制写入。
-        const QString checksum = QString::number(AltiumWriterUtils::stepModelChecksum(model.stepData));
-        const QString metadata =
-            QString("EMBED=TRUE|MODELSOURCE=Undefined|ID=%1|ROTX=%2|ROTY=%3|ROTZ=%4|DZ=%5|CHECKSUM=%6|NAME=%7")
-                .arg(id,
-                     QString::number(normalizeFiniteValue(model.rotX, 0.0, QStringLiteral("3D 模型 X 旋转")), 'f', 3),
-                     QString::number(normalizeFiniteValue(model.rotY, 0.0, QStringLiteral("3D 模型 Y 旋转")), 'f', 3),
-                     QString::number(normalizeFiniteValue(model.rotZ, 0.0, QStringLiteral("3D 模型 Z 旋转")), 'f', 3),
-                     QString::number(
-                         AltiumCoord::mmToRaw(normalizeFiniteValue(model.dz, 0.0, QStringLiteral("3D 模型 Z 偏移")))),
-                     checksum,
-                     safeMetadataValue(model.name));
-        QByteArray encoded = metadata.toLatin1();  // 模型元数据编码结果。
-        encoded.append('\0');
-        modelWriter.writeInt32(encoded.size());
-        modelWriter.writeBytes(encoded);
-    }
+    for (const AltiumPcbComponent::Model3D& model : allModels)
+        modelData.append(buildModelMetadataEntry(model));
     ole.writeStream("Library/Models", "Data", modelData);
 
     // 写入压缩的 STEP 数据（去掉 qCompress 的 4 字节头，Altium 期望原始 zlib 流）。
@@ -432,10 +904,12 @@ void AltiumPcbLibWriter::writeModelsStorage(OLECompoundWriter& ole, const QList<
  * @param ole 目标 OLE 写入器
  * @param component 封装数据
  * @param sectionKey 封装存储节名称
+ * @param uidStorageName 唯一标识嵌套存储名称；追加合并时镜像源库的拼写
  */
 void AltiumPcbLibWriter::writeFootprintStorage(OLECompoundWriter& ole,
                                                const AltiumPcbComponent& component,
-                                               const QString& sectionKey) {
+                                               const QString& sectionKey,
+                                               const QString& uidStorageName) {
     ole.addStorage(sectionKey);
     QString basePath = sectionKey;  // 封装存储根路径。
 
@@ -460,16 +934,17 @@ void AltiumPcbLibWriter::writeFootprintStorage(OLECompoundWriter& ole,
     writeFootprintData(dataData, component);
     ole.writeStream(basePath, "Data", dataData);
 
-    // UniqueIdPrimitiveInformation 流
-    ole.addStorage(basePath, "UniqueIdPrimitiveInformation");
+    // 唯一标识嵌套存储
+    ole.addStorage(basePath, uidStorageName);
+    const QString uidBase = basePath + QLatin1Char('/') + uidStorageName;  // 唯一标识存储路径。
     QByteArray uidHdrData;  // 唯一标识 Header 流数据。
     AltiumBinaryWriter uidHdr(uidHdrData);  // 唯一标识 Header 写入器。
     uidHdr.writeUInt32(static_cast<uint32_t>(countPrimitives(component)));
-    ole.writeStream(basePath + "/UniqueIdPrimitiveInformation", "Header", uidHdrData);
+    ole.writeStream(uidBase, "Header", uidHdrData);
 
     QByteArray uidData;  // 唯一标识 Data 流数据。
     writeUniqueIdPrimitiveInformation(uidData, component);
-    ole.writeStream(basePath + "/UniqueIdPrimitiveInformation", "Data", uidData);
+    ole.writeStream(uidBase, "Data", uidData);
 
     // ExtendedPrimitiveInformation 流（仅当有扩展信息时写入）
     if (!component.extendedPrimitives.isEmpty()) {

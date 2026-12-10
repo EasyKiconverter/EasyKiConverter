@@ -5,6 +5,7 @@
 #include "utils/AltiumBinaryWriter.h"
 
 #include <QList>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 
@@ -12,6 +13,7 @@ namespace EasyKiConverter {
 
 class AltiumPcbPrimitiveWriter;
 class AltiumPcbInputValidator;
+class OLECompoundReader;
 
 /**
  * @brief Altium PcbLib 文件写入器
@@ -30,6 +32,17 @@ public:
     bool write(const QList<AltiumPcbComponent>& components,
                const QString& filePath,
                const QString& libraryName = QString());
+
+    /**
+     * @brief 向既有 PcbLib 库追加封装
+     * @details 既有封装 Storage、Library 资源与 FileHeader 按原始字节复制；
+     *          与既有封装同名（不区分大小写）的条目跳过，保留手工修改；
+     *          目标文件不存在或既有库损坏时返回 false 且不修改目标文件。
+     * @param filePath 既有库文件路径
+     * @param newComponents 待追加的封装列表
+     * @return 写入成功时返回 true；全部同名跳过时不修改文件并返回 true
+     */
+    bool writeAppending(const QString& filePath, const QList<AltiumPcbComponent>& newComponents);
 
     /**
      * @brief 获取最近一次写入产生的非致命诊断
@@ -52,10 +65,27 @@ private:
     void writeModelsStorage(OLECompoundWriter& ole, const QList<AltiumPcbComponent>& components);
 
     // ---- 封装级写入 ----
-    void writeFootprintStorage(OLECompoundWriter& ole, const AltiumPcbComponent& component, const QString& sectionKey);
+    void writeFootprintStorage(OLECompoundWriter& ole,
+                               const AltiumPcbComponent& component,
+                               const QString& sectionKey,
+                               const QString& uidStorageName = QStringLiteral("UniqueIdPrimitiveInformation"));
     void writeFootprintParameters(QByteArray& buffer, const AltiumPcbComponent& component);
     void writeFootprintData(QByteArray& buffer, const AltiumPcbComponent& component);
     void writeWideStrings(QByteArray& buffer, const AltiumPcbComponent& component);
+
+    // ---- 追加合并 ----
+    bool writeMergedSectionKeys(OLECompoundWriter& ole,
+                                const OLECompoundReader& source,
+                                const QList<AltiumPcbComponent>& componentsToAdd,
+                                const QStringList& newKeys);
+    bool copyStorageStreams(OLECompoundWriter& ole,
+                            const OLECompoundReader& source,
+                            const QStringList& sourcePaths,
+                            const QString& storagePath,
+                            const QStringList& excludedRelativePaths,
+                            QSet<QString>& createdStorages);
+    bool ensureStorage(OLECompoundWriter& ole, const QString& storagePath, QSet<QString>& createdStorages);
+    QByteArray buildModelMetadataEntry(const AltiumPcbComponent::Model3D& model);
 
     // ---- 辅助 ----
     void writeCommonPrimitiveHeader(AltiumBinaryWriter& writer, uint8_t layer, uint16_t flags);
