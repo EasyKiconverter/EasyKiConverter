@@ -149,16 +149,21 @@ bool validateGraphicParameters(const QMap<QString, QString>& parameters, int rec
     }
 
     if (recordType == 8 || recordType == 9 || recordType == 11 || recordType == 12) {
-        int radius = 0;  // 主半径。
-        if (!readInt(QStringLiteral("Radius"), true, 0, &radius) || radius <= 0)
+        // 半径与坐标采用相同编码：整数部分+小数部分合成；Altium 实际保存可能
+        // 省略值为 0 的整数部分只留 Radius_Frac（SamacSys 库中的小圆即如此）。
+        qint64 radius = 0;  // 主半径（整数*100000+分数的合成值）。
+        if (!readCoordinate(QStringLiteral("Radius"), &radius) || radius <= 0)
             return failValidation(QStringLiteral("Radius 无效"));
         if (recordType == 8 || recordType == 11) {
-            int secondaryRadius = 0;  // 第二半径。
-            const bool required = recordType == 11;  // 是否必须存在第二半径。
-            if (!readInt(QStringLiteral("SecondaryRadius"), required, 0, &secondaryRadius) ||
-                (foldedParameters.contains(QStringLiteral("SecondaryRadius").toCaseFolded()) && secondaryRadius <= 0)) {
+            const QString secondaryBase = QStringLiteral("SecondaryRadius");  // 第二半径字段基名。
+            const bool hasSecondary =
+                foldedParameters.contains(secondaryBase.toCaseFolded()) ||
+                foldedParameters.contains((secondaryBase + QStringLiteral("_Frac")).toCaseFolded());
+            qint64 secondaryRadius = 0;  // 第二半径（合成值）。
+            if (!readCoordinate(secondaryBase, &secondaryRadius))
                 return failValidation(QStringLiteral("SecondaryRadius 无效"));
-            }
+            if ((recordType == 11 && !hasSecondary) || (hasSecondary && secondaryRadius <= 0))
+                return failValidation(QStringLiteral("SecondaryRadius 无效"));
         }
     }
 
