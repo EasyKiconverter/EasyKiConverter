@@ -5360,6 +5360,124 @@ private slots:
     }
 
     /**
+     * @brief 验证追加合并能解析全大写记录参数键并省略序号的库
+     * @details Altium 实际保存的图元参数键可能为全大写（LOCATIONCOUNT、
+     *          INDEXINSHEET 等），且部分记录（如 RECORD=14）会省略 IndexInSheet；
+     *          读取器必须大小写不敏感地校验，并容忍省略序号的记录占位但不做断言，
+     *          否则追加合并会误拒合法库。
+     */
+    void appendParsesUpperCaseRecordParametersWithOmittedIndexes() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // outputPath：测试使用的 SchLib 路径。
+        const QString outputPath = QDir(tempDir.path()).filePath(QStringLiteral("upper-case-records.SchLib"));
+
+        // ole：构造基础库的 OLE 写入器。
+        OLECompoundWriter ole;
+        QVERIFY(ole.create());
+        // headerData：Altium 风格 FileHeader（混合大小写、无尾部名称块）。
+        QByteArray headerData;
+        AltiumBinaryWriter headerWriter(headerData);
+        QMap<QString, QString> headerParams;
+        headerParams[QStringLiteral("HEADER")] =
+            QStringLiteral("Protel for Windows - Schematic Library Editor Binary File Version 5.0");
+        headerParams[QStringLiteral("Weight")] = QStringLiteral("5");
+        headerParams[QStringLiteral("UniqueID")] = QStringLiteral("UPPER001");
+        headerParams[QStringLiteral("CompCount")] = QStringLiteral("1");
+        headerParams[QStringLiteral("LibRef0")] = QStringLiteral("UPPER_BASE");
+        headerParams[QStringLiteral("CompDescr0")] = QStringLiteral("Base with upper-case record keys");
+        headerParams[QStringLiteral("PartCount0")] = QStringLiteral("2");
+        headerWriter.writeCStringParameterBlock(headerParams);
+        QVERIFY(ole.writeStream(QStringLiteral("FileHeader"), headerData));
+        QVERIFY(ole.addStorage(QStringLiteral("UPPER_BASE")));
+
+        // componentData：全大写参数键的 Data 流；其中第二条 RECORD=14 省略序号。
+        QByteArray componentData;
+        {
+            AltiumBinaryWriter componentWriter(componentData);
+            QMap<QString, QString> params;
+            params[QStringLiteral("RECORD")] = QStringLiteral("1");
+            params[QStringLiteral("LIBREFERENCE")] = QStringLiteral("UPPER_BASE");
+            params[QStringLiteral("OWNERPARTID")] = QStringLiteral("-1");
+            params[QStringLiteral("INDEXINSHEET")] = QStringLiteral("-1");
+            componentWriter.writeCStringParameterBlock(params);
+        }
+        {
+            AltiumBinaryWriter componentWriter(componentData);
+            QMap<QString, QString> params;
+            params[QStringLiteral("RECORD")] = QStringLiteral("6");
+            params[QStringLiteral("ISNOTACCESIBLE")] = QStringLiteral("T");
+            params[QStringLiteral("INDEXINSHEET")] = QStringLiteral("0");
+            params[QStringLiteral("OWNERPARTID")] = QStringLiteral("1");
+            params[QStringLiteral("LINEWIDTH")] = QStringLiteral("1");
+            params[QStringLiteral("COLOR")] = QStringLiteral("0");
+            params[QStringLiteral("LOCATIONCOUNT")] = QStringLiteral("2");
+            params[QStringLiteral("X1")] = QStringLiteral("-10");
+            params[QStringLiteral("Y1")] = QStringLiteral("0");
+            params[QStringLiteral("X2")] = QStringLiteral("-6");
+            params[QStringLiteral("Y2")] = QStringLiteral("0");
+            componentWriter.writeCStringParameterBlock(params);
+        }
+        {
+            AltiumBinaryWriter componentWriter(componentData);
+            QMap<QString, QString> params;
+            params[QStringLiteral("RECORD")] = QStringLiteral("14");
+            params[QStringLiteral("ISNOTACCESIBLE")] = QStringLiteral("T");
+            params[QStringLiteral("OWNERPARTID")] = QStringLiteral("1");
+            componentWriter.writeCStringParameterBlock(params);
+        }
+        {
+            AltiumBinaryWriter componentWriter(componentData);
+            QMap<QString, QString> params;
+            params[QStringLiteral("RECORD")] = QStringLiteral("6");
+            params[QStringLiteral("INDEXINSHEET")] = QStringLiteral("2");
+            params[QStringLiteral("OWNERPARTID")] = QStringLiteral("1");
+            params[QStringLiteral("LOCATIONCOUNT")] = QStringLiteral("2");
+            params[QStringLiteral("X1")] = QStringLiteral("0");
+            params[QStringLiteral("Y1")] = QStringLiteral("0");
+            params[QStringLiteral("X2")] = QStringLiteral("10");
+            params[QStringLiteral("Y2")] = QStringLiteral("10");
+            componentWriter.writeCStringParameterBlock(params);
+        }
+        {
+            AltiumBinaryWriter componentWriter(componentData);
+            QMap<QString, QString> params;
+            params[QStringLiteral("RECORD")] = QStringLiteral("34");
+            params[QStringLiteral("OWNERPARTID")] = QStringLiteral("-1");
+            params[QStringLiteral("INDEXINSHEET")] = QStringLiteral("-1");
+            params[QStringLiteral("NAME")] = QStringLiteral("Designator");
+            params[QStringLiteral("TEXT")] = QStringLiteral("R?");
+            componentWriter.writeCStringParameterBlock(params);
+        }
+        QVERIFY(ole.writeStream(QStringLiteral("UPPER_BASE"), QStringLiteral("Data"), componentData));
+        QVERIFY(ole.saveToFile(outputPath));
+
+        // reader：基础库读取器；记录解析必须成功。
+        AltiumSchLibReader reader;
+        QVERIFY2(reader.open(outputPath), qPrintable(reader.errorString()));
+        QCOMPARE(reader.components().size(), 1);
+        QVector<AltiumSchLibReader::Record> records;
+        QVERIFY2(reader.readComponentRecords(0, &records), qPrintable(reader.errorString()));
+        QCOMPARE(records.size(), 5);
+
+        // appendWriter：追加合并写入器；不得误拒该库。
+        AltiumSchLibWriter appendWriter;
+        QVERIFY2(appendWriter.writeAppending(outputPath,
+                                             {makeSimpleAppendComponent(QStringLiteral("UPPER_FRESH"))},
+                                             QStringLiteral("upper-case-records")),
+                 qPrintable(appendWriter.diagnostics().join(QStringLiteral("; "))));
+
+        // mergedReader：既有 Data 流字节保持，且新增组件已加入。
+        AltiumSchLibReader mergedReader;
+        QVERIFY2(mergedReader.open(outputPath), qPrintable(mergedReader.errorString()));
+        QCOMPARE(mergedReader.components().size(), 2);
+        QByteArray mergedData;
+        QVERIFY(mergedReader.readComponentData(QStringLiteral("UPPER_BASE"), &mergedData));
+        QCOMPARE(mergedData, componentData);
+    }
+
+    /**
      * @brief 验证导出器保持多部件结构和折线逐段展开逻辑
      * @details 符号多部件的 OWNERPARTID 正确映射，封装折线按段写入 Track，
      * 安装孔转为非电镀 MultiLayer pad，板框保留层和线宽

@@ -56,17 +56,26 @@ bool readOptionalParameterInt(const QMap<QString, QString>& parameters, const QS
  * @return 参数有效时返回 true
  */
 bool validateGraphicParameters(const QMap<QString, QString>& parameters, int recordType, QString* error) {
-    const auto readInt = [&parameters](const QString& name, bool required, int fallback, int* value) {
+    // Altium 实际保存的图元参数键大小写不统一（如 LOCATIONCOUNT 与 LocationCount、
+    // LOCATION.X 与 Location.X），统一建立大小写折叠索引后再校验，避免误拒合法库。
+    QMap<QString, QString> foldedParameters;  // 大小写折叠后的参数索引。
+    for (auto it = parameters.constBegin(); it != parameters.constEnd(); ++it) {
+        const QString foldedKey = it.key().toCaseFolded();
+        if (!foldedParameters.contains(foldedKey))
+            foldedParameters.insert(foldedKey, it.value());
+    }
+    const auto readInt = [&foldedParameters](const QString& name, bool required, int fallback, int* value) {
         if (value == nullptr)
             return false;
-        if (!parameters.contains(name)) {
+        auto it = foldedParameters.constFind(name.toCaseFolded());
+        if (it == foldedParameters.constEnd()) {
             if (required)
                 return false;
             *value = fallback;
             return true;
         }
         bool ok = false;  // 参数转换是否成功。
-        const int parsed = parameters.value(name).toInt(&ok);  // 转换后的整数值。
+        const int parsed = it.value().toInt(&ok);  // 转换后的整数值。
         if (!ok)
             return false;
         *value = parsed;
@@ -77,25 +86,26 @@ bool validateGraphicParameters(const QMap<QString, QString>& parameters, int rec
             *error = message;
         return false;
     };
-    const auto readCoordinate = [&readInt, &parameters](const QString& name, qint64* value) {
+    const auto readCoordinate = [&readInt, &foldedParameters](const QString& name, qint64* value) {
         if (value == nullptr)
             return false;
         int integer = 0;  // 坐标整数部分。
         int fraction = 0;  // 坐标小数部分。
         // Altium 实际保存会省略值为 0 的整数坐标字段，但小数部分可能单独出现
         // （如 Location.Y_Frac=-50000 表示 -0.5）；缺失的整数部分按 0 处理。
-        if (parameters.contains(name) && !readInt(name, true, 0, &integer))
+        if (foldedParameters.contains(name.toCaseFolded()) && !readInt(name, true, 0, &integer))
             return false;
         if (!readInt(name + QStringLiteral("_Frac"), false, 0, &fraction) || fraction <= -100000 || fraction >= 100000)
             return false;
         *value = static_cast<qint64>(integer) * 100000 + fraction;
         return true;
     };
-    const auto readFiniteDouble = [&parameters](const QString& name) {
-        if (!parameters.contains(name))
+    const auto readFiniteDouble = [&foldedParameters](const QString& name) {
+        auto it = foldedParameters.constFind(name.toCaseFolded());
+        if (it == foldedParameters.constEnd())
             return true;
         bool ok = false;  // 浮点转换是否成功。
-        const double value = parameters.value(name).toDouble(&ok);  // 转换后的浮点值。
+        const double value = it.value().toDouble(&ok);  // 转换后的浮点值。
         return ok && std::isfinite(value);
     };
     const auto validateBounds = [&]() {
@@ -105,7 +115,7 @@ bool validateGraphicParameters(const QMap<QString, QString>& parameters, int rec
                                              QStringLiteral("Corner.Y")};
         bool hasCoordinate = false;  // 是否存在任一边界坐标字段。
         for (const QString& name : coordinateNames)
-            hasCoordinate = hasCoordinate || parameters.contains(name);
+            hasCoordinate = hasCoordinate || foldedParameters.contains(name.toCaseFolded());
         if (!hasCoordinate)
             return true;
 
@@ -146,7 +156,7 @@ bool validateGraphicParameters(const QMap<QString, QString>& parameters, int rec
             int secondaryRadius = 0;  // 第二半径。
             const bool required = recordType == 11;  // 是否必须存在第二半径。
             if (!readInt(QStringLiteral("SecondaryRadius"), required, 0, &secondaryRadius) ||
-                (parameters.contains(QStringLiteral("SecondaryRadius")) && secondaryRadius <= 0)) {
+                (foldedParameters.contains(QStringLiteral("SecondaryRadius").toCaseFolded()) && secondaryRadius <= 0)) {
                 return failValidation(QStringLiteral("SecondaryRadius 无效"));
             }
         }
@@ -618,8 +628,9 @@ bool AltiumSchLibReader::readComponentRecords(int componentIndexValue, QVector<R
                                             QStringLiteral("OwnerPartDisplayMode"),
                                             -1,
                                             &record.ownerPartDisplayMode) ||
-                !readOptionalParameterInt(
-                    record.parameters, QStringLiteral("IndexInSheet"), -1, &record.indexInSheet)) {
+                // Altium 实际保存可能把序号键写成全大写 INDEXINSHEET，两种拼写都要识别。
+                !readOptionalParameterAlias(
+                    QStringLiteral("IndexInSheet"), QStringLiteral("INDEXINSHEET"), -1, &record.indexInSheet)) {
                 return failRead(QStringLiteral("SchLib 组件参数记录的数值字段无效，偏移量 %1").arg(startPosition));
             }
             if (record.ownerPartDisplayMode < -1)
@@ -679,10 +690,11 @@ bool AltiumSchLibReader::readComponentRecords(int componentIndexValue, QVector<R
         const bool hasOwnerPartField =
             record.parameters.contains(QStringLiteral("OWNERPARTID")) ||  // 是否存在部件字段。
             record.parameters.contains(QStringLiteral("OwnerPartId"));
-        // 判断当前参数记录是否参与内容序号连续性校验。Altium 实际保存把隐藏参数
-        // （OwnerPartId=-1）也计入 IndexInSheet 序号，本写入器则给隐藏参数写 -1；
-        // 带显式序号（>= 0）的记录一律参检，隐藏参数记录（RECORD=41 且无序号）
-        // 不参与，其余带部件字段的记录保持旧有规则。
+        // 判断当前参数记录是否参与内容序号校验。Altium 的内容序号由二进制引脚和
+        // 图元/实现记录共享：带显式序号（>= 0）的记录其序号必须等于流内槽位；
+        // 但 Altium 可能在部分记录（如 RECORD=14）上省略 IndexInSheet——这类记录
+        // 仍按流内顺序占一个槽位，只是不做断言。隐藏参数记录（RECORD=41 且无序号）
+        // 不占槽位、不参与。
         const bool isIndexedParameter = record.hasParameters && hasOwnerPartField && record.recordType != 1 &&
                                         record.recordType != 34 &&
                                         (record.indexInSheet >= 0 || record.recordType != 41);
@@ -693,7 +705,7 @@ bool AltiumSchLibReader::readComponentRecords(int componentIndexValue, QVector<R
                 nextContentIndex = record.indexInSheet >= 0 ? record.indexInSheet + 1 : 1;
             } else if (!record.hasParameters) {
                 ++nextContentIndex;
-            } else if (record.indexInSheet < 0 || record.indexInSheet != nextContentIndex) {
+            } else if (record.indexInSheet >= 0 && record.indexInSheet != nextContentIndex) {
                 return failRead(
                     QStringLiteral("SchLib 组件的内容记录 IndexInSheet 不连续，偏移量 %1").arg(startPosition));
             } else {

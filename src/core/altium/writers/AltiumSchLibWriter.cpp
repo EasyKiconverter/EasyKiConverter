@@ -478,7 +478,9 @@ bool AltiumSchLibWriter::writeAppending(const QString& filePath,
             return false;
         }
         for (const auto& record : records) {
-            const QString uniqueIdText = record.parameters.value(QStringLiteral("UniqueID"));
+            // Altium 实际保存可能把键写成全大写 UNIQUEID，按大小写不敏感读取。
+            const QString uniqueIdText =
+                AltiumWriterUtils::parameterValueIgnoreCase(record.parameters, QStringLiteral("UniqueID"));
             bool ok = false;
             const int uniqueId = uniqueIdText.toInt(&ok);
             if (ok && uniqueId > maxUniqueId)
