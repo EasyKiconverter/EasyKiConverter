@@ -2,6 +2,7 @@
 
 #include "FileReader.h"
 #include "core/ExporterFactory.h"
+#include "core/network/INetworkClient.h"
 #include "services/BomParser.h"
 #include "utils/CommandLineParser.h"
 #include "utils/PathSecurity.h"
@@ -10,6 +11,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
+#include <QRegularExpression>
 #include <QSet>
 
 namespace EasyKiConverter {
@@ -68,8 +70,20 @@ QJsonObject CliMachine::error(const QString& version, const QString& code, const
 QString CliMachine::downloadReason(const QString& message, bool* retryable) {
     if (retryable)
         *retryable = false;
-    if (message.contains(QStringLiteral("HTTP 404"), Qt::CaseInsensitive))
-        return QStringLiteral("http_not_found");
+    static const QRegularExpression httpStatus(QStringLiteral("\\bHTTP\\s+(\\d{3})\\b"),
+                                               QRegularExpression::CaseInsensitiveOption);  ///< HTTP 状态码匹配规则。
+    const QRegularExpressionMatch match = httpStatus.match(message);  ///< 当前诊断中的状态码。
+    if (match.hasMatch()) {
+        const int status = match.captured(1).toInt();  ///< 服务端返回的 HTTP 状态码。
+        if (status == 404)
+            return QStringLiteral("http_not_found");
+        if (RetryPolicy().retryableStatusCodes.contains(status)) {
+            if (retryable)
+                *retryable = true;
+            return status == 429 ? QStringLiteral("http_rate_limited") : QStringLiteral("http_server_error");
+        }
+        return QStringLiteral("export_failed");
+    }
     if (message.contains(QStringLiteral("timeout"), Qt::CaseInsensitive) ||
         message.contains(QStringLiteral("timed out"), Qt::CaseInsensitive) ||
         message.contains(QStringLiteral("time limit"), Qt::CaseInsensitive)) {

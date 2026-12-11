@@ -34,6 +34,17 @@ private slots:
         QVERIFY(!exporter.downloadObjDataSync(uuid, &data, &error));
         QCOMPARE(CliMachine::downloadReason(error, &retryable), QStringLiteral("http_not_found"));
         QVERIFY(!retryable);
+        for (int status : {429, 500, 502, 503, 504}) {
+            network.addErrorResponse(url, QStringLiteral("Temporary failure"), status);
+            QVERIFY(!exporter.downloadObjDataSync(uuid, &data, &error));
+            QCOMPARE(CliMachine::downloadReason(error, &retryable),
+                     status == 429 ? QStringLiteral("http_rate_limited") : QStringLiteral("http_server_error"));
+            QVERIFY(retryable);
+        }
+        network.addErrorResponse(url, QStringLiteral("Forbidden"), 403);
+        QVERIFY(!exporter.downloadObjDataSync(uuid, &data, &error));
+        QCOMPARE(CliMachine::downloadReason(error, &retryable), QStringLiteral("export_failed"));
+        QVERIFY(!retryable);
         network.addTimeoutResponse(url);
         QVERIFY(!exporter.downloadObjDataSync(uuid, &data, &error));
         QCOMPARE(CliMachine::downloadReason(error, &retryable), QStringLiteral("timeout"));

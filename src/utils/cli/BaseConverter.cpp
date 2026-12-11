@@ -199,11 +199,8 @@ bool BaseConverter::runExport(const QStringList& componentIds) {
             if (preloadFailure != progress.preloadProgress.failedComponents.cend()) {
                 componentFailed = true;
                 const QString failure = preloadFailure.value();  ///< 上游数据获取失败的诊断。
-                const bool temporary =
-                    failure.contains(QStringLiteral("timeout"), Qt::CaseInsensitive) ||
-                    failure.contains(QStringLiteral("timed out"), Qt::CaseInsensitive) ||
-                    failure.contains(QStringLiteral("HTTP 429"), Qt::CaseInsensitive) ||
-                    failure.contains(QStringLiteral("HTTP 503"), Qt::CaseInsensitive);  ///< 是否明确为临时错误。
+                bool temporary = false;  ///< 是否明确为可重试的临时错误。
+                CliMachine::downloadReason(failure, &temporary);
                 outputs.insert(
                     QStringLiteral("component_data"),
                     QJsonObject{{QStringLiteral("status"), QStringLiteral("failed")},
