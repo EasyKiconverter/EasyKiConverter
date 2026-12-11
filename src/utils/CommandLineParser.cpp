@@ -318,6 +318,13 @@ QString CommandLineParser::validationError() const {
     // 收集所有命令行参数校验错误。
     QStringList errors;
 
+    if (m_parser.positionalArguments().value(0) == QStringLiteral("capabilities")) {
+        for (const QString& option : m_parser.optionNames()) {
+            if (option != QStringLiteral("json"))
+                errors.append(QStringLiteral("能力查询不支持选项: --%1").arg(option));
+        }
+    }
+
     // 检查日志级别
     if (m_parser.isSet(m_logLevelOption)) {
         // 获取用户指定的日志级别。

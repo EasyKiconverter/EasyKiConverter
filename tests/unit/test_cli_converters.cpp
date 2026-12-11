@@ -247,17 +247,26 @@ private slots:
         QVERIFY(!QFileInfo::exists(output));
         QVERIFY(!QFileInfo::exists(temp.path() + QStringLiteral("/config")));
         QVERIFY(!QFileInfo::exists(temp.path() + QStringLiteral("/data")));
-        QProcess capabilities;  ///< 包含多余位置参数的能力查询进程。
-        capabilities.setProcessEnvironment(env);
-        capabilities.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE),
-                           {QStringLiteral("capabilities"), QStringLiteral("unexpected"), QStringLiteral("--json")});
-        QVERIFY(capabilities.waitForFinished(10000));
-        QCOMPARE(capabilities.exitCode(), 2);
-        QJsonParseError parseError;  ///< 能力查询错误结果的解析状态。
-        const QJsonObject error =
-            QJsonDocument::fromJson(capabilities.readAllStandardOutput(), &parseError).object();  ///< 机器可读错误。
-        QCOMPARE(parseError.error, QJsonParseError::NoError);
-        QCOMPARE(error.value(QStringLiteral("reason_code")).toString(), QStringLiteral("invalid_arguments"));
+        const QList<QStringList> queries = {
+            {QStringLiteral("capabilities"), QStringLiteral("unexpected"), QStringLiteral("--json")},
+            {QStringLiteral("capabilities"),
+             QStringLiteral("--json"),
+             QStringLiteral("--target-format"),
+             QStringLiteral("kicda")},
+            {QStringLiteral("capabilities"), QStringLiteral("--json"), QStringLiteral("--dry-run")}};  ///< 无效查询。
+        for (const QStringList& query : queries) {
+            QProcess capabilities;  ///< 输入参数无效的能力查询进程。
+            capabilities.setProcessEnvironment(env);
+            capabilities.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE), query);
+            QVERIFY(capabilities.waitForFinished(10000));
+            QCOMPARE(capabilities.exitCode(), 2);
+            QJsonParseError parseError;  ///< 能力查询错误结果的解析状态。
+            // 解析能力查询返回的机器可读错误。
+            const QJsonObject error = QJsonDocument::fromJson(capabilities.readAllStandardOutput(), &parseError)
+                                          .object();  ///< 机器可读错误。
+            QCOMPARE(parseError.error, QJsonParseError::NoError);
+            QCOMPARE(error.value(QStringLiteral("reason_code")).toString(), QStringLiteral("invalid_arguments"));
+        }
     }
 
     /**
