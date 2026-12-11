@@ -31,24 +31,30 @@ Rectangle {
     function badgeColor(typeStatus) {
         if (typeStatus === "success")
             return AppStyle.colors.success;
+        if (typeStatus === "cached" || typeStatus === "reused")
+            return AppStyle.colors.info;
         if (typeStatus === "failed")
             return AppStyle.colors.danger;
-        if (typeStatus === "in_progress")
-            return AppStyle.colors.warning;
-        if (typeStatus === "skipped" || typeStatus === "disabled")
-            return AppStyle.colors.textSecondary;
-        return AppStyle.colors.border;
+        return AppStyle.colors.warning;
     }
 
     function statusText(typeStatus, success) {
         if (typeStatus === "success")
             return qsTr("已导出");
+        if (typeStatus === "cached")
+            return qsTr("使用缓存导出");
+        if (typeStatus === "reused")
+            return qsTr("已保留已有文件");
         if (typeStatus === "failed")
             return qsTr("失败");
         if (typeStatus === "in_progress")
             return qsTr("处理中");
+        if (typeStatus === "prepared")
+            return qsTr("已解析，等待写入库文件");
         if (typeStatus === "skipped")
             return qsTr("已跳过");
+        if (typeStatus === "no_model")
+            return qsTr("无 3D 模型");
         if (typeStatus === "disabled")
             return qsTr("未启用");
         if (success)

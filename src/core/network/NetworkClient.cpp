@@ -267,15 +267,22 @@ NetworkResult NetworkClient::executeRequest(const QUrl& url,
         return result;
     }
 
-    auto context = std::make_shared<BlockingRequestContext>();  // 同步等待异步结果的上下文。
-    QObject::connect(
-        request,
-        &AsyncNetworkRequest::finished,
-        request,
-        [context](const NetworkResult& result) { context->complete(result); },
-        Qt::DirectConnection);
+    const auto context = BlockingRequestContext::observe(request);  // 接收已完成或未来结果的同步上下文。
 
-    const NetworkResult result = context->wait();  // 异步请求完成后的结果。
+    NetworkResult result;  // 异步请求完成后的结果。
+    if (resourceType == ResourceType::Model3DObj || resourceType == ResourceType::Model3DStep) {
+        constexpr int modelDeadlineMs = 90000;  ///< 模型请求包含排队及重试的最大等待时间。
+        if (!context->waitFor(modelDeadlineMs, &result)) {
+            populateDiagnostic(result.diagnostic, url, resourceType);
+            result.success = false;
+            result.error = QStringLiteral("3D model request exceeded its total time limit");
+            result.diagnostic.errorType = NetworkErrorType::Timeout;
+            result.diagnostic.errorMessage = result.error;
+            QMetaObject::invokeMethod(request, &AsyncNetworkRequest::cancel, Qt::QueuedConnection);
+        }
+    } else {
+        result = context->wait();
+    }
     QMetaObject::invokeMethod(request, &QObject::deleteLater, Qt::QueuedConnection);
     return result;
 }

@@ -23,7 +23,7 @@ namespace EasyKiConverter {
  * @brief 初始化三维模型导出阶段及其并发度。
  * @param parent QObject 父对象。
  */
-Model3DExportStage::Model3DExportStage(QObject* parent) : ExportTypeStage("Model3D", 2, parent) {
+Model3DExportStage::Model3DExportStage(QObject* parent) : ExportTypeStage("Model3D", 5, parent) {
     // 在所有模型任务收敛后写入关联清单，确保清单只引用最终文件路径。
     connect(
         this,
@@ -38,6 +38,34 @@ Model3DExportStage::~Model3DExportStage() {
 }
 
 /**
+ * @brief 在模型下载并发开始前记录已有的有效模型缓存。
+ * @param componentIds 待导出的元器件编号。
+ * @param cachedData 已预加载的元器件数据。
+ */
+void Model3DExportStage::snapshotModelCache(const QStringList& componentIds,
+                                            const QMap<QString, QSharedPointer<ComponentData>>& cachedData) {
+    m_preexistingModelCache.clear();
+    QSet<QString> seen;  ///< 已检查的模型 UUID。
+    ComponentCacheService* cache = ComponentCacheService::instance();  ///< 模型缓存服务。
+    for (const QString& componentId : componentIds) {
+        const auto data = cachedData.value(componentId);  ///< 当前元器件的数据。
+        if (!data)
+            continue;
+        QString uuid = data->model3DData() ? data->model3DData()->uuid() : QString();  ///< 当前模型 UUID。
+        if (uuid.isEmpty() && data->footprintData())
+            uuid = data->footprintData()->model3D().uuid();
+        if (uuid.isEmpty() || seen.contains(uuid))
+            continue;
+        seen.insert(uuid);
+        for (const QString& extension : {QStringLiteral("obj"), QStringLiteral("wrl"), QStringLiteral("step")}) {
+            if (cache->hasModel3DCached(uuid, extension))
+                m_preexistingModelCache.insert(uuid + QLatin1Char('|') + extension);
+        }
+    }
+    m_hasCacheSnapshot = true;
+}
+
+/**
  * @brief 准备三维模型路径并启动导出任务。
  * @param componentIds 待导出的元器件编号列表。
  * @param cachedData 已预加载的元器件数据。
@@ -49,7 +77,10 @@ void Model3DExportStage::start(const QStringList& componentIds,
         return;
     }
 
-    m_threadPool.setMaxThreadCount(m_options.weakNetworkSupport ? 1 : 2);
+    if (!m_hasCacheSnapshot)
+        snapshotModelCache(componentIds, cachedData);
+
+    m_threadPool.setMaxThreadCount(m_options.weakNetworkSupport ? 1 : 5);
 
     if (componentIds.isEmpty()) {
         qWarning() << "Model3DExportStage: No components to export";
@@ -94,6 +125,7 @@ void Model3DExportStage::start(const QStringList& componentIds,
     m_componentPaths.clear();
     m_modelFileStems.clear();
     m_skippedComponents.clear();
+    m_componentsWithoutModel.clear();
     m_preflightErrors.clear();
 
     // 先按输入顺序分配唯一文件名，避免多个元件共用模型名称时互相覆盖。
@@ -129,6 +161,7 @@ void Model3DExportStage::start(const QStringList& componentIds,
         for (const QString& componentId : componentIds)  // 当前需要标记失败的元器件编号。
             m_preflightErrors.insert(componentId, error);
         m_isExporting.store(true);
+        m_hasCacheSnapshot = false;
         ExportTypeStage::start(componentIds, cachedData);
         return;
     }
@@ -141,8 +174,11 @@ void Model3DExportStage::start(const QStringList& componentIds,
             continue;
         }
         if ((needWrl || needStep) && !hasModel3DUuid(componentId)) {
-            qDebug() << "Model3DExportStage: No 3D model UUID, skipping temp paths for" << componentId;
-            m_skippedComponents.insert(componentId);
+            qDebug() << "Model3DExportStage: No 3D model UUID for" << componentId;
+            if (cachedData.value(componentId))
+                m_componentsWithoutModel.insert(componentId);
+            else
+                m_preflightErrors.insert(componentId, QStringLiteral("Component data unavailable"));
             continue;
         }
 
@@ -172,6 +208,7 @@ void Model3DExportStage::start(const QStringList& componentIds,
     /**
      * @brief Paths must be ready before workers read m_componentPaths.
      */
+    m_hasCacheSnapshot = false;
     ExportTypeStage::start(componentIds, cachedData);
 }
 
@@ -190,6 +227,10 @@ void Model3DExportStage::cancel() {
     {
         QMutexLocker locker(&m_workerMutex);
         m_pendingComponents.clear();
+        for (QObject* worker : std::as_const(m_activeWorkers)) {
+            if (auto* modelWorker = qobject_cast<Model3DExportWorker*>(worker))
+                modelWorker->cancel();
+        }
         hasActiveWorkers = !m_activeWorkers.isEmpty();
         if (!hasActiveWorkers) {
             m_isRunning.store(false);
@@ -225,7 +266,13 @@ void Model3DExportStage::startWorker(QObject* worker,
     }
 
     if (m_skippedComponents.contains(componentId)) {
-        completeSkippedItemProgress(exportWorker, componentId, QStringLiteral("No 3D model or format selected"));
+        completeSkippedItemProgress(exportWorker, componentId, QStringLiteral("No 3D model format selected"));
+        delete exportWorker;
+        return;
+    }
+
+    if (m_componentsWithoutModel.contains(componentId)) {
+        completeSkippedItemProgress(exportWorker, componentId, QStringLiteral("No 3D model"), false, true);
         delete exportWorker;
         return;
     }
@@ -272,7 +319,8 @@ void Model3DExportStage::startWorker(QObject* worker,
                 (!needWrl || wrlExists) && (!needStep || stepExists);  ///< 所有请求模型是否均已存在。
             if (allRequestedExist) {
                 m_componentPaths.remove(componentId);
-                completeSkippedItemProgress(exportWorker, componentId, QStringLiteral("3D model file already exists"));
+                completeSkippedItemProgress(
+                    exportWorker, componentId, QStringLiteral("3D model file already exists"), true);
                 delete exportWorker;
                 return;
             }
@@ -288,7 +336,8 @@ void Model3DExportStage::startWorker(QObject* worker,
             }
             if (workerOptions.exportModel3DFormat == ExportOptions::MODEL_3D_FORMAT_NONE) {
                 m_componentPaths.remove(componentId);
-                completeSkippedItemProgress(exportWorker, componentId, QStringLiteral("3D model file already exists"));
+                completeSkippedItemProgress(
+                    exportWorker, componentId, QStringLiteral("3D model file already exists"), true);
                 delete exportWorker;
                 return;
             }
@@ -297,6 +346,7 @@ void Model3DExportStage::startWorker(QObject* worker,
     }
     exportWorker->setOptions(workerOptions);
     exportWorker->setData(componentId, data, workerOptions);
+    exportWorker->setPreexistingModelCache(m_preexistingModelCache);
 
     QPointer<Model3DExportStage> stagePtr(this);  ///< 防止异步回调访问已销毁的阶段对象。
     qInfo() << "Model3DExportStage: Connecting worker completed signal for" << componentId;
@@ -330,6 +380,12 @@ void Model3DExportStage::startWorker(QObject* worker,
                 }
             }
 
+            if (success && exportWorker->usedCachedSource()) {
+                QMutexLocker locker(&stagePtr->m_progressMutex);
+                auto item = stagePtr->m_progress.itemStatus.find(componentId);  ///< 当前元器件状态。
+                if (item != stagePtr->m_progress.itemStatus.end())
+                    item->usedCachedSource = true;
+            }
             stagePtr->completeItemProgress(exportWorker, componentId, success, error);
             exportWorker->deleteLater();
         },

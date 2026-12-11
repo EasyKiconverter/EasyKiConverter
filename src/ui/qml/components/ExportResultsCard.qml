@@ -36,6 +36,14 @@ Loader {
             width: parent.width
             spacing: AppStyle.spacing.md
             visible: true
+            Text {
+                Layout.fillWidth: true
+                visible: resultsLoader.exportProgressController.resultsList.length > 0
+                text: qsTr("绿色：已导出  蓝色：使用缓存或保留已有文件  红色：失败  黄色：等待、已解析、处理中或已跳过")
+                color: AppStyle.colors.textSecondary
+                font.pixelSize: AppStyle.fontSizes.xs
+                wrapMode: Text.Wrap
+            }
             // 筛选滑块
 
             Rectangle {

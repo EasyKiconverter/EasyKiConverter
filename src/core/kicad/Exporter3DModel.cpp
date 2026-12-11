@@ -104,6 +104,23 @@ bool Exporter3DModel::downloadStepDataSync(const QString& uuid, QByteArray* data
  * @param savePath 目标保存路径。
  */
 bool Exporter3DModel::exportToWrl(const IR::Model3DIR& model, const QString& savePath) {
+    return exportToWrl(model, savePath, nullptr);
+}
+
+/**
+ * @brief 将模型转换为 WRL，取消时不写入输出文件。
+ * @param model 三维模型数据。
+ * @param savePath 目标保存路径。
+ * @param cancelled 调用方持有的取消标志。
+ * @return 成功写入时返回 true。
+ */
+bool Exporter3DModel::exportToWrl(const IR::Model3DIR& model,
+                                  const QString& savePath,
+                                  const std::atomic<bool>* cancelled) {
+    const QByteArray objData = model.rawObj().toUtf8();  ///< 待转换的 OBJ 数据。
+    const QString content = generateWrlContent(model, objData, cancelled);  ///< 生成的 WRL 内容。
+    if (cancelled && cancelled->load())
+        return false;
     QFile file(savePath);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
         qWarning() << "Failed to open file for writing:" << savePath;
@@ -112,12 +129,6 @@ bool Exporter3DModel::exportToWrl(const IR::Model3DIR& model, const QString& sav
 
     QTextStream out(&file);
     out.setEncoding(QStringConverter::Utf8);
-
-    // 获取 OBJ 数据
-    QByteArray objData = model.rawObj().toUtf8();
-
-    // 生成 WRL 文件内容
-    QString content = generateWrlContent(model, objData);
 
     out << content;
     file.flush();
@@ -234,6 +245,8 @@ bool Exporter3DModel::hasUsableObjGeometry(const QByteArray& objData) {
             }
             hasFace = hasFace || validFace;
         }
+        if (hasVertex && hasFace)
+            return true;
     }
 
     return hasVertex && hasFace;
@@ -265,7 +278,12 @@ bool Exporter3DModel::hasUsableWrlGeometry(const QByteArray& wrlData) {
 
     const QString pointData =
         text.mid(pointStart + QStringLiteral("point [").size(), pointEnd - pointStart);  ///< 顶点数组文本。
-    const int coordinateCount = pointData.count(numberRegex);  ///< 顶点坐标数。
+    QRegularExpressionMatchIterator coordinates = numberRegex.globalMatch(pointData);  ///< 顶点坐标匹配迭代器。
+    int coordinateCount = 0;  ///< 已确认的顶点坐标数量。
+    while (coordinateCount < 9 && coordinates.hasNext()) {
+        coordinates.next();
+        ++coordinateCount;
+    }
     const QString indexData =
         text.mid(coordIndexStart + QStringLiteral("coordIndex [").size(), coordIndexEnd - coordIndexStart);
     return coordinateCount >= 9 && indexData.contains(QStringLiteral("-1"));
@@ -345,12 +363,17 @@ void Exporter3DModel::cancel() {
  * @brief 根据解析后的 OBJ 数据生成 WRL 文本内容。
  * @param model 三维模型数据。
  * @param objData OBJ 模型数据。
+ * @param cancelled 可选的取消标志。
  */
-QString Exporter3DModel::generateWrlContent(const IR::Model3DIR& model, const QByteArray& objData) {
+QString Exporter3DModel::generateWrlContent(const IR::Model3DIR& model,
+                                            const QByteArray& objData,
+                                            const std::atomic<bool>* cancelled) {
     QString content;  ///< 待写入 WRL 文件的文本内容。
 
     // 解析 OBJ 数据
-    QJsonObject parsedData = parseObjData(objData);  ///< 解析后的 OBJ 数据对象。
+    QJsonObject parsedData = parseObjData(objData, cancelled);  ///< 解析后的 OBJ 数据对象。
+    if (cancelled && cancelled->load())
+        return {};
     QJsonArray vertices = parsedData["vertices"].toArray();  ///< 归一化后的顶点数组。
     QJsonArray faces = parsedData["faces"].toArray();  ///< OBJ 面索引数组。
     QJsonObject materials = parsedData["materials"].toObject();  ///< OBJ 材质映射。
@@ -364,6 +387,8 @@ QString Exporter3DModel::generateWrlContent(const IR::Model3DIR& model, const QB
     // 如果有形状数据，使用形状数据生成 WRL
     if (!shapes.isEmpty()) {
         for (const QJsonValue& shapeValue : shapes) {
+            if (cancelled && cancelled->load())
+                return {};
             QJsonObject shape = shapeValue.toObject();  ///< 当前 WRL 形状对象。
             QString materialId = shape["materialId"].toString();  ///< 当前形状关联的材质 ID。
             QJsonArray shapePoints = shape["points"].toArray();  ///< 当前形状的顶点文本数组。
@@ -404,6 +429,8 @@ QString Exporter3DModel::generateWrlContent(const IR::Model3DIR& model, const QB
             content += "      point [\n";
 
             for (const QJsonValue& pointValue : shapePoints) {
+                if (cancelled && cancelled->load())
+                    return {};
                 content += "        " + pointValue.toString() + ",\n";
             }
 
@@ -412,6 +439,8 @@ QString Exporter3DModel::generateWrlContent(const IR::Model3DIR& model, const QB
             content += "    coordIndex [\n";
 
             for (const QJsonValue& indexValue : coordIndex) {
+                if (cancelled && cancelled->load())
+                    return {};
                 QJsonArray faceIndices = indexValue.toArray();  ///< 当前面的顶点索引数组。
                 QString indexStr;  ///< 当前面的 WRL 索引文本。
                 for (const QJsonValue& idx : faceIndices) {
@@ -450,6 +479,8 @@ QString Exporter3DModel::generateWrlContent(const IR::Model3DIR& model, const QB
         content += "          point [\n";
 
         for (const QJsonValue& vertexValue : vertices) {
+            if (cancelled && cancelled->load())
+                return {};
             QJsonArray vertex = vertexValue.toArray();  ///< 当前顶点的坐标数组。
             if (vertex.size() >= 3) {
                 content += QString("          %1 %2 %3\n")
@@ -464,6 +495,8 @@ QString Exporter3DModel::generateWrlContent(const IR::Model3DIR& model, const QB
         content += "        coordIndex [\n";
 
         for (const QJsonValue& faceValue : faces) {
+            if (cancelled && cancelled->load())
+                return {};
             QJsonArray face = faceValue.toArray();  ///< 当前面的顶点索引数组。
             QString faceStr;  ///< 当前面的 WRL 索引文本。
             for (const QJsonValue& indexValue : face) {
@@ -547,8 +580,8 @@ bool Exporter3DModel::downloadModelDataSync(const QString& uuid,
     m_currentUuid = uuid;
 
     RetryPolicy policy;  ///< 三维模型请求的重试策略。
-    policy.maxRetries = 3;
-    policy.baseTimeoutMs = 60000;
+    policy.maxRetries = 1;
+    policy.baseTimeoutMs = 30000;
 
     const QString url = getModelUrl(uuid, format);  ///< 三维模型下载地址。
     const ResourceType resourceType =
@@ -556,8 +589,12 @@ bool Exporter3DModel::downloadModelDataSync(const QString& uuid,
     const NetworkResult result = NetworkClient::instance().get(QUrl(url), resourceType, policy);  ///< 网络请求结果。
     if (!result.success) {
         const QString errorMsg =
-            QString("Download failed for %1 (%2): %3")
-                .arg(uuid, format == ModelFormat::OBJ ? QStringLiteral("OBJ") : QStringLiteral("STEP"), result.error);
+            QString("Download failed for %1 (%2)%3: %4")
+                .arg(uuid,
+                     format == ModelFormat::OBJ ? QStringLiteral("OBJ") : QStringLiteral("STEP"),
+                     result.diagnostic.statusCode > 0 ? QStringLiteral(" HTTP %1").arg(result.diagnostic.statusCode)
+                                                      : QString(),
+                     result.error);
         qWarning() << errorMsg;
         if (errorMessage) {
             *errorMessage = errorMsg;
@@ -573,8 +610,9 @@ bool Exporter3DModel::downloadModelDataSync(const QString& uuid,
 /**
  * @brief 解析 OBJ 顶点、面、材质和分组信息。
  * @param objData OBJ 模型数据。
+ * @param cancelled 可选的取消标志。
  */
-QJsonObject Exporter3DModel::parseObjData(const QByteArray& objData) {
+QJsonObject Exporter3DModel::parseObjData(const QByteArray& objData, const std::atomic<bool>* cancelled) {
     QJsonObject result;  ///< 解析后返回的 OBJ 数据对象。
     QJsonArray vertices;  ///< 解析出的顶点数组。
     QJsonArray faces;  ///< 解析出的面数组。
@@ -590,6 +628,8 @@ QJsonObject Exporter3DModel::parseObjData(const QByteArray& objData) {
     bool inMaterial = false;  ///< 是否正在读取材质块。
 
     for (const QString& line : lines) {
+        if (cancelled && cancelled->load())
+            return {};
         QString trimmedLine = line.trimmed();  ///< 去除空白后的 OBJ 行。
         if (trimmedLine.isEmpty() || trimmedLine.startsWith('#')) {
             continue;
@@ -651,6 +691,8 @@ QJsonObject Exporter3DModel::parseObjData(const QByteArray& objData) {
     double maxY = std::numeric_limits<double>::lowest();  ///< 顶点最大 Y 坐标。
     double minZ = std::numeric_limits<double>::max();  ///< 顶点最小 Z 坐标。
     for (const QString& line : lines) {
+        if (cancelled && cancelled->load())
+            return {};
         QString trimmedLine = line.trimmed();  ///< 去除空白后的 OBJ 行。
         if (trimmedLine.isEmpty() || trimmedLine.startsWith('#')) {
             continue;
@@ -683,6 +725,8 @@ QJsonObject Exporter3DModel::parseObjData(const QByteArray& objData) {
 
     QStringList vertexStrings;  ///< 归一化后供形状索引引用的顶点文本。
     for (IR::Model3DVec3 vertexData : convertedVertices) {
+        if (cancelled && cancelled->load())
+            return {};
         vertexData.x -= normalizeX;
         vertexData.y -= normalizeY;
         vertexData.z -= normalizeZ;
@@ -706,6 +750,8 @@ QJsonObject Exporter3DModel::parseObjData(const QByteArray& objData) {
     int shapeVertexCounter = 0;  ///< 当前形状已生成的顶点数量。
 
     for (const QString& line : lines) {
+        if (cancelled && cancelled->load())
+            return {};
         QString trimmedLine = line.trimmed();  ///< 去除空白后的 OBJ 行。
         if (trimmedLine.isEmpty() || trimmedLine.startsWith('#')) {
             continue;

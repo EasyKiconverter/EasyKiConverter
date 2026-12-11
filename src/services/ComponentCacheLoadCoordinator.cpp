@@ -100,6 +100,7 @@ void ComponentCacheLoadCoordinator::load(ComponentService& owner,
             }
 
             // 将后台解析得到的符号、封装和三维模型关联回缓存数据。
+            result.cachedData->setCadFromCache(true);
             if (result.symbolData) {
                 result.cachedData->setSymbolData(result.symbolData);
             }

@@ -619,6 +619,11 @@ Output: Symbols %1 · Footprints %2 · 3D %3</translation>
 <context>
     <name>ExportResultsCard</name>
     <message>
+        <location filename="../../src/ui/qml/components/ExportResultsCard.qml" line="42"/>
+        <source>绿色：已导出  蓝色：使用缓存或保留已有文件  红色：失败  黄色：等待、已解析、处理中或已跳过</source>
+        <translation>Green: exported  Blue: cached or existing file  Red: failed  Yellow: waiting, parsed, processing or skipped</translation>
+    </message>
+    <message>
         <location filename="../../src/ui/qml/components/ExportResultsCard.qml" line="110"/>
         <source>全部 (%1)</source>
         <translation>All (%1)</translation>
@@ -1944,6 +1949,11 @@ Output: Symbols %1 · Footprints %2 · 3D %3</translation>
 </context>
 <context>
     <name>ResultListItem</name>
+    <message><source>无 3D 模型</source><translation>No 3D model</translation></message>
+    <message>
+        <source>已解析，等待写入库文件</source>
+        <translation>Parsed, waiting for library write</translation>
+    </message>
     <message>
         <location filename="../../src/ui/qml/components/ResultListItem.qml" line="196"/>
         <source>符号: %1</source>
@@ -2023,6 +2033,14 @@ Output: Symbols %1 · Footprints %2 · 3D %3</translation>
         <source>删除</source>
         <translation>Delete</translation>
     </message>
+    <message>
+        <source>使用缓存导出</source>
+        <translation>Exported from cache</translation>
+    </message>
+    <message>
+        <source>已保留已有文件</source>
+        <translation>Existing file retained</translation>
+    </message>
 </context>
 <context>
     <name>SliderDialogBase</name>
@@ -2088,6 +2106,14 @@ Output: Symbols %1 · Footprints %2 · 3D %3</translation>
 </context>
 <context>
     <name>TitleBar</name>
+    <message>
+        <source>显示 EasyKiConverter 自身的下载速度。0 B/s 也可能表示正在读取缓存、转换模型或写入文件。</source>
+        <translation>Shows EasyKiConverter's own download speed. 0 B/s can also mean it is reading cached data, converting models, or writing files.</translation>
+    </message>
+    <message>
+        <source>下载 %1</source>
+        <translation>Download %1</translation>
+    </message>
     <message>
         <location filename="../../src/ui/qml/components/TitleBar.qml" line="73"/>
         <source>v%1</source>

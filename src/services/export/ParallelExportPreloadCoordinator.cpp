@@ -34,14 +34,20 @@ void ParallelExportPreloadCoordinator::processNextBatch(ParallelExportService& s
         ComponentData data;  ///< 从服务或磁盘缓存取得的组件数据。
         if (service.m_componentService) {
             data = service.m_componentService->getComponentData(componentId);
+            const bool needsCachedCad =
+                !data.symbolData() && !data.footprintData();  ///< CAD 数据是否完全依赖磁盘缓存。
             const QSharedPointer<ComponentData> diskCachedData =  // 磁盘缓存中的组件数据。
                 ExportWorkerHelpers::loadDiskCachedComponentData(componentId);
             ExportWorkerHelpers::mergeComponentData(data, diskCachedData);
+            if (needsCachedCad && diskCachedData && diskCachedData->symbolData() && diskCachedData->footprintData())
+                data.setCadFromCache(true);
         } else {
             const QSharedPointer<ComponentData> diskCachedData =  // 磁盘缓存中的组件数据。
                 ExportWorkerHelpers::loadDiskCachedComponentData(componentId);
             if (diskCachedData)
                 data = *diskCachedData;
+            if (diskCachedData)
+                data.setCadFromCache(true);
         }
 
         {

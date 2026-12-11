@@ -104,7 +104,12 @@ public:
         return request;
     }
 
-    /** 创建一个由本地网络管理器驱动且不会自动完成的请求。 */
+    /**
+     * @brief 创建一个不会自动完成的模拟请求。
+     * @param url 待测请求地址。
+     * @param timeoutMs 超时时间，零表示禁用。
+     * @return 待测请求，由调用方释放。
+     */
     AsyncNetworkRequest* createPending(const QUrl& url, int timeoutMs = 0) {
         RetryPolicy policy;  ///< 待测请求使用的重试和超时策略。
         policy.maxRetries = 0;
@@ -113,6 +118,37 @@ public:
             new AsyncNetworkRequest(url, &m_networkManager, ResourceType::Unknown, policy, QByteArray(), nullptr);
         request->start();
         return request;
+    }
+
+    /**
+     * @brief 检查异步请求的 HTTP 状态重试判断。
+     * @param statusCode HTTP 状态码。
+     * @param error Qt 网络错误码。
+     * @return 允许重试时返回 true。
+     */
+    bool shouldRetry(int statusCode, QNetworkReply::NetworkError error) {
+        RetryPolicy policy;  ///< 允许重试的测试策略。
+        policy.maxRetries = 1;
+        AsyncNetworkRequest request(
+            QUrl(), nullptr, ResourceType::Unknown, policy, QByteArray(), nullptr);  ///< 未启动的测试请求。
+        return request.shouldRetryInternal(statusCode, error, 0);
+    }
+
+    /**
+     * @brief 创建尚未启动的请求，供并发完成测试使用。
+     * @return 待测请求，由调用方释放。
+     */
+    AsyncNetworkRequest* createUnstarted() {
+        return new AsyncNetworkRequest(QUrl(), nullptr, ResourceType::Unknown, RetryPolicy(), QByteArray(), nullptr);
+    }
+
+    /**
+     * @brief 将测试结果发布给未启动的请求。
+     * @param request 待完成请求。
+     * @param result 要发布的结果。
+     */
+    void completeRequest(AsyncNetworkRequest* request, const NetworkResult& result) {
+        request->completeWithResult(result);
     }
 
     AsyncNetworkRequest* postAsync(const QUrl& url,

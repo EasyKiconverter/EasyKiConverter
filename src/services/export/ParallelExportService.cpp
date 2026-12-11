@@ -389,12 +389,12 @@ void ParallelExportService::cancelExport() {
     m_exportStages.clear();
     m_runningExportStages = 0;
 
-    NetworkClient::instance().cancelAllRequests();
     for (const QPointer<ExportTypeStage>& stage : std::as_const(stagesToCancel)) {
         if (stage) {
             stage->cancel();
         }
     }
+    NetworkClient::instance().cancelAllRequests();
     cleanupRetiredExportStages();
 
     QTimer::singleShot(0, this, [this]() {
@@ -531,6 +531,11 @@ void ParallelExportService::onExportItemStatusChanged(const QString& componentId
         return;
     }
 
+    ExportItemStatus enrichedStatus = status;  ///< 含来源信息的导出状态。
+    const auto data = m_cachedData.value(componentId);  ///< 当前预加载元器件数据。
+    if (status.status == ExportItemStatus::Status::Success && data && data->cadFromCache() &&
+        (typeName == QStringLiteral("Symbol") || typeName == QStringLiteral("Footprint")))
+        enrichedStatus.usedCachedSource = true;
     bool shouldMirrorAltiumModel3DStatus = false;  ///< 是否需要将封装结果镜像为 Model3D 状态。
     QMutexLocker locker(&m_progressMutex);
 
@@ -541,7 +546,7 @@ void ParallelExportService::onExportItemStatusChanged(const QString& componentId
     }
 
     ExportTypeProgress& typeProgress = m_progress.exportTypeProgress[typeName];  ///< 当前类型的进度记录。
-    ExportProgressAggregator::mergeItemStatus(typeProgress, componentId, status);
+    ExportProgressAggregator::mergeItemStatus(typeProgress, componentId, enrichedStatus);
 
     // FootprintExportStage 会先发出真实的嵌入结果，再发出封装结果。
     // 只有在 3D 尚未收到独立结果时才使用封装状态兜底，避免封装成功覆盖
@@ -556,7 +561,7 @@ void ParallelExportService::onExportItemStatusChanged(const QString& componentId
     }
 
     locker.unlock();
-    emit itemStatusChanged(componentId, typeName, status);
+    emit itemStatusChanged(componentId, typeName, enrichedStatus);
 
     // Altium、Allegro 和 LibrePCB 的 STEP 都在封装阶段写入目标库，没有独立的 Model3D stage。
     // 将封装结果镜像到 Model3D，确保 UI 状态、成功率和总体完成判定一致。

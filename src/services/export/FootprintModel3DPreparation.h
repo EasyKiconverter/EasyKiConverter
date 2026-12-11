@@ -19,11 +19,13 @@ namespace FootprintModel3DPreparation {
  * @param componentData 已获取的元器件数据
  * @param componentId 元器件编号，用于日志和 CAD 缓存回退
  * @param generation 当前缓存代次
+ * @param usedCache 可选输出，指示模型准备是否使用了缓存。
  */
 void prepare(FootprintData& footprint,
              const QSharedPointer<ComponentData>& componentData,
              const QString& componentId,
-             uint64_t generation);
+             uint64_t generation,
+             bool* usedCache = nullptr);
 
 }  // namespace FootprintModel3DPreparation
 }  // namespace EasyKiConverter

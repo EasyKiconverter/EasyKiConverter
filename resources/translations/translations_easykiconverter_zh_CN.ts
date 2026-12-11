@@ -614,6 +614,11 @@
 <context>
     <name>ExportResultsCard</name>
     <message>
+        <location filename="../../src/ui/qml/components/ExportResultsCard.qml" line="42"/>
+        <source>绿色：已导出  蓝色：使用缓存或保留已有文件  红色：失败  黄色：等待、已解析、处理中或已跳过</source>
+        <translation>绿色：已导出  蓝色：使用缓存或保留已有文件  红色：失败  黄色：等待、已解析、处理中或已跳过</translation>
+    </message>
+    <message>
         <location filename="../../src/ui/qml/components/ExportResultsCard.qml" line="110"/>
         <source>全部 (%1)</source>
         <translation>全部 (%1)</translation>
@@ -2019,6 +2024,11 @@
 </context>
 <context>
     <name>ResultListItem</name>
+    <message><source>无 3D 模型</source><translation>无 3D 模型</translation></message>
+    <message>
+        <source>已解析，等待写入库文件</source>
+        <translation>已解析，等待写入库文件</translation>
+    </message>
     <message>
         <location filename="../../src/ui/qml/components/ResultListItem.qml" line="196"/>
         <source>符号: %1</source>
@@ -2094,6 +2104,14 @@
         <source>删除</source>
         <translation>删除</translation>
     </message>
+    <message>
+        <source>使用缓存导出</source>
+        <translation>使用缓存导出</translation>
+    </message>
+    <message>
+        <source>已保留已有文件</source>
+        <translation>已保留已有文件</translation>
+    </message>
 </context>
 <context>
     <name>SliderDialogBase</name>
@@ -2159,6 +2177,14 @@
 </context>
 <context>
     <name>TitleBar</name>
+    <message>
+        <source>显示 EasyKiConverter 自身的下载速度。0 B/s 也可能表示正在读取缓存、转换模型或写入文件。</source>
+        <translation>显示 EasyKiConverter 自身的下载速度。0 B/s 也可能表示正在读取缓存、转换模型或写入文件。</translation>
+    </message>
+    <message>
+        <source>下载 %1</source>
+        <translation>下载 %1</translation>
+    </message>
     <message>
         <location filename="../../src/ui/qml/components/TitleBar.qml" line="73"/>
         <source>v%1</source>

@@ -1,10 +1,13 @@
+#include "services/CadDataLoader.h"
 #include "services/ComponentDataMemoryStore.h"
 #include "services/ComponentService.h"
 #include "services/LcscProductParser.h"
 #include "services/PreviewImageDataEncoder.h"
 #include "tests/common/TestPaths.hpp"
+#include "ui/viewmodels/ExportProgressViewModel.h"
 
 #include <QBuffer>
+#include <QJsonDocument>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -15,6 +18,67 @@ class TestComponentService : public QObject {
     Q_OBJECT
 
 private slots:
+
+    /**
+     * @brief 验证已有活动请求时刷新不会替换请求状态或重复调度。
+     */
+    void refreshDoesNotReplaceActiveRequest() {
+        const QString id = QStringLiteral("C2994781");  ///< 待刷新的器件编号。
+        ComponentService service;  ///< 被测元器件服务。
+        service.testSetFetchingState(id, id, false, true);
+        QVERIFY(!service.refreshComponentData(id, false));
+        QVERIFY(service.testFetchingRequestActive(id));
+    }
+
+    /**
+     * @brief 验证界面清空缓存时同时清理元器件服务的内存数据。
+     */
+    void testClearCacheClearsComponentServiceMemory() {
+        const QString componentId = QStringLiteral("C23186");  ///< 实际 CAD 样本对应的元器件编号。
+        QString error;  ///< 样本读取错误。
+        const QByteArray raw = Test::TestPaths::readBytes(
+            Test::TestPaths::fixturePath(QStringLiteral("easyeda/cad_basic.json")), &error);  ///< 实际 CAD 样本。
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        const CadParseResult parsed =
+            CadDataLoader::parseCadPayload(componentId, QJsonDocument::fromJson(raw).object());
+        QVERIFY(parsed.success);
+        ComponentService service;  ///< 保存元器件内存缓存的服务。
+        service.updateComponentCache(componentId, parsed.componentData);
+        QVERIFY(!service.getComponentData(componentId).lcscId().isEmpty());
+        ExportProgressViewModel viewModel(nullptr, &service, nullptr);  ///< 提供清理操作的视图模型。
+        viewModel.clearCache();
+        QVERIFY(service.getComponentData(componentId).lcscId().isEmpty());
+    }
+
+    /**
+     * @brief 验证网络数据在首次导出保留来源，后续批次才标记内存复用。
+     */
+    void testFirstExportPreservesNetworkSource() {
+        const QString componentId = QStringLiteral("C23186");  ///< 真实 CAD 样本对应的元器件编号。
+        QString error;  ///< 样本读取错误。
+        const QByteArray raw = Test::TestPaths::readBytes(
+            Test::TestPaths::fixturePath(QStringLiteral("easyeda/cad_basic.json")), &error);  ///< 真实 CAD 数据。
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        const CadParseResult parsed =
+            CadDataLoader::parseCadPayload(componentId, QJsonDocument::fromJson(raw).object());
+        QVERIFY(parsed.success);
+        QVERIFY(!parsed.componentData.cadFromCache());
+
+        ComponentService service;  ///< 被测元器件服务。
+        service.testSetFetchedData(componentId, parsed.componentData);
+        QSignalSpy spy(&service, &ComponentService::allComponentsDataCollectedWithErrors);  ///< 批量结果观察器。
+        service.fetchMultipleComponentsData({componentId}, false);
+        QTRY_COMPARE_WITH_TIMEOUT(spy.count(), 1, 3000);
+        const auto first = qvariant_cast<QList<ComponentData>>(spy.at(0).at(0));  ///< 首次批量获取的数据。
+        QCOMPARE(first.size(), 1);
+        QVERIFY(!first.first().cadFromCache());
+
+        service.fetchMultipleComponentsData({componentId}, false);
+        QTRY_COMPARE_WITH_TIMEOUT(spy.count(), 2, 3000);
+        const auto second = qvariant_cast<QList<ComponentData>>(spy.at(1).at(0));  ///< 后续复用的数据。
+        QCOMPARE(second.size(), 1);
+        QVERIFY(second.first().cadFromCache());
+    }
 
     /**
      * @brief 初始化独立的临时缓存目录。

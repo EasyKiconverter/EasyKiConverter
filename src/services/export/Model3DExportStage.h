@@ -51,6 +51,14 @@ public:
     }
 
     /**
+     * @brief 在并行导出阶段开始前记录已经存在的三维模型缓存。
+     * @param componentIds 待导出的元器件编号。
+     * @param cachedData 预加载的元器件数据。
+     */
+    void snapshotModelCache(const QStringList& componentIds,
+                            const QMap<QString, QSharedPointer<ComponentData>>& cachedData);
+
+    /**
      * @brief 开始3D模型导出
      * @param componentIds 需要导出的元器件ID列表
      * @param cachedData 预加载的元器件数据（key: componentId, value: ComponentData）
@@ -98,8 +106,11 @@ private:
     TempFileManager m_tempManager;  ///< 临时文件管理器
     QMap<QString, TempFilePaths> m_componentPaths;  ///< componentId -> temp/final paths
     QHash<QString, QString> m_modelFileStems;  ///< componentId -> 去重后的三维模型文件名主体
-    QSet<QString> m_skippedComponents;  ///< 没有可导出三维数据或格式的元器件
+    QSet<QString> m_skippedComponents;  ///< 未选择三维模型格式而跳过的元器件。
+    QSet<QString> m_componentsWithoutModel;  ///< 已确认没有三维模型 UUID 的元器件。
     QHash<QString, QString> m_preflightErrors;  ///< 启动前路径准备失败的元器件及错误信息
+    QSet<QString> m_preexistingModelCache;  ///< 本轮阶段启动前已有的模型缓存键。
+    bool m_hasCacheSnapshot = false;  ///< 是否已记录批次模型缓存快照。
 };
 
 }  // namespace EasyKiConverter

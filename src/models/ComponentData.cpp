@@ -5,6 +5,24 @@
 
 namespace EasyKiConverter {
 
+/**
+ * @brief 根据已有数据标记本次内存缓存复用来源。
+ */
+void ComponentData::markMemoryReuse() {
+    m_cadFromCache = m_symbolData || m_footprintData;
+    m_modelObjFromCache = !m_model3DObjRaw.isEmpty();
+    m_modelStepFromCache = (m_model3DData && !m_model3DData->step().isEmpty()) ||
+                           (m_footprintData && !m_footprintData->model3D().step().isEmpty());
+    m_datasheetFromCache = !m_datasheetData.isEmpty();
+    m_previewFromCache = false;
+    for (const QByteArray& image : m_previewImageData) {
+        if (!image.isEmpty()) {
+            m_previewFromCache = true;
+            break;
+        }
+    }
+}
+
 ComponentData::ComponentData()
     : m_lcscId()
     , m_name()
@@ -205,6 +223,11 @@ QString ComponentData::validate() const {
  * @brief 清空组件数据及其关联对象。
  */
 void ComponentData::clear() {
+    m_cadFromCache = false;
+    m_modelObjFromCache = false;
+    m_modelStepFromCache = false;
+    m_datasheetFromCache = false;
+    m_previewFromCache = false;
     m_lcscId.clear();
     m_name.clear();
     m_prefix.clear();

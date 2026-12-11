@@ -214,8 +214,13 @@ public:
      * @param worker 尚未执行或刚完成的导出 Worker。
      * @param componentId 元器件 ID。
      * @param reason 跳过原因。
+     * @param reusedOutput 是否保留了已存在的输出文件。
      */
-    void completeSkippedItemProgress(QObject* worker, const QString& componentId, const QString& reason);
+    void completeSkippedItemProgress(QObject* worker,
+                                     const QString& componentId,
+                                     const QString& reason,
+                                     bool reusedOutput = false,
+                                     bool noModelAvailable = false);
 
     QString m_typeName;  ///< 导出类型名称
     QThreadPool m_threadPool;  ///< 线程池，用于管理并行导出任务

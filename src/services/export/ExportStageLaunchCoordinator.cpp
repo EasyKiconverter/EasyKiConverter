@@ -96,7 +96,10 @@ void ExportStageLaunchCoordinator::start(ParallelExportService& owner) {
         for (const QString& componentId : plan.missingDataComponentIds) {  ///< 当前缺失数据的元器件编号。
             ExportItemStatus status;  ///< 当前元器件的失败状态。
             status.status = ExportItemStatus::Status::Failed;
-            status.errorMessage = QStringLiteral("Component preload data missing");
+            const QString reason =
+                owner.m_progress.preloadProgress.failedComponents.value(componentId);  ///< 获取失败原因。
+            status.errorMessage = reason.isEmpty() ? QStringLiteral("无法获取元器件数据")
+                                                   : QStringLiteral("无法获取元器件数据：%1").arg(reason);
             owner.onExportItemStatusChanged(componentId, typeName, status);
         }
     };
@@ -126,6 +129,14 @@ void ExportStageLaunchCoordinator::start(ParallelExportService& owner) {
             plan.exportableComponentIds, owner.m_cachedData, owner.m_options.needsEmbeddedModel3DStep());
     }
 
+    // 在其他阶段开始下载之前记录模型缓存，避免本轮写入被误判为历史缓存。
+    Model3DExportStage* modelStage = nullptr;  ///< 本轮独立三维模型阶段。
+    if (runExternalModel3DStage) {
+        modelStage = new Model3DExportStage(&owner);
+        modelStage->setOptions(owner.m_options);
+        modelStage->snapshotModelCache(plan.exportableComponentIds, owner.m_cachedData);
+    }
+
     // 创建并启动各导出类型的 Stage。
     if (enableSymbol) {
         auto* stage = new SymbolExportStage(&owner);  ///< 新建的符号导出阶段。
@@ -146,9 +157,7 @@ void ExportStageLaunchCoordinator::start(ParallelExportService& owner) {
     }
 
     if (runExternalModel3DStage) {
-        auto* stage = new Model3DExportStage(&owner);  ///< 新建的独立三维模型导出阶段。
-        stage->setOptions(owner.m_options);
-        owner.registerStageAndStart(stage, QStringLiteral("Model3D"), plan.exportableComponentIds, runGeneration);
+        owner.registerStageAndStart(modelStage, QStringLiteral("Model3D"), plan.exportableComponentIds, runGeneration);
     }
 
     if (enablePreview) {

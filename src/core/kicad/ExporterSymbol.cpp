@@ -64,6 +64,7 @@ bool ExporterSymbol::exportSymbolLibrary(const QList<IR::SymbolComponentIR>& sym
     qDebug() << "Output path:" << filePath;
     qDebug() << "Symbol count:" << symbols.count();
     qDebug() << "KiCad version: V6";
+    m_reusedSymbolNames.clear();
     qDebug() << "Append mode:" << appendMode;
     qDebug() << "Update mode:" << updateMode;
     qDebug() << "Library description:" << libraryDescription;
@@ -209,6 +210,7 @@ bool ExporterSymbol::exportSymbolLibrary(const QList<IR::SymbolComponentIR>& sym
 
         if (existingSymbols.contains(symbolName)) {
             if (appendMode && !updateMode) {
+                m_reusedSymbolNames.insert(symbolName);
                 // 追加模式（非更新）：跳过已存在的符号
                 qDebug() << "Symbol already exists, skipping (append mode):" << symbolName;
                 skipCount++;
@@ -652,6 +654,7 @@ QString ExporterSymbol::generateSymbolContent(const IR::SymbolComponentIR& symbo
     {
         content += QString("    (property\n");
         content += QString("      \"Footprint\"\n");
+        // 关联封装库路径；未提供封装时保留空字段。
         QString footprintPath = symbol.footprintName.isEmpty()
                                     ? QString()
                                     : QString("%1:%2").arg(libName, symbol.footprintName);  // 关联封装库路径。
