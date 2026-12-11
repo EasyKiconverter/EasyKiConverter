@@ -28,7 +28,7 @@ easykiconverter convert batch -i <component_list_file> -o <output_dir> [options]
 | `--footprint` | | Export footprint library | true |
 | `--no-symbol` | | Disable symbol library export | false |
 | `--no-footprint` | | Disable footprint library export | false |
-| `--json-report` | | Write per-component output status to a JSON file | - |
+| `--json-report` | | Write per-component output status outside the export directory; respects `--no-overwrite` | - |
 | `--timeout` | | Total export time limit in seconds; 0 disables the total limit | 0 |
 | `--3d-model` | | Export 3D models (default WRL format) | false |
 | `--3d-model-format` | | 3D model format (wrl/step/both) | wrl |

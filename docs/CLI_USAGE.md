@@ -28,7 +28,7 @@ easykiconverter convert batch -i <component_list_file> -o <output_dir> [options]
 | `--footprint` | | 导出封装库 | true |
 | `--no-symbol` | | 不导出符号库 | false |
 | `--no-footprint` | | 不导出封装库 | false |
-| `--json-report` | | 将逐元器件产物状态写入 JSON 文件 | - |
+| `--json-report` | | 将逐元器件产物状态写入导出目录以外的 JSON 文件；遵守 `--no-overwrite` | - |
 | `--timeout` | | 整次导出的时限（秒）；0 表示不设置总时限 | 0 |
 | `--3d-model` | | 导出 3D 模型（默认 WRL 格式） | false |
 | `--3d-model-format` | | 3D 模型格式（wrl/step/both） | wrl |

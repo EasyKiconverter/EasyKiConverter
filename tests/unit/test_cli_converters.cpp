@@ -297,6 +297,49 @@ private slots:
     }
 
     /**
+     * @brief 验证报告不会覆盖导出产物、输入或禁止覆盖的已有文件。
+     */
+    void jsonReportCannotOverwriteOutputsOrInputs() {
+        QTemporaryDir temp;  ///< 隔离测试路径。
+        QVERIFY(temp.isValid());
+        const QString input = temp.path() + QStringLiteral("/input.txt");  ///< 已存在的输入文件。
+        QFile inputFile(input);  ///< 用于创建输入文件。
+        QVERIFY(inputFile.open(QIODevice::WriteOnly));
+        QCOMPARE(inputFile.write("C2994781\n"), 9);
+        inputFile.close();
+        const QString existing = temp.path() + QStringLiteral("/existing.json");  ///< 已存在的报告。
+        QFile existingFile(existing);  ///< 用于创建已有报告。
+        QVERIFY(existingFile.open(QIODevice::WriteOnly));
+        QCOMPARE(existingFile.write("original"), 8);
+        existingFile.close();
+        for (const QString& report : {temp.path() + QStringLiteral("/out/EasyKiConverter.kicad_sym"),
+                                      temp.path() + QStringLiteral("/out/EasyKiConverter.pretty/part.kicad_mod"),
+                                      input,
+                                      existing}) {
+            QProcess process;  ///< 预检失败的转换进程。
+            process.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE),
+                          {QStringLiteral("convert"),
+                           QStringLiteral("batch"),
+                           QStringLiteral("-i"),
+                           input,
+                           QStringLiteral("-o"),
+                           temp.path() + QStringLiteral("/out"),
+                           QStringLiteral("--json"),
+                           QStringLiteral("--no-overwrite"),
+                           QStringLiteral("--json-report"),
+                           report});
+            QVERIFY(process.waitForFinished(10000));
+            QCOMPARE(process.exitCode(), 2);
+            const QJsonObject result =
+                QJsonDocument::fromJson(process.readAllStandardOutput()).object();  ///< 错误结果。
+            QCOMPARE(result.value(QStringLiteral("reason_code")).toString(), QStringLiteral("preflight_failed"));
+            QVERIFY(!QFileInfo::exists(temp.path() + QStringLiteral("/out")));
+        }
+        QCOMPARE(Test::TestPaths::readBytes(input), QByteArray("C2994781\n"));
+        QCOMPARE(Test::TestPaths::readBytes(existing), QByteArray("original"));
+    }
+
+    /**
      * @brief 验证 JSON 报告无法写入时，结果状态和退出码一致。
      */
     void unwritableJsonReportFailsConsistently() {

@@ -17,6 +17,28 @@
 namespace EasyKiConverter {
 
 /**
+ * @brief 解析现有父目录的符号链接，保留尚未创建的路径部分。
+ * @param path 待解析的路径。
+ * @return 规范化的绝对路径。
+ */
+static QString resolvedPath(const QString& path) {
+    QFileInfo current(QFileInfo(path).absoluteFilePath());  ///< 当前待查找的路径。
+    QStringList missing;  ///< 尚不存在的路径分量。
+    while (!current.exists() && !current.isSymLink()) {
+        missing.prepend(current.fileName());
+        const QString parent = current.dir().absolutePath();  ///< 当前路径的父目录。
+        if (parent == current.absoluteFilePath())
+            break;
+        current.setFile(parent);
+    }
+    const QString canonical = current.canonicalFilePath();  ///< 可解析的现有路径。
+    QString result = canonical.isEmpty() ? current.absoluteFilePath() : canonical;  ///< 解析后的路径。
+    for (const QString& part : missing)
+        result = QDir(result).filePath(part);
+    return QDir::cleanPath(result);
+}
+
+/**
  * @brief 生成可机器读取的已接入目标格式列表。
  * @param version 程序版本。
  * @return 版本化能力对象。
@@ -141,6 +163,23 @@ QJsonObject CliMachine::preflight(const CommandLineParser& parser, const QString
     }
     if (error.isEmpty() && (!ancestor.isDir() || !ancestor.isWritable()))
         error = QStringLiteral("输出目录不可写: %1").arg(output);
+
+    if (error.isEmpty() && !parser.jsonReportPath().isEmpty()) {
+        const QString report = resolvedPath(parser.jsonReportPath());  ///< 报告目标的实际路径。
+        const QString target = resolvedPath(output);  ///< 导出目录的实际路径。
+#ifdef Q_OS_WIN
+        constexpr Qt::CaseSensitivity pathCase = Qt::CaseInsensitive;  ///< Windows 路径比较规则。
+#else
+        constexpr Qt::CaseSensitivity pathCase = Qt::CaseSensitive;  ///< 路径比较规则。
+#endif
+        const QString prefix = target.endsWith(QLatin1Char('/')) ? target : target + QLatin1Char('/');  ///< 目录前缀。
+        if (report.compare(target, pathCase) == 0 || report.startsWith(prefix, pathCase))
+            error = QStringLiteral("JSON 报告不能位于导出目录内: %1").arg(report);
+        else if (!parser.inputFile().isEmpty() && report.compare(resolvedPath(parser.inputFile()), pathCase) == 0)
+            error = QStringLiteral("JSON 报告不能覆盖输入文件: %1").arg(report);
+        else if (!parser.overwriteExistingFiles() && QFileInfo::exists(report))
+            error = QStringLiteral("JSON 报告已存在且禁止覆盖: %1").arg(report);
+    }
 
     TargetCapability capability;  ///< 所选目标的能力定义。
     if (!findTargetCapability(parser.targetFormat(), &capability) && error.isEmpty())

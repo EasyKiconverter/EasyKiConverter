@@ -6,6 +6,7 @@
 #include "CliPrinter.h"
 #include "services/export/ParallelExportService.h"
 
+#include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -256,9 +257,23 @@ bool BaseConverter::runExport(const QStringList& componentIds) {
             {QStringLiteral("components"), components}};
         if (!context()->parser().jsonReportPath().isEmpty()) {
             const QByteArray data = QJsonDocument(m_jsonResult).toJson();  ///< 序列化后的报告内容。
-            QSaveFile file(context()->parser().jsonReportPath());  ///< 原子写入的报告文件。
-            if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit()) {
-                setError(QCoreApplication::translate("CliConverter", "无法写入 JSON 报告: %1").arg(file.errorString()));
+            QString reportError;  ///< 报告写入错误。
+            if (context()->parser().overwriteExistingFiles()) {
+                QSaveFile file(context()->parser().jsonReportPath());  ///< 原子替换的报告文件。
+                if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit())
+                    reportError = file.errorString();
+            } else {
+                QFile file(context()->parser().jsonReportPath());  ///< 仅在文件不存在时创建报告。
+                if (!file.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
+                    reportError = file.errorString();
+                } else if (file.write(data) != data.size() || !file.flush()) {
+                    reportError = file.errorString();
+                    file.close();
+                    file.remove();
+                }
+            }
+            if (!reportError.isEmpty()) {
+                setError(QCoreApplication::translate("CliConverter", "无法写入 JSON 报告: %1").arg(reportError));
                 m_exportSuccess = false;
                 m_jsonResult.insert(QStringLiteral("status"), QStringLiteral("failed"));
                 m_jsonResult.insert(QStringLiteral("success"), false);
