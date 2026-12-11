@@ -1159,6 +1159,51 @@ private slots:
     }
 
     /**
+     * @brief 验证 BOM 编号列保留无效和重复单元格来源。
+     */
+    void bomReportsInvalidAndDuplicateCells() {
+        QTemporaryDir temp(canonicalTempTemplate());  ///< 隔离 BOM 和输出的目录。
+        QVERIFY(temp.isValid());
+        const QString input = temp.path() + QStringLiteral("/bom.csv");  ///< 待解析的 BOM 文件。
+        QFile file(input);  ///< BOM 文件句柄。
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QVERIFY(file.write("Reference,LCSC Part Number,Value\nU1,C2994781,MCU\nU2,wrong,IC\nU3,c2994781,R\n") > 0);
+        file.close();
+        for (bool strict : {false, true}) {
+            QStringList args = {QStringLiteral("convert"),
+                                QStringLiteral("bom"),
+                                QStringLiteral("-i"),
+                                input,
+                                QStringLiteral("-o"),
+                                temp.path() + QStringLiteral("/out"),
+                                QStringLiteral("--json"),
+                                QStringLiteral("--dry-run")};  ///< 预检参数。
+            if (strict)
+                args.append(QStringLiteral("--strict-input"));
+            QProcess process;  ///< BOM 预检进程。
+            process.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE), args);
+            QVERIFY(process.waitForFinished(10000));
+            QCOMPARE(process.exitCode(), strict ? 2 : 0);
+            const QJsonObject result =
+                QJsonDocument::fromJson(process.readAllStandardOutput()).object();  ///< 预检结果。
+            const QJsonObject diagnostics =
+                result.value(QStringLiteral("input_diagnostics")).toObject();  ///< 输入诊断。
+            QCOMPARE(diagnostics.value(QStringLiteral("received_count")).toInt(), 3);
+            QCOMPARE(diagnostics.value(QStringLiteral("accepted_count")).toInt(), 1);
+            QCOMPARE(diagnostics.value(QStringLiteral("invalid_count")).toInt(), 1);
+            QCOMPARE(diagnostics.value(QStringLiteral("duplicate_count")).toInt(), 1);
+            QCOMPARE(diagnostics.value(QStringLiteral("invalid"))
+                         .toArray()
+                         .first()
+                         .toObject()
+                         .value(QStringLiteral("row"))
+                         .toInt(),
+                     3);
+            QVERIFY(!QFileInfo::exists(temp.path() + QStringLiteral("/out")));
+        }
+    }
+
+    /**
      * @brief 验证标准输入的诊断、去重和严格模式。
      */
     void batchStdinReportsInputAndSupportsStrictMode() {

@@ -275,17 +275,21 @@ QJsonObject CliMachine::preflight(const CommandLineParser& parser, const QString
     QJsonArray duplicates;  ///< 重复输入及其行号。
     int received = 0;  ///< 非空输入记录数量。
     bool completeCounts = true;  ///< 是否能够统计全部原始记录。
+    QJsonObject bomDiagnostics;  ///< BOM 编号单元格诊断。
     if (parser.cliMode() == CommandLineParser::CliMode::ConvertComponent) {
         const QString id = parser.componentId().trimmed().toUpper();  ///< 规范化单个编号。
-        if (!BomParser::validateId(id))
+        if (!BomParser::validateId(id)) {
             error = QStringLiteral("元器件编号无效: %1").arg(id);
-        else
+            invalid.append(QJsonObject{{QStringLiteral("value"), id}});
+        } else
             ids.append(id);
         received = 1;
     } else if (parser.cliMode() == CommandLineParser::CliMode::ConvertBom) {
-        ids = FileReader::readBomFile(parser.inputFile(), error);
-        received = ids.size();
-        completeCounts = false;
+        ids = FileReader::readBomFile(parser.inputFile(), error, &bomDiagnostics);
+        received = bomDiagnostics.value(QStringLiteral("received_count")).toInt();
+        invalid = bomDiagnostics.value(QStringLiteral("invalid")).toArray();
+        duplicates = bomDiagnostics.value(QStringLiteral("duplicates")).toArray();
+        completeCounts = bomDiagnostics.value(QStringLiteral("counts_complete")).toBool();
     } else if (parser.cliMode() == CommandLineParser::CliMode::ConvertBatch) {
         QFile file;  ///< 列表文件或标准输入。
         if (parser.inputFile() == QStringLiteral("-")) {
@@ -335,14 +339,16 @@ QJsonObject CliMachine::preflight(const CommandLineParser& parser, const QString
         error = QStringLiteral("输入中没有有效的元器件编号");
     if (error.isEmpty() && parser.strictInput() && !invalid.isEmpty())
         error = QStringLiteral("严格输入模式不允许无效编号");
-    const QJsonObject inputDiagnostics{{QStringLiteral("unit"), QStringLiteral("non_empty_records")},
-                                       {QStringLiteral("received_count"), received},
-                                       {QStringLiteral("accepted_count"), normalized.size()},
-                                       {QStringLiteral("invalid_count"), invalid.size()},
-                                       {QStringLiteral("duplicate_count"), duplicates.size()},
-                                       {QStringLiteral("counts_complete"), completeCounts},
-                                       {QStringLiteral("invalid"), invalid},
-                                       {QStringLiteral("duplicates"), duplicates}};  ///< 输入诊断汇总。
+    const QJsonObject inputDiagnostics{
+        {QStringLiteral("unit"),
+         bomDiagnostics.isEmpty() ? QStringLiteral("non_empty_records") : QStringLiteral("candidate_cells")},
+        {QStringLiteral("received_count"), received},
+        {QStringLiteral("accepted_count"), normalized.size()},
+        {QStringLiteral("invalid_count"), invalid.size()},
+        {QStringLiteral("duplicate_count"), duplicates.size()},
+        {QStringLiteral("counts_complete"), completeCounts},
+        {QStringLiteral("invalid"), invalid},
+        {QStringLiteral("duplicates"), duplicates}};  ///< 输入诊断汇总。
 
     const QString output = QFileInfo(parser.outputDir()).absoluteFilePath();  ///< 输出目录的绝对路径。
     QFileInfo outputInfo(output);  ///< 输出目录的现有状态。
