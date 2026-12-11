@@ -280,7 +280,8 @@ QString CommandLineParser::helpText() const {
     return m_parser.helpText() +
            QStringLiteral(
                "\n命令 / Commands:\n  capabilities --json    查询导出能力 / Query export capabilities\n"
-               "  convert bom|component|batch    转换元器件 / Export components\n");
+               "  convert bom|component|batch    转换元器件 / Export components\n"
+               "  retry-plan --from-report <path> --json    生成重试计划 / Plan retries\n");
 }
 
 /**
@@ -716,6 +717,7 @@ QString CommandLineParser::cliHelpText() const {
     stream << "  --json                  输出机器可读 JSON\n";
     stream << "  --dry-run               仅执行本地预检\n";
     stream << "  --offline               禁止网络请求，使用现有缓存\n";
+    stream << "  --strict-input          拒绝无效编号\n";
     stream << "  --require <types>       必需产物（symbol,footprint,3d）\n";
     stream << "  --timeout <seconds>     导出超时秒数（0 表示不限制）\n";
     stream << "  --3d-model              " << QCoreApplication::translate("CommandLineParser", "导出 3D 模型") << "\n";

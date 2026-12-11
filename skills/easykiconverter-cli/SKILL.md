@@ -13,6 +13,10 @@ Run `easykiconverter convert bom -i BOM.xlsx -o OUTPUT --target-format kicad --3
 
 Retry only entries explicitly marked retryable. First inspect the target's write modes: some targets rebuild a whole library, so retrying individual entries can replace other results. See the installed CLI documentation for exit codes and options.
 
+For a streamed batch, pipe one UTF-8 ID per line into `convert batch -i -`. Use `--dry-run --json` first and inspect `input_diagnostics`; `--strict-input` fails before export when an invalid entry is found. Each invocation consumes its own input stream, so provide the list again for execution.
+
+After exporting, run `easykiconverter retry-plan --from-report result.json --json` and inspect `retry_items`, `existing_outputs`, `strategy`, and `in_place_safe`. The current planner does not declare an in-place retry safe; use a separate output directory after reviewing the plan. A report with no retryable items can still describe a failed or skipped export.
+
 For example, with `jq` installed, save the three stages and extract component IDs with at least one retryable result:
 
 ```sh
