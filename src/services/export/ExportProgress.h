@@ -233,6 +233,7 @@ struct PreloadProgress {
     int inProgressCount = 0;  ///< 当前正在预加载的元器件数量
     QString currentComponentId;  ///< 当前正在预加载的元器件ID
     QMap<QString, QString> failedComponents;  ///< 预加载失败的元器件ID及错误原因
+    QMap<QString, ExportItemStatus> networkDiagnostics;  ///< 预加载网络失败的结构化诊断。
 
     /**
      * @brief 计算预加载进度百分比

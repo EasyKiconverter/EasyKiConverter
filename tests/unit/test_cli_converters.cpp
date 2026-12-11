@@ -953,6 +953,10 @@ private slots:
         diagnostic.wasCanceled = true;
         QCOMPARE(CliMachine::networkReason(diagnostic, &retryable), QStringLiteral("cancelled"));
         QVERIFY(!retryable);
+        diagnostic.wasCanceled = false;
+        diagnostic.errorType = NetworkErrorType::Offline;
+        QCOMPARE(CliMachine::networkReason(diagnostic, &retryable), QStringLiteral("offline_cache_miss"));
+        QVERIFY(!retryable);
     }
 
     /**
@@ -1435,6 +1439,8 @@ private slots:
                 it.value().toObject().value(QStringLiteral("component_data")).toObject();  ///< 器件数据失败详情。
             QCOMPARE(failure.value(QStringLiteral("reason_code")).toString(),
                      QStringLiteral("component_data_unavailable"));
+            QCOMPARE(failure.value(QStringLiteral("network_reason_code")).toString(),
+                     QStringLiteral("offline_cache_miss"));
             QVERIFY(!failure.value(QStringLiteral("retryable")).toBool());
             ++missingCount;
         }

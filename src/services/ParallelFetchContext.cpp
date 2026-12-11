@@ -32,6 +32,7 @@ void ParallelFetchContext::start(int totalCount) {
         m_isAllDone = totalCount == 0;
         m_collectedData.clear();
         m_failedComponents.clear();
+        m_networkDiagnostics.clear();
         m_finishedComponents.clear();
         shouldEmit = m_isAllDone;
     }
@@ -60,6 +61,25 @@ void ParallelFetchContext::markCompleted(const QString& componentId, const Compo
         ++m_completedCount;
     }
     checkCompletion();
+}
+
+/**
+ * @brief 保存单个器件的结构化网络诊断。
+ * @param componentId 元件编号。
+ * @param diagnostic 网络诊断。
+ */
+void ParallelFetchContext::recordNetworkDiagnostic(const QString& componentId, const NetworkDiagnostic& diagnostic) {
+    QMutexLocker locker(&m_mutex);
+    m_networkDiagnostics.insert(componentId.toUpper(), diagnostic);
+}
+
+/**
+ * @brief 返回当前批次的网络诊断快照。
+ * @return 器件编号到诊断的映射。
+ */
+QMap<QString, NetworkDiagnostic> ParallelFetchContext::networkDiagnostics() const {
+    QMutexLocker locker(&m_mutex);
+    return m_networkDiagnostics;
 }
 
 /**

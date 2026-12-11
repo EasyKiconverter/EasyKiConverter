@@ -227,11 +227,21 @@ bool BaseConverter::runExport(const QStringList& componentIds) {
                 componentFailed = true;
                 const QString failure = preloadFailure.value();  ///< 上游数据获取失败的诊断。
                 bool temporary = false;  ///< 是否明确为可重试的临时错误。
-                CliMachine::downloadReason(failure, &temporary);
+                const auto structured =
+                    progress.preloadProgress.networkDiagnostics.constFind(normalizedId);  ///< 网络诊断。
+                QString networkReason = QStringLiteral("export_failed");  ///< 具体网络原因。
+                if (structured != progress.preloadProgress.networkDiagnostics.cend()) {
+                    NetworkDiagnostic diagnostic;  ///< 还原的网络诊断。
+                    diagnostic.errorType = static_cast<NetworkErrorType>(structured->networkErrorType);
+                    diagnostic.statusCode = structured->networkStatusCode;
+                    diagnostic.wasCanceled = structured->networkWasCancelled;
+                    networkReason = CliMachine::networkReason(diagnostic, &temporary);
+                }
                 outputs.insert(
                     QStringLiteral("component_data"),
                     QJsonObject{{QStringLiteral("status"), QStringLiteral("failed")},
                                 {QStringLiteral("reason_code"), QStringLiteral("component_data_unavailable")},
+                                {QStringLiteral("network_reason_code"), networkReason},
                                 {QStringLiteral("retryable"), temporary},
                                 {QStringLiteral("error"), failure}});
             }

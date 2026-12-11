@@ -66,10 +66,11 @@ QJsonObject CliMachine::retryPlan(const QString& path, const QString& version, Q
                                                    {QStringLiteral("status"), status}});
             if ((status == QStringLiteral("failed") || status == QStringLiteral("cancelled")) &&
                 detail.value(QStringLiteral("retryable")).toBool())
-                retryItems.append(
-                    QJsonObject{{QStringLiteral("component_id"), component.key()},
-                                {QStringLiteral("output"), output.key()},
-                                {QStringLiteral("reason_code"), detail.value(QStringLiteral("reason_code"))}});
+                retryItems.append(QJsonObject{
+                    {QStringLiteral("component_id"), component.key()},
+                    {QStringLiteral("output"), output.key()},
+                    {QStringLiteral("reason_code"), detail.value(QStringLiteral("reason_code"))},
+                    {QStringLiteral("network_reason_code"), detail.value(QStringLiteral("network_reason_code"))}});
         }
     }
     if (!error.isEmpty())
@@ -172,6 +173,8 @@ QString CliMachine::networkReason(const NetworkDiagnostic& diagnostic, bool* ret
         *retryable = false;
     if (diagnostic.wasCanceled || diagnostic.errorType == NetworkErrorType::Canceled)
         return QStringLiteral("cancelled");
+    if (diagnostic.errorType == NetworkErrorType::Offline)
+        return QStringLiteral("offline_cache_miss");
     if (diagnostic.errorType == NetworkErrorType::Timeout) {
         if (retryable)
             *retryable = true;
