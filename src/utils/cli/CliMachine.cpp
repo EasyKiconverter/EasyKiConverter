@@ -77,10 +77,15 @@ QJsonObject CliMachine::retryPlan(const QString& path, const QString& version, Q
                 reason == QStringLiteral("offline_cache_miss") || reason == QStringLiteral("output_reused") ||
                 networkReason == QStringLiteral("http_not_found") ||
                 networkReason == QStringLiteral("offline_cache_miss");  ///< 明确不能自动重试的原因。
+            const auto isTemporary = [](const QString& code) {
+                return code == QStringLiteral("timeout") || code == QStringLiteral("http_rate_limited") ||
+                       code == QStringLiteral("http_server_error");
+            };  ///< 只接受明确的临时故障原因码。
+            const bool temporary = isTemporary(reason) || isTemporary(networkReason);  ///< 是否为可确认的临时故障。
             if (status == QStringLiteral("skipped"))
                 ++skippedOutputs;
             if ((status == QStringLiteral("failed") || status == QStringLiteral("cancelled")) &&
-                detail.value(QStringLiteral("retryable")).toBool() && !permanent)
+                detail.value(QStringLiteral("retryable")).toBool() && !permanent && temporary)
                 retryItems.append(QJsonObject{
                     {QStringLiteral("component_id"), component.key()},
                     {QStringLiteral("output"), output.key()},

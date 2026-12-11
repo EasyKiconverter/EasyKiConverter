@@ -1156,6 +1156,10 @@ private slots:
                                       {QStringLiteral("Datasheet"),
                                        QJsonObject{{QStringLiteral("status"), QStringLiteral("failed")},
                                                    {QStringLiteral("reason_code"), QStringLiteral("http_not_found")},
+                                                   {QStringLiteral("retryable"), true}}},
+                                      {QStringLiteral("PreviewImages"),
+                                       QJsonObject{{QStringLiteral("status"), QStringLiteral("failed")},
+                                                   {QStringLiteral("reason_code"), QStringLiteral("unclassified")},
                                                    {QStringLiteral("retryable"), true}}}});
         report.insert(QStringLiteral("components"), components);
         QFile file(reportPath);  ///< 输入报告文件。
@@ -1183,7 +1187,7 @@ private slots:
                      .size(),
                  2);
         QCOMPARE(result.value(QStringLiteral("skipped_count")).toInt(), 1);
-        QCOMPARE(result.value(QStringLiteral("non_retryable_failure_count")).toInt(), 1);
+        QCOMPARE(result.value(QStringLiteral("non_retryable_failure_count")).toInt(), 2);
         QCOMPARE(result.value(QStringLiteral("replacement_scope")).toString(), QStringLiteral("unknown"));
         QCOMPARE(Test::TestPaths::readBytes(output), QByteArray("existing"));
     }
@@ -1325,6 +1329,73 @@ private slots:
                 expected = diagnostics;
             QCOMPARE(result.value(QStringLiteral("component_ids")).toArray().size(), 2);
             QVERIFY(!QFileInfo::exists(temp.path() + QStringLiteral("/out")));
+        }
+    }
+
+    /**
+     * @brief 验证文件与标准输入导出的器件状态一致。
+     */
+    void batchFileAndStdinProduceSameExportResults() {
+        QTemporaryDir temp(canonicalTempTemplate());  ///< 隔离输入、缓存和导出目录。
+        QVERIFY(temp.isValid());
+        const QByteArray input("C2994781\r\nwrong\r\nc2994781\r\n");  ///< 待比较的输入记录。
+        const QString inputPath = temp.path() + QStringLiteral("/ids.txt");  ///< 批量列表文件。
+        QFile inputFile(inputPath);  ///< 列表文件句柄。
+        QVERIFY(inputFile.open(QIODevice::WriteOnly));
+        QCOMPARE(inputFile.write(input), input.size());
+        inputFile.close();
+        const QString cache = temp.path() + QStringLiteral("/cache/C2994781");  ///< 真实器件缓存目录。
+        QVERIFY(QDir().mkpath(cache));
+        QVERIFY(QFile::copy(Test::TestPaths::fixturePath(QStringLiteral("easyeda/c2994781_api.json")),
+                            cache + QStringLiteral("/cad_data.json")));
+        QVERIFY(QFile::copy(Test::TestPaths::fixturePath(QStringLiteral("easyeda/c2994781_cache.json")),
+                            cache + QStringLiteral("/component.json")));
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();  ///< 隔离子进程配置。
+        env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+        env.insert(QStringLiteral("XDG_CONFIG_HOME"), temp.path() + QStringLiteral("/config"));
+        env.insert(QStringLiteral("XDG_DATA_HOME"), temp.path() + QStringLiteral("/data"));
+        QJsonObject expected;  ///< 文件模式的输入统计。
+        for (bool piped : {false, true}) {
+            QProcess process;  ///< 文件或管道导出进程。
+            process.setProcessEnvironment(env);
+            const QString output =
+                temp.path() + (piped ? QStringLiteral("/pipe") : QStringLiteral("/file"));  ///< 输出目录。
+            process.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE),
+                          {QStringLiteral("convert"),
+                           QStringLiteral("batch"),
+                           QStringLiteral("-i"),
+                           piped ? QStringLiteral("-") : inputPath,
+                           QStringLiteral("-o"),
+                           output,
+                           QStringLiteral("--cache-dir"),
+                           temp.path() + QStringLiteral("/cache"),
+                           QStringLiteral("--offline"),
+                           QStringLiteral("--3d-model"),
+                           QStringLiteral("--json")});
+            QVERIFY(process.waitForStarted(5000));
+            if (piped) {
+                QCOMPARE(process.write(input), input.size());
+                process.closeWriteChannel();
+            }
+            QVERIFY(process.waitForFinished(20000));
+            QCOMPARE(process.exitCode(), 0);
+            const QJsonObject result =
+                QJsonDocument::fromJson(process.readAllStandardOutput()).object();  ///< 导出结果。
+            const QJsonObject diagnostics =
+                result.value(QStringLiteral("input_diagnostics")).toObject();  ///< 输入统计。
+            if (piped)
+                QCOMPARE(diagnostics, expected);
+            else
+                expected = diagnostics;
+            const QJsonObject component = result.value(QStringLiteral("components"))
+                                              .toObject()
+                                              .value(QStringLiteral("C2994781"))
+                                              .toObject();  ///< 器件结果。
+            QCOMPARE(component.value(QStringLiteral("Symbol")).toObject().value(QStringLiteral("status")).toString(),
+                     QStringLiteral("success"));
+            QCOMPARE(
+                component.value(QStringLiteral("Model3D")).toObject().value(QStringLiteral("reason_code")).toString(),
+                QStringLiteral("no_model_uuid"));
         }
     }
 
