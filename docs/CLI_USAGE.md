@@ -217,3 +217,5 @@ easykiconverter convert bom -i bom.xlsx -o ./output --3d-model --json > result.j
 模型下载返回 HTTP 404 时使用 `http_not_found` 且不可重试；HTTP 429 使用 `http_rate_limited`，网络重试策略中的 500、502、503、504 使用 `http_server_error`，超时使用 `timeout`，这些临时错误标记为可重试。组件数据获取失败统一使用 `component_data_unavailable`，并根据同一策略设置 `retryable`。
 
 JSON 模式退出码：0 成功（包括允许跳过），2 参数或预检失败，3 部分失败，4 全部失败，124 超时，130 取消。普通人读模式保留原有成功/失败退出码。对只能整体重建的目标，重试前应检查能力中的写入模式和现有库；不要假定可以只更新失败的单个元器件。
+
+部分失败表示存在失败项，同时至少一个产物已生成或复用；即使唯一器件因缺少必需产物而计入 `failed_count`，也可能返回 3。

@@ -217,3 +217,5 @@ When the source has no model UUID, the 3D output is `skipped` with reason `no_mo
 A model download returning HTTP 404 uses `http_not_found` and is not retryable. HTTP 429 uses `http_rate_limited`, the network retry policy's 500, 502, 503 and 504 statuses use `http_server_error`, and a timeout uses `timeout`; these temporary errors are retryable. Component data failures use `component_data_unavailable`, with `retryable` set according to the same policy.
 
 JSON exit codes: 0 success (including allowed skips), 2 invalid arguments or preflight failure, 3 partial failure, 4 complete failure, 124 timeout, and 130 cancellation. Human-readable commands retain their existing success/failure exit codes. For targets that only rebuild whole libraries, inspect the supported write mode and existing library before retrying; individual-item updates are not guaranteed.
+
+Partial failure means a failure occurred while at least one output was generated or reused. Even a single component counted in `failed_count` due to a missing required output can therefore return 3.

@@ -975,6 +975,55 @@ private slots:
     }
 
     /**
+     * @brief 验证单个器件缺少必需模型但成功导出符号时返回部分失败。
+     */
+    void singleComponentWithMissingRequiredModelIsPartial() {
+        QTemporaryDir temp;  ///< 隔离缓存与导出目录。
+        QVERIFY(temp.isValid());
+        const QString cache = temp.path() + QStringLiteral("/cache/C2994781");  ///< 真实器件缓存。
+        QVERIFY(QDir().mkpath(cache));
+        QVERIFY(QFile::copy(Test::TestPaths::fixturePath(QStringLiteral("easyeda/c2994781_api.json")),
+                            cache + QStringLiteral("/cad_data.json")));
+        QVERIFY(QFile::copy(Test::TestPaths::fixturePath(QStringLiteral("easyeda/c2994781_cache.json")),
+                            cache + QStringLiteral("/component.json")));
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();  ///< 隔离的进程环境。
+        env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+        env.insert(QStringLiteral("XDG_CONFIG_HOME"), temp.path() + QStringLiteral("/config"));
+        env.insert(QStringLiteral("XDG_DATA_HOME"), temp.path() + QStringLiteral("/data"));
+        QProcess process;  ///< 包含部分成功产物的导出进程。
+        process.setProcessEnvironment(env);
+        process.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE),
+                      {QStringLiteral("convert"),
+                       QStringLiteral("component"),
+                       QStringLiteral("-c"),
+                       QStringLiteral("C2994781"),
+                       QStringLiteral("-o"),
+                       temp.path() + QStringLiteral("/out"),
+                       QStringLiteral("--cache-dir"),
+                       temp.path() + QStringLiteral("/cache"),
+                       QStringLiteral("--offline"),
+                       QStringLiteral("--json"),
+                       QStringLiteral("--3d-model"),
+                       QStringLiteral("--require"),
+                       QStringLiteral("3d")});
+        QVERIFY(process.waitForFinished(20000));
+        QCOMPARE(process.exitCode(), 3);
+        const QJsonObject result = QJsonDocument::fromJson(process.readAllStandardOutput()).object();  ///< 导出结果。
+        QCOMPARE(result.value(QStringLiteral("status")).toString(), QStringLiteral("partial_failure"));
+        QCOMPARE(result.value(QStringLiteral("success_count")).toInt(), 0);
+        QCOMPARE(result.value(QStringLiteral("failed_count")).toInt(), 1);
+        const QJsonObject item = result.value(QStringLiteral("components"))
+                                     .toObject()
+                                     .value(QStringLiteral("C2994781"))
+                                     .toObject();  ///< 当前器件产物。
+        const QJsonObject symbol = item.value(QStringLiteral("Symbol")).toObject();  ///< 已生成的符号库。
+        QCOMPARE(symbol.value(QStringLiteral("status")).toString(), QStringLiteral("success"));
+        QVERIFY(QFileInfo::exists(symbol.value(QStringLiteral("path")).toString()));
+        QCOMPARE(item.value(QStringLiteral("Model3D")).toObject().value(QStringLiteral("reason_code")).toString(),
+                 QStringLiteral("no_model_uuid"));
+    }
+
+    /**
      * @brief 验证真实 BOM 的离线部分成功及不存在缓存时的失败分类。
      */
     void offlineBomReportsPartialResult() {

@@ -134,6 +134,7 @@ bool BaseConverter::runExport(const QStringList& componentIds) {
         QJsonObject components;  ///< 按元器件编号组织的产物状态。
         int successfulComponents = 0;  ///< 所有已选及必需产物均满足条件的元器件数。
         int failedComponents = 0;  ///< 含失败或缺失必需产物的元器件数。
+        bool hasSuccessfulOutput = false;  ///< 是否存在成功生成或复用的产物。
         for (const QString& componentId : componentIds) {
             const QString normalizedId = componentId.trimmed().toUpper();  ///< 与服务状态索引一致的编号。
             if (components.contains(normalizedId))
@@ -193,6 +194,8 @@ bool BaseConverter::runExport(const QStringList& componentIds) {
                     {QStringLiteral("no_model_available"), item->noModelAvailable}};  ///< 产物详情。
                 if (status == QStringLiteral("failed") || status == QStringLiteral("cancelled"))
                     componentFailed = true;
+                if (status == QStringLiteral("success") || status == QStringLiteral("reused"))
+                    hasSuccessfulOutput = true;
                 outputs.insert(type.key(), details);
             }
             const auto preloadFailure =
@@ -245,11 +248,10 @@ bool BaseConverter::runExport(const QStringList& componentIds) {
             {QStringLiteral("schema_version"), 1},
             {QStringLiteral("program_version"), QCoreApplication::applicationVersion()},
             {QStringLiteral("status"),
-             !terminationReason.isEmpty()
-                 ? terminationReason
-                 : (m_exportSuccess
-                        ? QStringLiteral("success")
-                        : (successfulComponents > 0 ? QStringLiteral("partial_failure") : QStringLiteral("failed")))},
+             !terminationReason.isEmpty() ? terminationReason
+                                          : (m_exportSuccess ? QStringLiteral("success")
+                                                             : (hasSuccessfulOutput ? QStringLiteral("partial_failure")
+                                                                                    : QStringLiteral("failed")))},
             {QStringLiteral("success"), m_exportSuccess},
             {QStringLiteral("success_count"), successfulComponents},
             {QStringLiteral("failed_count"), failedComponents},
