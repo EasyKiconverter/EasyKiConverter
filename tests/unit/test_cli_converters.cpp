@@ -251,6 +251,7 @@ private slots:
                        cache,
                        QStringLiteral("--offline"),
                        QStringLiteral("--json"),
+                       QStringLiteral("--progress"),
                        QStringLiteral("--3d-model"),
                        QStringLiteral("--no-symbol"),
                        QStringLiteral("--no-footprint")});
@@ -262,6 +263,7 @@ private slots:
         QCOMPARE(parseError.error, QJsonParseError::NoError);
         QCOMPARE(result.value(QStringLiteral("status")).toString(), QStringLiteral("success"));
         QVERIFY(Test::TestPaths::readBytes(stderrPath).contains("ParallelExportService"));
+        QVERIFY(Test::TestPaths::readBytes(stderrPath).contains("Progress: "));
     }
 
 #ifdef Q_OS_LINUX

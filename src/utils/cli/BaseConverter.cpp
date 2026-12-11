@@ -10,6 +10,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
+#include <QTextStream>
 #include <QTimer>
 
 #include <csignal>
@@ -45,6 +46,11 @@ BaseConverter::BaseConverter(CliContext* context, QObject* parent)
  * @param message 待输出的消息。
  */
 void BaseConverter::printMessage(const QString& message) const {
+    if (context()->parser().jsonOutput()) {
+        if (!context()->parser().isQuietMode())
+            QTextStream(stderr) << message << Qt::endl;
+        return;
+    }
     if (m_printer) {
         m_printer->println(message);
     }
@@ -55,6 +61,11 @@ void BaseConverter::printMessage(const QString& message) const {
  * @param progress 当前进度百分比。
  */
 void BaseConverter::printProgressBar(int progress) const {
+    if (context()->parser().jsonOutput()) {
+        if (!context()->parser().isQuietMode())
+            QTextStream(stderr) << "Progress: " << progress << "%" << Qt::endl;
+        return;
+    }
     if (m_printer) {
         m_printer->printProgressBar(progress);
     }
