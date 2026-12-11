@@ -3,7 +3,8 @@
 ## 工作流分类
 
 ### 持续集成 (CI)
-- `build.yml` - 变更范围分类、统一验证计划、分类器回归测试，以及按范围选择的多平台构建和测试
+- `build.yml` - 变更范围分类、分类器回归测试、QML 检查和多平台应用构建
+- `test.yml` - 与应用构建并行的快速反馈及多平台 CTest 测试
 - `docs-check.yml` - MkDocs 文档构建检查
 - `actionlint.yml` - GitHub Actions 工作流检查
 - `clang-format.yml` - 代码格式检查
@@ -86,6 +87,7 @@ flowchart TD
 | 工作流 | Push | PR | Tag | Schedule | Manual |
 |--------|------|-----|-----|----------|--------|
 | build.yml | ✓ | ✓ | ✗ | ✗ | ✓ |
+| test.yml | ✓ | ✓ | ✗ | ✗ | ✓ |
 | actionlint.yml | ✓ | ✓ | ✗ | ✗ | ✓ |
 | clang-format.yml | ✓ | ✓ | ✗ | ✗ | ✓ |
 | comment-policy.yml | ✗ | ✓ | ✗ | ✗ | ✗ |
@@ -103,6 +105,20 @@ flowchart TD
 `comment-policy.yml`、`security.yml` 和 `docs-check.yml` 均不使用 PR 级路径过滤；前五个工作流在工作流内部
 根据分类结果跳过或执行任务，`docs-check.yml` 始终执行一致性、验证策略和样本校验。`push` 事件的构建与格式
 工作流仍可使用文档忽略规则节省资源。
+
+### 手动构建或测试
+
+在 Actions 页面分别选择 Build 或 Test。两者均支持按 Linux、Windows、macOS 或全部平台运行；
+Test 还支持按 `fast`、`integration`、`export-flow`、`slow` 标签或精确的 CTest 名称选择。
+精确名称优先于标签，无匹配时任务失败。测试任务只编译所选测试目标及其依赖，并不依赖 Build 工作流的产物。
+
+```bash
+gh workflow run build.yml --ref v3.1.15 -f platform=linux
+gh workflow run test.yml --ref v3.1.15 -f platform=linux -f test_name=test_text_parsers
+```
+
+完整验证的 PR 另外运行 Linux amd64 快速反馈任务（文本、CADSTAR 和 P-CAD 解析测试）；
+六个平台的完整测试仍并行执行。分支保护中若要求测试通过，需要将新的 Test 检查项加入规则。
 
 ## 超时配置
 
