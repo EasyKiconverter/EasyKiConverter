@@ -95,6 +95,10 @@ QJsonObject CliMachine::retryPlan(const QString& path, const QString& version, Q
     const QString target = report.value(QStringLiteral("target")).toString();  ///< 报告中的目标格式。
     TargetCapability capability;  ///< 与导出器共用的目标能力。
     const bool knownTarget = findTargetCapability(target, &capability);  ///< 是否可识别目标格式。
+    const bool hasMetadata = knownTarget && report.value(QStringLiteral("write_mode")).isString() &&
+                             report.value(QStringLiteral("output_dir")).isString();  ///< 是否具有目标与路径信息。
+    const bool incremental =
+        knownTarget && capability.writeModes.contains(QStringLiteral("append"));  ///< 是否支持追加。
     return {{QStringLiteral("schema_version"), 1},
             {QStringLiteral("program_version"), version},
             {QStringLiteral("status"), QStringLiteral("planned")},
@@ -109,9 +113,14 @@ QJsonObject CliMachine::retryPlan(const QString& path, const QString& version, Q
             {QStringLiteral("replacement_scope"), QStringLiteral("unknown")},
             {QStringLiteral("in_place_safe"), false},
             {QStringLiteral("strategy"),
-             knownTarget ? QStringLiteral("new_directory") : QStringLiteral("insufficient_information")},
-            {QStringLiteral("supports_incremental"),
-             knownTarget && capability.writeModes.contains(QStringLiteral("append"))},
+             hasMetadata ? QStringLiteral("new_directory") : QStringLiteral("insufficient_information")},
+            {QStringLiteral("in_place_strategy"),
+             !hasMetadata  ? QStringLiteral("insufficient_information")
+             : incremental ? QStringLiteral("incremental_requires_review")
+                           : QStringLiteral("full_rebuild_required")},
+            {QStringLiteral("supports_incremental"), incremental},
+            {QStringLiteral("input_components"), report.value(QStringLiteral("input_components"))},
+            {QStringLiteral("selected_outputs"), report.value(QStringLiteral("selected_outputs"))},
             {QStringLiteral("reason"), QStringLiteral("无法仅凭部分重试结果保证原库及其他产物不被替换")}};
 }
 

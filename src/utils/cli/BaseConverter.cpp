@@ -297,9 +297,14 @@ bool BaseConverter::runExport(const QStringList& componentIds) {
             {QStringLiteral("error"), errorMessage()},
             {QStringLiteral("stage_diagnostics"), stageDiagnostics},
             {QStringLiteral("components"), components}};
-        if (!context()->parser().inputPlan().isEmpty())
+        if (!context()->parser().inputPlan().isEmpty()) {
             m_jsonResult.insert(QStringLiteral("input_diagnostics"),
                                 context()->parser().inputPlan().value(QStringLiteral("input_diagnostics")));
+            m_jsonResult.insert(QStringLiteral("input_components"),
+                                context()->parser().inputPlan().value(QStringLiteral("component_ids")));
+            m_jsonResult.insert(QStringLiteral("selected_outputs"),
+                                context()->parser().inputPlan().value(QStringLiteral("outputs")));
+        }
         if (!context()->parser().jsonReportPath().isEmpty()) {
             m_jsonResult.insert(QStringLiteral("report"),
                                 QJsonObject{{QStringLiteral("status"), QStringLiteral("success")},

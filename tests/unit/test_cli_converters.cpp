@@ -1170,6 +1170,7 @@ private slots:
         QCOMPARE(process.exitCode(), 0);
         const QJsonObject result = QJsonDocument::fromJson(process.readAllStandardOutput()).object();  ///< 计划结果。
         QCOMPARE(result.value(QStringLiteral("strategy")).toString(), QStringLiteral("new_directory"));
+        QCOMPARE(result.value(QStringLiteral("in_place_strategy")).toString(), QStringLiteral("full_rebuild_required"));
         QVERIFY(!result.value(QStringLiteral("in_place_safe")).toBool());
         QCOMPARE(result.value(QStringLiteral("retry_items")).toArray().size(), 1);
         QCOMPARE(result.value(QStringLiteral("existing_outputs")).toArray().size(), 1);
@@ -1280,6 +1281,50 @@ private slots:
             QCOMPARE(input.value(QStringLiteral("duplicate_count")).toInt(), 1);
             if (mode != 2)
                 QVERIFY(!QFileInfo::exists(temp.path() + QStringLiteral("/out")));
+        }
+    }
+
+    /**
+     * @brief 验证批量文件与标准输入生成一致的输入诊断。
+     */
+    void batchFileAndStdinProduceSameInputPlan() {
+        QTemporaryDir temp(canonicalTempTemplate());  ///< 隔离输入和输出目录。
+        QVERIFY(temp.isValid());
+        const QByteArray input("C2994781\r\nwrong\r\nc2994781\r\nC25804\r\n");  ///< 待比较的批量记录。
+        const QString inputPath = temp.path() + QStringLiteral("/ids.txt");  ///< 列表文件路径。
+        QFile inputFile(inputPath);  ///< 待写入的列表文件。
+        QVERIFY(inputFile.open(QIODevice::WriteOnly));
+        QCOMPARE(inputFile.write(input), input.size());
+        inputFile.close();
+        QJsonObject expected;  ///< 文件模式产生的输入统计。
+        for (bool piped : {false, true}) {
+            QProcess process;  ///< 文件或管道预检进程。
+            process.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE),
+                          {QStringLiteral("convert"),
+                           QStringLiteral("batch"),
+                           QStringLiteral("-i"),
+                           piped ? QStringLiteral("-") : inputPath,
+                           QStringLiteral("-o"),
+                           temp.path() + QStringLiteral("/out"),
+                           QStringLiteral("--dry-run"),
+                           QStringLiteral("--json")});
+            QVERIFY(process.waitForStarted(5000));
+            if (piped) {
+                QCOMPARE(process.write(input), input.size());
+                process.closeWriteChannel();
+            }
+            QVERIFY(process.waitForFinished(10000));
+            QCOMPARE(process.exitCode(), 0);
+            const QJsonObject result =
+                QJsonDocument::fromJson(process.readAllStandardOutput()).object();  ///< 预检计划。
+            const QJsonObject diagnostics =
+                result.value(QStringLiteral("input_diagnostics")).toObject();  ///< 输入诊断。
+            if (piped)
+                QCOMPARE(diagnostics, expected);
+            else
+                expected = diagnostics;
+            QCOMPARE(result.value(QStringLiteral("component_ids")).toArray().size(), 2);
+            QVERIFY(!QFileInfo::exists(temp.path() + QStringLiteral("/out")));
         }
     }
 
