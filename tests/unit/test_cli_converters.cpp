@@ -1127,7 +1127,7 @@ private slots:
         QVERIFY(library.open(QIODevice::WriteOnly));
         QCOMPARE(library.write("existing"), 8);
         library.close();
-        const QJsonObject report{
+        QJsonObject report{
             {QStringLiteral("schema_version"), 1},
             {QStringLiteral("status"), QStringLiteral("partial_failure")},
             {QStringLiteral("target"), QStringLiteral("altium")},
@@ -1138,12 +1138,25 @@ private slots:
                           QJsonObject{{QStringLiteral("Symbol"),
                                        QJsonObject{{QStringLiteral("status"), QStringLiteral("success")},
                                                    {QStringLiteral("path"), output},
+                                                   {QStringLiteral("generated_paths"),
+                                                    QJsonArray{output, output + QStringLiteral(".aux")}},
                                                    {QStringLiteral("reason_code"), QString()},
                                                    {QStringLiteral("retryable"), false}}},
                                       {QStringLiteral("Model3D"),
                                        QJsonObject{{QStringLiteral("status"), QStringLiteral("failed")},
                                                    {QStringLiteral("reason_code"), QStringLiteral("timeout")},
                                                    {QStringLiteral("retryable"), true}}}}}}}};  ///< 模拟导出结果。
+        QJsonObject components = report.value(QStringLiteral("components")).toObject();  ///< 可追加的器件结果。
+        components.insert(QStringLiteral("C25804"),
+                          QJsonObject{{QStringLiteral("Model3D"),
+                                       QJsonObject{{QStringLiteral("status"), QStringLiteral("skipped")},
+                                                   {QStringLiteral("reason_code"), QStringLiteral("no_model_uuid")},
+                                                   {QStringLiteral("retryable"), false}}},
+                                      {QStringLiteral("Datasheet"),
+                                       QJsonObject{{QStringLiteral("status"), QStringLiteral("failed")},
+                                                   {QStringLiteral("reason_code"), QStringLiteral("http_not_found")},
+                                                   {QStringLiteral("retryable"), true}}}});
+        report.insert(QStringLiteral("components"), components);
         QFile file(reportPath);  ///< 输入报告文件。
         QVERIFY(file.open(QIODevice::WriteOnly));
         QVERIFY(file.write(QJsonDocument(report).toJson()) > 0);
@@ -1159,6 +1172,17 @@ private slots:
         QVERIFY(!result.value(QStringLiteral("in_place_safe")).toBool());
         QCOMPARE(result.value(QStringLiteral("retry_items")).toArray().size(), 1);
         QCOMPARE(result.value(QStringLiteral("existing_outputs")).toArray().size(), 1);
+        QCOMPARE(result.value(QStringLiteral("existing_outputs"))
+                     .toArray()
+                     .first()
+                     .toObject()
+                     .value(QStringLiteral("generated_paths"))
+                     .toArray()
+                     .size(),
+                 2);
+        QCOMPARE(result.value(QStringLiteral("skipped_count")).toInt(), 1);
+        QCOMPARE(result.value(QStringLiteral("non_retryable_failure_count")).toInt(), 1);
+        QCOMPARE(result.value(QStringLiteral("replacement_scope")).toString(), QStringLiteral("unknown"));
         QCOMPARE(Test::TestPaths::readBytes(output), QByteArray("existing"));
     }
 

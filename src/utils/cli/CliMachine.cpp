@@ -39,6 +39,8 @@ QJsonObject CliMachine::retryPlan(const QString& path, const QString& version, Q
         error = QStringLiteral("报告格式或版本无效");
     QJsonArray retryItems;  ///< 明确标记为临时故障的产物。
     QJsonArray existingOutputs;  ///< 已生成或复用的产物。
+    int nonRetryableFailures = 0;  ///< 未被选入重试的失败产物数。
+    int skippedOutputs = 0;  ///< 已跳过的产物数。
     const QJsonObject components = report.value(QStringLiteral("components")).toObject();  ///< 逐器件结果。
     for (auto component = components.constBegin(); error.isEmpty() && component != components.constEnd(); ++component) {
         if (!BomParser::validateId(component.key()) || !component.value().isObject()) {
@@ -60,17 +62,32 @@ QJsonObject CliMachine::retryPlan(const QString& path, const QString& version, Q
             }
             const QString status = detail.value(QStringLiteral("status")).toString();  ///< 当前产物状态。
             if (status == QStringLiteral("success") || status == QStringLiteral("reused"))
-                existingOutputs.append(QJsonObject{{QStringLiteral("component_id"), component.key()},
-                                                   {QStringLiteral("output"), output.key()},
-                                                   {QStringLiteral("path"), detail.value(QStringLiteral("path"))},
-                                                   {QStringLiteral("status"), status}});
+                existingOutputs.append(
+                    QJsonObject{{QStringLiteral("component_id"), component.key()},
+                                {QStringLiteral("output"), output.key()},
+                                {QStringLiteral("path"), detail.value(QStringLiteral("path"))},
+                                {QStringLiteral("generated_paths"), detail.value(QStringLiteral("generated_paths"))},
+                                {QStringLiteral("reused_paths"), detail.value(QStringLiteral("reused_paths"))},
+                                {QStringLiteral("status"), status}});
+            const QString reason = detail.value(QStringLiteral("reason_code")).toString();  ///< 产物原因码。
+            const QString networkReason =
+                detail.value(QStringLiteral("network_reason_code")).toString();  ///< 网络原因码。
+            const bool permanent =
+                reason == QStringLiteral("no_model_uuid") || reason == QStringLiteral("http_not_found") ||
+                reason == QStringLiteral("offline_cache_miss") || reason == QStringLiteral("output_reused") ||
+                networkReason == QStringLiteral("http_not_found") ||
+                networkReason == QStringLiteral("offline_cache_miss");  ///< 明确不能自动重试的原因。
+            if (status == QStringLiteral("skipped"))
+                ++skippedOutputs;
             if ((status == QStringLiteral("failed") || status == QStringLiteral("cancelled")) &&
-                detail.value(QStringLiteral("retryable")).toBool())
+                detail.value(QStringLiteral("retryable")).toBool() && !permanent)
                 retryItems.append(QJsonObject{
                     {QStringLiteral("component_id"), component.key()},
                     {QStringLiteral("output"), output.key()},
                     {QStringLiteral("reason_code"), detail.value(QStringLiteral("reason_code"))},
                     {QStringLiteral("network_reason_code"), detail.value(QStringLiteral("network_reason_code"))}});
+            else if (status == QStringLiteral("failed") || status == QStringLiteral("cancelled"))
+                ++nonRetryableFailures;
         }
     }
     if (!error.isEmpty())
@@ -87,6 +104,9 @@ QJsonObject CliMachine::retryPlan(const QString& path, const QString& version, Q
             {QStringLiteral("output_dir"), report.value(QStringLiteral("output_dir"))},
             {QStringLiteral("retry_items"), retryItems},
             {QStringLiteral("existing_outputs"), existingOutputs},
+            {QStringLiteral("non_retryable_failure_count"), nonRetryableFailures},
+            {QStringLiteral("skipped_count"), skippedOutputs},
+            {QStringLiteral("replacement_scope"), QStringLiteral("unknown")},
             {QStringLiteral("in_place_safe"), false},
             {QStringLiteral("strategy"),
              knownTarget ? QStringLiteral("new_directory") : QStringLiteral("insufficient_information")},
