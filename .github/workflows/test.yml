@@ -25,9 +25,9 @@ on:
         options: [all, linux, windows, macos]
         default: all
       scope:
-        description: CTest label or all tests
+        description: Smoke selection, CTest label or all tests
         type: choice
-        options: [all, fast, integration, export-flow, slow]
+        options: [all, smoke, fast, integration, export-flow, slow]
         default: all
       test_name:
         description: Optional exact CTest name (overrides scope)

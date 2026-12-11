@@ -109,7 +109,8 @@ flowchart TD
 ### 手动构建或测试
 
 在 Actions 页面分别选择 Build 或 Test。两者均支持按 Linux、Windows、macOS 或全部平台运行；
-Test 还支持按 `fast`、`integration`、`export-flow`、`slow` 标签或精确的 CTest 名称选择。
+Test 还支持 `smoke` 快速反馈集合、按 `fast`、`integration`、`export-flow`、`slow` 标签
+或精确的 CTest 名称选择。
 精确名称优先于标签，无匹配时任务失败。测试任务只编译所选测试目标及其依赖，并不依赖 Build 工作流的产物。
 
 ```bash
