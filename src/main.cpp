@@ -606,6 +606,7 @@ int main(int argc, char* argv[]) {
                     QTextStream(stderr) << preflightError << Qt::endl;
                 return preflightError.isEmpty() ? 0 : (rawJson ? 2 : 1);
             }
+            cmdParser.setInputPlan(plan);
         }
 
         // 参数验证成功后初始化语言管理器

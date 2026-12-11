@@ -73,6 +73,17 @@ void BaseConverter::printProgressBar(int progress) const {
 }
 
 /**
+ * @brief 使用预检计划执行导出，避免重复读取输入。
+ * @return 所有请求的导出任务成功时返回 true。
+ */
+bool BaseConverter::runPlannedExport() {
+    QStringList ids;  ///< 预检已接受的元器件编号。
+    for (const QJsonValue& id : context()->parser().inputPlan().value(QStringLiteral("component_ids")).toArray())
+        ids.append(id.toString());
+    return runExport(ids);
+}
+
+/**
  * @brief 执行所有 CLI 转换器共享的预加载、导出和结果汇总流程。
  * @param componentIds 待导出的元器件编号列表。
  * @return 所有请求的导出任务成功时返回 true，否则返回 false。
@@ -262,6 +273,9 @@ bool BaseConverter::runExport(const QStringList& componentIds) {
             {QStringLiteral("error"), errorMessage()},
             {QStringLiteral("stage_diagnostics"), stageDiagnostics},
             {QStringLiteral("components"), components}};
+        if (!context()->parser().inputPlan().isEmpty())
+            m_jsonResult.insert(QStringLiteral("input_diagnostics"),
+                                context()->parser().inputPlan().value(QStringLiteral("input_diagnostics")));
         if (!context()->parser().jsonReportPath().isEmpty()) {
             m_jsonResult.insert(QStringLiteral("report"),
                                 QJsonObject{{QStringLiteral("status"), QStringLiteral("success")},

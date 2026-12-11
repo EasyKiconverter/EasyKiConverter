@@ -1080,6 +1080,57 @@ private slots:
     }
 
     /**
+     * @brief 验证标准输入的诊断、去重和严格模式。
+     */
+    void batchStdinReportsInputAndSupportsStrictMode() {
+        QTemporaryDir temp(canonicalTempTemplate());  ///< 隔离测试目录。
+        QVERIFY(temp.isValid());
+        const QString cache = temp.path() + QStringLiteral("/cache/C2994781");  ///< 真实器件缓存目录。
+        QVERIFY(QDir().mkpath(cache));
+        QVERIFY(QFile::copy(Test::TestPaths::fixturePath(QStringLiteral("easyeda/c2994781_api.json")),
+                            cache + QStringLiteral("/cad_data.json")));
+        QVERIFY(QFile::copy(Test::TestPaths::fixturePath(QStringLiteral("easyeda/c2994781_cache.json")),
+                            cache + QStringLiteral("/component.json")));
+        for (int mode = 0; mode < 3; ++mode) {
+            QProcessEnvironment env = QProcessEnvironment::systemEnvironment();  ///< 隔离子进程环境。
+            env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+            env.insert(QStringLiteral("XDG_CONFIG_HOME"), temp.path() + QStringLiteral("/config"));
+            env.insert(QStringLiteral("XDG_DATA_HOME"), temp.path() + QStringLiteral("/data"));
+            QStringList args = {QStringLiteral("convert"),
+                                QStringLiteral("batch"),
+                                QStringLiteral("-i"),
+                                QStringLiteral("-"),
+                                QStringLiteral("-o"),
+                                temp.path() + QStringLiteral("/out"),
+                                QStringLiteral("--cache-dir"),
+                                temp.path() + QStringLiteral("/cache"),
+                                QStringLiteral("--offline"),
+                                QStringLiteral("--json")};  ///< CLI 参数。
+            if (mode == 0)
+                args.append(QStringLiteral("--dry-run"));
+            if (mode == 1)
+                args.append(QStringLiteral("--strict-input"));
+            QProcess process;  ///< 接收标准输入的子进程。
+            process.setProcessEnvironment(env);
+            process.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE), args);
+            QVERIFY(process.waitForStarted(5000));
+            QCOMPARE(process.write("C2994781\r\nwrong\r\nc2994781\r\n"), 27);
+            process.closeWriteChannel();
+            QVERIFY(process.waitForFinished(20000));
+            QCOMPARE(process.exitCode(), mode == 1 ? 2 : 0);
+            const QJsonObject result =
+                QJsonDocument::fromJson(process.readAllStandardOutput()).object();  ///< 机器结果。
+            const QJsonObject input = result.value(QStringLiteral("input_diagnostics")).toObject();  ///< 输入诊断。
+            QCOMPARE(input.value(QStringLiteral("received_count")).toInt(), 3);
+            QCOMPARE(input.value(QStringLiteral("accepted_count")).toInt(), 1);
+            QCOMPARE(input.value(QStringLiteral("invalid_count")).toInt(), 1);
+            QCOMPARE(input.value(QStringLiteral("duplicate_count")).toInt(), 1);
+            if (mode != 2)
+                QVERIFY(!QFileInfo::exists(temp.path() + QStringLiteral("/out")));
+        }
+    }
+
+    /**
      * @brief 验证真实无模型样本离线导出及必需模型的失败结果。
      */
     void offlineMissingModelResult() {

@@ -20,6 +20,8 @@ BomConverter::BomConverter(CliContext* context, QObject* parent) : BaseConverter
  */
 bool BomConverter::execute() {
     printMessage(QCoreApplication::translate("CliConverter", "开始转换 BOM 表..."));
+    if (!context()->parser().inputPlan().isEmpty())
+        return runPlannedExport();
 
     // 读取 BOM 表文件
     QString readError;

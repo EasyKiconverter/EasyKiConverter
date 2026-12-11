@@ -9,10 +9,12 @@
 #include "utils/TargetCapabilities.h"
 
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QRegularExpression>
 #include <QSet>
+#include <QTextStream>
 
 namespace EasyKiConverter {
 
@@ -162,16 +164,54 @@ QString CliMachine::reportPathError(const CommandLineParser& parser) {
  */
 QJsonObject CliMachine::preflight(const CommandLineParser& parser, const QString& version, QString& error) {
     QStringList ids;  ///< 待处理的规范化元器件编号。
+    QJsonArray invalid;  ///< 无效输入及其行号。
+    QJsonArray duplicates;  ///< 重复输入及其行号。
+    int received = 0;  ///< 非空输入记录数量。
+    bool completeCounts = true;  ///< 是否能够统计全部原始记录。
     if (parser.cliMode() == CommandLineParser::CliMode::ConvertComponent) {
         const QString id = parser.componentId().trimmed().toUpper();  ///< 规范化单个编号。
         if (!BomParser::validateId(id))
             error = QStringLiteral("元器件编号无效: %1").arg(id);
         else
             ids.append(id);
+        received = 1;
     } else if (parser.cliMode() == CommandLineParser::CliMode::ConvertBom) {
         ids = FileReader::readBomFile(parser.inputFile(), error);
+        received = ids.size();
+        completeCounts = false;
     } else if (parser.cliMode() == CommandLineParser::CliMode::ConvertBatch) {
-        ids = FileReader::readComponentListFile(parser.inputFile(), error);
+        QFile file;  ///< 列表文件或标准输入。
+        if (parser.inputFile() == QStringLiteral("-")) {
+            if (!file.open(stdin, QIODevice::ReadOnly))
+                error = QStringLiteral("无法读取标准输入");
+        } else {
+            file.setFileName(parser.inputFile());
+            if (!file.open(QIODevice::ReadOnly))
+                error = QStringLiteral("无法打开输入文件: %1").arg(parser.inputFile());
+        }
+        if (error.isEmpty()) {
+            QTextStream stream(&file);  ///< UTF-8 输入流。
+            stream.setEncoding(QStringConverter::Utf8);
+            QSet<QString> seenInput;  ///< 已接受的规范化编号。
+            int lineNumber = 0;  ///< 当前物理行号。
+            while (!stream.atEnd()) {
+                const QString value = stream.readLine().trimmed();  ///< 当前输入记录。
+                ++lineNumber;
+                if (value.isEmpty())
+                    continue;
+                ++received;
+                const QString id = value.toUpper();  ///< 规范化编号。
+                if (!BomParser::validateId(value))
+                    invalid.append(QJsonObject{{QStringLiteral("value"), value}, {QStringLiteral("line"), lineNumber}});
+                else if (seenInput.contains(id))
+                    duplicates.append(
+                        QJsonObject{{QStringLiteral("value"), value}, {QStringLiteral("line"), lineNumber}});
+                else {
+                    ids.append(id);
+                    seenInput.insert(id);
+                }
+            }
+        }
     } else {
         error = QStringLiteral("无效的转换子命令");
     }
@@ -186,6 +226,16 @@ QJsonObject CliMachine::preflight(const CommandLineParser& parser, const QString
     }
     if (error.isEmpty() && normalized.isEmpty())
         error = QStringLiteral("输入中没有有效的元器件编号");
+    if (error.isEmpty() && parser.strictInput() && !invalid.isEmpty())
+        error = QStringLiteral("严格输入模式不允许无效编号");
+    const QJsonObject inputDiagnostics{{QStringLiteral("unit"), QStringLiteral("non_empty_records")},
+                                       {QStringLiteral("received_count"), received},
+                                       {QStringLiteral("accepted_count"), normalized.size()},
+                                       {QStringLiteral("invalid_count"), invalid.size()},
+                                       {QStringLiteral("duplicate_count"), duplicates.size()},
+                                       {QStringLiteral("counts_complete"), completeCounts},
+                                       {QStringLiteral("invalid"), invalid},
+                                       {QStringLiteral("duplicates"), duplicates}};  ///< 输入诊断汇总。
 
     const QString output = QFileInfo(parser.outputDir()).absoluteFilePath();  ///< 输出目录的绝对路径。
     QFileInfo outputInfo(output);  ///< 输出目录的现有状态。
@@ -237,8 +287,11 @@ QJsonObject CliMachine::preflight(const CommandLineParser& parser, const QString
         if (exporter)
             checkPath(QStringLiteral("footprint"), exporter->libraryFileExtension(), exporter->isDirectoryOutput());
     }
-    if (!error.isEmpty())
-        return CliMachine::error(version, QStringLiteral("preflight_failed"), error);
+    if (!error.isEmpty()) {
+        QJsonObject result = CliMachine::error(version, QStringLiteral("preflight_failed"), error);  ///< 预检失败结果。
+        result.insert(QStringLiteral("input_diagnostics"), inputDiagnostics);
+        return result;
+    }
     QJsonArray outputs;  ///< 本次选择的导出产物。
     if (parser.exportSymbol())
         outputs.append(QStringLiteral("symbol"));
@@ -256,6 +309,7 @@ QJsonObject CliMachine::preflight(const CommandLineParser& parser, const QString
         {QStringLiteral("status"), QStringLiteral("planned")},
         {QStringLiteral("target"), capability.id},
         {QStringLiteral("component_ids"), QJsonArray::fromStringList(normalized)},
+        {QStringLiteral("input_diagnostics"), inputDiagnostics},
         {QStringLiteral("outputs"), outputs},
         {QStringLiteral("required_outputs"), QJsonArray::fromStringList(parser.requiredOutputs())},
         {QStringLiteral("model_format"),

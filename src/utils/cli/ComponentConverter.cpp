@@ -20,6 +20,8 @@ ComponentConverter::ComponentConverter(CliContext* context, QObject* parent) : B
  */
 bool ComponentConverter::execute() {
     printMessage(QCoreApplication::translate("CliConverter", "开始转换单个元器件..."));
+    if (!context()->parser().inputPlan().isEmpty())
+        return runPlannedExport();
 
     QString componentId = context()->parser().componentId();  // 当前待转换的 LCSC 编号。
     if (componentId.isEmpty()) {

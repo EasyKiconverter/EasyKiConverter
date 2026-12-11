@@ -39,6 +39,7 @@ CommandLineParser::CommandLineParser(int argc, char* argv[])
     , m_jsonOption("json", "以 JSON 格式输出结果")
     , m_dryRunOption("dry-run", "仅进行本地预检，不发起网络请求或写入文件")
     , m_offlineOption("offline", "禁止网络请求，仅使用本地缓存")
+    , m_strictInputOption("strict-input", "发现无效输入时拒绝导出")
     , m_requireOption("require", "必须成功或复用的产物，逗号分隔（symbol,footprint,3d）", "types")
     , m_3dModelOption("3d-model", "导出 3D 模型")
     , m_3dModelFormatOption("3d-model-format", "3D 模型格式 (wrl/step/both，默认: wrl)", "format", "wrl")
@@ -116,6 +117,7 @@ void CommandLineParser::setupCliOptions() {
     m_parser.addOption(m_jsonOption);
     m_parser.addOption(m_dryRunOption);
     m_parser.addOption(m_offlineOption);
+    m_parser.addOption(m_strictInputOption);
     m_parser.addOption(m_requireOption);
     m_parser.addOption(m_3dModelOption);
     m_parser.addOption(m_3dModelFormatOption);
