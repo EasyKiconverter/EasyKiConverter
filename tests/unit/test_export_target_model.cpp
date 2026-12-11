@@ -1,10 +1,12 @@
 #include "services/ConfigService.h"
 #include "ui/viewmodels/ExportTargetModel.h"
+#include "utils/CliTargetCapabilities.h"
 
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSet>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -55,6 +57,11 @@ private slots:
 
         // targets：测试目标格式集合。
         const QVariantList targets = model.availableTargets();
+        QSet<QString> visibleIds;  ///< GUI 中当前实际可见的目标标识。
+        for (const QVariant& target : targets)
+            visibleIds.insert(target.toMap().value(QStringLiteral("id")).toString());
+        for (const auto& capability : cliTargetCapabilities())
+            QCOMPARE(visibleIds.contains(capability.id), capability.publiclyVisible);
         QCOMPARE(targets.size(), 4);
         QCOMPARE(targets.at(0).toMap().value(QStringLiteral("id")).toString(), QStringLiteral("kicad"));
         QCOMPARE(targets.at(1).toMap().value(QStringLiteral("id")).toString(), QStringLiteral("altium"));

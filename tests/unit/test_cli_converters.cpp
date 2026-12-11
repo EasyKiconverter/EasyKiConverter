@@ -1,5 +1,8 @@
 #include "../common/TestPaths.hpp"
+#include "core/ExporterFactory.h"
+#include "services/export/ExportRunPlan.h"
 #include "services/export/ParallelExportService.h"
+#include "utils/CliTargetCapabilities.h"
 #include "utils/CommandLineParser.h"
 #include "utils/cli/BatchConverter.h"
 #include "utils/cli/BomConverter.h"
@@ -16,6 +19,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
+#include <QSet>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
@@ -63,6 +67,39 @@ private:
     }
 
 private slots:
+
+    /**
+     * @brief 验证能力查询与导出器工厂、三维阶段计划一致。
+     */
+    void capabilitiesMatchExporterAndRunPlan() {
+        // 读取所有目标的机器可读能力。
+        const QJsonArray targets = CliMachine::capabilities(QStringLiteral("test"))
+                                       .value(QStringLiteral("targets"))
+                                       .toArray();  ///< 能力查询的目标列表。
+        QCOMPARE(targets.size(), cliTargetCapabilities().size());
+        QSet<QString> seen;  ///< 已核对的目标标识。
+        for (const QJsonValue& entry : targets) {
+            const QJsonObject target = entry.toObject();  ///< 当前目标的机器可读能力。
+            const QString id = target.value(QStringLiteral("id")).toString();  ///< 稳定目标标识。
+            QVERIFY(!seen.contains(id));
+            seen.insert(id);
+            CliTargetCapability capability;  ///< 对应的目标能力定义。
+            QVERIFY(findCliTargetCapability(id, &capability));
+            QVERIFY(ExporterFactory::createSymbolExporter(capability.format));
+            const bool hasFootprint =
+                bool(ExporterFactory::createFootprintExporter(capability.format));  ///< 工厂中的封装导出支持。
+            QCOMPARE(target.value(QStringLiteral("outputs")).toArray().contains(QStringLiteral("footprint")),
+                     hasFootprint);
+            ExportOptions options;  ///< 生成仅用于能力核对的导出阶段计划。
+            options.targetFormat = capability.format;
+            options.exportSymbol = false;
+            options.exportFootprint = capability.embeddedModel;
+            options.exportModel3D = true;
+            const ExportRunPlan plan = buildExportRunPlan(options, {}, {});  ///< 实际服务计算的导出阶段。
+            QVERIFY(plan.enableModel3D);
+            QCOMPARE(plan.runExternalModel3DStage, !target.value(QStringLiteral("model_in_footprint")).toBool());
+        }
+    }
 
     /**
      * @brief 验证 JSON 报告无法写入时，结果状态和退出码一致。
