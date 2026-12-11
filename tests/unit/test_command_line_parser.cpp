@@ -530,7 +530,9 @@ void TestCommandLineParser::testCompletionScriptNoHelpVersionSubcommands() {
     QVERIFY(fishScript.contains("-a capabilities"));
 
     // Bash: 仅暴露真实的顶层子命令。
-    QVERIFY2(bashScript.contains("local subcommands=\"convert capabilities\""), "Bash 子命令列表不正确");
+    QVERIFY2(bashScript.contains("local subcommands=\"convert capabilities retry-plan\""), "Bash 子命令列表不正确");
+    QVERIFY(zshScript.contains("retry-plan:"));
+    QVERIFY(fishScript.contains("-a retry-plan"));
 
     // Zsh: help 和 version 不是子命令。
     QVERIFY2(!zshScript.contains("'help:显示帮助信息'"), "Zsh 补全不应暴露 help 子命令");

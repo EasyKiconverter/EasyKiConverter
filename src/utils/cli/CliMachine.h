@@ -5,6 +5,7 @@
 
 namespace EasyKiConverter {
 class CommandLineParser;
+struct NetworkDiagnostic;
 
 /**
  * @brief 提供不初始化网络服务的 CLI 能力查询和本地预检。
@@ -26,6 +27,15 @@ public:
      * @return 版本化预检结果。
      */
     static QJsonObject preflight(const CommandLineParser& parser, const QString& version, QString& error);
+
+    /**
+     * @brief 只读检查导出报告并生成保守的重试计划。
+     * @param path 导出报告路径。
+     * @param version 程序版本。
+     * @param error 接收校验错误。
+     * @return 版本化重试计划或错误对象。
+     */
+    static QJsonObject retryPlan(const QString& path, const QString& version, QString& error);
 
     /**
      * @brief 检查报告路径与输入、输出及覆盖策略是否冲突。
@@ -50,5 +60,13 @@ public:
      * @return 稳定原因码。
      */
     static QString downloadReason(const QString& message, bool* retryable);
+
+    /**
+     * @brief 根据结构化网络诊断生成稳定原因码。
+     * @param diagnostic 网络请求返回的诊断信息。
+     * @param retryable 接收是否可以重试。
+     * @return 稳定原因码；信息不足时返回通用错误。
+     */
+    static QString networkReason(const NetworkDiagnostic& diagnostic, bool* retryable);
 };
 }  // namespace EasyKiConverter

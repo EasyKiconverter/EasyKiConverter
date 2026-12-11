@@ -452,6 +452,7 @@ int main(int argc, char* argv[]) {
     bool rawCliIntent = false;  ///< 参数解析失败时仍保留命令行调用意图。
     bool rawJson = false;  ///< 解析失败时保留机器可读输出意图。
     bool capabilitiesRequested = false;  ///< 是否请求查询目标能力。
+    bool retryPlanRequested = false;  ///< 是否请求只读重试计划。
     for (int i = 1; i < argc; ++i) {
         // 当前命令行参数。
         QString arg = QString::fromLocal8Bit(argv[i]);
@@ -459,9 +460,11 @@ int main(int argc, char* argv[]) {
             rawJson = true;
         if (arg == QStringLiteral("capabilities"))
             capabilitiesRequested = true;
+        if (arg == QStringLiteral("retry-plan"))
+            retryPlanRequested = true;
         if (arg.compare(QStringLiteral("convert"), Qt::CaseInsensitive) == 0 || arg == QStringLiteral("--completion") ||
             arg.startsWith(QStringLiteral("--completion=")) || arg == QStringLiteral("--complete") ||
-            arg.startsWith(QStringLiteral("--complete=")) || capabilitiesRequested || rawJson)
+            arg.startsWith(QStringLiteral("--complete=")) || capabilitiesRequested || retryPlanRequested || rawJson)
             rawCliIntent = true;
         // 支持 Unix 风格（-h, --help）和 Windows 风格（/h, /help, /?, ?）的参数
         if (arg == "--help" || arg == "-h" || arg == "/h" || arg == "/help" || arg == "/?" || arg == "?") {
@@ -478,6 +481,8 @@ int main(int argc, char* argv[]) {
     bool parsed = cmdParser.parse();
     if (parsed)
         capabilitiesRequested = cmdParser.positionalArguments().value(0) == QStringLiteral("capabilities");
+    if (parsed)
+        retryPlanRequested = cmdParser.positionalArguments().value(0) == QStringLiteral("retry-plan");
     // 是否处于补全模式。
     bool isCompletionMode = parsed && cmdParser.isCompletionRequested();
     // 是否处于完整补全模式。
@@ -584,6 +589,14 @@ int main(int argc, char* argv[]) {
             return rawJson ? 2 : 1;
         }
 
+        if (retryPlanRequested) {
+            QString retryError;  ///< 报告读取或校验错误。
+            const QJsonObject result = EasyKiConverter::CliMachine::retryPlan(
+                cmdParser.fromReport(), app.applicationVersion(), retryError);  ///< 只读重试计划。
+            QTextStream(stdout) << QJsonDocument(result).toJson(QJsonDocument::Compact) << Qt::endl;
+            return retryError.isEmpty() ? 0 : 2;
+        }
+
         if (rawJson && !isCliMode && !isCompletionMode && !isCompleteMode) {
             QTextStream(stdout) << QJsonDocument(EasyKiConverter::CliMachine::error(
                                                      app.applicationVersion(),
@@ -606,6 +619,7 @@ int main(int argc, char* argv[]) {
                     QTextStream(stderr) << preflightError << Qt::endl;
                 return preflightError.isEmpty() ? 0 : (rawJson ? 2 : 1);
             }
+            cmdParser.setInputPlan(plan);
         }
 
         // 参数验证成功后初始化语言管理器

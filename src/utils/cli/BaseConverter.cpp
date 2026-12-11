@@ -4,6 +4,7 @@
 #include "CliExportWaiter.h"
 #include "CliMachine.h"
 #include "CliPrinter.h"
+#include "core/network/INetworkClient.h"
 #include "services/export/ParallelExportService.h"
 
 #include <QFile>
@@ -70,6 +71,17 @@ void BaseConverter::printProgressBar(int progress) const {
     if (m_printer) {
         m_printer->printProgressBar(progress);
     }
+}
+
+/**
+ * @brief 使用预检计划执行导出，避免重复读取输入。
+ * @return 所有请求的导出任务成功时返回 true。
+ */
+bool BaseConverter::runPlannedExport() {
+    QStringList ids;  ///< 预检已接受的元器件编号。
+    for (const QJsonValue& id : context()->parser().inputPlan().value(QStringLiteral("component_ids")).toArray())
+        ids.append(id.toString());
+    return runExport(ids);
 }
 
 /**
@@ -178,7 +190,14 @@ bool BaseConverter::runExport(const QStringList& componentIds) {
                            item->status == ExportItemStatus::Status::Skipped) {
                     reason = QStringLiteral("no_preview_image");
                 } else if (item->status == ExportItemStatus::Status::Failed) {
-                    reason = CliMachine::downloadReason(item->errorMessage, &retryable);
+                    if (item->hasNetworkDiagnostic) {
+                        NetworkDiagnostic diagnostic;  ///< 还原的结构化网络诊断。
+                        diagnostic.errorType = static_cast<NetworkErrorType>(item->networkErrorType);
+                        diagnostic.statusCode = item->networkStatusCode;
+                        diagnostic.wasCanceled = item->networkWasCancelled;
+                        reason = CliMachine::networkReason(diagnostic, &retryable);
+                    } else
+                        reason = QStringLiteral("export_failed");
                 } else if (!terminationReason.isEmpty() && !item->isComplete()) {
                     status = QStringLiteral("cancelled");
                     reason = terminationReason;
@@ -208,11 +227,21 @@ bool BaseConverter::runExport(const QStringList& componentIds) {
                 componentFailed = true;
                 const QString failure = preloadFailure.value();  ///< 上游数据获取失败的诊断。
                 bool temporary = false;  ///< 是否明确为可重试的临时错误。
-                CliMachine::downloadReason(failure, &temporary);
+                const auto structured =
+                    progress.preloadProgress.networkDiagnostics.constFind(normalizedId);  ///< 网络诊断。
+                QString networkReason = QStringLiteral("export_failed");  ///< 具体网络原因。
+                if (structured != progress.preloadProgress.networkDiagnostics.cend()) {
+                    NetworkDiagnostic diagnostic;  ///< 还原的网络诊断。
+                    diagnostic.errorType = static_cast<NetworkErrorType>(structured->networkErrorType);
+                    diagnostic.statusCode = structured->networkStatusCode;
+                    diagnostic.wasCanceled = structured->networkWasCancelled;
+                    networkReason = CliMachine::networkReason(diagnostic, &temporary);
+                }
                 outputs.insert(
                     QStringLiteral("component_data"),
                     QJsonObject{{QStringLiteral("status"), QStringLiteral("failed")},
                                 {QStringLiteral("reason_code"), QStringLiteral("component_data_unavailable")},
+                                {QStringLiteral("network_reason_code"), networkReason},
                                 {QStringLiteral("retryable"), temporary},
                                 {QStringLiteral("error"), failure}});
             }
@@ -251,6 +280,12 @@ bool BaseConverter::runExport(const QStringList& componentIds) {
         m_jsonResult = QJsonObject{
             {QStringLiteral("schema_version"), 1},
             {QStringLiteral("program_version"), QCoreApplication::applicationVersion()},
+            {QStringLiteral("target"), context()->parser().targetFormat()},
+            {QStringLiteral("output_dir"), context()->parser().outputDir()},
+            {QStringLiteral("write_mode"),
+             context()->parser().updateMode()               ? QStringLiteral("update")
+             : context()->parser().overwriteExistingFiles() ? QStringLiteral("overwrite")
+                                                            : QStringLiteral("append")},
             {QStringLiteral("status"),
              !terminationReason.isEmpty() ? terminationReason
                                           : (m_exportSuccess ? QStringLiteral("success")
@@ -262,6 +297,14 @@ bool BaseConverter::runExport(const QStringList& componentIds) {
             {QStringLiteral("error"), errorMessage()},
             {QStringLiteral("stage_diagnostics"), stageDiagnostics},
             {QStringLiteral("components"), components}};
+        if (!context()->parser().inputPlan().isEmpty()) {
+            m_jsonResult.insert(QStringLiteral("input_diagnostics"),
+                                context()->parser().inputPlan().value(QStringLiteral("input_diagnostics")));
+            m_jsonResult.insert(QStringLiteral("input_components"),
+                                context()->parser().inputPlan().value(QStringLiteral("component_ids")));
+            m_jsonResult.insert(QStringLiteral("selected_outputs"),
+                                context()->parser().inputPlan().value(QStringLiteral("outputs")));
+        }
         if (!context()->parser().jsonReportPath().isEmpty()) {
             m_jsonResult.insert(QStringLiteral("report"),
                                 QJsonObject{{QStringLiteral("status"), QStringLiteral("success")},

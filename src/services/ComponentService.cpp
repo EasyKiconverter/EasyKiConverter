@@ -313,6 +313,15 @@ void ComponentService::handleCadFetchResult(const CadFetchTaskResult& result, ui
 }
 
 /**
+ * @brief 获取仍处于完成回调中的批次诊断快照。
+ * @return 器件编号到网络诊断的映射。
+ */
+QMap<QString, NetworkDiagnostic> ComponentService::batchNetworkDiagnostics() {
+    QMutexLocker locker(&m_parallelContextMutex);
+    return m_parallelContext ? m_parallelContext->networkDiagnostics() : QMap<QString, NetworkDiagnostic>();
+}
+
+/**
  * @brief 处理未携带元器件编号的请求错误。
  * @param errorMessage 错误信息。
  */

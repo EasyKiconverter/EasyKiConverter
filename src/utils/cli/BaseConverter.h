@@ -81,6 +81,12 @@ protected:
     bool runExport(const QStringList& componentIds);
 
     /**
+     * @brief 使用预检已解析的编号执行导出。
+     * @return 导出是否成功。
+     */
+    bool runPlannedExport();
+
+    /**
      * @brief 获取 CLI 上下文
      * @return CLI 上下文指针
      */

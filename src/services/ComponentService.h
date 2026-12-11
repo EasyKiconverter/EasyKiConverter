@@ -44,6 +44,11 @@ class ComponentService : public QObject {
 
 public:
     /**
+     * @brief 返回当前批次的结构化网络失败诊断。
+     * @return 器件编号到网络诊断的映射。
+     */
+    QMap<QString, NetworkDiagnostic> batchNetworkDiagnostics();
+    /**
      * @brief 构造函数
      *
      * @param parent 父对象
