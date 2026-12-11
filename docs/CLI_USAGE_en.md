@@ -195,3 +195,19 @@ The CLI module uses a loosely coupled design with the following components:
 - `BatchConverter` - Batch converter
 - `CliConverter` - Main coordinator
 - `CompletionGenerator` - Shell completion script generator
+
+## Machine calls and local preflight
+
+Use `easykiconverter capabilities --json` to inspect stable target IDs, output types, model formats, and write modes. An `experimental` target has an exporter entry point; it does not imply validation in the target EDA application.
+
+```bash
+easykiconverter capabilities --json
+easykiconverter convert bom -i bom.xlsx -o ./output --dry-run --json
+easykiconverter convert bom -i bom.xlsx -o ./output --3d-model --json > result.json
+```
+
+Preflight reads local inputs and checks known output paths without downloading or creating output directories, caches, or configuration. Checks requiring upstream data are marked `not_checked`. For actual exports, JSON mode writes one object to stdout and sends logs and progress to stderr. The object includes `schema_version`, overall status, counts, and per-component output statuses, paths, diagnostics, `reason_code`, and `retryable`. For directory-based footprints, the path identifies the library directory, not necessarily an individual footprint file.
+
+When the source has no model UUID, the 3D output is `skipped` with reason `no_model_uuid` and is not retryable. `--require symbol,footprint,3d` makes selected outputs mandatory; a missing required model makes the task fail. `--offline` disables network requests and uses the existing cache. `--no-symbol` and `--no-footprint` disable the corresponding default outputs. `--timeout` specifies a total timeout in seconds; 0 means no limit.
+
+JSON exit codes: 0 success (including allowed skips), 2 invalid arguments or preflight failure, 3 partial failure, 4 complete failure, 124 timeout, and 130 cancellation. Human-readable commands retain their existing success/failure exit codes. For targets that only rebuild whole libraries, inspect the supported write mode and existing library before retrying; individual-item updates are not guaranteed.

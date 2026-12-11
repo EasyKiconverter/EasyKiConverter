@@ -195,3 +195,19 @@ CLI 模块采用低耦合设计，包含以下组件：
 - `BatchConverter` - 批量转换器
 - `CliConverter` - 主协调器
 - `CompletionGenerator` - Shell 补全脚本生成器
+
+## 机器调用与本地预检
+
+使用 `easykiconverter capabilities --json` 查询目标的稳定 ID、可选产物、模型格式和写入模式。标记为 `experimental` 的目标仅表示已接入导出入口，不代表已经过目标 EDA 的实机兼容性验证。
+
+```bash
+easykiconverter capabilities --json
+easykiconverter convert bom -i bom.xlsx -o ./output --dry-run --json
+easykiconverter convert bom -i bom.xlsx -o ./output --3d-model --json > result.json
+```
+
+预检读取本地输入并检查已知输出路径，不下载数据、不创建输出目录、缓存或配置；需要上游数据才能判断的信息标记为 `not_checked`。实际导出的 JSON 模式在标准输出写入一个对象，日志和进度写入标准错误。结果包含 `schema_version`、整体状态、计数以及按元器件编号组织的产物状态、路径、诊断、`reason_code` 和 `retryable`。库目录型封装的路径表示库目录；它不一定是单个封装文件。
+
+模型 UUID 不存在时，3D 状态为 `skipped`，原因是 `no_model_uuid`，且不可重试。`--require symbol,footprint,3d` 可要求选中的产物必须成功或复用；例如缺少必需的 3D 模型时退出非零。`--offline` 禁止网络请求并使用已有缓存；`--no-symbol` 和 `--no-footprint` 可关闭默认启用的对应产物。`--timeout` 指定导出时限，单位为秒，0 表示不限制。
+
+JSON 模式退出码：0 成功（包括允许跳过），2 参数或预检失败，3 部分失败，4 全部失败，124 超时，130 取消。普通人读模式保留原有成功/失败退出码。对只能整体重建的目标，重试前应检查能力中的写入模式和现有库；不要假定可以只更新失败的单个元器件。
