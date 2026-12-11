@@ -18,6 +18,7 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QDirIterator>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -1280,6 +1281,121 @@ private slots:
             if (mode != 2)
                 QVERIFY(!QFileInfo::exists(temp.path() + QStringLiteral("/out")));
         }
+    }
+
+    /**
+     * @brief 验证管道预检、离线部分导出和只读重试计划。
+     */
+    void pipedBatchOfflineWorkflowAndRetryPlan() {
+        QTemporaryDir temp(canonicalTempTemplate());  ///< 验收隔离目录。
+        QVERIFY(temp.isValid());
+        const QString cache = temp.path() + QStringLiteral("/cache/C2994781");  ///< 真实器件缓存。
+        QVERIFY(QDir().mkpath(cache));
+        QVERIFY(QFile::copy(Test::TestPaths::fixturePath(QStringLiteral("easyeda/c2994781_api.json")),
+                            cache + QStringLiteral("/cad_data.json")));
+        QVERIFY(QFile::copy(Test::TestPaths::fixturePath(QStringLiteral("easyeda/c2994781_cache.json")),
+                            cache + QStringLiteral("/component.json")));
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();  ///< 验收子进程环境。
+        env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+        env.insert(QStringLiteral("XDG_CONFIG_HOME"), temp.path() + QStringLiteral("/config"));
+        env.insert(QStringLiteral("XDG_DATA_HOME"), temp.path() + QStringLiteral("/data"));
+        const QByteArray input("C2994781\r\nwrong\r\nc2994781\r\nC25804\r\n");  ///< 混合输入记录。
+        QJsonObject exportResult;  ///< 实际导出的 JSON 结果。
+        for (bool dryRun : {true, false}) {
+            QStringList args = {QStringLiteral("convert"),
+                                QStringLiteral("batch"),
+                                QStringLiteral("-i"),
+                                QStringLiteral("-"),
+                                QStringLiteral("-o"),
+                                temp.path() + QStringLiteral("/out"),
+                                QStringLiteral("--cache-dir"),
+                                temp.path() + QStringLiteral("/cache"),
+                                QStringLiteral("--offline"),
+                                QStringLiteral("--3d-model"),
+                                QStringLiteral("--json")};  ///< 验收参数。
+            if (dryRun)
+                args.append(QStringLiteral("--dry-run"));
+            QProcess process;  ///< 接收管道输入的 CLI 进程。
+            process.setProcessEnvironment(env);
+            process.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE), args);
+            QVERIFY(process.waitForStarted(5000));
+            QCOMPARE(process.write(input), input.size());
+            process.closeWriteChannel();
+            QVERIFY(process.waitForFinished(20000));
+            QCOMPARE(process.exitCode(), dryRun ? 0 : 3);
+            QJsonParseError parseError;  ///< 标准输出解析状态。
+            const QJsonObject result =
+                QJsonDocument::fromJson(process.readAllStandardOutput(), &parseError).object();  ///< 结果。
+            QCOMPARE(parseError.error, QJsonParseError::NoError);
+            const QJsonObject diagnostics =
+                result.value(QStringLiteral("input_diagnostics")).toObject();  ///< 输入统计。
+            QCOMPARE(diagnostics.value(QStringLiteral("accepted_count")).toInt(), 2);
+            QCOMPARE(diagnostics.value(QStringLiteral("invalid_count")).toInt(), 1);
+            QCOMPARE(diagnostics.value(QStringLiteral("duplicate_count")).toInt(), 1);
+            if (dryRun)
+                QVERIFY(!QFileInfo::exists(temp.path() + QStringLiteral("/out")));
+            else
+                exportResult = result;
+        }
+        QCOMPARE(exportResult.value(QStringLiteral("status")).toString(), QStringLiteral("partial_failure"));
+        QJsonObject components = exportResult.value(QStringLiteral("components")).toObject();  ///< 实际器件结果。
+        const QJsonObject first = components.value(QStringLiteral("C2994781")).toObject();  ///< 无模型器件结果。
+        QCOMPARE(first.value(QStringLiteral("Model3D")).toObject().value(QStringLiteral("reason_code")).toString(),
+                 QStringLiteral("no_model_uuid"));
+        const QString symbolPath = first.value(QStringLiteral("Symbol"))
+                                       .toObject()
+                                       .value(QStringLiteral("path"))
+                                       .toString();  ///< 已生成的符号库。
+        QVERIFY(QFileInfo::exists(symbolPath));
+        const QByteArray before = Test::TestPaths::readBytes(symbolPath);  ///< 计划前符号库内容。
+        QMap<QString, QByteArray> outputSnapshot;  ///< 重试计划前所有产物的内容。
+        QDirIterator beforeIterator(temp.path() + QStringLiteral("/out"),
+                                    QDir::Files,
+                                    QDirIterator::Subdirectories);  ///< 计划前产物遍历器。
+        while (beforeIterator.hasNext()) {
+            const QString filePath = beforeIterator.next();  ///< 当前产物路径。
+            outputSnapshot.insert(filePath, Test::TestPaths::readBytes(filePath));
+        }
+        // 将离线缺失替换为模拟的临时网络错误，以离线验证计划筛选。
+        QJsonObject failed = components.value(QStringLiteral("C25804")).toObject();  ///< 缺少缓存的器件结果。
+        QJsonObject fetch = failed.value(QStringLiteral("component_data")).toObject();  ///< 获取失败详情。
+        fetch.insert(QStringLiteral("network_reason_code"), QStringLiteral("http_server_error"));
+        fetch.insert(QStringLiteral("retryable"), true);
+        failed.insert(QStringLiteral("component_data"), fetch);
+        components.insert(QStringLiteral("C25804"), failed);
+        exportResult.insert(QStringLiteral("components"), components);
+        const QString report = temp.path() + QStringLiteral("/report.json");  ///< 模拟临时失败的报告。
+        QFile reportFile(report);  ///< 输入报告文件。
+        QVERIFY(reportFile.open(QIODevice::WriteOnly));
+        QVERIFY(reportFile.write(QJsonDocument(exportResult).toJson()) > 0);
+        reportFile.close();
+        QProcess planner;  ///< 只读重试计划进程。
+        planner.setProcessEnvironment(env);
+        planner.start(
+            QString::fromUtf8(EASYKI_CLI_EXECUTABLE),
+            {QStringLiteral("retry-plan"), QStringLiteral("--from-report"), report, QStringLiteral("--json")});
+        QVERIFY(planner.waitForFinished(10000));
+        QCOMPARE(planner.exitCode(), 0);
+        const QJsonObject plan = QJsonDocument::fromJson(planner.readAllStandardOutput()).object();  ///< 重试计划。
+        QCOMPARE(plan.value(QStringLiteral("retry_items")).toArray().size(), 1);
+        QCOMPARE(plan.value(QStringLiteral("retry_items"))
+                     .toArray()
+                     .first()
+                     .toObject()
+                     .value(QStringLiteral("component_id"))
+                     .toString(),
+                 QStringLiteral("C25804"));
+        QVERIFY(!plan.value(QStringLiteral("in_place_safe")).toBool());
+        QCOMPARE(Test::TestPaths::readBytes(symbolPath), before);
+        QMap<QString, QByteArray> afterSnapshot;  ///< 重试计划后所有产物的内容。
+        QDirIterator afterIterator(temp.path() + QStringLiteral("/out"),
+                                   QDir::Files,
+                                   QDirIterator::Subdirectories);  ///< 计划后产物遍历器。
+        while (afterIterator.hasNext()) {
+            const QString filePath = afterIterator.next();  ///< 当前产物路径。
+            afterSnapshot.insert(filePath, Test::TestPaths::readBytes(filePath));
+        }
+        QCOMPARE(afterSnapshot, outputSnapshot);
     }
 
     /**
