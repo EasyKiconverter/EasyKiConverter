@@ -720,10 +720,15 @@ int main(int argc, char* argv[]) {
             if (rawJson && !success) {
                 const QString resultStatus =
                     cliConverter.jsonResult().value(QStringLiteral("status")).toString();  ///< 机器可读结果的整体状态。
-                if (resultStatus == QStringLiteral("cancelled"))
+                const QString exportStatus = cliConverter.jsonResult()
+                                                 .value(QStringLiteral("export_status"))
+                                                 .toString(resultStatus);  ///< 报告失败前的导出状态。
+                if (exportStatus == QStringLiteral("cancelled"))
                     return 130;
-                if (resultStatus == QStringLiteral("timeout"))
+                if (exportStatus == QStringLiteral("timeout"))
                     return 124;
+                if (resultStatus == QStringLiteral("report_failed"))
+                    return 5;
                 return resultStatus == QStringLiteral("partial_failure") ? 3 : 4;
             }
             return success ? 0 : 1;

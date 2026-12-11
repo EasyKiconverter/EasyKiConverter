@@ -263,6 +263,9 @@ bool BaseConverter::runExport(const QStringList& componentIds) {
             {QStringLiteral("stage_diagnostics"), stageDiagnostics},
             {QStringLiteral("components"), components}};
         if (!context()->parser().jsonReportPath().isEmpty()) {
+            m_jsonResult.insert(QStringLiteral("report"),
+                                QJsonObject{{QStringLiteral("status"), QStringLiteral("success")},
+                                            {QStringLiteral("path"), context()->parser().jsonReportPath()}});
             const QByteArray data = QJsonDocument(m_jsonResult).toJson();  ///< 序列化后的报告内容。
             QString reportError;  ///< 报告写入错误。
             if (context()->parser().overwriteExistingFiles()) {
@@ -282,10 +285,17 @@ bool BaseConverter::runExport(const QStringList& componentIds) {
             if (!reportError.isEmpty()) {
                 setError(QCoreApplication::translate("CliConverter", "无法写入 JSON 报告: %1").arg(reportError));
                 m_exportSuccess = false;
-                m_jsonResult.insert(QStringLiteral("status"), QStringLiteral("failed"));
+                m_jsonResult.insert(QStringLiteral("export_status"), m_jsonResult.value(QStringLiteral("status")));
+                m_jsonResult.insert(QStringLiteral("export_success"), m_jsonResult.value(QStringLiteral("success")));
+                m_jsonResult.insert(QStringLiteral("export_error"), m_jsonResult.value(QStringLiteral("error")));
+                m_jsonResult.insert(QStringLiteral("status"), QStringLiteral("report_failed"));
                 m_jsonResult.insert(QStringLiteral("success"), false);
                 m_jsonResult.insert(QStringLiteral("reason_code"), QStringLiteral("report_write_failed"));
                 m_jsonResult.insert(QStringLiteral("error"), errorMessage());
+                m_jsonResult.insert(QStringLiteral("report"),
+                                    QJsonObject{{QStringLiteral("status"), QStringLiteral("failed")},
+                                                {QStringLiteral("path"), context()->parser().jsonReportPath()},
+                                                {QStringLiteral("error"), reportError}});
                 if (previousHandler != SIG_ERR)
                     std::signal(SIGINT, previousHandler);
                 return false;

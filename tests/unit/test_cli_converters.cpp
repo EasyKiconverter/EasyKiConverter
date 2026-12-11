@@ -340,7 +340,7 @@ private slots:
     }
 
     /**
-     * @brief 验证 JSON 报告无法写入时，结果状态和退出码一致。
+     * @brief 验证无效报告路径在预检阶段被拒绝。
      */
     void unwritableJsonReportFailsConsistently() {
         QTemporaryDir temp;  ///< 隔离缓存与输出的目录。
@@ -355,33 +355,38 @@ private slots:
         env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
         env.insert(QStringLiteral("XDG_CONFIG_HOME"), temp.path() + QStringLiteral("/config"));
         env.insert(QStringLiteral("XDG_DATA_HOME"), temp.path() + QStringLiteral("/data"));
-        QProcess process;  ///< 执行实际离线导出的进程。
-        process.setProcessEnvironment(env);
-        process.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE),
-                      {QStringLiteral("convert"),
-                       QStringLiteral("component"),
-                       QStringLiteral("-c"),
-                       QStringLiteral("C2994781"),
-                       QStringLiteral("-o"),
-                       temp.path() + QStringLiteral("/out"),
-                       QStringLiteral("--cache-dir"),
-                       temp.path() + QStringLiteral("/cache"),
-                       QStringLiteral("--offline"),
-                       QStringLiteral("--json"),
-                       QStringLiteral("--3d-model"),
-                       QStringLiteral("--no-symbol"),
-                       QStringLiteral("--no-footprint"),
-                       QStringLiteral("--json-report"),
-                       temp.path() + QStringLiteral("/missing/report.json")});
-        QVERIFY(process.waitForFinished(20000));
-        QCOMPARE(process.exitCode(), 4);
-        QJsonParseError parseError;  ///< 标准输出 JSON 的解析错误。
-        const QJsonObject result =
-            QJsonDocument::fromJson(process.readAllStandardOutput(), &parseError).object();  ///< 进程返回结果。
-        QCOMPARE(parseError.error, QJsonParseError::NoError);
-        QCOMPARE(result.value(QStringLiteral("status")).toString(), QStringLiteral("failed"));
-        QCOMPARE(result.value(QStringLiteral("reason_code")).toString(), QStringLiteral("report_write_failed"));
-        QVERIFY(!result.value(QStringLiteral("success")).toBool());
+        for (const QString& report : {temp.path(), temp.path() + QStringLiteral("/missing/report.json")}) {
+            for (bool dryRun : {false, true}) {
+                QProcess process;  ///< 验证预检的进程。
+                process.setProcessEnvironment(env);
+                QStringList args = {QStringLiteral("convert"),
+                                    QStringLiteral("component"),
+                                    QStringLiteral("-c"),
+                                    QStringLiteral("C2994781"),
+                                    QStringLiteral("-o"),
+                                    temp.path() + QStringLiteral("/out"),
+                                    QStringLiteral("--cache-dir"),
+                                    temp.path() + QStringLiteral("/cache"),
+                                    QStringLiteral("--offline"),
+                                    QStringLiteral("--json"),
+                                    QStringLiteral("--3d-model"),
+                                    QStringLiteral("--no-symbol"),
+                                    QStringLiteral("--no-footprint"),
+                                    QStringLiteral("--json-report"),
+                                    report};  ///< 转换命令参数。
+                if (dryRun)
+                    args.append(QStringLiteral("--dry-run"));
+                process.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE), args);
+                QVERIFY(process.waitForFinished(20000));
+                QCOMPARE(process.exitCode(), 2);
+                QJsonParseError parseError;  ///< 标准输出 JSON 的解析错误。
+                const QJsonObject result =
+                    QJsonDocument::fromJson(process.readAllStandardOutput(), &parseError).object();  ///< 进程返回结果。
+                QCOMPARE(parseError.error, QJsonParseError::NoError);
+                QCOMPARE(result.value(QStringLiteral("reason_code")).toString(), QStringLiteral("preflight_failed"));
+                QVERIFY(!QFileInfo::exists(temp.path() + QStringLiteral("/out")));
+            }
+        }
     }
 
     /**
@@ -527,6 +532,53 @@ private slots:
     }
 
 #ifdef Q_OS_LINUX
+    /**
+     * @brief 验证报告写入时发生竞争仍保留原始导出状态。
+     */
+    void reportWriteRacePreservesCancelledExportStatus() {
+        QTemporaryDir temp;  ///< 隔离报告与导出目录。
+        QVERIFY(temp.isValid());
+        QTcpServer server;  ///< 用于挂起元器件请求的本地服务。
+        QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+        const QString report = temp.path() + QStringLiteral("/report.json");  ///< 稍后被其他进程占用的报告路径。
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();  ///< 子进程环境。
+        env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+        env.insert(QStringLiteral("XDG_CONFIG_HOME"), temp.path() + QStringLiteral("/config"));
+        env.insert(QStringLiteral("XDG_DATA_HOME"), temp.path() + QStringLiteral("/data"));
+        env.insert(QStringLiteral("LD_PRELOAD"), QString::fromUtf8(EASYKI_CLI_LOOPBACK_INTERCEPT));
+        env.insert(QStringLiteral("EASYKI_TEST_LOOPBACK_PORT"), QString::number(server.serverPort()));
+        QProcess process;  ///< 正在等待网络的导出进程。
+        process.setProcessEnvironment(env);
+        process.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE),
+                      {QStringLiteral("convert"),
+                       QStringLiteral("component"),
+                       QStringLiteral("-c"),
+                       QStringLiteral("C25804"),
+                       QStringLiteral("-o"),
+                       temp.path() + QStringLiteral("/out"),
+                       QStringLiteral("--cache-dir"),
+                       temp.path() + QStringLiteral("/cache"),
+                       QStringLiteral("--json"),
+                       QStringLiteral("--no-overwrite"),
+                       QStringLiteral("--json-report"),
+                       report});
+        QVERIFY(process.waitForStarted(5000));
+        QVERIFY(server.waitForNewConnection(8000));
+        QFile competingReport(report);  ///< 模拟预检完成后出现的已有报告。
+        QVERIFY(competingReport.open(QIODevice::WriteOnly));
+        QCOMPARE(competingReport.write("original"), 8);
+        competingReport.close();
+        QCOMPARE(::kill(static_cast<pid_t>(process.processId()), SIGINT), 0);
+        QVERIFY(process.waitForFinished(10000));
+        QCOMPARE(process.exitCode(), 130);
+        const QJsonObject result = QJsonDocument::fromJson(process.readAllStandardOutput()).object();  ///< 取消结果。
+        QCOMPARE(result.value(QStringLiteral("status")).toString(), QStringLiteral("report_failed"));
+        QCOMPARE(result.value(QStringLiteral("export_status")).toString(), QStringLiteral("cancelled"));
+        QCOMPARE(result.value(QStringLiteral("report")).toObject().value(QStringLiteral("status")).toString(),
+                 QStringLiteral("failed"));
+        QCOMPARE(Test::TestPaths::readBytes(report), QByteArray("original"));
+    }
+
     /**
      * @brief 验证网络请求挂起时，CLI 超时与 Ctrl+C 都能有界退出。
      */

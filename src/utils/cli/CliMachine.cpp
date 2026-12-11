@@ -179,6 +179,14 @@ QJsonObject CliMachine::preflight(const CommandLineParser& parser, const QString
             error = QStringLiteral("JSON 报告不能覆盖输入文件: %1").arg(report);
         else if (!parser.overwriteExistingFiles() && QFileInfo::exists(report))
             error = QStringLiteral("JSON 报告已存在且禁止覆盖: %1").arg(report);
+        else {
+            const QFileInfo reportInfo(parser.jsonReportPath());  ///< 报告目标的文件状态。
+            const QFileInfo reportParent(reportInfo.absolutePath());  ///< 报告文件的父目录。
+            if (reportInfo.exists() && !reportInfo.isFile())
+                error = QStringLiteral("JSON 报告路径不是普通文件: %1").arg(report);
+            else if (!reportParent.isDir() || !reportParent.isWritable())
+                error = QStringLiteral("JSON 报告父目录不存在或不可写: %1").arg(reportParent.absoluteFilePath());
+        }
     }
 
     TargetCapability capability;  ///< 所选目标的能力定义。
