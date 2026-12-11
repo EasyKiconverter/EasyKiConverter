@@ -7,6 +7,7 @@
 #include <QHostAddress>
 #include <QSignalSpy>
 #include <QTcpServer>
+#include <QTcpSocket>
 #include <QtTest>
 
 #include <memory>
@@ -788,6 +789,25 @@ private slots:
         QVERIFY(request->isCancelled());
         QVERIFY(request->isFinished());
         QVERIFY(finishedSpy.at(0).at(0).value<NetworkResult>().wasCancelled);
+        delete request;
+    }
+
+    /**
+     * @brief 验证真实响应正文的下载进度计入累计字节。
+     */
+    void testAsyncRequest_DownloadBytesCountDeltas() {
+        QTcpServer server;  ///< 模拟挂起的本地请求服务。
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        const QUrl url(QStringLiteral("http://127.0.0.1:%1/progress").arg(server.serverPort()));  ///< 测试地址。
+        AsyncNetworkRequest* request = m_mockClient->createPending(url);  ///< 待验证的网络请求。
+        QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections(), 1000);
+        const quint64 before = AsyncNetworkRequest::totalReceivedBytes();  ///< 测试前累计字节数。
+        QTcpSocket* socket = server.nextPendingConnection();  ///< 服务器端连接。
+        QVERIFY(socket);
+        socket->write("HTTP/1.1 200 OK\r\nContent-Length: 250\r\nConnection: close\r\n\r\n" + QByteArray(250, 'x'));
+        socket->flush();
+        QTRY_VERIFY_WITH_TIMEOUT(request->isFinished(), 2000);
+        QCOMPARE(AsyncNetworkRequest::totalReceivedBytes() - before, quint64(250));
         delete request;
     }
 

@@ -2107,6 +2107,14 @@ Output: Symbols %1 · Footprints %2 · 3D %3</translation>
 <context>
     <name>TitleBar</name>
     <message>
+        <source>显示 EasyKiConverter 自身的下载速度。0 B/s 也可能表示正在读取缓存、转换模型或写入文件。</source>
+        <translation>Shows EasyKiConverter's own download speed. 0 B/s can also mean it is reading cached data, converting models, or writing files.</translation>
+    </message>
+    <message>
+        <source>下载 %1</source>
+        <translation>Download %1</translation>
+    </message>
+    <message>
         <location filename="../../src/ui/qml/components/TitleBar.qml" line="73"/>
         <source>v%1</source>
         <translation>v%1</translation>

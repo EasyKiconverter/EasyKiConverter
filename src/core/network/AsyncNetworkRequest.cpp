@@ -15,6 +15,11 @@ namespace EasyKiConverter {
 
 // 异步请求共享的空响应列表。
 const QList<QNetworkReply*> AsyncNetworkRequest::s_emptyReplies;
+std::atomic<quint64> AsyncNetworkRequest::s_totalReceivedBytes{0};
+
+quint64 AsyncNetworkRequest::totalReceivedBytes() {
+    return s_totalReceivedBytes.load(std::memory_order_relaxed);
+}
 
 namespace {
 
@@ -258,6 +263,7 @@ void AsyncNetworkRequest::startAttempt(int attemptNumber) {
     if (isCancelled() || isFinished()) {
         return;
     }
+    m_attemptReceivedBytes = 0;
 
     m_currentAttemptTimedOut.storeRelease(0);
 
@@ -387,6 +393,12 @@ void AsyncNetworkRequest::handleTimeout() {
 void AsyncNetworkRequest::handleDownloadProgress(qint64 bytesReceived, qint64 bytesTotal) {
     if (isCancelled() || isFinished()) {
         return;
+    }
+
+    if (bytesReceived > m_attemptReceivedBytes) {
+        s_totalReceivedBytes.fetch_add(static_cast<quint64>(bytesReceived - m_attemptReceivedBytes),
+                                       std::memory_order_relaxed);
+        m_attemptReceivedBytes = bytesReceived;
     }
 
     // 转发进度信号

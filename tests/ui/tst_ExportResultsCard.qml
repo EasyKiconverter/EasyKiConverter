@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtTest
 import "../../src/ui/qml/components"
 
@@ -12,6 +13,7 @@ TestCase {
     QtObject {
         id: progressController
         property bool isExporting: false
+        property double networkReceivedBytes: 0
         property var resultsList: []
         property string filterMode: "all"
         property int filteredPendingCount: 0
@@ -39,6 +41,33 @@ TestCase {
         id: resultsCard
         width: parent.width
         exportProgressController: progressController
+    }
+
+    TitleBar {
+        id: speedTitleBar
+        width: parent.width
+        appVersion: "3.1.15"
+        networkStatsController: progressController
+    }
+
+    function test_networkSpeedSampling() {
+        progressController.networkReceivedBytes = 0
+        speedTitleBar.resetNetworkSpeed()
+        speedTitleBar.previousSampleTime = Date.now() - 1000
+        progressController.networkReceivedBytes = 2048
+        speedTitleBar.sampleNetworkSpeed()
+        verify(speedTitleBar.downloadBytesPerSecond > 1900)
+        verify(speedTitleBar.downloadBytesPerSecond <= 2048)
+        verify(speedTitleBar.formattedNetworkSpeed().indexOf("KiB/s") >= 0)
+        speedTitleBar.resetNetworkSpeed()
+        compare(speedTitleBar.formattedNetworkSpeed(), "0 B/s")
+    }
+
+    function test_networkSpeedTooltip() {
+        var speed = findByObjectName(speedTitleBar, "networkDownloadSpeed")
+        verify(speed !== null)
+        verify(speed.ToolTip.text.indexOf("EasyKiConverter") >= 0)
+        verify(speed.ToolTip.text.indexOf("0 B/s") >= 0)
     }
 
     function init() {

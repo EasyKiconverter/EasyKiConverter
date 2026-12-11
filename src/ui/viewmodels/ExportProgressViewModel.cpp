@@ -3,6 +3,7 @@
 #include "ExportProgressResultsCoordinator.h"
 #include "ExportProgressRetryCoordinator.h"
 #include "ExportProgressStageCoordinator.h"
+#include "core/network/AsyncNetworkRequest.h"
 #include "services/export/ExportProgress.h"
 #include "services/export/ParallelExportService.h"
 #include "utils/FileUtils.h"
@@ -18,6 +19,10 @@
 namespace EasyKiConverter {
 
 namespace {}  // namespace
+
+double ExportProgressViewModel::networkReceivedBytes() const {
+    return static_cast<double>(AsyncNetworkRequest::totalReceivedBytes());
+}
 
 /**
  * @brief 创建并连接导出进度视图模型。
