@@ -299,6 +299,14 @@ AsyncNetworkRequest* NetworkClient::enqueueAsyncRequest(const QUrl& url,
                                                         const QByteArray& body,
                                                         ResourceType resourceType,
                                                         const RetryPolicy& policy) {
+    if (m_offline.load()) {
+        NetworkResult result;  ///< 离线模式下的请求结果。
+        populateDiagnostic(result.diagnostic, url, resourceType);
+        result.error = QStringLiteral("Network disabled by offline mode");
+        result.diagnostic.errorType = NetworkErrorType::Other;
+        result.diagnostic.errorMessage = result.error;
+        return AsyncNetworkRequest::createFinished(result);
+    }
     if (!m_asyncNetworkManager) {
         return nullptr;
     }

@@ -676,7 +676,8 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
                     QDir(finalPath).entryList({"*.kicad_mod"}, QDir::Files);  ///< 已存在的 KiCad 封装文件名。
                 for (const QString& file : existingFiles) {  // 当前既有封装文件名。
                     if (!QFile::copy(finalPath + QDir::separator() + file, tempPath + QDir::separator() + file)) {
-                        qWarning() << "FootprintExportStage: Failed to copy existing footprint:" << file;
+                        abortExport(QStringLiteral("Failed to preserve existing footprint: %1").arg(file));
+                        return;
                     }
                 }
                 qDebug() << "FootprintExportStage: Preserved" << existingFiles.size() << "existing footprints";
@@ -687,6 +688,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
     qDebug() << "FootprintExportStage: Exporting" << footprintList.size() << "footprints to temp:" << tempPath;
     qDebug() << "FootprintExportStage: fileExt:" << fileExt << "isDirOutput:" << isDirOutput;
 
+    QSet<QString> reusedFootprintNames;  ///< 本次保留的 KiCad 封装名称。
     bool exportSuccess = false;  ///< 目标导出器是否成功生成库内容。
     QStringList exporterDiagnostics;  ///< 导出器产生的诊断信息。
     QString libraryDescription = m_options.footprintLibraryDescription;  ///< 封装库描述。
@@ -700,7 +702,13 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         QList<IR::FootprintComponentIR> irFootprintList;  ///< 转换后的封装 IR 列表。
         irFootprintList.reserve(footprintList.size());
         for (const FootprintData& fd : footprintList) {  // 当前封装数据。
-            irFootprintList.append(IR::toFootprintIR(fd));
+            const IR::FootprintComponentIR footprint = IR::toFootprintIR(fd);  ///< 当前封装的中间表示。
+            if (m_options.targetFormat == TargetEdaFormat::KiCad && !m_options.overwriteExistingFiles &&
+                !m_options.updateMode && QFileInfo::exists(QDir(finalPath).filePath(footprint.name + ".kicad_mod"))) {
+                reusedFootprintNames.insert(footprint.name);
+                continue;
+            }
+            irFootprintList.append(footprint);
         }
         const bool combinedTarget =
             m_options.targetFormat == TargetEdaFormat::Eagle || m_options.targetFormat == TargetEdaFormat::Cadstar ||
@@ -852,6 +860,15 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
     for (const QString& componentId : collectedIds) {
         ExportItemStatus status = getProgress().itemStatus.value(componentId);  ///< 当前元器件的最终状态。
         status.status = ExportItemStatus::Status::Success;
+        const auto component = cachedData.value(componentId);  ///< 当前元器件的源数据。
+        if (component && component->footprintData() &&
+            reusedFootprintNames.contains(component->footprintData()->info().name))
+            status.reusedOutput = true;
+        status.filePath = finalPath;
+        if (status.reusedOutput)
+            status.reusedPaths = {finalPath};
+        else
+            status.generatedPaths = {finalPath};
         status.endTime = QDateTime::currentDateTime();
         publishItemStatus(componentId, status);
     }

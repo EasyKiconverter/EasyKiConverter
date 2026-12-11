@@ -11,6 +11,7 @@
 #include <atomic>
 
 namespace EasyKiConverter {
+class INetworkClient;
 
 /**
  * @brief 3D 模型导出器类
@@ -31,11 +32,11 @@ public:
     Q_ENUM(ModelFormat)
 
     /**
-     * @brief 构造函数
-         *
-     * @param parent 父对象
-         */
-    explicit Exporter3DModel(QObject* parent = nullptr);
+     * @brief 创建三维模型导出器。
+     * @param parent 父对象。
+     * @param networkClient 可选网络客户端；调用者须保证其生命周期覆盖本对象。
+     */
+    explicit Exporter3DModel(QObject* parent = nullptr, INetworkClient* networkClient = nullptr);
 
     /**
      * @brief 析构函数
@@ -162,6 +163,7 @@ signals:
     void downloadProgress(qint64 bytesReceived, qint64 bytesTotal);
 
 private:
+    INetworkClient* m_networkClient = nullptr;  ///< 可选的外部网络客户端，生命周期由调用者管理。
     /**
      * @brief 生成 WRL 文件内容
      *

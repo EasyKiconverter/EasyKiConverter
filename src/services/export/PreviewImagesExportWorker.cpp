@@ -115,7 +115,7 @@ void PreviewImagesExportWorker::run() {
     // 注意：如果没有使用临时路径（previewCount <= 0 的情况），
     // m_options.outputPath 仍然是根目录，需要手动添加 .preview 子目录
     QString outputDir;  ///< 当前元器件的预览图输出目录。
-    if (m_tempPaths.isEmpty()) {
+    {
         // 没有使用临时路径，使用 .preview 子目录
         QString libName =
             m_options.libName.isEmpty() ? QStringLiteral("EasyKiConverter") : m_options.libName;  ///< 库名称。
@@ -124,9 +124,6 @@ void PreviewImagesExportWorker::run() {
             baseOutputDir = QDir::currentPath() + QStringLiteral("/export");
         }
         outputDir = baseOutputDir + QDir::separator() + libName + QStringLiteral(".preview");
-    } else {
-        // 使用 setTempPaths 设置的路径
-        outputDir = m_options.outputPath;
     }
 
     QDir dir;  ///< 用于创建输出目录的目录对象。
@@ -160,9 +157,10 @@ void PreviewImagesExportWorker::run() {
         }
 
         // 检查文件是否已存在（仅对最终路径且非temp模式）
-        if (filePath == finalPath && QFile::exists(finalPath) && !m_options.overwriteExistingFiles) {
+        if (QFile::exists(finalPath) && !m_options.overwriteExistingFiles) {
             qDebug() << "PreviewImagesExportWorker: File already exists, skipping" << finalPath;
             successCount++;
+            m_reusedPaths.append(finalPath);
             continue;
         }
 
@@ -191,6 +189,7 @@ void PreviewImagesExportWorker::run() {
             }
 
             successCount++;
+            m_generatedPaths.append(finalPath);
 
         } catch (const std::exception& e) {
             qWarning() << "PreviewImagesExportWorker: Exception during export:" << e.what();

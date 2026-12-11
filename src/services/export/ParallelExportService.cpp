@@ -472,6 +472,25 @@ void ParallelExportService::onExportTypeProgressChanged(const QString& typeName,
     normalizedProgress.typeName = typeName;
     {
         QMutexLocker locker(&m_progressMutex);
+        const auto existing = m_progress.exportTypeProgress.constFind(typeName);  ///< 已合并的元器件状态。
+        if (existing != m_progress.exportTypeProgress.cend()) {
+            for (auto item = normalizedProgress.itemStatus.begin(); item != normalizedProgress.itemStatus.end();
+                 ++item) {
+                const auto previous = existing->itemStatus.constFind(item.key());  ///< 当前元器件的先前状态。
+                if (previous == existing->itemStatus.cend() || previous->status != item->status)
+                    continue;
+                item->usedCachedSource = item->usedCachedSource || previous->usedCachedSource;
+                item->reusedOutput = item->reusedOutput || previous->reusedOutput;
+                if (item->filePath.isEmpty())
+                    item->filePath = previous->filePath;
+                if (item->generatedPaths.isEmpty())
+                    item->generatedPaths = previous->generatedPaths;
+                if (item->reusedPaths.isEmpty())
+                    item->reusedPaths = previous->reusedPaths;
+                if (previous->reusedOutput && !previous->reusedPaths.isEmpty())
+                    item->generatedPaths.clear();
+            }
+        }
         m_progress.exportTypeProgress[typeName] = normalizedProgress;
     }
 
