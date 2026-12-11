@@ -2,8 +2,8 @@
 #include "core/ExporterFactory.h"
 #include "services/export/ExportRunPlan.h"
 #include "services/export/ParallelExportService.h"
-#include "utils/CliTargetCapabilities.h"
 #include "utils/CommandLineParser.h"
+#include "utils/TargetCapabilities.h"
 #include "utils/cli/BatchConverter.h"
 #include "utils/cli/BomConverter.h"
 #include "utils/cli/CliContext.h"
@@ -76,15 +76,15 @@ private slots:
         const QJsonArray targets = CliMachine::capabilities(QStringLiteral("test"))
                                        .value(QStringLiteral("targets"))
                                        .toArray();  ///< 能力查询的目标列表。
-        QCOMPARE(targets.size(), cliTargetCapabilities().size());
+        QCOMPARE(targets.size(), targetCapabilities().size());
         QSet<QString> seen;  ///< 已核对的目标标识。
         for (const QJsonValue& entry : targets) {
             const QJsonObject target = entry.toObject();  ///< 当前目标的机器可读能力。
             const QString id = target.value(QStringLiteral("id")).toString();  ///< 稳定目标标识。
             QVERIFY(!seen.contains(id));
             seen.insert(id);
-            CliTargetCapability capability;  ///< 对应的目标能力定义。
-            QVERIFY(findCliTargetCapability(id, &capability));
+            TargetCapability capability;  ///< 对应的目标能力定义。
+            QVERIFY(findTargetCapability(id, &capability));
             QVERIFY(ExporterFactory::createSymbolExporter(capability.format));
             const bool hasFootprint =
                 bool(ExporterFactory::createFootprintExporter(capability.format));  ///< 工厂中的封装导出支持。

@@ -3,9 +3,9 @@
 #include "FileReader.h"
 #include "core/ExporterFactory.h"
 #include "services/BomParser.h"
-#include "utils/CliTargetCapabilities.h"
 #include "utils/CommandLineParser.h"
 #include "utils/PathSecurity.h"
+#include "utils/TargetCapabilities.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -21,7 +21,7 @@ namespace EasyKiConverter {
  */
 QJsonObject CliMachine::capabilities(const QString& version) {
     QJsonArray targets;  ///< 各目标的可用能力。
-    for (const auto& capability : cliTargetCapabilities()) {
+    for (const auto& capability : targetCapabilities()) {
         QJsonArray outputs{QStringLiteral("symbol")};  ///< 目标支持的产物类型。
         if (capability.footprint)
             outputs.append(QStringLiteral("footprint"));
@@ -128,8 +128,8 @@ QJsonObject CliMachine::preflight(const CommandLineParser& parser, const QString
     if (error.isEmpty() && (!ancestor.isDir() || !ancestor.isWritable()))
         error = QStringLiteral("输出目录不可写: %1").arg(output);
 
-    CliTargetCapability capability;  ///< 所选目标的能力定义。
-    if (!findCliTargetCapability(parser.targetFormat(), &capability) && error.isEmpty())
+    TargetCapability capability;  ///< 所选目标的能力定义。
+    if (!findTargetCapability(parser.targetFormat(), &capability) && error.isEmpty())
         error = QStringLiteral("未知的导出目标: %1").arg(parser.targetFormat());
     const QString libName = PathSecurity::sanitizeFilename(parser.libName());  ///< 安全库名称。
     QJsonArray paths;  ///< 可在预检阶段确定的库路径。

@@ -1,6 +1,6 @@
 #include "services/ConfigService.h"
 #include "ui/viewmodels/ExportTargetModel.h"
-#include "utils/CliTargetCapabilities.h"
+#include "utils/TargetCapabilities.h"
 
 #include <QFile>
 #include <QJsonArray>
@@ -60,7 +60,7 @@ private slots:
         QSet<QString> visibleIds;  ///< GUI 中当前实际可见的目标标识。
         for (const QVariant& target : targets)
             visibleIds.insert(target.toMap().value(QStringLiteral("id")).toString());
-        for (const auto& capability : cliTargetCapabilities())
+        for (const auto& capability : targetCapabilities())
             QCOMPARE(visibleIds.contains(capability.id), capability.publiclyVisible);
         QCOMPARE(targets.size(), 4);
         QCOMPARE(targets.at(0).toMap().value(QStringLiteral("id")).toString(), QStringLiteral("kicad"));

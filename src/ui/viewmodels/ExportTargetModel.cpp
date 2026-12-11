@@ -1,6 +1,7 @@
 #include "ExportTargetModel.h"
 
 #include "services/ConfigService.h"
+#include "utils/TargetCapabilities.h"
 
 #include <QFile>
 #include <QJsonArray>
@@ -129,9 +130,8 @@ QVariantList ExportTargetModel::availableTargets() const {
  * @return true 表示目标格式可以显示给 GUI 用户
  */
 bool ExportTargetModel::isUserVisibleTarget(const QString& targetId) {
-    // 仅将已完成 GUI 导出流程接入的格式放入选择器。
-    return targetId == QStringLiteral("kicad") || targetId == QStringLiteral("altium") ||
-           targetId == QStringLiteral("horizon") || targetId == QStringLiteral("librepcb");
+    TargetCapability capability;  ///< 当前目标的共享能力定义。
+    return findTargetCapability(targetId, &capability) && capability.publiclyVisible;
 }
 
 /**

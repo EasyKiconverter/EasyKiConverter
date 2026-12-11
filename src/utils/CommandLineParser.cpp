@@ -1,6 +1,6 @@
 #include "CommandLineParser.h"
 
-#include "CliTargetCapabilities.h"
+#include "TargetCapabilities.h"
 
 #include <QCoreApplication>
 #include <QTextStream>
@@ -396,10 +396,10 @@ QString CommandLineParser::validationError() const {
         if (m_parser.isSet(m_requireOption) && requiredOutputs().isEmpty())
             errors.append(QStringLiteral("必需产物列表不能为空"));
         QStringList targets;  ///< 能力表提供的稳定目标标识。
-        for (const auto& target : cliTargetCapabilities())
+        for (const auto& target : targetCapabilities())
             targets.append(target.id);
-        CliTargetCapability capability;  ///< 当前目标的能力描述。
-        const bool targetKnown = findCliTargetCapability(targetFormat(), &capability);  ///< 是否识别目标。
+        TargetCapability capability;  ///< 当前目标的能力描述。
+        const bool targetKnown = findTargetCapability(targetFormat(), &capability);  ///< 是否识别目标。
         if (!targetKnown)
             errors.append(QStringLiteral("无效的目标格式: %1（有效值: %2）").arg(targetFormat(), targets.join(", ")));
         if (targetKnown && updateMode() && !capability.writeModes.contains(QStringLiteral("update")))

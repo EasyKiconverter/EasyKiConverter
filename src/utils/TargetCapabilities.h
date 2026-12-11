@@ -9,10 +9,10 @@
 namespace EasyKiConverter {
 
 /**
- * @brief 描述 CLI 能够调用的目标格式及当前已接入的导出能力。
+ * @brief 描述目标格式及当前已接入的导出能力。
  * @details 实验性状态不代表目标 EDA 已经过实机兼容性验证。
  */
-struct CliTargetCapability {
+struct TargetCapability {
     QString id;  ///< 稳定目标标识。
     TargetEdaFormat format = TargetEdaFormat::KiCad;  ///< 导出服务使用的目标枚举。
     bool publiclyVisible = false;  ///< 是否属于 GUI 中公开的目标。
@@ -26,7 +26,7 @@ struct CliTargetCapability {
  * @brief 返回目标格式能力表。
  * @return 按稳定顺序排列的目标描述。
  */
-inline QList<CliTargetCapability> cliTargetCapabilities() {
+inline QList<TargetCapability> targetCapabilities() {
     const QStringList standalone = {
         QStringLiteral("wrl"), QStringLiteral("step"), QStringLiteral("both")};  ///< 独立模型格式。
     const QStringList embedded = {QStringLiteral("step")};  ///< 嵌入式模型格式。
@@ -52,8 +52,8 @@ inline QList<CliTargetCapability> cliTargetCapabilities() {
  * @param result 接收匹配的描述，可为空。
  * @return 存在该目标时返回 true。
  */
-inline bool findCliTargetCapability(const QString& id, CliTargetCapability* result = nullptr) {
-    const auto targets = cliTargetCapabilities();  ///< 可查询的目标列表。
+inline bool findTargetCapability(const QString& id, TargetCapability* result = nullptr) {
+    const auto targets = targetCapabilities();  ///< 可查询的目标列表。
     for (const auto& target : targets) {
         if (target.id == id) {
             if (result)

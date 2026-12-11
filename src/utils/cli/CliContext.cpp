@@ -2,8 +2,8 @@
 
 #include "services/ComponentService.h"
 #include "services/export/ParallelExportService.h"
-#include "utils/CliTargetCapabilities.h"
 #include "utils/PathSecurity.h"
+#include "utils/TargetCapabilities.h"
 
 #include <QDebug>
 
@@ -90,8 +90,8 @@ ExportOptions CliContext::createExportOptions() const {
     options.footprintLibraryDescription = m_parser.footprintDescription();
 
     // 与 CLI 校验和能力查询共用目标格式映射。
-    CliTargetCapability capability;  ///< 当前目标的能力描述。
-    if (findCliTargetCapability(m_parser.targetFormat(), &capability))
+    TargetCapability capability;  ///< 当前目标的能力描述。
+    if (findTargetCapability(m_parser.targetFormat(), &capability))
         options.targetFormat = capability.format;
     if (capability.embeddedModel && options.exportModel3D)
         options.exportModel3DFormat = ExportOptions::MODEL_3D_FORMAT_STEP;

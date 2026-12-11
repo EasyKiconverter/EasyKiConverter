@@ -1,6 +1,6 @@
 #include "CompletionGenerator.h"
 
-#include "utils/CliTargetCapabilities.h"
+#include "utils/TargetCapabilities.h"
 
 namespace EasyKiConverter {
 
@@ -27,7 +27,7 @@ QString CompletionGenerator::generate(Shell shell) {
             break;
     }
     QStringList targetIds;  ///< 来自导出能力表的目标标识。
-    for (const auto& target : cliTargetCapabilities())
+    for (const auto& target : targetCapabilities())
         targetIds.append(target.id);
     result.replace(QStringLiteral("kicad altium xpedition allegro pads eagle pcad cadstar orcad librepcb horizon"),
                    targetIds.join(QLatin1Char(' ')));
