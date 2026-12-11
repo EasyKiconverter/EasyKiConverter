@@ -533,16 +533,14 @@ jobs:
           qt-version: ${{ env.QT_VERSION }}
           qt-host: 'mac'
           qt-target: 'desktop'
-          enable-ccache: 'true'
+          enable-ccache: 'false'
           enable-sccache: 'false'
 
-      - name: 'Configure CMake with CCache'
+      - name: 'Configure CMake'
         run: |
           cmake -B build \
             -DCMAKE_PREFIX_PATH="$Qt6_DIR" \
             -DCMAKE_BUILD_TYPE="$BUILD_TYPE" \
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
-            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DENABLE_SYMBOL_FOOTPRINT_DEBUG_EXPORT=OFF \
             -DEASYKICONVERTER_BUILD_TESTS=OFF \
             -DCI=ON
@@ -550,16 +548,6 @@ jobs:
       - name: 'Build'
         run: |
           cmake --build build --config "$BUILD_TYPE" --parallel 4
-
-      - name: 'CCache Stats'
-        run: |
-          ccache -sv
-          {
-            echo "## CCache Statistics"
-            echo '```'
-            ccache -s
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: 'Build Statistics'
         if: always()
