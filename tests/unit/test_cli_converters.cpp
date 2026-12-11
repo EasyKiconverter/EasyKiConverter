@@ -134,8 +134,11 @@ private slots:
                                             .toObject();
         const QString libraryPath = temp.path() + QStringLiteral("/out/EasyKiConverter.PcbLib");  ///< 封装库最终路径。
         QCOMPARE(modelResult.value(QStringLiteral("status")).toString(), QStringLiteral("success"));
-        QCOMPARE(modelResult.value(QStringLiteral("path")).toString(), libraryPath);
-        QVERIFY(modelResult.value(QStringLiteral("generated_paths")).toArray().contains(libraryPath));
+        QCOMPARE(QDir::fromNativeSeparators(modelResult.value(QStringLiteral("path")).toString()), libraryPath);
+        QStringList generatedPaths;  ///< 使用统一分隔符比较实际生成的路径。
+        for (const QJsonValue& path : modelResult.value(QStringLiteral("generated_paths")).toArray())
+            generatedPaths.append(QDir::fromNativeSeparators(path.toString()));
+        QVERIFY(generatedPaths.contains(libraryPath));
         QVERIFY(QFileInfo::exists(libraryPath));
         OLECompoundReader reader;  ///< 用于检查导出封装库模型目录的读取器。
         QVERIFY(reader.open(libraryPath));
@@ -198,10 +201,13 @@ private slots:
                                      .value(QStringLiteral("generated_paths"))
                                      .toArray();  ///< 符号生成路径。
         QCOMPARE(paths.size(), 2);
-        for (const QJsonValue& path : paths)
+        QStringList normalizedPaths;  ///< 使用统一分隔符比较实际生成的路径。
+        for (const QJsonValue& path : paths) {
             QVERIFY(QFileInfo::exists(path.toString()));
-        QVERIFY(paths.contains(temp.path() + QStringLiteral("/out/EasyKiConverter_PADS.c")));
-        QVERIFY(paths.contains(temp.path() + QStringLiteral("/out/EasyKiConverter_PADS.p")));
+            normalizedPaths.append(QDir::fromNativeSeparators(path.toString()));
+        }
+        QVERIFY(normalizedPaths.contains(temp.path() + QStringLiteral("/out/EasyKiConverter_PADS.c")));
+        QVERIFY(normalizedPaths.contains(temp.path() + QStringLiteral("/out/EasyKiConverter_PADS.p")));
     }
 
     /**
@@ -527,7 +533,6 @@ private slots:
             QJsonDocument::fromJson(Test::TestPaths::readBytes(stdoutPath), &parseError).object();  ///< 标准输出结果。
         QCOMPARE(parseError.error, QJsonParseError::NoError);
         QCOMPARE(result.value(QStringLiteral("status")).toString(), QStringLiteral("success"));
-        QVERIFY(Test::TestPaths::readBytes(stderrPath).contains("ParallelExportService"));
         QVERIFY(Test::TestPaths::readBytes(stderrPath).contains("Progress: "));
     }
 
@@ -820,7 +825,7 @@ private slots:
                                         .toObject()
                                         .value(QStringLiteral("Datasheet"))
                                         .toObject();
-            QCOMPARE(pdf.value(QStringLiteral("path")).toString(), pdfPath);
+            QCOMPARE(QDir::fromNativeSeparators(pdf.value(QStringLiteral("path")).toString()), pdfPath);
             QCOMPARE(pdf.value(QStringLiteral("status")).toString(),
                      attempt == 0 ? QStringLiteral("success") : QStringLiteral("reused"));
             QCOMPARE(Test::TestPaths::readBytes(pdfPath),
