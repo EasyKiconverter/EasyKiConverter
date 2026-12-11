@@ -65,6 +65,93 @@ private:
 private slots:
 
     /**
+     * @brief 验证 JSON 报告无法写入时，结果状态和退出码一致。
+     */
+    void unwritableJsonReportFailsConsistently() {
+        QTemporaryDir temp;  ///< 隔离缓存与输出的目录。
+        QVERIFY(temp.isValid());
+        const QString cache = temp.path() + QStringLiteral("/cache/C2994781");  ///< 真实样本的缓存目录。
+        QVERIFY(QDir().mkpath(cache));
+        QVERIFY(QFile::copy(Test::TestPaths::fixturePath(QStringLiteral("easyeda/c2994781_api.json")),
+                            cache + QStringLiteral("/cad_data.json")));
+        QVERIFY(QFile::copy(Test::TestPaths::fixturePath(QStringLiteral("easyeda/c2994781_cache.json")),
+                            cache + QStringLiteral("/component.json")));
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();  ///< 隔离子进程环境。
+        env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+        env.insert(QStringLiteral("XDG_CONFIG_HOME"), temp.path() + QStringLiteral("/config"));
+        env.insert(QStringLiteral("XDG_DATA_HOME"), temp.path() + QStringLiteral("/data"));
+        QProcess process;  ///< 执行实际离线导出的进程。
+        process.setProcessEnvironment(env);
+        process.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE),
+                      {QStringLiteral("convert"),
+                       QStringLiteral("component"),
+                       QStringLiteral("-c"),
+                       QStringLiteral("C2994781"),
+                       QStringLiteral("-o"),
+                       temp.path() + QStringLiteral("/out"),
+                       QStringLiteral("--cache-dir"),
+                       temp.path() + QStringLiteral("/cache"),
+                       QStringLiteral("--offline"),
+                       QStringLiteral("--json"),
+                       QStringLiteral("--3d-model"),
+                       QStringLiteral("--no-symbol"),
+                       QStringLiteral("--no-footprint"),
+                       QStringLiteral("--json-report"),
+                       temp.path() + QStringLiteral("/missing/report.json")});
+        QVERIFY(process.waitForFinished(20000));
+        QCOMPARE(process.exitCode(), 4);
+        QJsonParseError parseError;  ///< 标准输出 JSON 的解析错误。
+        const QJsonObject result =
+            QJsonDocument::fromJson(process.readAllStandardOutput(), &parseError).object();  ///< 进程返回结果。
+        QCOMPARE(parseError.error, QJsonParseError::NoError);
+        QCOMPARE(result.value(QStringLiteral("status")).toString(), QStringLiteral("failed"));
+        QCOMPARE(result.value(QStringLiteral("reason_code")).toString(), QStringLiteral("report_write_failed"));
+        QVERIFY(!result.value(QStringLiteral("success")).toBool());
+    }
+
+    /**
+     * @brief 验证无效参数返回机器可读错误且不会创建输出目录。
+     */
+    void invalidJsonArgumentsHaveNoSideEffects() {
+        QTemporaryDir temp;  ///< 隔离配置与输出的目录。
+        QVERIFY(temp.isValid());
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();  ///< 子进程环境。
+        env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+        env.insert(QStringLiteral("XDG_CONFIG_HOME"), temp.path() + QStringLiteral("/config"));
+        env.insert(QStringLiteral("XDG_DATA_HOME"), temp.path() + QStringLiteral("/data"));
+        const QString output = temp.path() + QStringLiteral("/out");  ///< 尚不存在的输出目录。
+        const QList<QStringList> invalidOptions = {
+            {QStringLiteral("--unknown")},
+            {QStringLiteral("--target-format"), QStringLiteral("kicda")},
+            {QStringLiteral("--no-symbol"), QStringLiteral("--no-footprint")}};  ///< 无效参数组合。
+        for (const QStringList& invalid : invalidOptions) {
+            // 构造带有机器可读输出的公共转换参数。
+            QStringList args = {QStringLiteral("convert"),
+                                QStringLiteral("component"),
+                                QStringLiteral("-c"),
+                                QStringLiteral("C2994781"),
+                                QStringLiteral("-o"),
+                                output,
+                                QStringLiteral("--json")};  ///< 公共命令行参数。
+            args += invalid;
+            QProcess process;  ///< 使用独立标准输出和错误流的进程。
+            process.setProcessEnvironment(env);
+            process.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE), args);
+            QVERIFY(process.waitForFinished(10000));
+            QCOMPARE(process.exitCode(), 2);
+            QJsonParseError parseError;  ///< 检查标准输出是否完整且只有一个 JSON 对象。
+            const QJsonObject result =
+                QJsonDocument::fromJson(process.readAllStandardOutput(), &parseError).object();  ///< 错误结果。
+            QCOMPARE(parseError.error, QJsonParseError::NoError);
+            QCOMPARE(result.value(QStringLiteral("status")).toString(), QStringLiteral("failed"));
+            QCOMPARE(result.value(QStringLiteral("reason_code")).toString(), QStringLiteral("invalid_arguments"));
+        }
+        QVERIFY(!QFileInfo::exists(output));
+        QVERIFY(!QFileInfo::exists(temp.path() + QStringLiteral("/config")));
+        QVERIFY(!QFileInfo::exists(temp.path() + QStringLiteral("/data")));
+    }
+
+    /**
      * @brief 验证通用帮助列出机器能力查询和转换入口。
      */
     void helpListsCommands() {
