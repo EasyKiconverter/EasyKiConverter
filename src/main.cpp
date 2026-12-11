@@ -22,6 +22,7 @@
 #include "utils/CommandLineParser.h"
 #include "utils/FileUtils.h"
 #include "utils/cli/CliConverter.h"
+#include "utils/cli/CliMachine.h"
 #include "utils/cli/CompletionGenerator.h"
 #include "utils/logging/Log.h"
 
@@ -33,6 +34,7 @@
 #include <QGuiApplication>
 #include <QIcon>
 #include <QImage>
+#include <QJsonDocument>
 #include <QPoint>
 #include <QPointer>
 #include <QProcess>
@@ -448,12 +450,18 @@ int main(int argc, char* argv[]) {
     // 是否请求 CLI 模式。
     bool cliModeRequested = false;
     bool rawCliIntent = false;  ///< 参数解析失败时仍保留命令行调用意图。
+    bool rawJson = false;  ///< 解析失败时保留机器可读输出意图。
+    bool capabilitiesRequested = false;  ///< 是否请求查询目标能力。
     for (int i = 1; i < argc; ++i) {
         // 当前命令行参数。
         QString arg = QString::fromLocal8Bit(argv[i]);
+        if (arg == QStringLiteral("--json") || arg.startsWith(QStringLiteral("--json=")))
+            rawJson = true;
+        if (arg == QStringLiteral("capabilities"))
+            capabilitiesRequested = true;
         if (arg.compare(QStringLiteral("convert"), Qt::CaseInsensitive) == 0 || arg == QStringLiteral("--completion") ||
             arg.startsWith(QStringLiteral("--completion=")) || arg == QStringLiteral("--complete") ||
-            arg.startsWith(QStringLiteral("--complete=")))
+            arg.startsWith(QStringLiteral("--complete=")) || capabilitiesRequested || rawJson)
             rawCliIntent = true;
         // 支持 Unix 风格（-h, --help）和 Windows 风格（/h, /help, /?, ?）的参数
         if (arg == "--help" || arg == "-h" || arg == "/h" || arg == "/help" || arg == "/?" || arg == "?") {
@@ -468,6 +476,8 @@ int main(int argc, char* argv[]) {
 
     // 早期解析：检查是否为纯 CLI 模式（不需要 GUI）
     bool parsed = cmdParser.parse();
+    if (parsed)
+        capabilitiesRequested = cmdParser.positionalArguments().value(0) == QStringLiteral("capabilities");
     // 是否处于补全模式。
     bool isCompletionMode = parsed && cmdParser.isCompletionRequested();
     // 是否处于完整补全模式。
@@ -491,6 +501,15 @@ int main(int argc, char* argv[]) {
         app.setOrganizationDomain("easykiconverter.com");
 
         if (!parsed) {
+            if (rawJson) {
+                QTextStream(stdout) << QJsonDocument(
+                                           EasyKiConverter::CliMachine::error(app.applicationVersion(),
+                                                                              QStringLiteral("invalid_arguments"),
+                                                                              cmdParser.parseError()))
+                                           .toJson(QJsonDocument::Compact)
+                                    << Qt::endl;
+                return 2;
+            }
             QTextStream err(stderr);
             err << QCoreApplication::translate("main", "错误: 无效的命令行参数") << ": " << cmdParser.parseError()
                 << "\n";
@@ -515,6 +534,15 @@ int main(int argc, char* argv[]) {
         }
 
         if (!cmdParser.validate()) {
+            if (rawJson) {
+                QTextStream(stdout) << QJsonDocument(
+                                           EasyKiConverter::CliMachine::error(app.applicationVersion(),
+                                                                              QStringLiteral("invalid_arguments"),
+                                                                              cmdParser.validationError()))
+                                           .toJson(QJsonDocument::Compact)
+                                    << Qt::endl;
+                return 2;
+            }
             QTextStream err(stderr);
             err << QCoreApplication::translate("main", "错误: 参数值无效") << "\n";
             err << cmdParser.validationError() << "\n\n";
@@ -522,8 +550,53 @@ int main(int argc, char* argv[]) {
             return 1;
         }
 
+        if (capabilitiesRequested) {
+            QTextStream(stdout) << QJsonDocument(EasyKiConverter::CliMachine::capabilities(app.applicationVersion()))
+                                       .toJson(QJsonDocument::Compact)
+                                << Qt::endl;
+            return 0;
+        }
+
+        if (isConvertCommand && !isCliMode) {
+            const QString error =
+                QStringLiteral("无效的 convert 子命令；有效值: bom, component, batch");  ///< 子命令错误。
+            if (rawJson)
+                QTextStream(stdout) << QJsonDocument(
+                                           EasyKiConverter::CliMachine::error(
+                                               app.applicationVersion(), QStringLiteral("invalid_arguments"), error))
+                                           .toJson(QJsonDocument::Compact)
+                                    << Qt::endl;
+            else
+                QTextStream(stderr) << error << Qt::endl;
+            return rawJson ? 2 : 1;
+        }
+
+        if (rawJson && !isCliMode && !isCompletionMode && !isCompleteMode) {
+            QTextStream(stdout) << QJsonDocument(EasyKiConverter::CliMachine::error(
+                                                     app.applicationVersion(),
+                                                     QStringLiteral("invalid_arguments"),
+                                                     QStringLiteral("请指定 capabilities 或 convert 子命令")))
+                                       .toJson(QJsonDocument::Compact)
+                                << Qt::endl;
+            return 2;
+        }
+
+        if (isCliMode) {
+            QString preflightError;  ///< 本地输入和输出路径检查错误。
+            // 本地输入与输出的预检计划。
+            const QJsonObject plan = EasyKiConverter::CliMachine::preflight(
+                cmdParser, app.applicationVersion(), preflightError);  ///< 本地执行计划。
+            if (!preflightError.isEmpty() || cmdParser.dryRun()) {
+                if (rawJson || cmdParser.dryRun())
+                    QTextStream(stdout) << QJsonDocument(plan).toJson(QJsonDocument::Compact) << Qt::endl;
+                else
+                    QTextStream(stderr) << preflightError << Qt::endl;
+                return preflightError.isEmpty() ? 0 : (rawJson ? 2 : 1);
+            }
+        }
+
         // 参数验证成功后初始化语言管理器
-        {
+        if (!rawJson) {
             // 语言管理器实例。
             auto* langManager = EasyKiConverter::LanguageManager::instance();
             // CLI 使用的语言。
@@ -573,38 +646,73 @@ int main(int argc, char* argv[]) {
 
         // CLI 转换模式
         if (isCliMode) {
+            if (cmdParser.offline())
+                EasyKiConverter::NetworkClient::instance().setOffline(true);
 #ifdef _WIN32
+            const HANDLE outputHandle = GetStdHandle(STD_OUTPUT_HANDLE);  ///< 父进程提供的标准输出句柄。
+            const HANDLE errorHandle = GetStdHandle(STD_ERROR_HANDLE);  ///< 父进程提供的标准错误句柄。
+            // 父进程提供的输出句柄类型。
+            const DWORD outputType = outputHandle && outputHandle != INVALID_HANDLE_VALUE
+                                         ? GetFileType(outputHandle)
+                                         : FILE_TYPE_UNKNOWN;  ///< 输出句柄类型。
+            // 父进程提供的错误句柄类型。
+            const DWORD errorType = errorHandle && errorHandle != INVALID_HANDLE_VALUE
+                                        ? GetFileType(errorHandle)
+                                        : FILE_TYPE_UNKNOWN;  ///< 错误句柄类型。
+            const bool outputRedirected =
+                outputType == FILE_TYPE_PIPE || outputType == FILE_TYPE_DISK;  ///< 标准输出是否被重定向。
+            const bool errorRedirected =
+                errorType == FILE_TYPE_PIPE || errorType == FILE_TYPE_DISK;  ///< 标准错误是否被重定向。
             // 尝试附加到父进程的控制台
-            if (!AttachConsole(ATTACH_PARENT_PROCESS)) {
+            if (!outputRedirected && !errorRedirected && !AttachConsole(ATTACH_PARENT_PROCESS)) {
                 AllocConsole();
                 SetConsoleTitleA("EasyKiConverter - CLI");
             }
-            (void)reopenConsoleStream(stdout, "CONOUT$", "w", "stdout");
-            (void)reopenConsoleStream(stderr, "CONOUT$", "w", "stderr");
+            if (!outputRedirected)
+                (void)reopenConsoleStream(stdout, "CONOUT$", "w", "stdout");
+            if (!errorRedirected)
+                (void)reopenConsoleStream(stderr, "CONOUT$", "w", "stderr");
 #endif
             // 初始化日志系统（CLI 模式也需要日志）
             bool debugMode = isDebugMode(cmdParser);
-            setupLogging(debugMode, cmdParser.logLevel(), cmdParser.logFile(), cmdParser.isSyncLogging());
+            if (!rawJson)
+                setupLogging(debugMode, cmdParser.logLevel(), cmdParser.logFile(), cmdParser.isSyncLogging());
 
             // 创建并执行 CLI 转换器
             EasyKiConverter::CliConverter cliConverter(cmdParser);
             // 操作是否成功。
             bool success = cliConverter.execute();
 
-            if (!success) {
+            if (rawJson) {
+                QJsonObject result = cliConverter.jsonResult();  ///< 转换结果；前置输入失败时为空。
+                if (result.isEmpty())
+                    result = EasyKiConverter::CliMachine::error(
+                        app.applicationVersion(), QStringLiteral("export_failed"), cliConverter.errorMessage());
+                QTextStream(stdout) << QJsonDocument(result).toJson(QJsonDocument::Compact) << Qt::endl;
+            } else if (!success) {
                 QTextStream err(stderr);
                 err << QCoreApplication::translate("main", "错误: ") << cliConverter.errorMessage() << "\n";
             }
 
             // 清理日志
-            EasyKiConverter::QtLogAdapter::uninstall();
+            if (!rawJson)
+                EasyKiConverter::QtLogAdapter::uninstall();
             // 日志记录器实例。
-            auto* logger = EasyKiConverter::Logger::instance();
+            auto* logger = rawJson ? nullptr : EasyKiConverter::Logger::instance();
             if (logger) {
                 logger->flush();
                 logger->close();
             }
 
+            if (rawJson && !success) {
+                const QString resultStatus =
+                    cliConverter.jsonResult().value(QStringLiteral("status")).toString();  ///< 机器可读结果的整体状态。
+                if (resultStatus == QStringLiteral("cancelled"))
+                    return 130;
+                if (resultStatus == QStringLiteral("timeout"))
+                    return 124;
+                return resultStatus == QStringLiteral("partial_failure") ? 3 : 4;
+            }
             return success ? 0 : 1;
         }
 

@@ -3,6 +3,7 @@
 
 #include "utils/CommandLineParser.h"
 
+#include <QJsonObject>
 #include <QObject>
 #include <QString>
 
@@ -43,6 +44,12 @@ public:
      * @return 错误信息字符串
      */
     QString errorMessage() const;
+
+    /**
+     * @brief 返回转换器生成的机器可读结果。
+     * @return 尚未执行时为空对象。
+     */
+    QJsonObject jsonResult() const;
 
 private:
     /**

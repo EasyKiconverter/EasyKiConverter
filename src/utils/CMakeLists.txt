@@ -61,6 +61,8 @@ add_library(EasyKiConverterSafeUtils STATIC
 add_library(EasyKiConverterCli STATIC
     cli/CliContext.cpp
     cli/CliContext.h
+    cli/CliMachine.cpp
+    cli/CliMachine.h
     cli/CliPrinter.cpp
     cli/CliPrinter.h
     cli/FileReader.cpp

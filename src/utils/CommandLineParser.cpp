@@ -1,5 +1,7 @@
 #include "CommandLineParser.h"
 
+#include "CliTargetCapabilities.h"
+
 #include <QCoreApplication>
 #include <QTextStream>
 
@@ -34,6 +36,10 @@ CommandLineParser::CommandLineParser(int argc, char* argv[])
     , m_noFootprintOption("no-footprint", "不导出封装库")
     , m_jsonReportOption("json-report", "将导出结果写入 JSON 文件", "path")
     , m_timeoutOption("timeout", "导出总时限（秒，默认不限制）", "seconds", "0")
+    , m_jsonOption("json", "以 JSON 格式输出结果")
+    , m_dryRunOption("dry-run", "仅进行本地预检，不发起网络请求或写入文件")
+    , m_offlineOption("offline", "禁止网络请求，仅使用本地缓存")
+    , m_requireOption("require", "必须成功或复用的产物，逗号分隔（symbol,footprint,3d）", "types")
     , m_3dModelOption("3d-model", "导出 3D 模型")
     , m_3dModelFormatOption("3d-model-format", "3D 模型格式 (wrl/step/both，默认: wrl)", "format", "wrl")
     , m_datasheetOption("datasheet", "导出数据手册")
@@ -107,6 +113,10 @@ void CommandLineParser::setupCliOptions() {
     m_parser.addOption(m_noFootprintOption);
     m_parser.addOption(m_jsonReportOption);
     m_parser.addOption(m_timeoutOption);
+    m_parser.addOption(m_jsonOption);
+    m_parser.addOption(m_dryRunOption);
+    m_parser.addOption(m_offlineOption);
+    m_parser.addOption(m_requireOption);
     m_parser.addOption(m_3dModelOption);
     m_parser.addOption(m_3dModelFormatOption);
     m_parser.addOption(m_datasheetOption);
@@ -380,19 +390,34 @@ QString CommandLineParser::validationError() const {
             errors.append(QStringLiteral("--timeout 必须是 0 到 2147483 的整数秒"));
         if (m_parser.isSet(m_jsonReportOption) && jsonReportPath().trimmed().isEmpty())
             errors.append(QStringLiteral("JSON 报告路径不能为空"));
-        const QStringList targets = {QStringLiteral("kicad"),
-                                     QStringLiteral("altium"),
-                                     QStringLiteral("xpedition"),
-                                     QStringLiteral("allegro"),
-                                     QStringLiteral("pads"),
-                                     QStringLiteral("eagle"),
-                                     QStringLiteral("pcad"),
-                                     QStringLiteral("cadstar"),
-                                     QStringLiteral("orcad"),
-                                     QStringLiteral("librepcb"),
-                                     QStringLiteral("horizon")};  ///< 支持的目标格式。
-        if (!targets.contains(targetFormat()))
+        if (m_parser.isSet(m_requireOption) && requiredOutputs().isEmpty())
+            errors.append(QStringLiteral("必需产物列表不能为空"));
+        QStringList targets;  ///< 能力表提供的稳定目标标识。
+        for (const auto& target : cliTargetCapabilities())
+            targets.append(target.id);
+        CliTargetCapability capability;  ///< 当前目标的能力描述。
+        const bool targetKnown = findCliTargetCapability(targetFormat(), &capability);  ///< 是否识别目标。
+        if (!targetKnown)
             errors.append(QStringLiteral("无效的目标格式: %1（有效值: %2）").arg(targetFormat(), targets.join(", ")));
+        if (targetKnown && updateMode() && !capability.writeModes.contains(QStringLiteral("update")))
+            errors.append(QStringLiteral("所选目标不支持更新模式: %1").arg(targetFormat()));
+        if (targetKnown && export3DModel() && m_parser.isSet(m_3dModelFormatOption) &&
+            !capability.modelFormats.contains(model3DFormat()))
+            errors.append(QStringLiteral("所选目标不支持 3D 格式 %1（有效值: %2）")
+                              .arg(model3DFormat(), capability.modelFormats.join(", ")));
+        if (m_parser.isSet(m_3dModelFormatOption) && !export3DModel())
+            errors.append(QStringLiteral("--3d-model-format 需要启用 --3d-model"));
+        if (targetKnown && capability.embeddedModel && m_parser.isSet(m_3dPathModeOption))
+            errors.append(QStringLiteral("所选目标嵌入 3D 模型，不支持指定模型路径模式"));
+        for (const QString& required : requiredOutputs()) {
+            if (required != QStringLiteral("symbol") && required != QStringLiteral("footprint") &&
+                required != QStringLiteral("3d"))
+                errors.append(QStringLiteral("无效的必需产物: %1").arg(required));
+            else if ((required == QStringLiteral("symbol") && !exportSymbol()) ||
+                     (required == QStringLiteral("footprint") && (!exportFootprint() || !capability.footprint)) ||
+                     (required == QStringLiteral("3d") && !export3DModel()))
+                errors.append(QStringLiteral("必需产物没有启用: %1").arg(required));
+        }
         if (m_parser.isSet(m_symbolOption) && m_parser.isSet(m_noSymbolOption))
             errors.append(QStringLiteral("--symbol 和 --no-symbol 不能同时使用"));
         if (m_parser.isSet(m_footprintOption) && m_parser.isSet(m_noFootprintOption))
@@ -431,20 +456,21 @@ QString CommandLineParser::validationError() const {
             }
         }
 
-        if (!m_parser.isSet(m_outputOption)) {
+        if (!m_parser.isSet(m_outputOption) || outputDir().trimmed().isEmpty()) {
             errors.append(QCoreApplication::translate("CommandLineParser", "CLI 模式必须指定输出目录 (-o/--output)"));
         }
 
-        if (m_cliMode == CliMode::ConvertBom && !m_parser.isSet(m_inputOption)) {
+        if (m_cliMode == CliMode::ConvertBom && (!m_parser.isSet(m_inputOption) || inputFile().trimmed().isEmpty())) {
             errors.append(QCoreApplication::translate("CommandLineParser", "BOM 表转换必须指定输入文件 (-i/--input)"));
         }
 
-        if (m_cliMode == CliMode::ConvertComponent && !m_parser.isSet(m_componentOption)) {
+        if (m_cliMode == CliMode::ConvertComponent &&
+            (!m_parser.isSet(m_componentOption) || componentId().trimmed().isEmpty())) {
             errors.append(
                 QCoreApplication::translate("CommandLineParser", "单个元器件转换必须指定 LCSC 编号 (-c/--component)"));
         }
 
-        if (m_cliMode == CliMode::ConvertBatch && !m_parser.isSet(m_inputOption)) {
+        if (m_cliMode == CliMode::ConvertBatch && (!m_parser.isSet(m_inputOption) || inputFile().trimmed().isEmpty())) {
             errors.append(QCoreApplication::translate("CommandLineParser", "批量转换必须指定输入文件 (-i/--input)"));
         }
     }
@@ -637,6 +663,14 @@ QString CommandLineParser::cliHelpText() const {
            << QCoreApplication::translate("CommandLineParser", "导出符号库（默认: true）") << "\n";
     stream << "  --footprint             "
            << QCoreApplication::translate("CommandLineParser", "导出封装库（默认: true）") << "\n";
+    stream << "  --no-symbol             不导出符号\n";
+    stream << "  --no-footprint          不导出封装\n";
+    stream << "  --target-format <id>    目标格式（默认: kicad）\n";
+    stream << "  --json                  输出机器可读 JSON\n";
+    stream << "  --dry-run               仅执行本地预检\n";
+    stream << "  --offline               禁止网络请求，使用现有缓存\n";
+    stream << "  --require <types>       必需产物（symbol,footprint,3d）\n";
+    stream << "  --timeout <seconds>     导出超时秒数（0 表示不限制）\n";
     stream << "  --3d-model              " << QCoreApplication::translate("CommandLineParser", "导出 3D 模型") << "\n";
     stream << "  --3d-model-format <fmt> "
            << QCoreApplication::translate("CommandLineParser", "3D 模型格式（wrl/step/both，默认: wrl）") << "\n";

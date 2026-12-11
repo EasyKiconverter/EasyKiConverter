@@ -1,0 +1,186 @@
+#include "CliMachine.h"
+
+#include "FileReader.h"
+#include "core/ExporterFactory.h"
+#include "services/BomParser.h"
+#include "utils/CliTargetCapabilities.h"
+#include "utils/CommandLineParser.h"
+#include "utils/PathSecurity.h"
+
+#include <QDir>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QSet>
+
+namespace EasyKiConverter {
+
+/**
+ * @brief 生成可机器读取的已接入目标格式列表。
+ * @param version 程序版本。
+ * @return 版本化能力对象。
+ */
+QJsonObject CliMachine::capabilities(const QString& version) {
+    QJsonArray targets;  ///< 各目标的可用能力。
+    for (const auto& capability : cliTargetCapabilities()) {
+        QJsonArray outputs{QStringLiteral("symbol")};  ///< 目标支持的产物类型。
+        if (capability.footprint)
+            outputs.append(QStringLiteral("footprint"));
+        outputs.append(QStringLiteral("3d"));
+        outputs.append(QStringLiteral("preview"));
+        outputs.append(QStringLiteral("datasheet"));
+        targets.append(
+            QJsonObject{{QStringLiteral("id"), capability.id},
+                        {QStringLiteral("availability"),
+                         capability.publiclyVisible ? QStringLiteral("public") : QStringLiteral("experimental")},
+                        {QStringLiteral("outputs"), outputs},
+                        {QStringLiteral("model_formats"), QJsonArray::fromStringList(capability.modelFormats)},
+                        {QStringLiteral("write_modes"), QJsonArray::fromStringList(capability.writeModes)},
+                        {QStringLiteral("model_in_footprint"), capability.embeddedModel}});
+    }
+    return {{QStringLiteral("schema_version"), 1},
+            {QStringLiteral("program_version"), version},
+            {QStringLiteral("commands"),
+             QJsonArray{QStringLiteral("component"), QStringLiteral("bom"), QStringLiteral("batch")}},
+            {QStringLiteral("targets"), targets}};
+}
+
+/**
+ * @brief 生成稳定结构的机器可读错误。
+ * @param version 程序版本。
+ * @param code 错误分类。
+ * @param message 错误说明。
+ * @return JSON 错误对象。
+ */
+QJsonObject CliMachine::error(const QString& version, const QString& code, const QString& message) {
+    return {{QStringLiteral("schema_version"), 1},
+            {QStringLiteral("program_version"), version},
+            {QStringLiteral("status"), QStringLiteral("failed")},
+            {QStringLiteral("reason_code"), code},
+            {QStringLiteral("message"), message}};
+}
+
+/**
+ * @brief 分类下载阶段中能够明确识别的 HTTP 错误与超时。
+ * @param message 下载阶段返回的错误信息。
+ * @param retryable 接收是否可重试的结果。
+ * @return 稳定原因码。
+ */
+QString CliMachine::downloadReason(const QString& message, bool* retryable) {
+    if (retryable)
+        *retryable = false;
+    if (message.contains(QStringLiteral("HTTP 404"), Qt::CaseInsensitive))
+        return QStringLiteral("http_not_found");
+    if (message.contains(QStringLiteral("timeout"), Qt::CaseInsensitive) ||
+        message.contains(QStringLiteral("timed out"), Qt::CaseInsensitive) ||
+        message.contains(QStringLiteral("time limit"), Qt::CaseInsensitive)) {
+        if (retryable)
+            *retryable = true;
+        return QStringLiteral("timeout");
+    }
+    return QStringLiteral("export_failed");
+}
+
+/**
+ * @brief 检查输入和目标路径而不创建配置、缓存或导出文件。
+ * @param parser 已解析参数。
+ * @param version 程序版本。
+ * @param error 接收错误说明。
+ * @return 预检计划；失败时返回版本化错误对象。
+ */
+QJsonObject CliMachine::preflight(const CommandLineParser& parser, const QString& version, QString& error) {
+    QStringList ids;  ///< 待处理的规范化元器件编号。
+    if (parser.cliMode() == CommandLineParser::CliMode::ConvertComponent) {
+        const QString id = parser.componentId().trimmed().toUpper();  ///< 规范化单个编号。
+        if (!BomParser::validateId(id))
+            error = QStringLiteral("元器件编号无效: %1").arg(id);
+        else
+            ids.append(id);
+    } else if (parser.cliMode() == CommandLineParser::CliMode::ConvertBom) {
+        ids = FileReader::readBomFile(parser.inputFile(), error);
+    } else if (parser.cliMode() == CommandLineParser::CliMode::ConvertBatch) {
+        ids = FileReader::readComponentListFile(parser.inputFile(), error);
+    } else {
+        error = QStringLiteral("无效的转换子命令");
+    }
+    QSet<QString> seen;  ///< 已加入计划的编号。
+    QStringList normalized;  ///< 去重并保持原始顺序的编号。
+    for (const QString& id : ids) {
+        const QString value = id.trimmed().toUpper();  ///< 当前规范化编号。
+        if (!seen.contains(value)) {
+            normalized.append(value);
+            seen.insert(value);
+        }
+    }
+    if (error.isEmpty() && normalized.isEmpty())
+        error = QStringLiteral("输入中没有有效的元器件编号");
+
+    const QString output = QFileInfo(parser.outputDir()).absoluteFilePath();  ///< 输出目录的绝对路径。
+    QFileInfo outputInfo(output);  ///< 输出目录的现有状态。
+    if (error.isEmpty() && outputInfo.exists() && !outputInfo.isDir())
+        error = QStringLiteral("输出路径不是目录: %1").arg(output);
+    QFileInfo ancestor = outputInfo;  ///< 用于检查写入权限的最近存在的父路径。
+    while (!ancestor.exists()) {
+        const QString parent = ancestor.dir().absolutePath();  ///< 当前路径的父目录。
+        if (parent == ancestor.absoluteFilePath())
+            break;
+        ancestor.setFile(parent);
+    }
+    if (error.isEmpty() && (!ancestor.isDir() || !ancestor.isWritable()))
+        error = QStringLiteral("输出目录不可写: %1").arg(output);
+
+    CliTargetCapability capability;  ///< 所选目标的能力定义。
+    if (!findCliTargetCapability(parser.targetFormat(), &capability) && error.isEmpty())
+        error = QStringLiteral("未知的导出目标: %1").arg(parser.targetFormat());
+    const QString libName = PathSecurity::sanitizeFilename(parser.libName());  ///< 安全库名称。
+    QJsonArray paths;  ///< 可在预检阶段确定的库路径。
+    const auto checkPath = [&](const QString& type, const QString& extension) {
+        const QString path = QDir(output).filePath(libName + extension);  ///< 当前库文件或目录路径。
+        const bool exists = QFileInfo::exists(path);  ///< 目标库是否已经存在。
+        paths.append(QJsonObject{
+            {QStringLiteral("type"), type}, {QStringLiteral("path"), path}, {QStringLiteral("exists"), exists}});
+        if (error.isEmpty() && exists && !parser.overwriteExistingFiles() &&
+            !capability.writeModes.contains(QStringLiteral("append")))
+            error = QStringLiteral("目标库已存在且不支持追加: %1").arg(path);
+    };
+    if (error.isEmpty() && parser.exportSymbol()) {
+        const auto exporter = ExporterFactory::createSymbolExporter(capability.format);  ///< 符号导出器描述。
+        if (exporter)
+            checkPath(QStringLiteral("symbol"), exporter->libraryFileExtension());
+    }
+    if (error.isEmpty() && parser.exportFootprint() && capability.footprint) {
+        const auto exporter = ExporterFactory::createFootprintExporter(capability.format);  ///< 封装导出器描述。
+        if (exporter)
+            checkPath(QStringLiteral("footprint"), exporter->libraryFileExtension());
+    }
+    if (!error.isEmpty())
+        return CliMachine::error(version, QStringLiteral("preflight_failed"), error);
+    QJsonArray outputs;  ///< 本次选择的导出产物。
+    if (parser.exportSymbol())
+        outputs.append(QStringLiteral("symbol"));
+    if (parser.exportFootprint() && capability.footprint)
+        outputs.append(QStringLiteral("footprint"));
+    if (parser.export3DModel())
+        outputs.append(QStringLiteral("3d"));
+    if (parser.exportPreview())
+        outputs.append(QStringLiteral("preview"));
+    if (parser.exportDatasheet())
+        outputs.append(QStringLiteral("datasheet"));
+    return {
+        {QStringLiteral("schema_version"), 1},
+        {QStringLiteral("program_version"), version},
+        {QStringLiteral("status"), QStringLiteral("planned")},
+        {QStringLiteral("target"), capability.id},
+        {QStringLiteral("component_ids"), QJsonArray::fromStringList(normalized)},
+        {QStringLiteral("outputs"), outputs},
+        {QStringLiteral("required_outputs"), QJsonArray::fromStringList(parser.requiredOutputs())},
+        {QStringLiteral("model_format"),
+         parser.export3DModel() ? QJsonValue(capability.embeddedModel ? QStringLiteral("step") : parser.model3DFormat())
+                                : QJsonValue(QJsonValue::Null)},
+        {QStringLiteral("overwrite_existing"), parser.overwriteExistingFiles()},
+        {QStringLiteral("update_mode"), parser.updateMode()},
+        {QStringLiteral("output_directory"), output},
+        {QStringLiteral("known_paths"), paths},
+        {QStringLiteral("upstream_metadata"), QStringLiteral("not_checked")}};
+}
+
+}  // namespace EasyKiConverter

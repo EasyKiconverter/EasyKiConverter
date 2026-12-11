@@ -1,5 +1,7 @@
 #include "CompletionGenerator.h"
 
+#include "utils/CliTargetCapabilities.h"
+
 namespace EasyKiConverter {
 
 /**
@@ -8,17 +10,28 @@ namespace EasyKiConverter {
  * @return 补全脚本内容。
  */
 QString CompletionGenerator::generate(Shell shell) {
+    QString result;  ///< 待补充目标能力的脚本。
     // 按目标 Shell 选择对应的脚本生成器。
     switch (shell) {
         case Shell::Bash:
-            return generateBash();
+            result = generateBash();
+            break;
         case Shell::Zsh:
-            return generateZsh();
+            result = generateZsh();
+            break;
         case Shell::Fish:
-            return generateFish();
+            result = generateFish();
+            break;
         default:
-            return generateBash();
+            result = generateBash();
+            break;
     }
+    QStringList targetIds;  ///< 来自导出能力表的目标标识。
+    for (const auto& target : cliTargetCapabilities())
+        targetIds.append(target.id);
+    result.replace(QStringLiteral("kicad altium xpedition allegro pads eagle pcad cadstar orcad librepcb horizon"),
+                   targetIds.join(QLatin1Char(' ')));
+    return result;
 }
 
 /**
@@ -97,7 +110,8 @@ QString CompletionGenerator::generateBash() {
         "    local convert_opts=\"--input -i --output -o --lib-name --component -c --symbol --no-symbol --footprint "
         "--no-footprint --target-format --3d-model "
         "--3d-model-format --preview --datasheet --progress --quiet -q --weak-network --update-mode "
-        "--3d-path-mode --no-overwrite --symbol-description --footprint-description --json-report --timeout\"\n"
+        "--3d-path-mode --no-overwrite --symbol-description --footprint-description --json-report --timeout "
+        "--json --dry-run --offline --require\"\n"
         "\n"
         "    # 动态补全 LCSC ID (从缓存获取)\n"
         "    _easykiconverter_complete_lcsc_ids() {\n"
@@ -273,6 +287,8 @@ QString CompletionGenerator::generateZsh() {
         "        '--target-format[目标格式]:format:(kicad altium xpedition allegro pads eagle pcad cadstar orcad "
         "librepcb horizon)'\n"
         "        '--json-report[JSON 导出报告路径]:path:_files'\n"
+        "        '--json[输出 JSON]' '--dry-run[本地预检]' '--offline[禁止网络]'\n"
+        "        '--require[必需产物]:types:'\n"
         "        '--timeout[导出总时限，单位秒]:seconds:'\n"
         "        '--3d-model[导出 3D 模型]'\n"
         "        '--3d-model-format[3D 模型格式]:format:(wrl step both)'\n"
@@ -384,6 +400,10 @@ QString CompletionGenerator::generateFish() {
         "altium xpedition allegro pads eagle pcad cadstar orcad librepcb horizon'\n"
         "complete -c easykiconverter -n '__fish_seen_subcommand_from convert' -l json-report -d 'JSON 导出报告路径' "
         "-F\n"
+        "complete -c easykiconverter -n '__fish_seen_subcommand_from convert' -l json -d '输出 JSON'\n"
+        "complete -c easykiconverter -n '__fish_seen_subcommand_from convert' -l dry-run -d '本地预检'\n"
+        "complete -c easykiconverter -n '__fish_seen_subcommand_from convert' -l offline -d '禁止网络'\n"
+        "complete -c easykiconverter -n '__fish_seen_subcommand_from convert' -l require -d '必需产物' -r\n"
         "complete -c easykiconverter -n '__fish_seen_subcommand_from convert' -l timeout -d '导出总时限（秒）' -r\n"
         "complete -c easykiconverter -n '__fish_seen_subcommand_from convert' -l 3d-model -d '导出 3D 模型'\n"
         "complete -c easykiconverter -n '__fish_seen_subcommand_from convert' -l 3d-model-format -d '3D 模型格式' -a "

@@ -3,6 +3,7 @@
 
 #include "services/export/ExportProgress.h"
 
+#include <QJsonObject>
 #include <QObject>
 #include <QString>
 #include <QStringList>
@@ -46,6 +47,14 @@ public:
      */
     QString errorMessage() const {
         return m_errorMessage;
+    }
+
+    /**
+     * @brief 返回最近一次导出的机器可读结果。
+     * @return 导出完成后生成的结果对象。
+     */
+    QJsonObject jsonResult() const {
+        return m_jsonResult;
     }
 
 signals:
@@ -138,6 +147,7 @@ private:
     CliContext* m_context;  ///< 保存 CLI 共享上下文。
     CliPrinter* m_printer;  ///< 保存 CLI 输出打印器。
     QString m_errorMessage;  ///< 保存最近一次导出错误。
+    QJsonObject m_jsonResult;  ///< 最近一次导出的机器可读结果。
     bool m_exportSuccess{false};  ///< 标记最近一次导出是否全部成功。
     int m_successCount{0};  ///< 保存成功导出的元器件数量。
     int m_failedCount{0};  ///< 保存导出失败的元器件数量。
