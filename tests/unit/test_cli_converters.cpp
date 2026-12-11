@@ -65,6 +65,19 @@ private:
 private slots:
 
     /**
+     * @brief 验证通用帮助列出机器能力查询和转换入口。
+     */
+    void helpListsCommands() {
+        QProcess process;  ///< 查询帮助的 CLI 子进程。
+        process.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE), {QStringLiteral("--help")});
+        QVERIFY(process.waitForFinished(10000));
+        QCOMPARE(process.exitCode(), 0);
+        const QByteArray output = process.readAllStandardOutput();  ///< 帮助文本。
+        QVERIFY(output.contains("capabilities --json"));
+        QVERIFY(output.contains("convert bom|component|batch"));
+    }
+
+    /**
      * @brief 验证查询版本时输出可重定向且不会初始化图形后端。
      */
     void versionQueryKeepsErrorStreamClean() {

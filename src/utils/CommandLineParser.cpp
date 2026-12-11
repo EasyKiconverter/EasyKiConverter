@@ -285,7 +285,10 @@ int CommandLineParser::diskCacheLimitMB() const {
  * @brief 返回通用命令行帮助文本。
  */
 QString CommandLineParser::helpText() const {
-    return m_parser.helpText();
+    return m_parser.helpText() +
+           QStringLiteral(
+               "\n命令 / Commands:\n  capabilities --json    查询导出能力 / Query export capabilities\n"
+               "  convert bom|component|batch    转换元器件 / Export components\n");
 }
 
 /**

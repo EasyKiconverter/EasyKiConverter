@@ -510,10 +510,15 @@ void TestCommandLineParser::testCompletionScriptNoHelpVersionSubcommands() {
     // fishScript：Fish 测试脚本内容。
     QString fishScript = CompletionGenerator::generate(CompletionGenerator::Shell::Fish);
 
-    // Bash: subcommands 变量应只包含 "convert"
-    QVERIFY2(bashScript.contains("local subcommands=\"convert\""), "Bash 补全的 subcommands 不应包含 help/version");
+    // 三种 Shell 都应公开能力查询子命令。
+    QVERIFY(bashScript.contains("convert capabilities"));
+    QVERIFY(zshScript.contains("capabilities:查询导出能力"));
+    QVERIFY(fishScript.contains("-a capabilities"));
 
-    // Zsh: commands 数组应只包含 convert
+    // Bash: 仅暴露真实的顶层子命令。
+    QVERIFY2(bashScript.contains("local subcommands=\"convert capabilities\""), "Bash 子命令列表不正确");
+
+    // Zsh: help 和 version 不是子命令。
     QVERIFY2(!zshScript.contains("'help:显示帮助信息'"), "Zsh 补全不应暴露 help 子命令");
     QVERIFY2(!zshScript.contains("'version:显示版本信息'"), "Zsh 补全不应暴露 version 子命令");
 
