@@ -11,6 +11,10 @@
 - `comment-policy.yml` - 源码注释率与注释策略检查
 - `security.yml` - 安全检查
 
+### 夜间验证
+- `nightly-build.yml` - 复用 Build 的六平台应用编译矩阵
+- `nightly-packages.yml` - 复用三平台家族的打包流程，上传测试包与校验和
+
 ### 持续部署 (CD)
 - `pack-linux.yml` - Linux 打包
 - `pack-macos.yml` - macOS 打包
@@ -28,7 +32,7 @@
 ## 全局策略
 
 ### 并发控制 (Concurrency)
-主要 CI/CD 工作流配置了并发控制组 (`group: ${{ github.workflow }}-${{ github.ref }}`)。构建和打包工作流会在同一分支或标签有新运行时取消旧运行以节省资源；`release.yml` 不自动取消，避免发布过程被后续手动重跑中断。
+主要 CI/CD 工作流配置了并发控制组 (`group: ${{ github.workflow }}-${{ github.ref }}`)。Build 和 Test 在同一分支有新运行时取消旧运行。夜间打包和正式发布不会自动取消正在执行的任务。
 
 ### 权限控制 (Permissions)
 遵循最小权限原则，每个工作流显式声明所需的 `GITHUB_TOKEN` 权限（例如 `contents: read` 或 `contents: write`）。
@@ -92,7 +96,9 @@ flowchart TD
 | clang-format.yml | ✓ | ✓ | ✗ | ✗ | ✓ |
 | comment-policy.yml | ✗ | ✓ | ✗ | ✗ | ✗ |
 | docs-check.yml | ✗ | ✓ | ✗ | ✗ | ✓ |
-| security.yml | ✗ | ✓ | ✗ | ✓ | ✗ |
+| security.yml | ✗ | ✓ | ✗ | ✗ | ✗ |
+| nightly-build.yml | ✗ | ✗ | ✗ | ✓ | ✓ |
+| nightly-packages.yml | ✗ | ✗ | ✗ | ✓ | ✓ |
 | label.yml | ✗ | ✓ | ✗ | ✗ | ✗ |
 | pack-linux.yml | ✗ | ✗ | ✗ | ✗ | ✓ |
 | pack-macos.yml | ✗ | ✗ | ✗ | ✗ | ✓ |
@@ -120,6 +126,31 @@ gh workflow run test.yml --ref v3.1.15 -f platform=linux -f test_name=test_text_
 
 完整验证的 PR 另外运行 Linux amd64 快速反馈任务（文本、CADSTAR 和 P-CAD 解析测试）；
 六个平台的完整测试仍并行执行。分支保护中若要求测试通过，需要将新的 Test 检查项加入规则。
+
+## PR 检查分工
+
+| 场景 | PR 中应执行的工作 |
+|------|-------------------|
+| 所有受保护分支的 PR | 保留必需检查入口和自动标签。用完整差异分类决定具体任务，确保纯文档 PR 的平台任务显示为跳过。 |
+| 纯文档、QML 或资源 | 分别执行文档校验、QML 与 UI 定向测试或资源检查。依赖发生变化时仍由依赖审查判断。 |
+| C++、测试、构建和打包配置 | 保留快速反馈、跨平台 CTest 和适用的格式、注释检查。调整 Build 与 Test 分工前，先确认 Test 是否覆盖应用目标的链接与启动，以及所有受保护分支的必需检查。 |
+| 工作流或 Composite Action | 运行 Actionlint。分类器变更保留对应回归测试。集中评估当前 Workflow Lint、Build 与 Test 中重复执行的 Python 验证。 |
+| 夜间重建、安装包、正式发布和文档部署 | 由各自的定时、手动、标签或推送触发器执行。 |
+
+如果要减少 PR 页面上的状态项，应先盘点仓库规则集和旧版分支保护，再把必需检查迁移到稳定的汇总任务。
+汇总任务应区分按规则跳过和实际失败。完成纯文档 PR、C++ PR 及来自 fork 的 PR 验证后，再调整旧检查。
+
+## 夜间构建与测试包
+
+- Nightly Build 每天北京时间 02:17 调用 Build，对事件对应的提交编译 Linux amd64/arm64、Windows x64/arm64 和 macOS ARM64/Intel。没有 PR 差异时运行完整编译矩阵。CTest 仍由 Test 工作流负责。
+- Nightly Packages 每天北京时间 03:43 将同一个事件提交 SHA 传给 Linux、Windows 和 macOS 打包工作流。Linux 产出 AppImage、DEB、RPM 和 Arch 包，Windows 产出便携包、安装程序和 MSIX，macOS 产出 DMG。
+- 两个任务独立调度，各自使用当次事件的提交。调试同一提交时，可指定同一分支并确认两次运行的 SHA。打包产物从对应 GitHub Actions 运行的 Artifacts 下载，名称以 `nightly-<提交 SHA>-` 开头，保留 7 天。包内版本和校验和继续由各平台现有流程生成。
+- 定时任务只有合入默认分支后才会自动执行。当前默认分支为 `master`，所以仅合入 `v3.1.15` 时不会登记新入口。工作流进入默认分支后，可手动选择包含对应工作流文件的版本分支进行验证。夜间包不会创建版本标签或 GitHub Release，也不会提交 Flathub 或 AUR。
+
+```bash
+gh workflow run nightly-build.yml --ref v3.1.15
+gh workflow run nightly-packages.yml --ref v3.1.15
+```
 
 ## 超时配置
 

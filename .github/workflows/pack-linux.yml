@@ -17,6 +17,14 @@ on:
         description: '固定的发布提交 SHA'
         required: false
         type: string
+      artifact_prefix:
+        description: 'Actions artifact name prefix'
+        type: string
+        default: ''
+      artifact_retention_days:
+        description: 'Final artifact retention in days (0 uses the repository default)'
+        type: number
+        default: 0
 
 permissions:
   contents: read
@@ -790,7 +798,8 @@ jobs:
       - name: Upload Artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: EasyKiConverter-${{ steps.version.outputs.VERSION }}-linux-${{ matrix.dist.appimage_arch }}.AppImage
+          name: ${{ inputs.artifact_prefix }}EasyKiConverter-${{ steps.version.outputs.VERSION }}-linux-${{ matrix.dist.appimage_arch }}.AppImage
+          retention-days: ${{ inputs.artifact_retention_days || 0 }}
           path: |
             *.AppImage
             *.sha256sum
@@ -857,7 +866,8 @@ jobs:
       - name: Upload Artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: EasyKiConverter-${{ steps.version.outputs.VERSION }}-linux-${{ matrix.dist.deb_arch }}.deb
+          name: ${{ inputs.artifact_prefix }}EasyKiConverter-${{ steps.version.outputs.VERSION }}-linux-${{ matrix.dist.deb_arch }}.deb
+          retention-days: ${{ inputs.artifact_retention_days || 0 }}
           path: |
             *.deb
             *.sha256sum
@@ -928,7 +938,8 @@ jobs:
       - name: Upload Artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: EasyKiConverter-${{ steps.version.outputs.VERSION }}-linux-${{ matrix.dist.rpm_arch }}.rpm
+          name: ${{ inputs.artifact_prefix }}EasyKiConverter-${{ steps.version.outputs.VERSION }}-linux-${{ matrix.dist.rpm_arch }}.rpm
+          retention-days: ${{ inputs.artifact_retention_days || 0 }}
           path: |
             *.rpm
             *.sha256sum
@@ -999,7 +1010,8 @@ jobs:
       - name: Upload Artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: EasyKiConverter-${{ steps.version.outputs.VERSION }}-linux-${{ matrix.dist.archlinux_arch }}.pkg.tar.zst
+          name: ${{ inputs.artifact_prefix }}EasyKiConverter-${{ steps.version.outputs.VERSION }}-linux-${{ matrix.dist.archlinux_arch }}.pkg.tar.zst
+          retention-days: ${{ inputs.artifact_retention_days || 0 }}
           path: |
             *.pkg.tar.zst
             *.sha256sum
