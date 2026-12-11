@@ -2024,6 +2024,7 @@
 </context>
 <context>
     <name>ResultListItem</name>
+    <message><source>无 3D 模型</source><translation>无 3D 模型</translation></message>
     <message>
         <source>已解析，等待写入库文件</source>
         <translation>已解析，等待写入库文件</translation>

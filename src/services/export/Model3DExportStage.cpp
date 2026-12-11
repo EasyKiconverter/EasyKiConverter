@@ -125,6 +125,7 @@ void Model3DExportStage::start(const QStringList& componentIds,
     m_componentPaths.clear();
     m_modelFileStems.clear();
     m_skippedComponents.clear();
+    m_componentsWithoutModel.clear();
     m_preflightErrors.clear();
 
     // 先按输入顺序分配唯一文件名，避免多个元件共用模型名称时互相覆盖。
@@ -174,7 +175,10 @@ void Model3DExportStage::start(const QStringList& componentIds,
         }
         if ((needWrl || needStep) && !hasModel3DUuid(componentId)) {
             qDebug() << "Model3DExportStage: No 3D model UUID for" << componentId;
-            m_preflightErrors.insert(componentId, QStringLiteral("3D model metadata is unavailable (missing UUID)"));
+            if (cachedData.value(componentId))
+                m_componentsWithoutModel.insert(componentId);
+            else
+                m_preflightErrors.insert(componentId, QStringLiteral("Component data unavailable"));
             continue;
         }
 
@@ -263,6 +267,12 @@ void Model3DExportStage::startWorker(QObject* worker,
 
     if (m_skippedComponents.contains(componentId)) {
         completeSkippedItemProgress(exportWorker, componentId, QStringLiteral("No 3D model format selected"));
+        delete exportWorker;
+        return;
+    }
+
+    if (m_componentsWithoutModel.contains(componentId)) {
+        completeSkippedItemProgress(exportWorker, componentId, QStringLiteral("No 3D model"), false, true);
         delete exportWorker;
         return;
     }

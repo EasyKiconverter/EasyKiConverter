@@ -446,7 +446,7 @@ void ExportProgressViewModel::handleItemStatusChanged(const QString& componentId
                 statusText = "failed";
                 break;
             case ExportItemStatus::Status::Skipped:
-                statusText = status.reusedOutput ? "reused" : "skipped";
+                statusText = status.noModelAvailable ? "no_model" : (status.reusedOutput ? "reused" : "skipped");
                 break;
         }
         result[typeStatusKey(typeName)] = statusText;

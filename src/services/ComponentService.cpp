@@ -141,6 +141,32 @@ void ComponentService::fetchComponentData(const QString& componentId, bool fetch
 }
 
 /**
+ * @brief 绕过已有缓存重新获取已完成的元器件请求。
+ * @param componentId 元器件编号。
+ * @param fetch3DModel 是否获取三维模型。
+ * @return 请求已启动时返回 true。
+ */
+bool ComponentService::refreshComponentData(const QString& componentId, bool fetch3DModel) {
+    const QString normalizedId = componentId.toUpper();  ///< 规范化后的器件编号。
+    {
+        QMutexLocker locker(&m_fetchingComponentsMutex);
+        const auto it = m_fetchingComponents.find(normalizedId);  ///< 当前请求状态。
+        if (it != m_fetchingComponents.end() && it->requestActive) {
+            qWarning() << "ComponentService: Cannot refresh an active request for" << normalizedId;
+            return false;
+        }
+        if (it != m_fetchingComponents.end())
+            m_fetchingComponents.erase(it);
+    }
+    {
+        QMutexLocker locker(&m_currentIdMutex);
+        m_currentComponentId = normalizedId;
+    }
+    ComponentRequestCoordinator::start(*this, normalizedId, fetch3DModel, true);
+    return true;
+}
+
+/**
  * @brief 初始化单个元器件请求的状态。
  * @param fetchingComponent 待初始化的请求状态。
  * @param componentId 元器件编号。

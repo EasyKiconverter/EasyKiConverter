@@ -344,11 +344,13 @@ void ExportTypeStage::completeItemProgress(QObject* worker,
  * @param componentId 元器件编号。
  * @param reason 跳过原因。
  * @param reusedOutput 是否保留了已有输出。
+ * @param noModelAvailable 是否确认器件没有三维模型。
  */
 void ExportTypeStage::completeSkippedItemProgress(QObject* worker,
                                                   const QString& componentId,
                                                   const QString& reason,
-                                                  bool reusedOutput) {
+                                                  bool reusedOutput,
+                                                  bool noModelAvailable) {
     bool shouldStartNext = false;  ///< 是否还有待处理元器件需要启动。
     bool hasActiveWorkers = false;  ///< 是否仍有其他 Worker 在执行。
     {
@@ -371,6 +373,7 @@ void ExportTypeStage::completeSkippedItemProgress(QObject* worker,
         ExportItemStatus& status = it.value();  ///< 当前元器件的可写状态记录。
         status.status = ExportItemStatus::Status::Skipped;
         status.reusedOutput = reusedOutput;
+        status.noModelAvailable = noModelAvailable;
         status.errorMessage = reason;
         status.endTime = QDateTime::currentDateTime();
         statusSnapshot = status;

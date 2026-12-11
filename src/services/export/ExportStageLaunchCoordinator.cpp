@@ -96,7 +96,10 @@ void ExportStageLaunchCoordinator::start(ParallelExportService& owner) {
         for (const QString& componentId : plan.missingDataComponentIds) {  ///< 当前缺失数据的元器件编号。
             ExportItemStatus status;  ///< 当前元器件的失败状态。
             status.status = ExportItemStatus::Status::Failed;
-            status.errorMessage = QStringLiteral("Component preload data missing");
+            const QString reason =
+                owner.m_progress.preloadProgress.failedComponents.value(componentId);  ///< 获取失败原因。
+            status.errorMessage = reason.isEmpty() ? QStringLiteral("无法获取元器件数据")
+                                                   : QStringLiteral("无法获取元器件数据：%1").arg(reason);
             owner.onExportItemStatusChanged(componentId, typeName, status);
         }
     };

@@ -422,6 +422,11 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
             if (!footprint.model3D().step().isEmpty()) {
                 modelStatus.status = ExportItemStatus::Status::Success;
                 modelStatus.usedCachedSource = modelUsedCache;
+            } else if (footprint.model3D().uuid().isEmpty() &&
+                       (!data->model3DData() || data->model3DData()->uuid().isEmpty())) {
+                modelStatus.status = ExportItemStatus::Status::Skipped;
+                modelStatus.noModelAvailable = true;
+                modelStatus.errorMessage = QStringLiteral("No 3D model");
             } else {
                 modelStatus.status = ExportItemStatus::Status::Failed;
                 modelStatus.errorMessage = m_options.targetFormat == TargetEdaFormat::Allegro

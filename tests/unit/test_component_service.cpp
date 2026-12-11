@@ -20,6 +20,17 @@ class TestComponentService : public QObject {
 private slots:
 
     /**
+     * @brief 验证已有活动请求时刷新不会替换请求状态或重复调度。
+     */
+    void refreshDoesNotReplaceActiveRequest() {
+        const QString id = QStringLiteral("C2994781");  ///< 待刷新的器件编号。
+        ComponentService service;  ///< 被测元器件服务。
+        service.testSetFetchingState(id, id, false, true);
+        QVERIFY(!service.refreshComponentData(id, false));
+        QVERIFY(service.testFetchingRequestActive(id));
+    }
+
+    /**
      * @brief 验证界面清空缓存时同时清理元器件服务的内存数据。
      */
     void testClearCacheClearsComponentServiceMemory() {

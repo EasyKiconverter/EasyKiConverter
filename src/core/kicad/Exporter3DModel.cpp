@@ -589,8 +589,12 @@ bool Exporter3DModel::downloadModelDataSync(const QString& uuid,
     const NetworkResult result = NetworkClient::instance().get(QUrl(url), resourceType, policy);  ///< 网络请求结果。
     if (!result.success) {
         const QString errorMsg =
-            QString("Download failed for %1 (%2): %3")
-                .arg(uuid, format == ModelFormat::OBJ ? QStringLiteral("OBJ") : QStringLiteral("STEP"), result.error);
+            QString("Download failed for %1 (%2)%3: %4")
+                .arg(uuid,
+                     format == ModelFormat::OBJ ? QStringLiteral("OBJ") : QStringLiteral("STEP"),
+                     result.diagnostic.statusCode > 0 ? QStringLiteral(" HTTP %1").arg(result.diagnostic.statusCode)
+                                                      : QString(),
+                     result.error);
         qWarning() << errorMsg;
         if (errorMessage) {
             *errorMessage = errorMsg;

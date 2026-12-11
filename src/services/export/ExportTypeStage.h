@@ -219,7 +219,8 @@ public:
     void completeSkippedItemProgress(QObject* worker,
                                      const QString& componentId,
                                      const QString& reason,
-                                     bool reusedOutput = false);
+                                     bool reusedOutput = false,
+                                     bool noModelAvailable = false);
 
     QString m_typeName;  ///< 导出类型名称
     QThreadPool m_threadPool;  ///< 线程池，用于管理并行导出任务

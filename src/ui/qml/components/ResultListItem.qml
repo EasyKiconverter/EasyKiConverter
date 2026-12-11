@@ -53,6 +53,8 @@ Rectangle {
             return qsTr("已解析，等待写入库文件");
         if (typeStatus === "skipped")
             return qsTr("已跳过");
+        if (typeStatus === "no_model")
+            return qsTr("无 3D 模型");
         if (typeStatus === "disabled")
             return qsTr("未启用");
         if (success)

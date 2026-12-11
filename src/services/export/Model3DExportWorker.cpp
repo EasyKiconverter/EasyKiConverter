@@ -270,7 +270,8 @@ void Model3DExportWorker::run() {
         if (usedWrlCache) {
             // 已复制缓存中的 WRL，无需再次转换 OBJ。
         } else if (objData.isEmpty()) {
-            error = QStringLiteral("OBJ data is empty for WRL export");
+            if (error.isEmpty())
+                error = QStringLiteral("OBJ data is empty for WRL export");
         } else {
             Model3DData modelData = buildModelData();  ///< WRL 转换用模型描述。
             modelData.setRawObj(QString::fromUtf8(objData));

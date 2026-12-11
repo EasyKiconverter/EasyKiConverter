@@ -177,7 +177,7 @@ void ExportProgressResultsCoordinator::updateOverallItemStatus(const ExportProgr
         anyFailed = anyFailed || status == "failed";
         anyInProgress = anyInProgress || status == "in_progress" || status == "prepared";
         allDone = allDone && (status == "success" || status == "cached" || status == "reused" || status == "failed" ||
-                              status == "skipped");
+                              status == "skipped" || status == "no_model");
     }
 
     if (!hasEnabledType) {

@@ -22,5 +22,6 @@ TestCase {
         compare(statusBadge.statusText("cached", false), qsTr("使用缓存导出"));
         compare(statusBadge.statusText("reused", false), qsTr("已保留已有文件"));
         compare(statusBadge.statusText("prepared", false), qsTr("已解析，等待写入库文件"));
+        compare(statusBadge.statusText("no_model", false), qsTr("无 3D 模型"));
     }
 }

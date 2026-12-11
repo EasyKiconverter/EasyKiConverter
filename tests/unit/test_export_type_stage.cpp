@@ -2104,11 +2104,11 @@ private slots:
         QVERIFY(!stage.isRunning());
     }
 
-    // 验证没有 3D 模型 UUID 的元器件计入失败。
+    // 验证没有 3D 模型 UUID 的元器件计入跳过。
     /**
-     * @brief 验证缺少模型 UUID 时报告失败和诊断。
+     * @brief 验证缺少模型 UUID 时明确报告无模型。
      */
-    void model3DWithoutUuidIsFailed() {
+    void model3DWithoutUuidIsSkipped() {
         // tempDir：测试使用的文件系统路径。
         QTemporaryDir tempDir;
         QVERIFY(tempDir.isValid());
@@ -2131,22 +2131,43 @@ private slots:
         stage.start({QStringLiteral("C_NO_MODEL")}, cachedData);
 
         if (completedSpy.count() == 0)
-            QVERIFY2(completedSpy.wait(3000), "Model3D failure should complete");
+            QVERIFY2(completedSpy.wait(3000), "Model3D skip should complete");
         QCOMPARE(completedSpy.count(), 1);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 0);
-        QCOMPARE(completedSpy.at(0).at(1).toInt(), 1);
-        QCOMPARE(completedSpy.at(0).at(2).toInt(), 0);
+        QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
+        QCOMPARE(completedSpy.at(0).at(2).toInt(), 1);
 
         // progress：测试用导出进度状态。
         const ExportTypeProgress progress = stage.getProgress();
         QCOMPARE(progress.totalCount, 1);
         QCOMPARE(progress.completedCount, 1);
         QCOMPARE(progress.successCount, 0);
-        QCOMPARE(progress.failedCount, 1);
-        QCOMPARE(progress.skippedCount, 0);
-        QCOMPARE(progress.itemStatus.value(QStringLiteral("C_NO_MODEL")).status, ExportItemStatus::Status::Failed);
-        QVERIFY(progress.itemStatus.value(QStringLiteral("C_NO_MODEL")).errorMessage.contains(QStringLiteral("UUID")));
+        QCOMPARE(progress.failedCount, 0);
+        QCOMPARE(progress.skippedCount, 1);
+        QCOMPARE(progress.itemStatus.value(QStringLiteral("C_NO_MODEL")).status, ExportItemStatus::Status::Skipped);
+        QVERIFY(progress.itemStatus.value(QStringLiteral("C_NO_MODEL")).noModelAvailable);
         QVERIFY(itemSpy.count() >= 2);
+    }
+
+    /**
+     * @brief 验证缺失整个器件数据时无法判定模型是否存在，必须报告失败。
+     */
+    void model3DWithoutComponentDataFails() {
+        QTemporaryDir output;  ///< 测试输出目录。
+        QVERIFY(output.isValid());
+        Model3DExportStage stage;  ///< 被测模型导出阶段。
+        ExportOptions options;  ///< 模型导出选项。
+        options.outputPath = output.path();
+        options.libName = QStringLiteral("MissingComponent");
+        options.exportModel3DFormat = ExportOptions::MODEL_3D_FORMAT_WRL;
+        stage.setOptions(options);
+        QSignalSpy completed(&stage, &ExportTypeStage::completed);  ///< 阶段结束信号。
+        stage.start({QStringLiteral("C_NO_COMPONENT_DATA")}, {});
+        if (completed.isEmpty())
+            QVERIFY(completed.wait(3000));
+        const ExportItemStatus status = stage.getProgress().itemStatus.value(QStringLiteral("C_NO_COMPONENT_DATA"));
+        QCOMPARE(status.status, ExportItemStatus::Status::Failed);
+        QVERIFY(!status.noModelAvailable);
     }
 
     // 验证输出目录创建失败时，每个元器件都会收敛为失败状态。

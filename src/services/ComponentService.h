@@ -81,6 +81,14 @@ public:
     void fetchComponentData(const QString& componentId, bool fetch3DModel = true);
 
     /**
+     * @brief 重新从上游获取已完成的器件数据，同时保留原有磁盘缓存直到新数据写入。
+     * @param componentId 元器件编号。
+     * @param fetch3DModel 是否获取三维模型。
+     * @return 请求已启动时返回 true，已有活动请求时返回 false。
+     */
+    bool refreshComponentData(const QString& componentId, bool fetch3DModel = true);
+
+    /**
      * @brief 获取 LCSC 预览图
      *
      * @param componentId 元件ID

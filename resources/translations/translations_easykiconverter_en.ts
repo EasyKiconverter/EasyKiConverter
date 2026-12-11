@@ -1949,6 +1949,7 @@ Output: Symbols %1 · Footprints %2 · 3D %3</translation>
 </context>
 <context>
     <name>ResultListItem</name>
+    <message><source>无 3D 模型</source><translation>No 3D model</translation></message>
     <message>
         <source>已解析，等待写入库文件</source>
         <translation>Parsed, waiting for library write</translation>

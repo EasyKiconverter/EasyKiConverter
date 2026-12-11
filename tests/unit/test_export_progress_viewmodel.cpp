@@ -17,6 +17,53 @@ class TestExportProgressViewModel : public QObject {
 private slots:
 
     /**
+     * @brief 验证无模型的跳过项不计为失败或进入批量失败重试。
+     */
+    void noModelIsNotRetriedAsFailure() {
+        ParallelExportService service;  ///< 导出服务。
+        ExportProgressViewModel viewModel(&service, nullptr, nullptr);  ///< 测试结果视图模型。
+        const QString id = QStringLiteral("C2994781");  ///< 无模型器件编号。
+        viewModel.startExport({id},
+                              QStringLiteral("/tmp/easykiconverter-test"),
+                              QStringLiteral("test"),
+                              true,
+                              true,
+                              true,
+                              3,
+                              0,
+                              false,
+                              false,
+                              false,
+                              false,
+                              false);
+        ExportItemStatus success;  ///< 已完成的符号与封装状态。
+        success.status = ExportItemStatus::Status::Success;
+        for (const QString& type : {QStringLiteral("Symbol"), QStringLiteral("Footprint")}) {
+            QVERIFY(QMetaObject::invokeMethod(&viewModel,
+                                              "handleItemStatusChanged",
+                                              Qt::DirectConnection,
+                                              Q_ARG(QString, id),
+                                              Q_ARG(QString, type),
+                                              Q_ARG(ExportItemStatus, success)));
+        }
+        ExportItemStatus noModel;  ///< 没有模型的跳过状态。
+        noModel.status = ExportItemStatus::Status::Skipped;
+        noModel.noModelAvailable = true;
+        QVERIFY(QMetaObject::invokeMethod(&viewModel,
+                                          "handleItemStatusChanged",
+                                          Qt::DirectConnection,
+                                          Q_ARG(QString, id),
+                                          Q_ARG(QString, QStringLiteral("Model3D")),
+                                          Q_ARG(ExportItemStatus, noModel)));
+        QVERIFY(QMetaObject::invokeMethod(&viewModel, "flushPendingUpdates", Qt::DirectConnection));
+        const QVariantMap result = viewModel.resultsList().first().toMap();  ///< 当前器件结果。
+        QCOMPARE(result.value("model3DStatus").toString(), QStringLiteral("no_model"));
+        QCOMPARE(result.value("status").toString(), QStringLiteral("success"));
+        viewModel.retryFailedComponents();
+        QCOMPARE(viewModel.resultsList().first().toMap().value("model3DStatus").toString(), QStringLiteral("no_model"));
+    }
+
+    /**
      * @brief 验证单个真实器件解析完成后展示准备状态，失败结果不会被覆盖。
      */
     void parsedComponentIsPreparedBeforeLibraryCommit() {
