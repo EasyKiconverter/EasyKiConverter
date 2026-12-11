@@ -437,10 +437,10 @@ QString ExporterSymbol::generateSymbolContent(const IR::SymbolComponentIR& symbo
         };
         for (const auto& pin : pins) {
             includeOriginPoint(pin.position.x(), pin.position.y());
-            const double dx = pin.direction == IR::PinDirection::Right  ? pin.length  // 引脚方向投影到 X 轴的长度。
+            const double dx = pin.direction == IR::PinDirection::Right ? pin.length  // 引脚方向投影到 X 轴的长度。
                               : pin.direction == IR::PinDirection::Left ? -pin.length
                                                                         : 0.0;
-            const double dy = pin.direction == IR::PinDirection::Up     ? pin.length  // 引脚方向投影到 Y 轴的长度。
+            const double dy = pin.direction == IR::PinDirection::Up ? pin.length  // 引脚方向投影到 Y 轴的长度。
                               : pin.direction == IR::PinDirection::Down ? -pin.length
                                                                         : 0.0;
             includeOriginPoint(pin.position.x() + dx, pin.position.y() + dy);
