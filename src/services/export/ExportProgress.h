@@ -129,6 +129,10 @@ struct ExportItemStatus {
     bool usedCachedSource = false;  ///< 是否使用缓存数据生成了导出结果。
     bool noModelAvailable = false;  ///< 器件数据完整但没有关联的三维模型。
     QString errorMessage;  ///< 错误信息（当status为Failed时有效）
+    int networkErrorType = 0;  ///< 网络诊断中的错误类型枚举值。
+    int networkStatusCode = 0;  ///< 网络诊断中的 HTTP 状态码。
+    bool networkWasCancelled = false;  ///< 网络请求是否被取消。
+    bool hasNetworkDiagnostic = false;  ///< 是否存在可信的网络错误诊断。
     QStringList diagnostics;  ///< 非致命输入诊断（不阻断导出）
     QString filePath;  ///< 导出文件路径（当status为Success时有效）
     QStringList generatedPaths;  ///< 本次事务成功提交的最终路径。

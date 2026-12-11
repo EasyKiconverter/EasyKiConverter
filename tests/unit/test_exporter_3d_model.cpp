@@ -32,22 +32,25 @@ private slots:
         bool retryable = false;  ///< 分类后的重试标记。
         network.addErrorResponse(url, QStringLiteral("Not Found"), 404);
         QVERIFY(!exporter.downloadObjDataSync(uuid, &data, &error));
-        QCOMPARE(CliMachine::downloadReason(error, &retryable), QStringLiteral("http_not_found"));
+        QVERIFY(exporter.hasNetworkDiagnostic());
+        QCOMPARE(CliMachine::networkReason(exporter.lastNetworkDiagnostic(), &retryable),
+                 QStringLiteral("http_not_found"));
         QVERIFY(!retryable);
         for (int status : {429, 500, 502, 503, 504}) {
             network.addErrorResponse(url, QStringLiteral("Temporary failure"), status);
             QVERIFY(!exporter.downloadObjDataSync(uuid, &data, &error));
-            QCOMPARE(CliMachine::downloadReason(error, &retryable),
+            QCOMPARE(CliMachine::networkReason(exporter.lastNetworkDiagnostic(), &retryable),
                      status == 429 ? QStringLiteral("http_rate_limited") : QStringLiteral("http_server_error"));
             QVERIFY(retryable);
         }
         network.addErrorResponse(url, QStringLiteral("Forbidden"), 403);
         QVERIFY(!exporter.downloadObjDataSync(uuid, &data, &error));
-        QCOMPARE(CliMachine::downloadReason(error, &retryable), QStringLiteral("export_failed"));
+        QCOMPARE(CliMachine::networkReason(exporter.lastNetworkDiagnostic(), &retryable),
+                 QStringLiteral("export_failed"));
         QVERIFY(!retryable);
         network.addTimeoutResponse(url);
         QVERIFY(!exporter.downloadObjDataSync(uuid, &data, &error));
-        QCOMPARE(CliMachine::downloadReason(error, &retryable), QStringLiteral("timeout"));
+        QCOMPARE(CliMachine::networkReason(exporter.lastNetworkDiagnostic(), &retryable), QStringLiteral("timeout"));
         QVERIFY(retryable);
     }
 

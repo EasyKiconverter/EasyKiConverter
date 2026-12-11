@@ -4,6 +4,7 @@
 #include "CliExportWaiter.h"
 #include "CliMachine.h"
 #include "CliPrinter.h"
+#include "core/network/INetworkClient.h"
 #include "services/export/ParallelExportService.h"
 
 #include <QFile>
@@ -189,7 +190,14 @@ bool BaseConverter::runExport(const QStringList& componentIds) {
                            item->status == ExportItemStatus::Status::Skipped) {
                     reason = QStringLiteral("no_preview_image");
                 } else if (item->status == ExportItemStatus::Status::Failed) {
-                    reason = CliMachine::downloadReason(item->errorMessage, &retryable);
+                    if (item->hasNetworkDiagnostic) {
+                        NetworkDiagnostic diagnostic;  ///< 还原的结构化网络诊断。
+                        diagnostic.errorType = static_cast<NetworkErrorType>(item->networkErrorType);
+                        diagnostic.statusCode = item->networkStatusCode;
+                        diagnostic.wasCanceled = item->networkWasCancelled;
+                        reason = CliMachine::networkReason(diagnostic, &retryable);
+                    } else
+                        reason = QStringLiteral("export_failed");
                 } else if (!terminationReason.isEmpty() && !item->isComplete()) {
                     status = QStringLiteral("cancelled");
                     reason = terminationReason;
