@@ -418,6 +418,8 @@ private slots:
         const QList<QStringList> invalidOptions = {
             {QStringLiteral("--unknown")},
             {QStringLiteral("--target-format"), QStringLiteral("kicda")},
+            {QStringLiteral("--component"), QStringLiteral("C2040")},
+            {QStringLiteral("--target-format=kicad"), QStringLiteral("--target-format"), QStringLiteral("altium")},
             {QStringLiteral("--input"), QStringLiteral("ignored.csv")},
             {QStringLiteral("unexpected")},
             {QStringLiteral("--no-symbol"), QStringLiteral("--no-footprint")}};  ///< 无效参数组合。

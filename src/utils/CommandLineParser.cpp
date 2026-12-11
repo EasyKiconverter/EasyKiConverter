@@ -318,6 +318,32 @@ QString CommandLineParser::validationError() const {
     // 收集所有命令行参数校验错误。
     QStringList errors;
 
+    const QList<QCommandLineOption> singleValueOptions = {m_logLevelOption,
+                                                          m_logFileOption,
+                                                          m_configOption,
+                                                          m_languageOption,
+                                                          m_themeOption,
+                                                          m_cacheDirOption,
+                                                          m_diskCacheLimitOption,
+                                                          m_inputOption,
+                                                          m_outputOption,
+                                                          m_libNameOption,
+                                                          m_componentOption,
+                                                          m_jsonReportOption,
+                                                          m_timeoutOption,
+                                                          m_requireOption,
+                                                          m_3dModelFormatOption,
+                                                          m_3dPathModeOption,
+                                                          m_symbolDescriptionOption,
+                                                          m_footprintDescriptionOption,
+                                                          m_targetFormatOption,
+                                                          m_completionOption,
+                                                          m_completeOption};  ///< 单值参数集合。
+    for (const QCommandLineOption& option : singleValueOptions) {
+        if (m_parser.values(option).size() > 1)
+            errors.append(QStringLiteral("选项不能重复指定: --%1").arg(option.names().last()));
+    }
+
     if (m_parser.positionalArguments().value(0) == QStringLiteral("capabilities")) {
         for (const QString& option : m_parser.optionNames()) {
             if (option != QStringLiteral("json"))
