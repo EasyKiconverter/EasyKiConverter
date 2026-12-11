@@ -916,6 +916,32 @@ private slots:
         env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
         env.insert(QStringLiteral("XDG_CONFIG_HOME"), temp.path() + QStringLiteral("/config"));
         env.insert(QStringLiteral("XDG_DATA_HOME"), temp.path() + QStringLiteral("/data"));
+        // 在同一隔离环境中依次查询能力并预检真实 BOM。
+        const QList<QStringList> checks = {{QStringLiteral("capabilities"), QStringLiteral("--json")},
+                                           {QStringLiteral("convert"),
+                                            QStringLiteral("bom"),
+                                            QStringLiteral("-i"),
+                                            Test::TestPaths::fixturePath(QStringLiteral("bom/testbom.xlsx")),
+                                            QStringLiteral("-o"),
+                                            temp.path() + QStringLiteral("/out"),
+                                            QStringLiteral("--3d-model"),
+                                            QStringLiteral("--dry-run"),
+                                            QStringLiteral("--json")}};  ///< 导出前的只读查询。
+        for (const QStringList& args : checks) {
+            QProcess query;  ///< 能力查询或预检进程。
+            query.setProcessEnvironment(env);
+            query.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE), args);
+            QVERIFY(query.waitForFinished(20000));
+            QCOMPARE(query.exitCode(), 0);
+            QJsonParseError queryError;  ///< 查询 JSON 的解析错误。
+            const QJsonObject response =
+                QJsonDocument::fromJson(query.readAllStandardOutput(), &queryError).object();  ///< 查询结果。
+            QCOMPARE(queryError.error, QJsonParseError::NoError);
+            QCOMPARE(response.value(QStringLiteral("schema_version")).toInt(), 1);
+            QVERIFY(!QFileInfo::exists(temp.path() + QStringLiteral("/out")));
+            QVERIFY(!QFileInfo::exists(temp.path() + QStringLiteral("/config")));
+            QVERIFY(!QFileInfo::exists(temp.path() + QStringLiteral("/data")));
+        }
         QProcess process;  ///< 真实 BOM 的离线导出进程。
         process.setProcessEnvironment(env);
         process.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE),
