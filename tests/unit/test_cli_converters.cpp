@@ -69,6 +69,60 @@ private:
 private slots:
 
     /**
+     * @brief 验证 PADS 符号结果包含主库和伴随文件的实际路径。
+     */
+    void padsSymbolResultIncludesCompanion() {
+        QTemporaryDir temp;  ///< 隔离输入和导出文件的目录。
+        QVERIFY(temp.isValid());
+        const QString cache = temp.path() + QStringLiteral("/cache/C2040");  ///< 真实元件缓存目录。
+        QVERIFY(QDir().mkpath(cache));
+        QVERIFY(QFile::copy(Test::TestPaths::fixturePath(QStringLiteral("easyeda/c2040_api.json")),
+                            cache + QStringLiteral("/cad_data.json")));
+        QVERIFY(QFile::copy(Test::TestPaths::fixturePath(QStringLiteral("easyeda/c2040_cache.json")),
+                            cache + QStringLiteral("/component.json")));
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();  ///< 离线进程的环境。
+        env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+        env.insert(QStringLiteral("XDG_CONFIG_HOME"), temp.path() + QStringLiteral("/config"));
+        env.insert(QStringLiteral("XDG_DATA_HOME"), temp.path() + QStringLiteral("/data"));
+        QProcess process;  ///< 导出真实元件的 CLI 进程。
+        process.setProcessEnvironment(env);
+        process.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE),
+                      {QStringLiteral("convert"),
+                       QStringLiteral("component"),
+                       QStringLiteral("-c"),
+                       QStringLiteral("C2040"),
+                       QStringLiteral("-o"),
+                       temp.path() + QStringLiteral("/out"),
+                       QStringLiteral("--cache-dir"),
+                       temp.path() + QStringLiteral("/cache"),
+                       QStringLiteral("--target-format"),
+                       QStringLiteral("pads"),
+                       QStringLiteral("--no-footprint"),
+                       QStringLiteral("--offline"),
+                       QStringLiteral("--json")});
+        QVERIFY(process.waitForFinished(20000));
+        QCOMPARE(process.exitCode(), 0);
+        QJsonParseError error;  ///< 标准输出 JSON 的解析错误。
+        const QJsonObject result =
+            QJsonDocument::fromJson(process.readAllStandardOutput(), &error).object();  ///< 导出结果。
+        QCOMPARE(error.error, QJsonParseError::NoError);
+        // 提取符号主库及伴随文件的输出路径。
+        const QJsonArray paths = result.value(QStringLiteral("components"))
+                                     .toObject()
+                                     .value(QStringLiteral("C2040"))
+                                     .toObject()
+                                     .value(QStringLiteral("Symbol"))
+                                     .toObject()
+                                     .value(QStringLiteral("generated_paths"))
+                                     .toArray();  ///< 符号生成路径。
+        QCOMPARE(paths.size(), 2);
+        for (const QJsonValue& path : paths)
+            QVERIFY(QFileInfo::exists(path.toString()));
+        QVERIFY(paths.contains(temp.path() + QStringLiteral("/out/EasyKiConverter_PADS.c")));
+        QVERIFY(paths.contains(temp.path() + QStringLiteral("/out/EasyKiConverter_PADS.p")));
+    }
+
+    /**
      * @brief 验证 PADS 孤立伴随文件在预检时阻止不覆盖模式。
      */
     void padsPreflightRejectsExistingCompanion() {
