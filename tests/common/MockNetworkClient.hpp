@@ -45,13 +45,26 @@ public:
         result.success = false;
         result.statusCode = statusCode;
         result.error = error;
+        result.diagnostic.statusCode = statusCode;
         result.diagnostic.url = url;
         if (statusCode == 403) {
             result.diagnostic.errorType = NetworkErrorType::Forbidden;
         } else if (statusCode == 429) {
             result.diagnostic.errorType = NetworkErrorType::RateLimited;
             result.diagnostic.wasRateLimited = true;
+        } else if (statusCode == 404) {
+            result.diagnostic.errorType = NetworkErrorType::NotFound;
         }
+        m_getResponses.insert(url, result);
+    }
+
+    // 注册网络层确认的超时结果。
+    void addTimeoutResponse(const QString& url) {
+        NetworkResult result;
+        result.success = false;
+        result.error = QStringLiteral("Operation canceled");
+        result.diagnostic.url = url;
+        result.diagnostic.errorType = NetworkErrorType::Timeout;
         m_getResponses.insert(url, result);
     }
 
