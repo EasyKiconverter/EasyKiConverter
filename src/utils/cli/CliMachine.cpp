@@ -186,11 +186,17 @@ QJsonObject CliMachine::preflight(const CommandLineParser& parser, const QString
         error = QStringLiteral("未知的导出目标: %1").arg(parser.targetFormat());
     const QString libName = PathSecurity::sanitizeFilename(parser.libName());  ///< 安全库名称。
     QJsonArray paths;  ///< 可在预检阶段确定的库路径。
-    const auto checkPath = [&](const QString& type, const QString& extension) {
+    const auto checkPath = [&](const QString& type, const QString& extension, bool directory) {
         const QString path = QDir(output).filePath(libName + extension);  ///< 当前库文件或目录路径。
-        const bool exists = QFileInfo::exists(path);  ///< 目标库是否已经存在。
-        paths.append(QJsonObject{
-            {QStringLiteral("type"), type}, {QStringLiteral("path"), path}, {QStringLiteral("exists"), exists}});
+        const QFileInfo info(path);  ///< 目标库的文件系统状态。
+        const bool exists = info.exists();  ///< 目标库是否已经存在。
+        paths.append(
+            QJsonObject{{QStringLiteral("type"), type},
+                        {QStringLiteral("path"), path},
+                        {QStringLiteral("exists"), exists},
+                        {QStringLiteral("kind"), directory ? QStringLiteral("directory") : QStringLiteral("file")}});
+        if (error.isEmpty() && exists && (directory ? !info.isDir() : !info.isFile()))
+            error = QStringLiteral("目标库路径类型不匹配: %1").arg(path);
         if (error.isEmpty() && exists && !parser.overwriteExistingFiles() &&
             !capability.writeModes.contains(QStringLiteral("append")))
             error = QStringLiteral("目标库已存在且不支持追加: %1").arg(path);
@@ -198,15 +204,15 @@ QJsonObject CliMachine::preflight(const CommandLineParser& parser, const QString
     if (error.isEmpty() && parser.exportSymbol()) {
         const auto exporter = ExporterFactory::createSymbolExporter(capability.format);  ///< 符号导出器描述。
         if (exporter) {
-            checkPath(QStringLiteral("symbol"), exporter->libraryFileExtension());
+            checkPath(QStringLiteral("symbol"), exporter->libraryFileExtension(), exporter->isDirectoryOutput());
             if (error.isEmpty() && capability.format == TargetEdaFormat::Pads)
-                checkPath(QStringLiteral("symbol_companion"), QStringLiteral("_PADS.p"));
+                checkPath(QStringLiteral("symbol_companion"), QStringLiteral("_PADS.p"), false);
         }
     }
     if (error.isEmpty() && parser.exportFootprint() && capability.footprint) {
         const auto exporter = ExporterFactory::createFootprintExporter(capability.format);  ///< 封装导出器描述。
         if (exporter)
-            checkPath(QStringLiteral("footprint"), exporter->libraryFileExtension());
+            checkPath(QStringLiteral("footprint"), exporter->libraryFileExtension(), exporter->isDirectoryOutput());
     }
     if (!error.isEmpty())
         return CliMachine::error(version, QStringLiteral("preflight_failed"), error);

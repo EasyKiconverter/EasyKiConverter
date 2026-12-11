@@ -849,7 +849,38 @@ private slots:
     }
 
     /**
-     * @brief 验证能力查询和预检不会创建输出目录或配置。
+     * @brief 验证预检拒绝与预期库目录类型冲突的路径。
+     */
+    void preflightRejectsLibraryPathTypeConflicts() {
+        QTemporaryDir temp;  ///< 隔离测试目录。
+        QVERIFY(temp.isValid());
+        const QString output = temp.path() + QStringLiteral("/out");  ///< 已存在的导出目录。
+        QVERIFY(QDir().mkpath(output));
+        QFile wrongFootprint(output + QStringLiteral("/EasyKiConverter.pretty"));  ///< 与封装目录冲突的普通文件。
+        QVERIFY(wrongFootprint.open(QIODevice::WriteOnly));
+        wrongFootprint.close();
+        for (const QString& option : {QStringLiteral("--dry-run"), QStringLiteral("--no-overwrite")}) {
+            QProcess process;  ///< 只执行到预检的转换进程。
+            process.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE),
+                          {QStringLiteral("convert"),
+                           QStringLiteral("component"),
+                           QStringLiteral("-c"),
+                           QStringLiteral("C2994781"),
+                           QStringLiteral("-o"),
+                           output,
+                           QStringLiteral("--json"),
+                           option});
+            QVERIFY(process.waitForFinished(10000));
+            QCOMPARE(process.exitCode(), 2);
+            const QJsonObject result =
+                QJsonDocument::fromJson(process.readAllStandardOutput()).object();  ///< 预检错误。
+            QCOMPARE(result.value(QStringLiteral("reason_code")).toString(), QStringLiteral("preflight_failed"));
+            QVERIFY(!QFileInfo::exists(output + QStringLiteral("/EasyKiConverter.kicad_sym")));
+        }
+    }
+
+    /**
+     * @brief 验证机器预检不产生配置、缓存或导出文件。
      */
     void machinePreflightHasNoSideEffects() {
         QTemporaryDir temp;  ///< 隔离测试的目录。
