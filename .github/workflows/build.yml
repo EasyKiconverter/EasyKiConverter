@@ -24,6 +24,12 @@ on:
         type: choice
         options: [all, linux, windows, macos]
         default: all
+  workflow_call:
+    inputs:
+      platform:
+        description: Platform to build
+        type: string
+        default: all
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -31,7 +37,6 @@ concurrency:
 
 permissions:
   contents: read
-  checks: write
   packages: read
 
 env:
