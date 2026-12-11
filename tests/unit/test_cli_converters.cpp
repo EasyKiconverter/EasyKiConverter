@@ -219,6 +219,7 @@ private slots:
         const QList<QStringList> invalidOptions = {
             {QStringLiteral("--unknown")},
             {QStringLiteral("--target-format"), QStringLiteral("kicda")},
+            {QStringLiteral("--input"), QStringLiteral("ignored.csv")},
             {QStringLiteral("unexpected")},
             {QStringLiteral("--no-symbol"), QStringLiteral("--no-footprint")}};  ///< 无效参数组合。
         for (const QStringList& invalid : invalidOptions) {

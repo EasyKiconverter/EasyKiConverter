@@ -88,6 +88,20 @@ private:
  * @brief 验证目标格式和导出开关在开始导出前被检查。
  */
 void TestCommandLineParser::testExportSelectionAndTargetValidation() {
+    for (const QString& mode : {QStringLiteral("bom"), QStringLiteral("batch")}) {
+        QScopedPointer<CommandLineParser> parser(makeParser({QStringLiteral("easykiconverter"),
+                                                             QStringLiteral("convert"),
+                                                             mode,
+                                                             QStringLiteral("-i"),
+                                                             QStringLiteral("input.csv"),
+                                                             QStringLiteral("-c"),
+                                                             QStringLiteral("C2994781"),
+                                                             QStringLiteral("-o"),
+                                                             QStringLiteral("out")}));  ///< 输入方式不匹配的参数。
+        QVERIFY(parser->parse());
+        QVERIFY(!parser->validate());
+        QVERIFY(parser->validationError().contains(QStringLiteral("--component")));
+    }
     {
         QScopedPointer<CommandLineParser> parser(makeParser({"easykiconverter",
                                                              "convert",

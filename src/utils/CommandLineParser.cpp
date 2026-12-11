@@ -377,6 +377,11 @@ QString CommandLineParser::validationError() const {
     if (isCliMode()) {
         if (m_parser.positionalArguments().size() != 2)
             errors.append(QStringLiteral("转换命令包含多余的位置参数"));
+        if (m_cliMode == CliMode::ConvertComponent && m_parser.isSet(m_inputOption))
+            errors.append(QStringLiteral("单个元器件转换不支持 --input；请使用 --component"));
+        if ((m_cliMode == CliMode::ConvertBom || m_cliMode == CliMode::ConvertBatch) &&
+            m_parser.isSet(m_componentOption))
+            errors.append(QStringLiteral("BOM 和列表转换不支持 --component；请使用 --input"));
         bool validTimeout = false;  ///< 超时参数是否为可接受的整数。
         const int timeout = m_parser.value(m_timeoutOption).toInt(&validTimeout);  ///< 用户指定的总时限。
         if (!validTimeout || timeout < 0 || timeout > 2147483)
