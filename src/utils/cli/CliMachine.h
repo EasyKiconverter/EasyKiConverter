@@ -28,6 +28,13 @@ public:
     static QJsonObject preflight(const CommandLineParser& parser, const QString& version, QString& error);
 
     /**
+     * @brief 检查报告路径与输入、输出及覆盖策略是否冲突。
+     * @param parser 已解析的命令行参数。
+     * @return 错误说明；路径安全时为空。
+     */
+    static QString reportPathError(const CommandLineParser& parser);
+
+    /**
      * @brief 创建机器可读的错误结果。
      * @param version 程序版本。
      * @param code 稳定错误码。

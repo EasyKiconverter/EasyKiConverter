@@ -117,6 +117,43 @@ QString CliMachine::downloadReason(const QString& message, bool* retryable) {
 }
 
 /**
+ * @brief 检查报告路径，禁止与导出结果或输入文件冲突。
+ * @param parser 当前命令行参数。
+ * @return 路径不安全时的错误说明。
+ */
+QString CliMachine::reportPathError(const CommandLineParser& parser) {
+    QString error;  ///< 路径检查错误。
+    if (!parser.jsonReportPath().isEmpty()) {
+        const QString report = resolvedPath(parser.jsonReportPath());  ///< 报告目标的实际路径。
+        const QString target = resolvedPath(parser.outputDir());  ///< 导出目录的实际路径。
+#ifdef Q_OS_WIN
+        constexpr Qt::CaseSensitivity pathCase = Qt::CaseInsensitive;  ///< Windows 路径比较规则。
+#else
+        constexpr Qt::CaseSensitivity pathCase = Qt::CaseSensitive;  ///< 路径比较规则。
+#endif
+        const QString prefix = target.endsWith(QLatin1Char('/')) ? target : target + QLatin1Char('/');  ///< 目录前缀。
+        if (QFileInfo(parser.jsonReportPath()).isSymLink())
+            error = QStringLiteral("JSON 报告路径不能是符号链接: %1").arg(parser.jsonReportPath());
+        else if (report.compare(target, pathCase) == 0 || report.startsWith(prefix, pathCase))
+            error = QStringLiteral("JSON 报告不能位于导出目录内: %1").arg(report);
+        else if (!parser.inputFile().isEmpty() && report.compare(resolvedPath(parser.inputFile()), pathCase) == 0)
+            error = QStringLiteral("JSON 报告不能覆盖输入文件: %1").arg(report);
+        else if (!parser.overwriteExistingFiles() && QFileInfo::exists(report))
+            error = QStringLiteral("JSON 报告已存在且禁止覆盖: %1").arg(report);
+        else {
+            const QFileInfo reportInfo(parser.jsonReportPath());  ///< 报告目标的文件状态。
+            const QFileInfo reportParent(reportInfo.absolutePath());  ///< 报告文件的父目录。
+            if (reportInfo.exists() && !reportInfo.isFile())
+                error = QStringLiteral("JSON 报告路径不是普通文件: %1").arg(report);
+            else if (!reportParent.isDir() || !reportParent.isWritable())
+                error = QStringLiteral("JSON 报告父目录不存在或不可写: %1").arg(reportParent.absoluteFilePath());
+        }
+    }
+
+    return error;
+}
+
+/**
  * @brief 检查输入和目标路径而不创建配置、缓存或导出文件。
  * @param parser 已解析参数。
  * @param version 程序版本。
@@ -164,30 +201,8 @@ QJsonObject CliMachine::preflight(const CommandLineParser& parser, const QString
     if (error.isEmpty() && (!ancestor.isDir() || !ancestor.isWritable()))
         error = QStringLiteral("输出目录不可写: %1").arg(output);
 
-    if (error.isEmpty() && !parser.jsonReportPath().isEmpty()) {
-        const QString report = resolvedPath(parser.jsonReportPath());  ///< 报告目标的实际路径。
-        const QString target = resolvedPath(output);  ///< 导出目录的实际路径。
-#ifdef Q_OS_WIN
-        constexpr Qt::CaseSensitivity pathCase = Qt::CaseInsensitive;  ///< Windows 路径比较规则。
-#else
-        constexpr Qt::CaseSensitivity pathCase = Qt::CaseSensitive;  ///< 路径比较规则。
-#endif
-        const QString prefix = target.endsWith(QLatin1Char('/')) ? target : target + QLatin1Char('/');  ///< 目录前缀。
-        if (report.compare(target, pathCase) == 0 || report.startsWith(prefix, pathCase))
-            error = QStringLiteral("JSON 报告不能位于导出目录内: %1").arg(report);
-        else if (!parser.inputFile().isEmpty() && report.compare(resolvedPath(parser.inputFile()), pathCase) == 0)
-            error = QStringLiteral("JSON 报告不能覆盖输入文件: %1").arg(report);
-        else if (!parser.overwriteExistingFiles() && QFileInfo::exists(report))
-            error = QStringLiteral("JSON 报告已存在且禁止覆盖: %1").arg(report);
-        else {
-            const QFileInfo reportInfo(parser.jsonReportPath());  ///< 报告目标的文件状态。
-            const QFileInfo reportParent(reportInfo.absolutePath());  ///< 报告文件的父目录。
-            if (reportInfo.exists() && !reportInfo.isFile())
-                error = QStringLiteral("JSON 报告路径不是普通文件: %1").arg(report);
-            else if (!reportParent.isDir() || !reportParent.isWritable())
-                error = QStringLiteral("JSON 报告父目录不存在或不可写: %1").arg(reportParent.absoluteFilePath());
-        }
-    }
+    if (error.isEmpty())
+        error = reportPathError(parser);
 
     TargetCapability capability;  ///< 所选目标的能力定义。
     if (!findTargetCapability(parser.targetFormat(), &capability) && error.isEmpty())

@@ -267,12 +267,12 @@ bool BaseConverter::runExport(const QStringList& componentIds) {
                                 QJsonObject{{QStringLiteral("status"), QStringLiteral("success")},
                                             {QStringLiteral("path"), context()->parser().jsonReportPath()}});
             const QByteArray data = QJsonDocument(m_jsonResult).toJson();  ///< 序列化后的报告内容。
-            QString reportError;  ///< 报告写入错误。
-            if (context()->parser().overwriteExistingFiles()) {
+            QString reportError = CliMachine::reportPathError(context()->parser());  ///< 写入前重新检查报告路径。
+            if (reportError.isEmpty() && context()->parser().overwriteExistingFiles()) {
                 QSaveFile file(context()->parser().jsonReportPath());  ///< 原子替换的报告文件。
                 if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit())
                     reportError = file.errorString();
-            } else {
+            } else if (reportError.isEmpty()) {
                 QFile file(context()->parser().jsonReportPath());  ///< 仅在文件不存在时创建报告。
                 if (!file.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
                     reportError = file.errorString();

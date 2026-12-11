@@ -220,6 +220,6 @@ JSON exit codes: 0 success (including allowed skips), 2 invalid arguments or pre
 
 Partial failure means a failure occurred while at least one output was generated or reused. Even a single component counted in `failed_count` due to a missing required output can therefore return 3.
 
-The report target must be a regular file with an existing writable parent directory. The filesystem can still change after preflight: if writing the report fails, JSON has `status: report_failed` and exit code 5; `export_status` preserves the export outcome, `report` contains the report error, and component results and counts remain unchanged. Cancellation and timeout still return 130 and 124 respectively.
+The report path must not be a symbolic link; an existing target must be a regular file and its parent directory must exist and be writable. The filesystem can still change after preflight: if writing the report fails, JSON has `status: report_failed` and exit code 5; `export_status` preserves the export outcome, `report` contains the report error, and component results and counts remain unchanged. Cancellation and timeout still return 130 and 124 respectively.
 
 Each output's `diagnostics` array contains non-fatal component diagnostics. The top-level `stage_diagnostics` object records diagnostics by export type. Successful exports can also have warnings.

@@ -533,6 +533,51 @@ private slots:
 
 #ifdef Q_OS_LINUX
     /**
+     * @brief 验证悬空报告链接不能指向尚未生成的库。
+     */
+    void danglingReportLinkCannotOverwriteSymbolLibrary() {
+        QTemporaryDir temp;  ///< 隔离缓存和导出目录。
+        QVERIFY(temp.isValid());
+        const QString cache = temp.path() + QStringLiteral("/cache/C2994781");  ///< 真实器件缓存目录。
+        QVERIFY(QDir().mkpath(cache));
+        QVERIFY(QFile::copy(Test::TestPaths::fixturePath(QStringLiteral("easyeda/c2994781_api.json")),
+                            cache + QStringLiteral("/cad_data.json")));
+        QVERIFY(QFile::copy(Test::TestPaths::fixturePath(QStringLiteral("easyeda/c2994781_cache.json")),
+                            cache + QStringLiteral("/component.json")));
+        const QString report = temp.path() + QStringLiteral("/report.json");  ///< 指向未生成库的悬空链接。
+        QCOMPARE(::symlink("out/EasyKiConverter.kicad_sym", QFile::encodeName(report).constData()), 0);
+        for (bool dryRun : {false, true}) {
+            QProcessEnvironment env = QProcessEnvironment::systemEnvironment();  ///< 子进程隔离环境。
+            env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+            env.insert(QStringLiteral("XDG_CONFIG_HOME"), temp.path() + QStringLiteral("/config"));
+            env.insert(QStringLiteral("XDG_DATA_HOME"), temp.path() + QStringLiteral("/data"));
+            QStringList args = {QStringLiteral("convert"),
+                                QStringLiteral("component"),
+                                QStringLiteral("-c"),
+                                QStringLiteral("C2994781"),
+                                QStringLiteral("-o"),
+                                temp.path() + QStringLiteral("/out"),
+                                QStringLiteral("--cache-dir"),
+                                temp.path() + QStringLiteral("/cache"),
+                                QStringLiteral("--offline"),
+                                QStringLiteral("--json"),
+                                QStringLiteral("--json-report"),
+                                report};  ///< 离线导出参数。
+            if (dryRun)
+                args.append(QStringLiteral("--dry-run"));
+            QProcess process;  ///< 预期被预检拒绝的导出进程。
+            process.setProcessEnvironment(env);
+            process.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE), args);
+            QVERIFY(process.waitForFinished(10000));
+            QCOMPARE(process.exitCode(), 2);
+            const QJsonObject result =
+                QJsonDocument::fromJson(process.readAllStandardOutput()).object();  ///< 预检结果。
+            QCOMPARE(result.value(QStringLiteral("reason_code")).toString(), QStringLiteral("preflight_failed"));
+            QVERIFY(!QFileInfo::exists(temp.path() + QStringLiteral("/out")));
+        }
+    }
+
+    /**
      * @brief 验证报告写入时发生竞争仍保留原始导出状态。
      */
     void reportWriteRacePreservesCancelledExportStatus() {
