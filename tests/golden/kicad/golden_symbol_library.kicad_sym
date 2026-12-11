@@ -1,4 +1,3 @@
-; (generator_version "3.1.8")
 (kicad_symbol_lib
   (version 20211014)
   (generator EasyKiConverter)
@@ -9,42 +8,42 @@
       "Reference"
       "U"
       (id 0)
-      (at 0.00 1.27 0)
+      (at 0.00 -5.08 0)
       (effects (font (size 1.27 1.27) (thickness 0) ) )
     )
     (property
       "Value"
       "GOLDEN_SYMBOL"
       (id 1)
-      (at 0.00 -1.27 0)
+      (at 0.00 -7.62 0)
       (effects (font (size 1.27 1.27) (thickness 0) ) )
     )
     (property
       "Footprint"
       "GoldenLib:GOLDEN_FOOTPRINT"
       (id 2)
-      (at 0.00 -5.08 0)
+      (at 0.00 -10.16 0)
       (effects (font (size 1.27 1.27) (thickness 0) ) hide)
     )
     (property
       "Datasheet"
       ""
       (id 3)
-      (at 0.00 -7.62 0)
+      (at 0.00 -12.70 0)
       (effects (font (size 1.27 1.27) (thickness 0) ) hide)
     )
     (property
       "Description"
       ""
       (id 4)
-      (at 0.00 -10.16 0)
+      (at 0.00 -15.24 0)
       (effects (font (size 1.27 1.27) (thickness 0) ) hide)
     )
     (property
       "LCSC Part"
       "C12345"
       (id 5)
-      (at 0.00 -12.70 0)
+      (at 0.00 -17.78 0)
       (effects (font (size 1.27 1.27) (thickness 0) ) hide)
     )
   )

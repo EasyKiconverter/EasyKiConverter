@@ -8,42 +8,42 @@
       "Reference"
       "C"
       (id 0)
-      (at 0.00 1.27 0)
+      (at 0.00 -11.18 0)
       (effects (font (size 1.27 1.27) (thickness 0) ) )
     )
     (property
       "Value"
       "CAPACITOR_0402"
       (id 1)
-      (at 0.00 -1.27 0)
+      (at 0.00 -13.72 0)
       (effects (font (size 1.27 1.27) (thickness 0) ) )
     )
     (property
       "Footprint"
       "MultiLib:0402_C"
       (id 2)
-      (at 0.00 -7.62 0)
+      (at 0.00 -16.26 0)
       (effects (font (size 1.27 1.27) (thickness 0) ) hide)
     )
     (property
       "Datasheet"
       ""
       (id 3)
-      (at 0.00 -10.16 0)
+      (at 0.00 -18.80 0)
       (effects (font (size 1.27 1.27) (thickness 0) ) hide)
     )
     (property
       "Description"
       ""
       (id 4)
-      (at 0.00 -12.70 0)
+      (at 0.00 -21.34 0)
       (effects (font (size 1.27 1.27) (thickness 0) ) hide)
     )
     (property
       "LCSC Part"
       "C23186"
       (id 5)
-      (at 0.00 -15.24 0)
+      (at 0.00 -23.88 0)
       (effects (font (size 1.27 1.27) (thickness 0) ) hide)
     )
     (polyline
@@ -76,42 +76,42 @@
       "Reference"
       "L"
       (id 0)
-      (at 0.00 1.27 0)
+      (at 0.00 -5.08 0)
       (effects (font (size 1.27 1.27) (thickness 0) ) )
     )
     (property
       "Value"
       "INDUCTOR_0603"
       (id 1)
-      (at 0.00 -1.27 0)
+      (at 0.00 -7.62 0)
       (effects (font (size 1.27 1.27) (thickness 0) ) )
     )
     (property
       "Footprint"
       "MultiLib:0603_L"
       (id 2)
-      (at 0.00 -5.08 0)
+      (at 0.00 -10.16 0)
       (effects (font (size 1.27 1.27) (thickness 0) ) hide)
     )
     (property
       "Datasheet"
       ""
       (id 3)
-      (at 0.00 -7.62 0)
+      (at 0.00 -12.70 0)
       (effects (font (size 1.27 1.27) (thickness 0) ) hide)
     )
     (property
       "Description"
       ""
       (id 4)
-      (at 0.00 -10.16 0)
+      (at 0.00 -15.24 0)
       (effects (font (size 1.27 1.27) (thickness 0) ) hide)
     )
     (property
       "LCSC Part"
       "C34567"
       (id 5)
-      (at 0.00 -12.70 0)
+      (at 0.00 -17.78 0)
       (effects (font (size 1.27 1.27) (thickness 0) ) hide)
     )
     (arc
