@@ -36,6 +36,15 @@
 
 using namespace EasyKiConverter;
 
+/**
+ * @brief 在真实临时目录下生成测试目录模板，避开系统路径中的符号链接。
+ * @return 临时目录模板路径。
+ */
+static QString canonicalTempTemplate() {
+    const QString root = QFileInfo(QDir::tempPath()).canonicalFilePath();  ///< 临时目录的实际路径。
+    return QDir(root).filePath(QStringLiteral("easyki-cli-test-XXXXXX"));
+}
+
 class TestCliConverters : public QObject {
     Q_OBJECT
 
@@ -74,7 +83,7 @@ private slots:
      * @brief 验证 Altium 嵌入真实 STEP 模型后报告已提交的封装库路径。
      */
     void altiumEmbeddedModelReportsContainer() {
-        QTemporaryDir temp;  ///< 隔离缓存和输出的目录。
+        QTemporaryDir temp(canonicalTempTemplate());  ///< 隔离缓存和输出的目录。
         QVERIFY(temp.isValid());
         const QString cache = temp.path() + QStringLiteral("/cache");  ///< 缓存根目录。
         const QString componentDir = cache + QStringLiteral("/C25804");  ///< 真实器件缓存目录。
@@ -157,7 +166,7 @@ private slots:
      * @brief 验证 PADS 符号结果包含主库和伴随文件的实际路径。
      */
     void padsSymbolResultIncludesCompanion() {
-        QTemporaryDir temp;  ///< 隔离输入和导出文件的目录。
+        QTemporaryDir temp(canonicalTempTemplate());  ///< 隔离输入和导出文件的目录。
         QVERIFY(temp.isValid());
         const QString cache = temp.path() + QStringLiteral("/cache/C2040");  ///< 真实元件缓存目录。
         QVERIFY(QDir().mkpath(cache));
@@ -214,7 +223,7 @@ private slots:
      * @brief 验证 PADS 孤立伴随文件在预检时阻止不覆盖模式。
      */
     void padsPreflightRejectsExistingCompanion() {
-        QTemporaryDir temp;  ///< 隔离配置、缓存和输出的目录。
+        QTemporaryDir temp(canonicalTempTemplate());  ///< 隔离配置、缓存和输出的目录。
         QVERIFY(temp.isValid());
         const QString output = temp.path() + QStringLiteral("/out");  ///< 已有伴随文件的输出目录。
         QVERIFY(QDir().mkpath(output));
@@ -306,7 +315,7 @@ private slots:
      * @brief 验证报告不会覆盖导出产物、输入或禁止覆盖的已有文件。
      */
     void jsonReportCannotOverwriteOutputsOrInputs() {
-        QTemporaryDir temp;  ///< 隔离测试路径。
+        QTemporaryDir temp(canonicalTempTemplate());  ///< 隔离测试路径。
         QVERIFY(temp.isValid());
         const QString input = temp.path() + QStringLiteral("/input.txt");  ///< 已存在的输入文件。
         QFile inputFile(input);  ///< 用于创建输入文件。
@@ -349,7 +358,7 @@ private slots:
      * @brief 验证无效报告路径在预检阶段被拒绝。
      */
     void unwritableJsonReportFailsConsistently() {
-        QTemporaryDir temp;  ///< 隔离缓存与输出的目录。
+        QTemporaryDir temp(canonicalTempTemplate());  ///< 隔离缓存与输出的目录。
         QVERIFY(temp.isValid());
         const QString cache = temp.path() + QStringLiteral("/cache/C2994781");  ///< 真实样本的缓存目录。
         QVERIFY(QDir().mkpath(cache));
@@ -399,7 +408,7 @@ private slots:
      * @brief 验证无效参数返回机器可读错误且不会创建输出目录。
      */
     void invalidJsonArgumentsHaveNoSideEffects() {
-        QTemporaryDir temp;  ///< 隔离配置与输出的目录。
+        QTemporaryDir temp(canonicalTempTemplate());  ///< 隔离配置与输出的目录。
         QVERIFY(temp.isValid());
         QProcessEnvironment env = QProcessEnvironment::systemEnvironment();  ///< 子进程环境。
         env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
@@ -488,7 +497,7 @@ private slots:
      * @brief 验证实际导出时标准输出和错误流可以分别重定向到文件。
      */
     void conversionRedirectsStandardStreams() {
-        QTemporaryDir temp;  ///< 隔离缓存、配置及输出文件的目录。
+        QTemporaryDir temp(canonicalTempTemplate());  ///< 隔离缓存、配置及输出文件的目录。
         QVERIFY(temp.isValid());
         const QString cache = temp.path() + QStringLiteral("/cache");  ///< 本次导出使用的缓存目录。
         const QString componentDir = cache + QStringLiteral("/C2994781");  ///< 真实器件缓存目录。
@@ -541,7 +550,7 @@ private slots:
      * @brief 验证悬空报告链接不能指向尚未生成的库。
      */
     void danglingReportLinkCannotOverwriteSymbolLibrary() {
-        QTemporaryDir temp;  ///< 隔离缓存和导出目录。
+        QTemporaryDir temp(canonicalTempTemplate());  ///< 隔离缓存和导出目录。
         QVERIFY(temp.isValid());
         const QString cache = temp.path() + QStringLiteral("/cache/C2994781");  ///< 真实器件缓存目录。
         QVERIFY(QDir().mkpath(cache));
@@ -586,7 +595,7 @@ private slots:
      * @brief 验证报告写入时发生竞争仍保留原始导出状态。
      */
     void reportWriteRacePreservesCancelledExportStatus() {
-        QTemporaryDir temp;  ///< 隔离报告与导出目录。
+        QTemporaryDir temp(canonicalTempTemplate());  ///< 隔离报告与导出目录。
         QVERIFY(temp.isValid());
         QTcpServer server;  ///< 用于挂起元器件请求的本地服务。
         QVERIFY(server.listen(QHostAddress::LocalHost, 0));
@@ -634,7 +643,7 @@ private slots:
      */
     void pendingRequestStopsOnTimeoutAndInterrupt() {
         for (bool timeout : {true, false}) {
-            QTemporaryDir temp;  ///< 隔离配置和输出的目录。
+            QTemporaryDir temp(canonicalTempTemplate());  ///< 隔离配置和输出的目录。
             QVERIFY(temp.isValid());
             QTcpServer server;  ///< 接受连接但不返回响应的本机服务。
             QVERIFY(server.listen(QHostAddress::LocalHost, 0));
@@ -713,7 +722,7 @@ private slots:
      * @brief 验证相同真实 BOM 的单件、列表和 BOM 模式返回一致的产物状态。
      */
     void offlineInputModesAgree() {
-        QTemporaryDir temp;  ///< 隔离缓存、输入与输出的目录。
+        QTemporaryDir temp(canonicalTempTemplate());  ///< 隔离缓存、输入与输出的目录。
         QVERIFY(temp.isValid());
         const QString cache = temp.path() + QStringLiteral("/cache");  ///< 离线缓存根目录。
         const QString componentDir = cache + QStringLiteral("/C2994781");  ///< 真实样本缓存目录。
@@ -775,7 +784,7 @@ private slots:
      * @brief 验证真实数据手册的离线导出和已有文件复用。
      */
     void offlineDatasheetPreservesExistingFile() {
-        QTemporaryDir temp;  ///< 隔离缓存与输出的目录。
+        QTemporaryDir temp(canonicalTempTemplate());  ///< 隔离缓存与输出的目录。
         QVERIFY(temp.isValid());
         const QString cache = temp.path() + QStringLiteral("/cache");  ///< 缓存根目录。
         const QString componentDir = cache + QStringLiteral("/C2994781");  ///< 真实样本缓存目录。
@@ -838,7 +847,7 @@ private slots:
      * @brief 验证真实缓存预览图的路径、部分复用与不覆盖行为。
      */
     void offlinePreviewsPreserveExistingFiles() {
-        QTemporaryDir temp;  ///< 隔离导出和缓存的目录。
+        QTemporaryDir temp(canonicalTempTemplate());  ///< 隔离导出和缓存的目录。
         QVERIFY(temp.isValid());
         const QString cache = temp.path() + QStringLiteral("/cache");  ///< 测试缓存根目录。
         const QString componentDir = cache + QStringLiteral("/C2994781");  ///< 样本元器件缓存目录。
@@ -954,7 +963,7 @@ private slots:
      * @brief 验证预检拒绝与预期库目录类型冲突的路径。
      */
     void preflightRejectsLibraryPathTypeConflicts() {
-        QTemporaryDir temp;  ///< 隔离测试目录。
+        QTemporaryDir temp(canonicalTempTemplate());  ///< 隔离测试目录。
         QVERIFY(temp.isValid());
         const QString output = temp.path() + QStringLiteral("/out");  ///< 已存在的导出目录。
         QVERIFY(QDir().mkpath(output));
@@ -985,7 +994,7 @@ private slots:
      * @brief 验证成功导出仍保留器件级和阶段级的非致命诊断。
      */
     void successfulExportReportsItemAndStageDiagnostics() {
-        QTemporaryDir temp;  ///< 隔离导出和缓存的目录。
+        QTemporaryDir temp(canonicalTempTemplate());  ///< 隔离导出和缓存的目录。
         QVERIFY(temp.isValid());
         const QString cache = temp.path() + QStringLiteral("/cache/C2040");  ///< 真实器件缓存目录。
         QVERIFY(QDir().mkpath(cache));
@@ -1034,7 +1043,7 @@ private slots:
      * @brief 验证机器预检不产生配置、缓存或导出文件。
      */
     void machinePreflightHasNoSideEffects() {
-        QTemporaryDir temp;  ///< 隔离测试的目录。
+        QTemporaryDir temp(canonicalTempTemplate());  ///< 隔离测试的目录。
         QVERIFY(temp.isValid());
         QProcessEnvironment env = QProcessEnvironment::systemEnvironment();  ///< 子进程环境。
         env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
@@ -1072,7 +1081,7 @@ private slots:
      * @brief 验证真实无模型样本离线导出及必需模型的失败结果。
      */
     void offlineMissingModelResult() {
-        QTemporaryDir temp;  ///< 隔离缓存与输出的目录。
+        QTemporaryDir temp(canonicalTempTemplate());  ///< 隔离缓存与输出的目录。
         QVERIFY(temp.isValid());
         const QString cache = temp.path() + QStringLiteral("/cache");  ///< 缓存根目录。
         QVERIFY(QDir().mkpath(cache + QStringLiteral("/C2994781")));
@@ -1129,7 +1138,7 @@ private slots:
      * @brief 验证单个器件缺少必需模型但成功导出符号时返回部分失败。
      */
     void singleComponentWithMissingRequiredModelIsPartial() {
-        QTemporaryDir temp;  ///< 隔离缓存与导出目录。
+        QTemporaryDir temp(canonicalTempTemplate());  ///< 隔离缓存与导出目录。
         QVERIFY(temp.isValid());
         const QString cache = temp.path() + QStringLiteral("/cache/C2994781");  ///< 真实器件缓存。
         QVERIFY(QDir().mkpath(cache));
@@ -1178,7 +1187,7 @@ private slots:
      * @brief 验证真实 BOM 的离线部分成功及不存在缓存时的失败分类。
      */
     void offlineBomReportsPartialResult() {
-        QTemporaryDir temp;  ///< 隔离缓存与输出的目录。
+        QTemporaryDir temp(canonicalTempTemplate());  ///< 隔离缓存与输出的目录。
         QVERIFY(temp.isValid());
         const QString cache = temp.path() + QStringLiteral("/cache");  ///< 缓存根目录。
         QVERIFY(QDir().mkpath(cache + QStringLiteral("/C2994781")));
