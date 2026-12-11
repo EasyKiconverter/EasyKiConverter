@@ -551,6 +551,19 @@ int main(int argc, char* argv[]) {
         }
 
         if (capabilitiesRequested) {
+            if (cmdParser.positionalArguments().size() != 1) {
+                const QString error = QStringLiteral("能力查询不接受额外的位置参数");  ///< 无效命令诊断。
+                if (rawJson)
+                    QTextStream(stdout) << QJsonDocument(
+                                               EasyKiConverter::CliMachine::error(app.applicationVersion(),
+                                                                                  QStringLiteral("invalid_arguments"),
+                                                                                  error))
+                                               .toJson(QJsonDocument::Compact)
+                                        << Qt::endl;
+                else
+                    QTextStream(stderr) << error << Qt::endl;
+                return rawJson ? 2 : 1;
+            }
             QTextStream(stdout) << QJsonDocument(EasyKiConverter::CliMachine::capabilities(app.applicationVersion()))
                                        .toJson(QJsonDocument::Compact)
                                 << Qt::endl;

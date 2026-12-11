@@ -150,31 +150,19 @@ bool CommandLineParser::parse() {
     bool result = m_parser.parse(args);
 
     if (result) {
-        // 检测 CLI 子命令
-        // 使用 args 而非 QCoreApplication::arguments() 保证可靠性
-
-        // 检查是否包含 "convert" 命令
-        for (int i = 1; i < args.size(); ++i) {
-            // 获取当前命令行参数的小写形式。
-            QString arg = args[i].toLower();
-            if (arg == "convert") {
-                m_hasConvertCommand = true;
-                // 检查下一个参数
-                if (i + 1 < args.size()) {
-                    // 获取 convert 命令后的子命令。
-                    QString subcommand = args[i + 1].toLower();
-                    if (subcommand == "bom") {
-                        m_hasBomSubcommand = true;
-                        m_cliMode = CliMode::ConvertBom;
-                    } else if (subcommand == "component") {
-                        m_hasComponentSubcommand = true;
-                        m_cliMode = CliMode::ConvertComponent;
-                    } else if (subcommand == "batch") {
-                        m_hasBatchSubcommand = true;
-                        m_cliMode = CliMode::ConvertBatch;
-                    }
-                }
-                break;
+        const QStringList positional = m_parser.positionalArguments();  ///< 不包含选项值的位置参数。
+        if (positional.value(0).compare(QStringLiteral("convert"), Qt::CaseInsensitive) == 0) {
+            m_hasConvertCommand = true;
+            const QString subcommand = positional.value(1).toLower();  ///< 转换输入方式。
+            if (subcommand == QStringLiteral("bom")) {
+                m_hasBomSubcommand = true;
+                m_cliMode = CliMode::ConvertBom;
+            } else if (subcommand == QStringLiteral("component")) {
+                m_hasComponentSubcommand = true;
+                m_cliMode = CliMode::ConvertComponent;
+            } else if (subcommand == QStringLiteral("batch")) {
+                m_hasBatchSubcommand = true;
+                m_cliMode = CliMode::ConvertBatch;
             }
         }
     }
@@ -387,6 +375,8 @@ QString CommandLineParser::validationError() const {
 
     // CLI 模式验证错误
     if (isCliMode()) {
+        if (m_parser.positionalArguments().size() != 2)
+            errors.append(QStringLiteral("转换命令包含多余的位置参数"));
         bool validTimeout = false;  ///< 超时参数是否为可接受的整数。
         const int timeout = m_parser.value(m_timeoutOption).toInt(&validTimeout);  ///< 用户指定的总时限。
         if (!validTimeout || timeout < 0 || timeout > 2147483)
