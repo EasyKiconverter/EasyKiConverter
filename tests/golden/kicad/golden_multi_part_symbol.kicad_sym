@@ -8,42 +8,42 @@
       "Reference"
       "U"
       (id 0)
-      (at 0.00 0.64 0)
+      (at 0.00 -10.16 0)
       (effects (font (size 1.27 1.27) (thickness 0) ) )
     )
     (property
       "Value"
       "MULTI_PART_LOGIC"
       (id 1)
-      (at 0.00 -1.91 0)
+      (at 0.00 -12.70 0)
       (effects (font (size 1.27 1.27) (thickness 0) ) )
     )
     (property
       "Footprint"
       "MultiPartLib:SOIC-8"
       (id 2)
-      (at 0.00 -6.35 0)
+      (at 0.00 -18.52 0)
       (effects (font (size 1.27 1.27) (thickness 0) ) hide)
     )
     (property
       "Datasheet"
       ""
       (id 3)
-      (at 0.00 -8.89 0)
+      (at 0.00 -21.06 0)
       (effects (font (size 1.27 1.27) (thickness 0) ) hide)
     )
     (property
       "Description"
       ""
       (id 4)
-      (at 0.00 -11.43 0)
+      (at 0.00 -23.60 0)
       (effects (font (size 1.27 1.27) (thickness 0) ) hide)
     )
     (property
       "LCSC Part"
       "C424242"
       (id 5)
-      (at 0.00 -13.97 0)
+      (at 0.00 -26.14 0)
       (effects (font (size 1.27 1.27) (thickness 0) ) hide)
     )
     (symbol "MULTI_PART_LOGIC_1_1"
@@ -54,7 +54,7 @@
     )
     (text
       "A"
-      (at 1.27 -1.27 0)
+      (at 0.00 -15.49 0)
       (effects (font (size 1.76 1.76) (thickness 0.1) normal) )
     )
     (pin input inverted

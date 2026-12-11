@@ -437,10 +437,10 @@ QString ExporterSymbol::generateSymbolContent(const IR::SymbolComponentIR& symbo
         };
         for (const auto& pin : pins) {
             includeOriginPoint(pin.position.x(), pin.position.y());
-            const double dx = pin.direction == IR::PinDirection::Right ? pin.length  // 引脚方向投影到 X 轴的长度。
+            const double dx = pin.direction == IR::PinDirection::Right  ? pin.length  // 引脚方向投影到 X 轴的长度。
                               : pin.direction == IR::PinDirection::Left ? -pin.length
                                                                         : 0.0;
-            const double dy = pin.direction == IR::PinDirection::Up ? pin.length  // 引脚方向投影到 Y 轴的长度。
+            const double dy = pin.direction == IR::PinDirection::Up     ? pin.length  // 引脚方向投影到 Y 轴的长度。
                               : pin.direction == IR::PinDirection::Down ? -pin.length
                                                                         : 0.0;
             includeOriginPoint(pin.position.x() + dx, pin.position.y() + dy);
@@ -571,9 +571,12 @@ QString ExporterSymbol::generateSymbolContent(const IR::SymbolComponentIR& symbo
     }
 
     // 隐藏字段必须位于所有单元的引脚和图形下方。
-    auto includeBottom = [&](double y) { yLow = qMin(yLow, y - originY); };
-    for (const auto& pin : pins)
+    auto includeBottom = [&](double y) { yLow = qMin(yLow, y - (symbol.isMultiPart() ? 0.0 : originY)); };
+    for (const auto& pin : pins) {
         includeBottom(pin.position.y());
+        if (pin.direction == IR::PinDirection::Down)
+            includeBottom(pin.position.y() - pin.length);
+    }
     for (const auto& rect : symbol.rectangles) {
         includeBottom(rect.y0);
         includeBottom(rect.y1);
@@ -602,19 +605,30 @@ QString ExporterSymbol::generateSymbolContent(const IR::SymbolComponentIR& symbo
      * @details 所有字段共用同一水平锚点，按可见字段在上、隐藏字段在下的顺序垂直排列。
      */
     constexpr double propertySpacing = 2.54;  // 100mil
-    const double symbolCenterY = (yHigh + yLow) / 2.0;  // 符号主体中心 Y 坐标。
-    const double visibleTopY = symbolCenterY + propertySpacing / 2.0;  // 可见属性顶部 Y 坐标。
-    double hiddenFieldY = yLow - propertySpacing;  // 隐藏属性的起始 Y 坐标。
+    const double visibleTopY = yLow - propertySpacing;  // 第一个可见属性位于图形和引脚下方。
     double fontSize = 1.27;  // KiCad 属性文字字号，单位为毫米。
 
     /**
      * @brief 计算 Value 属性锚点
-     * @details Value 使用主体中心，不复用 EasyEDA 文本的自由坐标和旋转。
+     * @details Value 紧随参考标号，不复用 EasyEDA 文本的自由坐标和旋转。
      */
     // 原点已经是完整几何包围盒中心，属性统一使用局部中心 X=0。
     double valueX = 0.0;  // 属性值文本 X 坐标。
-    double valueY = symbolCenterY - propertySpacing / 2.0;  // 属性值文本 Y 坐标。
+    double valueY = visibleTopY - propertySpacing;  // 属性值文本 Y 坐标。
     double valueRotation = 0.0;  // 属性值文本旋转角度。
+    double nextTextY = valueY - propertySpacing;  // 下一个可见文本的排列位置。
+    IR::SymbolComponentIR drawingSymbol = symbol;  // 布局文本时保留原始图形和引脚。
+    for (IR::SymbolTextIR& text : drawingSymbol.texts) {
+        if (!text.visible)
+            continue;
+        const double textSize = text.fontSizeMm > 0.0 ? text.fontSizeMm : fontSize;  // 当前文本字号。
+        nextTextY -= qMax(0.0, (textSize - fontSize) / 2.0);
+        text.position = QPointF(valueX + (symbol.isMultiPart() ? 0.0 : originX),
+                                nextTextY + (symbol.isMultiPart() ? 0.0 : originY));
+        text.rotation = 0.0;
+        nextTextY -= qMax(propertySpacing, textSize + 1.27);
+    }
+    double hiddenFieldY = nextTextY;  // 所有可见文本之后的第一个隐藏字段位置。
 
     // 辅助函数：转义属性值
     auto escapePropertyValue = [](const QString& value) -> QString {
@@ -625,7 +639,7 @@ QString ExporterSymbol::generateSymbolContent(const IR::SymbolComponentIR& symbo
         return escaped.trimmed();
     };
 
-    // Reference 属性（主体中心上方）
+    // Reference 属性位于主体下方的第一行。
     QString refPrefix = symbol.designatorPrefix;  // 符号参考标号前缀。
     refPrefix.replace("?", "");
     content += QString("    (property\n");
@@ -638,7 +652,7 @@ QString ExporterSymbol::generateSymbolContent(const IR::SymbolComponentIR& symbo
                    .arg(fontSize, 0, 'f', 2);
     content += "    )\n";
 
-    // Value 属性：位于主体中心并保持水平可读。
+    // Value 属性紧随 Reference 并保持水平可读。
     content += QString("    (property\n");
     content += QString("      \"Value\"\n");
     content += QString("      \"%1\"\n").arg(escapePropertyValue(symbol.name));
@@ -676,7 +690,7 @@ QString ExporterSymbol::generateSymbolContent(const IR::SymbolComponentIR& symbo
     content += QString("      (effects (font (size %1 %1) (thickness 0) ) hide)\n    )\n").arg(fontSize, 0, 'f', 2);
     hiddenFieldY -= propertySpacing;
 
-    const double descriptionY = hiddenFieldY;  // 原生描述字段和兼容元数据的共同位置。
+    const double descriptionY = hiddenFieldY;  // 原生描述字段的位置。
     const QString symbolDescription = symbol.description.trimmed();  // 去除首尾空白的符号描述。
     const bool modernDescription = m_detectedVersion.toInt() >= 20220914;  // 目标库是否支持原生描述字段。
     content += QString("    (property\n      \"Description\"\n      \"%1\"\n      (id 4)\n")
@@ -700,13 +714,14 @@ QString ExporterSymbol::generateSymbolContent(const IR::SymbolComponentIR& symbo
         content += "    )\n";
     }
 
-    // ki_description 属性（隐藏，同一高度）
+    // 旧版本兼容描述使用独立行，避免与原生描述字段重叠。
     if (!modernDescription && !symbolDescription.isEmpty()) {
         content += QString("    (property\n");
         content += QString("      \"ki_description\"\n");
         content += QString("      \"%1\"\n").arg(escapePropertyValue(symbolDescription));
         content += "      (id 6)\n";
-        content += QString("      (at %1 %2 0)\n").arg(valueX, 0, 'f', 2).arg(descriptionY, 0, 'f', 2);
+        content += QString("      (at %1 %2 0)\n").arg(valueX, 0, 'f', 2).arg(hiddenFieldY, 0, 'f', 2);
+        hiddenFieldY -= propertySpacing;
         content += QString("      (effects (font (size %1 %2) (thickness 0) ) hide)\n")
                        .arg(fontSize, 0, 'f', 2)
                        .arg(fontSize, 0, 'f', 2);
@@ -714,14 +729,15 @@ QString ExporterSymbol::generateSymbolContent(const IR::SymbolComponentIR& symbo
     }
 
     // 隐藏图形文本与属性使用同一纵向队列，保留各自的部件归属。
-    IR::SymbolComponentIR drawingSymbol = symbol;  // 用于调整文本位置的符号副本。
     for (IR::SymbolTextIR& text : drawingSymbol.texts) {
         if (text.visible)
             continue;
+        const double textSize = text.fontSizeMm > 0.0 ? text.fontSizeMm : fontSize;  // 当前文本字号。
+        hiddenFieldY -= qMax(0.0, (textSize - fontSize) / 2.0);
         text.position = QPointF(valueX + (symbol.isMultiPart() ? 0.0 : originX),
                                 hiddenFieldY + (symbol.isMultiPart() ? 0.0 : originY));
         text.rotation = 0.0;
-        hiddenFieldY -= qMax(propertySpacing, text.fontSizeMm + 1.27);
+        hiddenFieldY -= qMax(propertySpacing, textSize + 1.27);
     }
 
     // 检查是否为多部分符号
@@ -765,40 +781,6 @@ QString ExporterSymbol::generateSymbolContent(const IR::SymbolComponentIR& symbo
     } else {
         // 单部分符号：直接在主符号中包含图形元素，不使用子符号
         qDebug() << "Exporting single-part symbol";
-
-        /**
-         * @brief 归一化越界的图形文本
-         * @details API 文本坐标可能使用独立画布基准，超出主体边界时将其按可见顺序
-         *          放置到主体中心区域；不依赖文本内容进行判断。
-         */
-        if (!symbol.rectangles.isEmpty()) {
-            double bodyMinX = std::numeric_limits<double>::max();  // 主体包围盒最小 X。
-            double bodyMinY = std::numeric_limits<double>::max();  // 主体包围盒最小 Y。
-            double bodyMaxX = -std::numeric_limits<double>::max();  // 主体包围盒最大 X。
-            double bodyMaxY = -std::numeric_limits<double>::max();  // 主体包围盒最大 Y。
-            for (const auto& rect : symbol.rectangles) {
-                bodyMinX = qMin(bodyMinX, qMin(rect.x0, rect.x1));
-                bodyMinY = qMin(bodyMinY, qMin(rect.y0, rect.y1));
-                bodyMaxX = qMax(bodyMaxX, qMax(rect.x0, rect.x1));
-                bodyMaxY = qMax(bodyMaxY, qMax(rect.y0, rect.y1));
-            }
-            const double textCenterX = (bodyMinX + bodyMaxX) / 2.0;  // 主体中心 X 坐标。
-            const double textCenterY = (bodyMinY + bodyMaxY) / 2.0;  // 主体中心 Y 坐标。
-            int visibleTextOrder = 0;  // 主体外文本的排列序号。
-            for (IR::SymbolTextIR& text : drawingSymbol.texts) {
-                if (!text.visible)
-                    continue;
-                const double localX = text.position.x();  // 文本局部 X 坐标。
-                const double localY = text.position.y();  // 文本局部 Y 坐标。
-                const bool outsideBody =
-                    localX < bodyMinX || localX > bodyMaxX || localY < bodyMinY || localY > bodyMaxY;
-                if (!outsideBody)
-                    continue;
-                text.position = QPointF(textCenterX, textCenterY - visibleTextOrder * 1.27);
-                text.rotation = 0.0;
-                ++visibleTextOrder;
-            }
-        }
 
         // 生成图形元素
         content += m_graphicsGenerator.generateDrawings(drawingSymbol);
