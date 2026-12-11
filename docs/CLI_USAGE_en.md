@@ -219,3 +219,5 @@ A model download returning HTTP 404 uses `http_not_found` and is not retryable. 
 JSON exit codes: 0 success (including allowed skips), 2 invalid arguments or preflight failure, 3 partial failure, 4 complete failure, 124 timeout, and 130 cancellation. Human-readable commands retain their existing success/failure exit codes. For targets that only rebuild whole libraries, inspect the supported write mode and existing library before retrying; individual-item updates are not guaranteed.
 
 Partial failure means a failure occurred while at least one output was generated or reused. Even a single component counted in `failed_count` due to a missing required output can therefore return 3.
+
+Each output's `diagnostics` array contains non-fatal component diagnostics. The top-level `stage_diagnostics` object records diagnostics by export type. Successful exports can also have warnings.

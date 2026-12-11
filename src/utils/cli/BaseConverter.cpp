@@ -132,6 +132,9 @@ bool BaseConverter::runExport(const QStringList& componentIds) {
         !context()->parser().requiredOutputs().isEmpty()) {
         const ExportOverallProgress progress = exportService->getProgress();  ///< 最终导出进度快照。
         QJsonObject components;  ///< 按元器件编号组织的产物状态。
+        QJsonObject stageDiagnostics;  ///< 按导出类型组织的非致命诊断。
+        for (auto type = progress.exportTypeProgress.cbegin(); type != progress.exportTypeProgress.cend(); ++type)
+            stageDiagnostics.insert(type.key(), QJsonArray::fromStringList(type->diagnostics));
         int successfulComponents = 0;  ///< 所有已选及必需产物均满足条件的元器件数。
         int failedComponents = 0;  ///< 含失败或缺失必需产物的元器件数。
         bool hasSuccessfulOutput = false;  ///< 是否存在成功生成或复用的产物。
@@ -185,6 +188,7 @@ bool BaseConverter::runExport(const QStringList& componentIds) {
                     {QStringLiteral("path"),
                      item->filePath.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(item->filePath)},
                     {QStringLiteral("error"), item->errorMessage},
+                    {QStringLiteral("diagnostics"), QJsonArray::fromStringList(item->diagnostics)},
                     {QStringLiteral("reason_code"), reason},
                     {QStringLiteral("retryable"), retryable},
                     {QStringLiteral("generated_paths"), QJsonArray::fromStringList(item->generatedPaths)},
@@ -256,6 +260,7 @@ bool BaseConverter::runExport(const QStringList& componentIds) {
             {QStringLiteral("success_count"), successfulComponents},
             {QStringLiteral("failed_count"), failedComponents},
             {QStringLiteral("error"), errorMessage()},
+            {QStringLiteral("stage_diagnostics"), stageDiagnostics},
             {QStringLiteral("components"), components}};
         if (!context()->parser().jsonReportPath().isEmpty()) {
             const QByteArray data = QJsonDocument(m_jsonResult).toJson();  ///< 序列化后的报告内容。

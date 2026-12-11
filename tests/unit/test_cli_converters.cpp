@@ -880,6 +880,55 @@ private slots:
     }
 
     /**
+     * @brief 验证成功导出仍保留器件级和阶段级的非致命诊断。
+     */
+    void successfulExportReportsItemAndStageDiagnostics() {
+        QTemporaryDir temp;  ///< 隔离导出和缓存的目录。
+        QVERIFY(temp.isValid());
+        const QString cache = temp.path() + QStringLiteral("/cache/C2040");  ///< 真实器件缓存目录。
+        QVERIFY(QDir().mkpath(cache));
+        QVERIFY(QFile::copy(Test::TestPaths::fixturePath(QStringLiteral("easyeda/c2040_api.json")),
+                            cache + QStringLiteral("/cad_data.json")));
+        QVERIFY(QFile::copy(Test::TestPaths::fixturePath(QStringLiteral("easyeda/c2040_cache.json")),
+                            cache + QStringLiteral("/component.json")));
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();  ///< 子进程隔离环境。
+        env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+        env.insert(QStringLiteral("XDG_CONFIG_HOME"), temp.path() + QStringLiteral("/config"));
+        env.insert(QStringLiteral("XDG_DATA_HOME"), temp.path() + QStringLiteral("/data"));
+        QProcess process;  ///< 含非致命告警的导出进程。
+        process.setProcessEnvironment(env);
+        process.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE),
+                      {QStringLiteral("convert"),
+                       QStringLiteral("component"),
+                       QStringLiteral("-c"),
+                       QStringLiteral("C2040"),
+                       QStringLiteral("-o"),
+                       temp.path() + QStringLiteral("/out"),
+                       QStringLiteral("--cache-dir"),
+                       temp.path() + QStringLiteral("/cache"),
+                       QStringLiteral("--offline"),
+                       QStringLiteral("--json"),
+                       QStringLiteral("--target-format"),
+                       QStringLiteral("altium")});
+        QVERIFY(process.waitForFinished(20000));
+        QCOMPARE(process.exitCode(), 0);
+        const QJsonObject result = QJsonDocument::fromJson(process.readAllStandardOutput()).object();  ///< 结果对象。
+        QCOMPARE(result.value(QStringLiteral("status")).toString(), QStringLiteral("success"));
+        const QJsonObject footprint = result.value(QStringLiteral("components"))
+                                          .toObject()
+                                          .value(QStringLiteral("C2040"))
+                                          .toObject()
+                                          .value(QStringLiteral("Footprint"))
+                                          .toObject();  ///< 封装的逐器件结果。
+        QVERIFY(!footprint.value(QStringLiteral("diagnostics")).toArray().isEmpty());
+        QVERIFY(!result.value(QStringLiteral("stage_diagnostics"))
+                     .toObject()
+                     .value(QStringLiteral("Footprint"))
+                     .toArray()
+                     .isEmpty());
+    }
+
+    /**
      * @brief 验证机器预检不产生配置、缓存或导出文件。
      */
     void machinePreflightHasNoSideEffects() {
