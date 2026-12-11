@@ -3,6 +3,7 @@
 #include "models/Model3DData.h"
 #include "tests/common/TestPaths.hpp"
 
+#include <QFile>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -273,6 +274,28 @@ private slots:
     }
 
     // === exportToWrl 黄金文件测试 ===
+
+    /**
+     * @brief 验证取消真实 OBJ 模型转换时不会改写已有输出。
+     */
+    void cancelledWrlConversionPreservesExistingFile() {
+        QTemporaryDir tempDir;  ///< 测试输出目录。
+        QVERIFY(tempDir.isValid());
+        QFile fixture(TestPaths::fixturePath(QStringLiteral("easyeda/model3d_r0603.obj")));  ///< 真实模型样本。
+        QVERIFY(fixture.open(QIODevice::ReadOnly));
+        IR::Model3DIR model;  ///< 待转换的模型。
+        model.setRawObj(QString::fromUtf8(fixture.readAll()));
+        const QString path = tempDir.filePath(QStringLiteral("model.wrl"));  ///< 现有输出路径。
+        QFile existing(path);  ///< 原有输出文件。
+        QVERIFY(existing.open(QIODevice::WriteOnly));
+        QCOMPARE(existing.write("existing"), 8);
+        existing.close();
+        std::atomic<bool> cancelled{true};  ///< 已触发的取消标志。
+        Exporter3DModel exporter;  ///< 被测模型导出器。
+        QVERIFY(!exporter.exportToWrl(model, path, &cancelled));
+        QVERIFY(existing.open(QIODevice::ReadOnly));
+        QCOMPARE(existing.readAll(), QByteArrayLiteral("existing"));
+    }
 
     /**
      * @brief 验证 exportToWrlSimpleTriangleMatchesGolden 测试场景。

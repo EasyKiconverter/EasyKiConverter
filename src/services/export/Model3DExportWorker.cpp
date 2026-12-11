@@ -204,6 +204,9 @@ void Model3DExportWorker::run() {
     };
 
     QString error;  ///< 当前三维模型导出的错误信息。
+    const auto wasCachedBeforeExport = [this, &uuid](const QString& extension) {
+        return !m_hasCacheSnapshot || m_preexistingModelCache.contains(uuid + QLatin1Char('|') + extension);
+    };  ///< 判断磁盘模型是否在本轮导出前已存在。
     // 只在需要 WRL 时导出
     if (needWrl) {
         QByteArray objData;  ///< OBJ 原始模型数据。
@@ -235,13 +238,14 @@ void Model3DExportWorker::run() {
                            << uuid;
                 objData.clear();
             }
-            if (!objData.isEmpty())
+            if (!objData.isEmpty() && wasCachedBeforeExport(QStringLiteral("obj")))
                 m_usedCachedSource.store(true);
             const QByteArray cachedWrl = cache->loadModel3D(uuid, QStringLiteral("wrl"));  ///< 缓存中的 WRL 数据。
             if (objData.isEmpty() && !cachedWrl.isEmpty() && Exporter3DModel::hasUsableWrlGeometry(cachedWrl) &&
                 cache->copyModel3DToFile(uuid, QStringLiteral("wrl"), wrlWritePath)) {
                 usedWrlCache = true;
-                m_usedCachedSource.store(true);
+                if (wasCachedBeforeExport(QStringLiteral("wrl")))
+                    m_usedCachedSource.store(true);
                 qDebug() << "Model3DExportWorker: WRL cache fallback for" << uuid;
             } else if (objData.isEmpty() && !cachedWrl.isEmpty()) {
                 qWarning() << "Model3DExportWorker: Ignoring malformed cached WRL for" << m_componentId << "uuid"
@@ -271,8 +275,9 @@ void Model3DExportWorker::run() {
             Model3DData modelData = buildModelData();  ///< WRL 转换用模型描述。
             modelData.setRawObj(QString::fromUtf8(objData));
             IR::Model3DIR modelIR = IR::toModel3DIR(modelData);  ///< WRL 导出用三维模型 IR。
-            if (!exporter.exportToWrl(modelIR, wrlWritePath)) {
-                error = QStringLiteral("Failed to convert OBJ to WRL");
+            if (!exporter.exportToWrl(modelIR, wrlWritePath, &m_cancelled)) {
+                error =
+                    m_cancelled.load() ? QStringLiteral("Cancelled") : QStringLiteral("Failed to convert OBJ to WRL");
             } else {
                 QFile file(wrlWritePath);  ///< WRL 缓存读取文件对象。
                 if (file.open(QIODevice::ReadOnly)) {
@@ -309,7 +314,7 @@ void Model3DExportWorker::run() {
             const QByteArray cachedStep = cache->loadModel3D(uuid, QStringLiteral("step"));  ///< 缓存中的 STEP 数据。
             if (!cachedStep.isEmpty() && Exporter3DModel::hasUsableStepData(cachedStep)) {
                 stepCacheHit = cache->copyModel3DToFile(uuid, QStringLiteral("step"), stepWritePath);
-                if (stepCacheHit)
+                if (stepCacheHit && wasCachedBeforeExport(QStringLiteral("step")))
                     m_usedCachedSource.store(true);
             } else if (!cachedStep.isEmpty()) {
                 qWarning() << "Model3DExportWorker: Ignoring malformed cached STEP for" << m_componentId << "uuid"

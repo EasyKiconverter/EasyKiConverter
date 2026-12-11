@@ -529,6 +529,21 @@ private:
 #ifdef EASYKICONVERTER_TESTING_ACCESS
 public:
     /**
+     * @brief 为测试设置已获取的元器件数据及其来源。
+     * @param componentId 元器件编号。
+     * @param data 已获取的数据。
+     */
+    void testSetFetchedData(const QString& componentId, const ComponentData& data) {
+        QMutexLocker locker(&m_fetchingComponentsMutex);
+        FetchingComponent& fetching = m_fetchingComponents[componentId.toUpper()];  ///< 测试请求状态。
+        fetching.componentId = componentId.toUpper();
+        fetching.data = data;
+        fetching.hasCadData = true;
+        fetching.requestActive = false;
+        fetching.cacheGeneration = ComponentCacheService::instance()->currentGeneration();
+    }
+
+    /**
      * @brief 设置测试用的元器件获取状态。
      * @param componentId 用于索引状态的元器件编号。
      * @param storedComponentId 状态中保存的原始元器件编号。

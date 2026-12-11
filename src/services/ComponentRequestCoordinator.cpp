@@ -41,8 +41,6 @@ void ComponentRequestCoordinator::start(ComponentService& service, const QString
 
             if (hasReusableData) {
                 reusableData = existing.data;
-                reusableData.markMemoryReuse();
-                service.m_fetchingComponents[normalizedId].data = reusableData;
                 reuseExistingData = true;
             } else if (service.m_parallelContext != nullptr || !existing.requestActive) {
                 qDebug() << "ComponentService: Removing stale fetching state for" << normalizedId << "before retry";

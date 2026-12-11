@@ -8,6 +8,8 @@
 #include <QObject>
 #include <QString>
 
+#include <atomic>
+
 namespace EasyKiConverter {
 
 /**
@@ -114,6 +116,15 @@ public:
     bool exportToWrl(const IR::Model3DIR& model, const QString& savePath) override;
 
     /**
+     * @brief 将模型转换为 WRL，允许转换过程中取消。
+     * @param model 模型 IR 数据。
+     * @param savePath 输出路径。
+     * @param cancelled 由调用方管理生命周期的取消标志。
+     * @return 成功写入时返回 true。
+     */
+    bool exportToWrl(const IR::Model3DIR& model, const QString& savePath, const std::atomic<bool>* cancelled);
+
+    /**
      * @brief 导出模型为 STEP 格式
      *
      * @param model 模型 IR 数据
@@ -156,17 +167,21 @@ private:
      *
      * @param model 模型 IR 数据
      * @param objData OBJ 模型数据
+     * @param cancelled 可选的取消标志
      * @return QString WRL 文件内容
      */
-    QString generateWrlContent(const IR::Model3DIR& model, const QByteArray& objData);
+    QString generateWrlContent(const IR::Model3DIR& model,
+                               const QByteArray& objData,
+                               const std::atomic<bool>* cancelled);
 
     /**
      * @brief 解析 OBJ 数据
      *
      * @param objData OBJ 模型数据
+     * @param cancelled 可选的取消标志
      * @return QJsonObject 解析后的数据
      */
-    QJsonObject parseObjData(const QByteArray& objData);
+    QJsonObject parseObjData(const QByteArray& objData, const std::atomic<bool>* cancelled);
 
     /**
      * @brief 获取模型 URL

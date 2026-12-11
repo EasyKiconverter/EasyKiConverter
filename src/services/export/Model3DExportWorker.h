@@ -5,6 +5,7 @@
 
 #include <QObject>
 #include <QRunnable>
+#include <QSet>
 #include <QSharedPointer>
 #include <QString>
 
@@ -107,6 +108,15 @@ public:
      */
     void setOptions(const ExportOptions& options);
 
+    /**
+     * @brief 设置导出阶段启动前存在的模型缓存条目。
+     * @param entries 模型 UUID 与扩展名组成的缓存键集合。
+     */
+    void setPreexistingModelCache(const QSet<QString>& entries) {
+        m_preexistingModelCache = entries;
+        m_hasCacheSnapshot = true;
+    }
+
 signals:
     /**
      * @brief 导出完成信号
@@ -131,6 +141,8 @@ private:
     uint64_t m_cacheGeneration = 0;  ///< 接收任务数据时捕获的缓存代次
     std::atomic<bool> m_cancelled{false};  ///< 取消标志
     std::atomic<bool> m_usedCachedSource{false};  ///< 是否使用有效的模型缓存。
+    QSet<QString> m_preexistingModelCache;  ///< 本轮导出开始前已存在的模型缓存键。
+    bool m_hasCacheSnapshot = false;  ///< 是否使用了导出批次缓存快照。
 };
 
 }  // namespace EasyKiConverter

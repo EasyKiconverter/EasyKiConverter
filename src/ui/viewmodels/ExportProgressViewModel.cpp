@@ -85,13 +85,23 @@ ExportProgressViewModel::ExportProgressViewModel(ParallelExportService* exportSe
     }
 
     if (m_componentService) {
-        connect(m_componentService,
-                &ComponentService::cadDataReady,
-                this,
-                [this](const QString& componentId, const ComponentData& data) {
-                    Q_UNUSED(componentId);
-                    Q_UNUSED(data);
-                });
+        connect(
+            m_componentService,
+            &ComponentService::cadDataReady,
+            this,
+            [this](const QString& componentId, const ComponentData& data) {
+                if (!m_isExporting || m_isStopping || !m_idToIndexMap.contains(componentId))
+                    return;
+                const int index = m_idToIndexMap.value(componentId);  ///< 当前器件在结果列表中的索引。
+                QVariantMap result = m_resultsList.at(index).toMap();  ///< 待更新的导出结果。
+                if (m_exportSymbolEnabled && data.symbolData() && result.value("symbolStatus") == "pending")
+                    result["symbolStatus"] = "prepared";
+                if (m_exportFootprintEnabled && data.footprintData() && result.value("footprintStatus") == "pending")
+                    result["footprintStatus"] = "prepared";
+                updateOverallItemStatus(result);
+                m_resultsList[index] = result;
+                markResultsDirty();
+            });
     }
 }
 
@@ -518,7 +528,8 @@ void ExportProgressViewModel::handleCancelled() {
             for (const QString& key : statusKeys) {
                 // 读取该导出类型当前的状态。
                 const QString currentTypeStatus = result.value(key).toString();
-                if (currentTypeStatus == "pending" || currentTypeStatus == "in_progress") {
+                if (currentTypeStatus == "pending" || currentTypeStatus == "prepared" ||
+                    currentTypeStatus == "in_progress") {
                     result[key] = "failed";
                 }
             }
@@ -705,6 +716,7 @@ void ExportProgressViewModel::clearCache() {
     // 重置 ComponentService 批处理状态
     if (m_componentService) {
         m_componentService->abortBatchFetch();
+        m_componentService->clearCache();
     }
     // 清空 L1 内存 + L2 磁盘缓存
     ComponentCacheService::instance()->clearAllCache();

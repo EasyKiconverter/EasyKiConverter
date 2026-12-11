@@ -1,7 +1,11 @@
+#include "services/CadDataLoader.h"
+#include "services/ComponentService.h"
 #include "services/export/ExportProgress.h"
 #include "services/export/ParallelExportService.h"
+#include "tests/common/TestPaths.hpp"
 #include "ui/viewmodels/ExportProgressViewModel.h"
 
+#include <QJsonDocument>
 #include <QMetaType>
 #include <QtTest/QtTest>
 
@@ -11,6 +15,56 @@ class TestExportProgressViewModel : public QObject {
     Q_OBJECT
 
 private slots:
+
+    /**
+     * @brief 验证单个真实器件解析完成后展示准备状态，失败结果不会被覆盖。
+     */
+    void parsedComponentIsPreparedBeforeLibraryCommit() {
+        const QString id = QStringLiteral("C23186");  ///< 实际样本的器件编号。
+        QString error;  ///< 样本读取错误。
+        const QByteArray raw = Test::TestPaths::readBytes(
+            Test::TestPaths::fixturePath(QStringLiteral("easyeda/cad_basic.json")), &error);  ///< 实际 CAD 样本。
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        const CadParseResult parsed = CadDataLoader::parseCadPayload(id, QJsonDocument::fromJson(raw).object());
+        QVERIFY(parsed.success);
+        ParallelExportService exportService;  ///< 提供预加载流程的导出服务。
+        ComponentService componentService;  ///< 发布器件解析结果的服务。
+        ExportProgressViewModel viewModel(&exportService, &componentService, nullptr);  ///< 导出进度视图模型。
+        viewModel.startExport({id},
+                              QStringLiteral("/tmp/easykiconverter-test"),
+                              QStringLiteral("test"),
+                              true,
+                              true,
+                              false,
+                              0,
+                              0,
+                              false,
+                              false,
+                              false,
+                              false,
+                              false);
+        emit componentService.cadDataReady(id, parsed.componentData);
+        QVariantMap result = viewModel.resultsList().first().toMap();  ///< 当前器件结果。
+        QCOMPARE(result.value("symbolStatus").toString(), QStringLiteral("prepared"));
+        QCOMPARE(result.value("footprintStatus").toString(), QStringLiteral("prepared"));
+        QCOMPARE(result.value("status").toString(), QStringLiteral("in_progress"));
+        QVERIFY(!result.value("symbolSuccess").toBool());
+        ExportItemStatus failed;  ///< 模拟库文件提交失败。
+        failed.status = ExportItemStatus::Status::Failed;
+        failed.errorMessage = QStringLiteral("write failed");
+        QVERIFY(QMetaObject::invokeMethod(&viewModel,
+                                          "handleItemStatusChanged",
+                                          Qt::DirectConnection,
+                                          Q_ARG(QString, id),
+                                          Q_ARG(QString, QStringLiteral("Symbol")),
+                                          Q_ARG(ExportItemStatus, failed)));
+        emit componentService.cadDataReady(id, parsed.componentData);
+        result = viewModel.resultsList().first().toMap();
+        QCOMPARE(result.value("symbolStatus").toString(), QStringLiteral("failed"));
+        QVERIFY(QMetaObject::invokeMethod(&viewModel, "handleCancelled", Qt::DirectConnection));
+        result = viewModel.resultsList().first().toMap();
+        QCOMPARE(result.value("footprintStatus").toString(), QStringLiteral("failed"));
+    }
 
     /**
      * @brief 验证 initTestCase 测试场景。

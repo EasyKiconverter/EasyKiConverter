@@ -175,7 +175,7 @@ void ExportProgressResultsCoordinator::updateOverallItemStatus(const ExportProgr
         // 读取当前导出类型的状态。
         const QString status = result.value(rule.statusKey, "pending").toString();
         anyFailed = anyFailed || status == "failed";
-        anyInProgress = anyInProgress || status == "in_progress";
+        anyInProgress = anyInProgress || status == "in_progress" || status == "prepared";
         allDone = allDone && (status == "success" || status == "cached" || status == "reused" || status == "failed" ||
                               status == "skipped");
     }
