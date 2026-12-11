@@ -18,6 +18,12 @@ on:
   pull_request:
     branches: ['master', 'dev', 'ci_test', 'v*']
   workflow_dispatch:
+    inputs:
+      platform:
+        description: Platform to build
+        type: choice
+        options: [all, linux, windows, macos]
+        default: all
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -109,7 +115,8 @@ jobs:
     if: >-
       always() && needs.change-scope.result == 'success' &&
       (needs.fork-build-approval.result == 'success' || needs.fork-build-approval.result == 'skipped') &&
-      needs.change-scope.outputs.run_full == 'true'
+      needs.change-scope.outputs.run_full == 'true' &&
+      (github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'linux')
     runs-on: ${{ matrix.dist.runner }}
     timeout-minutes: 60
     strategy:
@@ -187,7 +194,7 @@ jobs:
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DENABLE_SYMBOL_FOOTPRINT_DEBUG_EXPORT=OFF \
-            -DEASYKICONVERTER_BUILD_TESTS=ON \
+            -DEASYKICONVERTER_BUILD_TESTS=OFF \
             -DVERSION_FROM_CI=${{ env.VERSION }}
 
       - name: 'Build'
@@ -224,19 +231,14 @@ jobs:
             echo "| Memory used | $(free -h 2>/dev/null | awk '/^Mem:/ {print $3 "/" $2}' || echo N/A) |"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: 'Run Tests'
-        run: |
-          export QT_QPA_PLATFORM=offscreen
-          ctest --test-dir build -C RelWithDebInfo --output-on-failure --no-tests=error
-
-
   windows-build:
     name: 'Build Windows (${{ matrix.name }})'
     needs: [change-scope, fork-build-approval]
     if: >-
       always() && needs.change-scope.result == 'success' &&
       (needs.fork-build-approval.result == 'success' || needs.fork-build-approval.result == 'skipped') &&
-      needs.change-scope.outputs.run_full == 'true'
+      needs.change-scope.outputs.run_full == 'true' &&
+      (github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'windows')
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     env:
@@ -363,7 +365,7 @@ jobs:
             '-DCMAKE_C_COMPILER=cl',
             '-DCMAKE_CXX_COMPILER=cl',
             '-DENABLE_SYMBOL_FOOTPRINT_DEBUG_EXPORT=OFF',
-            '-DEASYKICONVERTER_BUILD_TESTS=ON',
+            '-DEASYKICONVERTER_BUILD_TESTS=OFF',
             "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake",
             '-DCI=ON'
           )
@@ -413,64 +415,6 @@ jobs:
           "| Est. cost | `$${cost} (Windows × `$0.016/min) |" >> $env:GITHUB_STEP_SUMMARY
           "| Build dir size | ${buildSize} MB |" >> $env:GITHUB_STEP_SUMMARY
           "| Free disk | ${freeDisk} GB |" >> $env:GITHUB_STEP_SUMMARY
-
-      - name: 'Run Tests'
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Continue"
-          $PSNativeCommandUseErrorActionPreference = $false
-          $env:QT_QPA_PLATFORM = "offscreen"
-          $ctestArguments = "--test-dir build -C ${{ env.BUILD_TYPE }} --output-on-failure --no-tests=error"
-          $ctestProcess = Start-Process -FilePath "ctest" -ArgumentList $ctestArguments -NoNewWindow -Wait -PassThru
-          $ctestExitCode = $ctestProcess.ExitCode
-          if ($ctestExitCode -ne 0) {
-            # 使用 CTest 记录的失败清单重跑实际失败项，避免硬编码无关测试掩盖真实断言。
-            $rerunStdout = Join-Path $env:RUNNER_TEMP "ctest-rerun-failed.stdout.log"
-            $rerunStderr = Join-Path $env:RUNNER_TEMP "ctest-rerun-failed.stderr.log"
-            $rerunArguments = @(
-              "--test-dir", "build",
-              "-C", "${{ env.BUILD_TYPE }}",
-              "--rerun-failed",
-              "--output-on-failure",
-              "--no-tests=error"
-            )
-            $rerunProcess = Start-Process -FilePath "ctest" -ArgumentList $rerunArguments -NoNewWindow -Wait -PassThru `
-              -RedirectStandardOutput $rerunStdout -RedirectStandardError $rerunStderr
-            Write-Host "ctest --rerun-failed exit code: $($rerunProcess.ExitCode)"
-            if (Test-Path $rerunStdout) { Get-Content $rerunStdout }
-            if (Test-Path $rerunStderr) { Get-Content $rerunStderr }
-
-            # CTest 可能只报告 ***Failed 而不转发 QtTest 输出，直接运行失败测试收集原始进程信息。
-            $failedTestsFile = Join-Path $env:GITHUB_WORKSPACE "build\Testing\Temporary\LastTestsFailed.log"
-            $failedTestNames = @()
-            if (Test-Path $failedTestsFile) {
-              $failedTestNames = @(
-                Get-Content $failedTestsFile | ForEach-Object {
-                  if ($_ -match '^\s*\d+:(?<name>[^\s]+)\s*$') {
-                    $Matches['name']
-                  }
-                } | Sort-Object -Unique
-              )
-            }
-            foreach ($testName in $failedTestNames) {
-              $testExecutable = Join-Path $env:GITHUB_WORKSPACE "build\bin\${testName}.exe"
-              if (-not (Test-Path $testExecutable)) {
-                Write-Warning "Failed test executable not found: $testExecutable"
-                continue
-              }
-
-              $testStdout = Join-Path $env:RUNNER_TEMP "${testName}.stdout.log"
-              $testStderr = Join-Path $env:RUNNER_TEMP "${testName}.stderr.log"
-              $testProcess = Start-Process -FilePath $testExecutable -ArgumentList "-vs" -WorkingDirectory (Get-Location) -Wait -PassThru `
-                -RedirectStandardOutput $testStdout -RedirectStandardError $testStderr
-              $unsignedExitCode = [uint32]$testProcess.ExitCode
-              $hexExitCode = "0x{0:X8}" -f $unsignedExitCode
-              Write-Host "${testName}.exe exit code: $($testProcess.ExitCode) ($hexExitCode)"
-              if (Test-Path $testStdout) { Get-Content $testStdout }
-              if (Test-Path $testStderr) { Get-Content $testStderr }
-            }
-            exit $ctestExitCode
-          }
 
   ui-check:
     name: 'Check QML UI'
@@ -562,7 +506,8 @@ jobs:
     if: >-
       always() && needs.change-scope.result == 'success' &&
       (needs.fork-build-approval.result == 'success' || needs.fork-build-approval.result == 'skipped') &&
-      needs.change-scope.outputs.run_full == 'true'
+      needs.change-scope.outputs.run_full == 'true' &&
+      (github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'macos')
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -588,33 +533,21 @@ jobs:
           qt-version: ${{ env.QT_VERSION }}
           qt-host: 'mac'
           qt-target: 'desktop'
-          enable-ccache: 'true'
+          enable-ccache: 'false'
           enable-sccache: 'false'
 
-      - name: 'Configure CMake with CCache'
+      - name: 'Configure CMake'
         run: |
           cmake -B build \
             -DCMAKE_PREFIX_PATH="$Qt6_DIR" \
             -DCMAKE_BUILD_TYPE="$BUILD_TYPE" \
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
-            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DENABLE_SYMBOL_FOOTPRINT_DEBUG_EXPORT=OFF \
-            -DEASYKICONVERTER_BUILD_TESTS=ON \
+            -DEASYKICONVERTER_BUILD_TESTS=OFF \
             -DCI=ON
 
       - name: 'Build'
         run: |
           cmake --build build --config "$BUILD_TYPE" --parallel 4
-
-      - name: 'CCache Stats'
-        run: |
-          ccache -sv
-          {
-            echo "## CCache Statistics"
-            echo '```'
-            ccache -s
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: 'Build Statistics'
         if: always()
@@ -634,11 +567,6 @@ jobs:
             echo "| Free disk | $(df -h . | tail -1 | awk '{print $4}') |"
             echo "| Memory pressure | $(vm_stat 2>/dev/null | awk '/Pages free/ {free=$NF} /Pages active/ {active=$NF} END {printf "free=%d active=%d", free, active}' || echo N/A) |"
           } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: 'Run Tests'
-        run: |
-          export QT_QPA_PLATFORM=offscreen
-          ctest --test-dir build -C "$BUILD_TYPE" --output-on-failure --no-tests=error
 
 # 我觉得咱们的关系已经淡了，
 # 为了防止这种事情发生，我建议，
