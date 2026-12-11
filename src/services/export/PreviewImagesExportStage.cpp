@@ -172,24 +172,42 @@ void PreviewImagesExportStage::startWorker(QObject* worker,
 
                 QVector<TempFileManager::CommitItem> commitItems;  ///< 待提交的临时文件事务项。
                 for (auto it = tempPaths.constBegin(); it != tempPaths.constEnd(); ++it) {  // 当前临时文件映射。
-                    commitItems.append({it.value(), outputDir + QDir::separator() + it.key(), false});
+                    const QString finalPath = QDir(outputDir).filePath(it.key());  ///< 预览图最终路径。
+                    if (exportWorker->generatedPaths().contains(finalPath))
+                        commitItems.append({it.value(), finalPath, false});
                 }
 
                 if (!commitItems.isEmpty()) {
                     success = stagePtr->m_tempManager.commitBatch(commitItems);
-                    const QString tempDirPath =
-                        QFileInfo(commitItems.first().tempPath).absolutePath();  ///< 临时目录路径。
+                }
+                if (!tempPaths.isEmpty()) {
+                    const QString tempDirPath = QFileInfo(tempPaths.first()).absolutePath();  ///< 临时目录路径。
                     QDir(tempDirPath).removeRecursively();
                 }
             }
 
-            if (success && exportWorker->usedCachedSource()) {
+            if (success && error.contains(QStringLiteral("skipped"), Qt::CaseInsensitive)) {
+                stagePtr->completeSkippedItemProgress(exportWorker, componentId, error, false, false);
+                exportWorker->deleteLater();
+                return;
+            }
+            if (success) {
                 QMutexLocker locker(&stagePtr->m_progressMutex);
                 auto item = stagePtr->m_progress.itemStatus.find(componentId);  ///< 当前元器件状态。
-                if (item != stagePtr->m_progress.itemStatus.end())
-                    item->usedCachedSource = true;
+                if (item != stagePtr->m_progress.itemStatus.end()) {
+                    item->usedCachedSource = exportWorker->usedCachedSource();
+                    item->generatedPaths = exportWorker->generatedPaths();
+                    item->reusedPaths = exportWorker->reusedPaths();
+                    item->reusedOutput = item->generatedPaths.isEmpty() && !item->reusedPaths.isEmpty();
+                    const QStringList paths = item->generatedPaths + item->reusedPaths;  ///< 可用的预览图路径。
+                    if (!paths.isEmpty())
+                        item->filePath = paths.first();
+                }
             }
-            stagePtr->completeItemProgress(exportWorker, componentId, success, error);
+            // 保留预览图事务提交失败的诊断。
+            const QString finalError = !success && error.isEmpty() ? QStringLiteral("Failed to commit preview images")
+                                                                   : error;  ///< 事务提交失败的诊断。
+            stagePtr->completeItemProgress(exportWorker, componentId, success, finalError);
             exportWorker->deleteLater();
         },
         Qt::QueuedConnection);

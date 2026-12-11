@@ -175,7 +175,7 @@ void ExportStageLaunchCoordinator::start(ParallelExportService& owner) {
     // 重试模式仅对本次导出生效，避免影响后续正常导出。
     owner.m_options.retryMode = false;
 
-    if (owner.m_runningExportStages == 0) {
+    if (plan.runningStageCount() == 0) {
         qWarning() << "ParallelExportService: No export types enabled";
         owner.m_progress.currentStage = ExportOverallProgress::Stage::Completed;
         owner.m_progress.endTime = QDateTime::currentDateTime();

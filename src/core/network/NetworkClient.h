@@ -16,6 +16,8 @@
 #include <QThread>
 #include <QWaitCondition>
 
+#include <atomic>
+
 namespace EasyKiConverter {
 
 /**
@@ -26,6 +28,14 @@ class NetworkClient : public QObject, public INetworkClient, public TestableSing
     friend class TestableSingleton<NetworkClient>;
 
 public:
+    /**
+     * @brief 设置是否拒绝发起所有网络请求。
+     * @param offline 为 true 时请求立即返回离线错误。
+     */
+    void setOffline(bool offline) {
+        m_offline.store(offline);
+    }
+
     /**
      * @brief 获取单例实例
      */
@@ -173,6 +183,8 @@ protected:
     ~NetworkClient() override;
 
 private:
+    std::atomic<bool> m_offline{false};  ///< 是否阻止创建新的网络请求。
+
     struct PendingAsyncRequest {
         QPointer<AsyncNetworkRequest> request;  ///< 排队中的异步请求对象。
         ResourceType resourceType = ResourceType::Unknown;  ///< 请求资源类型。

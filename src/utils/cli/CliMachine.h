@@ -1,0 +1,54 @@
+#pragma once
+
+#include <QJsonObject>
+#include <QString>
+
+namespace EasyKiConverter {
+class CommandLineParser;
+
+/**
+ * @brief 提供不初始化网络服务的 CLI 能力查询和本地预检。
+ */
+class CliMachine final {
+public:
+    /**
+     * @brief 生成当前版本的目标能力清单。
+     * @param version 程序版本。
+     * @return 版本化能力清单。
+     */
+    static QJsonObject capabilities(const QString& version);
+
+    /**
+     * @brief 只读解析输入并检查本地输出计划。
+     * @param parser 已通过参数校验的命令行参数。
+     * @param version 程序版本。
+     * @param error 接收预检错误。
+     * @return 版本化预检结果。
+     */
+    static QJsonObject preflight(const CommandLineParser& parser, const QString& version, QString& error);
+
+    /**
+     * @brief 检查报告路径与输入、输出及覆盖策略是否冲突。
+     * @param parser 已解析的命令行参数。
+     * @return 错误说明；路径安全时为空。
+     */
+    static QString reportPathError(const CommandLineParser& parser);
+
+    /**
+     * @brief 创建机器可读的错误结果。
+     * @param version 程序版本。
+     * @param code 稳定错误码。
+     * @param message 可读错误信息。
+     * @return 版本化错误对象。
+     */
+    static QJsonObject error(const QString& version, const QString& code, const QString& message);
+
+    /**
+     * @brief 将下载诊断转换为稳定原因码。
+     * @param message 下载阶段返回的错误信息。
+     * @param retryable 接收是否可重试的结果。
+     * @return 稳定原因码。
+     */
+    static QString downloadReason(const QString& message, bool* retryable);
+};
+}  // namespace EasyKiConverter

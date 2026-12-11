@@ -111,6 +111,7 @@ void Model3DExportStage::start(const QStringList& componentIds,
                 return true;
             if (it.value()->footprintData() && !it.value()->footprintData()->model3D().uuid().isEmpty())
                 return true;
+            return false;
         }
 
         QSharedPointer<ComponentData> cachedComponent =  // 从磁盘缓存读取的元器件数据。
@@ -300,6 +301,7 @@ void Model3DExportStage::startWorker(QObject* worker,
 
     // workerOptions：当前元器件实际执行的三维模型导出选项。
     ExportOptions workerOptions = m_options;
+    QStringList reusedPaths;  ///< 无覆盖模式下保留的已有模型路径。
     if (m_componentPaths.contains(componentId)) {
         TempFilePaths& paths = m_componentPaths[componentId];  ///< 当前元器件的可写临时路径记录。
         paths.wrlFinalPath = needWrl ? (outputDir + QDir::separator() + modelName + QStringLiteral(".wrl")) : QString();
@@ -318,6 +320,17 @@ void Model3DExportStage::startWorker(QObject* worker,
             const bool allRequestedExist =
                 (!needWrl || wrlExists) && (!needStep || stepExists);  ///< 所有请求模型是否均已存在。
             if (allRequestedExist) {
+                {
+                    QMutexLocker locker(&m_progressMutex);
+                    auto item = m_progress.itemStatus.find(componentId);  ///< 当前元器件的状态。
+                    if (item != m_progress.itemStatus.end()) {
+                        if (needWrl)
+                            item->reusedPaths.append(paths.wrlFinalPath);
+                        if (needStep)
+                            item->reusedPaths.append(paths.stepFinalPath);
+                        item->filePath = item->reusedPaths.value(0);
+                    }
+                }
                 m_componentPaths.remove(componentId);
                 completeSkippedItemProgress(
                     exportWorker, componentId, QStringLiteral("3D model file already exists"), true);
@@ -325,11 +338,13 @@ void Model3DExportStage::startWorker(QObject* worker,
                 return;
             }
             if (needWrl && wrlExists) {
+                reusedPaths.append(paths.wrlFinalPath);
                 paths.wrlTempPath.clear();
                 paths.wrlFinalPath.clear();
                 workerOptions.exportModel3DFormat &= ~ExportOptions::MODEL_3D_FORMAT_WRL;
             }
             if (needStep && stepExists) {
+                reusedPaths.append(paths.stepFinalPath);
                 paths.stepTempPath.clear();
                 paths.stepFinalPath.clear();
                 workerOptions.exportModel3DFormat &= ~ExportOptions::MODEL_3D_FORMAT_STEP;
@@ -354,7 +369,8 @@ void Model3DExportStage::startWorker(QObject* worker,
         exportWorker,
         &Model3DExportWorker::completed,
         this,
-        [stagePtr, exportWorker, componentId](const QString&, bool success, const QString& error) {
+        [stagePtr, exportWorker, componentId, reusedPaths](const QString&, bool success, const QString& error) {
+            QString finalError = error;  ///< 模型转换或事务提交失败原因。
             qInfo() << "Model3DExportStage: Worker completed signal received for" << componentId
                     << "success:" << success;
             if (!stagePtr) {
@@ -377,16 +393,26 @@ void Model3DExportStage::startWorker(QObject* worker,
                 }
                 if (!commitItems.isEmpty() && !stagePtr->m_tempManager.commitBatch(commitItems)) {
                     success = false;
+                    finalError = QStringLiteral("Failed to commit 3D model files");
                 }
             }
 
-            if (success && exportWorker->usedCachedSource()) {
+            if (success) {
                 QMutexLocker locker(&stagePtr->m_progressMutex);
                 auto item = stagePtr->m_progress.itemStatus.find(componentId);  ///< 当前元器件状态。
-                if (item != stagePtr->m_progress.itemStatus.end())
-                    item->usedCachedSource = true;
+                if (item != stagePtr->m_progress.itemStatus.end()) {
+                    item->usedCachedSource = exportWorker->usedCachedSource();
+                    item->reusedPaths = reusedPaths;
+                    const TempFilePaths paths =
+                        stagePtr->m_componentPaths.value(componentId);  ///< 事务提交后的模型路径。
+                    if (!paths.wrlFinalPath.isEmpty())
+                        item->generatedPaths.append(paths.wrlFinalPath);
+                    if (!paths.stepFinalPath.isEmpty())
+                        item->generatedPaths.append(paths.stepFinalPath);
+                    item->filePath = item->generatedPaths.value(0, item->reusedPaths.value(0));
+                }
             }
-            stagePtr->completeItemProgress(exportWorker, componentId, success, error);
+            stagePtr->completeItemProgress(exportWorker, componentId, success, finalError);
             exportWorker->deleteLater();
         },
         Qt::QueuedConnection);

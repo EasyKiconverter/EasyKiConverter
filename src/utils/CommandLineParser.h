@@ -54,6 +54,62 @@ public:
     bool parse();
 
     /**
+     * @brief 返回命令行解析失败的具体原因。
+     * @return 解析器生成的错误信息。
+     */
+    QString parseError() const {
+        return m_parser.errorText();
+    }
+
+    /**
+     * @brief 返回 JSON 导出报告的目标路径。
+     * @return 未指定时为空字符串。
+     */
+    QString jsonReportPath() const {
+        return m_parser.value(m_jsonReportOption);
+    }
+
+    /**
+     * @brief 返回是否使用机器可读 JSON 输出。
+     * @return 机器可读模式返回 true。
+     */
+    bool jsonOutput() const {
+        return m_parser.isSet(m_jsonOption);
+    }
+
+    /**
+     * @brief 返回是否只执行本地预检。
+     * @return 仅预检时返回 true。
+     */
+    bool dryRun() const {
+        return m_parser.isSet(m_dryRunOption);
+    }
+
+    /**
+     * @brief 返回是否禁止网络请求，仅使用本地缓存。
+     * @return 禁止网络时返回 true。
+     */
+    bool offline() const {
+        return m_parser.isSet(m_offlineOption);
+    }
+
+    /**
+     * @brief 返回必须成功或复用的产物类型。
+     * @return 已指定的产物类型列表。
+     */
+    QStringList requiredOutputs() const {
+        return m_parser.value(m_requireOption).toLower().split(',', Qt::SkipEmptyParts);
+    }
+
+    /**
+     * @brief 返回整次 CLI 导出的可选超时时间。
+     * @return 秒数，零表示不设置总时限。
+     */
+    int exportTimeoutSeconds() const {
+        return m_parser.value(m_timeoutOption).toInt();
+    }
+
+    /**
      * @brief 验证参数值的有效性
      * @return 所有参数有效返回 true，否则返回 false
      */
@@ -366,6 +422,14 @@ private:
     QCommandLineOption m_componentOption;  ///< 元器件编号列表选项。
     QCommandLineOption m_symbolOption;  ///< 符号库导出选项。
     QCommandLineOption m_footprintOption;  ///< 封装库导出选项。
+    QCommandLineOption m_noSymbolOption;  ///< 禁止导出符号库。
+    QCommandLineOption m_noFootprintOption;  ///< 禁止导出封装库。
+    QCommandLineOption m_jsonReportOption;  ///< JSON 报告输出路径。
+    QCommandLineOption m_timeoutOption;  ///< 整次导出的总时限。
+    QCommandLineOption m_jsonOption;  ///< 机器可读 JSON 输出。
+    QCommandLineOption m_dryRunOption;  ///< 只执行本地预检。
+    QCommandLineOption m_offlineOption;  ///< 禁止网络并使用本地缓存。
+    QCommandLineOption m_requireOption;  ///< 必须生成或复用的产物。
     QCommandLineOption m_3dModelOption;  ///< 三维模型导出选项。
     QCommandLineOption m_3dModelFormatOption;  ///< 三维模型格式选项。
     QCommandLineOption m_datasheetOption;  ///< 数据手册导出选项。

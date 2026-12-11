@@ -62,6 +62,9 @@ void DatasheetExportStage::start(const QStringList& componentIds,
 
         QString fileName = componentId + QStringLiteral(".") + format;  ///< 最终数据手册文件名。
         QString finalPath = outputDir + QDir::separator() + fileName;  ///< 最终数据手册路径。
+        m_finalPaths[componentId] = finalPath;
+        if (!m_options.overwriteExistingFiles && QFile::exists(finalPath))
+            continue;
         QString tempPath =
             m_tempManager.createTempFilePath(componentId, QStringLiteral(".") + format);  ///< 临时数据手册路径。
 
@@ -114,6 +117,27 @@ void DatasheetExportStage::startWorker(QObject* worker,
         return;
     }
 
+    const QString existingPath = m_finalPaths.value(componentId);  ///< 已存在时可复用的数据手册路径。
+    if (!m_options.overwriteExistingFiles && !m_tempPaths.contains(componentId) && QFile::exists(existingPath)) {
+        {
+            QMutexLocker locker(&m_progressMutex);
+            auto item = m_progress.itemStatus.find(componentId);  ///< 当前元器件的状态。
+            if (item != m_progress.itemStatus.end()) {
+                item->filePath = existingPath;
+                item->reusedPaths = {existingPath};
+            }
+        }
+        completeSkippedItemProgress(
+            exportWorker, componentId, QStringLiteral("Existing datasheet reused"), true, false);
+        exportWorker->deleteLater();
+        return;
+    }
+    if (!m_tempPaths.contains(componentId)) {
+        completeItemProgress(exportWorker, componentId, false, QStringLiteral("Failed to prepare datasheet output"));
+        exportWorker->deleteLater();
+        return;
+    }
+
     exportWorker->setOptions(m_options);
     exportWorker->setData(componentId, data, m_options);
 
@@ -138,13 +162,20 @@ void DatasheetExportStage::startWorker(QObject* worker,
                 success = stagePtr->m_tempManager.commitWithBackup(tempPath, finalPath);
             }
 
-            if (success && exportWorker->usedCachedSource()) {
+            if (success) {
                 QMutexLocker locker(&stagePtr->m_progressMutex);
                 auto item = stagePtr->m_progress.itemStatus.find(componentId);  ///< 当前元器件状态。
-                if (item != stagePtr->m_progress.itemStatus.end())
-                    item->usedCachedSource = true;
+                if (item != stagePtr->m_progress.itemStatus.end()) {
+                    item->usedCachedSource = exportWorker->usedCachedSource();
+                    item->filePath = stagePtr->m_finalPaths.value(componentId);
+                    if (!item->filePath.isEmpty())
+                        item->generatedPaths = {item->filePath};
+                }
             }
-            stagePtr->completeItemProgress(exportWorker, componentId, success, error);
+            // 保留数据手册事务提交失败的诊断。
+            const QString finalError = !success && error.isEmpty() ? QStringLiteral("Failed to commit datasheet")
+                                                                   : error;  ///< 事务提交失败的诊断。
+            stagePtr->completeItemProgress(exportWorker, componentId, success, finalError);
             exportWorker->deleteLater();
         },
         Qt::QueuedConnection);

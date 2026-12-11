@@ -1,5 +1,7 @@
 #include "CompletionGenerator.h"
 
+#include "utils/TargetCapabilities.h"
+
 namespace EasyKiConverter {
 
 /**
@@ -8,17 +10,28 @@ namespace EasyKiConverter {
  * @return 补全脚本内容。
  */
 QString CompletionGenerator::generate(Shell shell) {
+    QString result;  ///< 待补充目标能力的脚本。
     // 按目标 Shell 选择对应的脚本生成器。
     switch (shell) {
         case Shell::Bash:
-            return generateBash();
+            result = generateBash();
+            break;
         case Shell::Zsh:
-            return generateZsh();
+            result = generateZsh();
+            break;
         case Shell::Fish:
-            return generateFish();
+            result = generateFish();
+            break;
         default:
-            return generateBash();
+            result = generateBash();
+            break;
     }
+    QStringList targetIds;  ///< 来自导出能力表的目标标识。
+    for (const auto& target : targetCapabilities())
+        targetIds.append(target.id);
+    result.replace(QStringLiteral("kicad altium xpedition allegro pads eagle pcad cadstar orcad librepcb horizon"),
+                   targetIds.join(QLatin1Char(' ')));
+    return result;
 }
 
 /**
@@ -88,15 +101,17 @@ QString CompletionGenerator::generateBash() {
         "    _init_completion || return\n"
         "\n"
         "    # 子命令列表\n"
-        "    local subcommands=\"convert\"\n"
+        "    local subcommands=\"convert capabilities\"\n"
         "    local convert_subcommands=\"bom component batch\"\n"
         "\n"
         "    # 所有可用参数\n"
         "    local global_opts=\"--help -h --version -v --debug -d --log-level --log-file --config --language --theme "
-        "--portable --sync-logging --cache-dir --cache-size-mb\"\n"
-        "    local convert_opts=\"--input -i --output -o --lib-name --component -c --symbol --footprint --3d-model "
+        "--portable --sync-logging --cache-dir --cache-size-mb --json\"\n"
+        "    local convert_opts=\"--input -i --output -o --lib-name --component -c --symbol --no-symbol --footprint "
+        "--no-footprint --target-format --3d-model "
         "--3d-model-format --preview --datasheet --progress --quiet -q --weak-network --update-mode "
-        "--3d-path-mode --no-overwrite --symbol-description --footprint-description\"\n"
+        "--3d-path-mode --no-overwrite --symbol-description --footprint-description --json-report --timeout "
+        "--json --dry-run --offline --require\"\n"
         "\n"
         "    # 动态补全 LCSC ID (从缓存获取)\n"
         "    _easykiconverter_complete_lcsc_ids() {\n"
@@ -187,6 +202,10 @@ QString CompletionGenerator::generateBash() {
         "            --3d-model-format)\n"
         "                COMPREPLY=($(compgen -W \"wrl step both\" -- \"$cur\"))\n"
         "                ;;\n"
+        "            --target-format)\n"
+        "                COMPREPLY=($(compgen -W \"kicad altium xpedition allegro pads eagle pcad cadstar orcad "
+        "librepcb horizon\" -- \"$cur\"))\n"
+        "                ;;\n"
         "            --symbol|--footprint|--3d-model)\n"
         "                # 这些是 flag 选项，不需要补全值\n"
         "                ;;\n"
@@ -232,6 +251,7 @@ QString CompletionGenerator::generateZsh() {
         "\n"
         "    commands=(\n"
         "        'convert:转换元器件'\n"
+        "        'capabilities:查询导出能力'\n"
         "    )\n"
         "\n"
         "    convert_commands=(\n"
@@ -253,6 +273,7 @@ QString CompletionGenerator::generateZsh() {
         "        '--sync-logging[同步日志输出]'\n"
         "        '--cache-dir[磁盘缓存目录]:dir:_directories'\n"
         "        '--cache-size-mb[磁盘缓存大小限制 MB]:mb:'\n"
+        "        '--json[输出 JSON]'\n"
         "        '--completion[生成补全脚本]:shell:(bash zsh fish)'\n"
         "    )\n"
         "\n"
@@ -262,7 +283,15 @@ QString CompletionGenerator::generateZsh() {
         "        '--lib-name[导出库名称]:name:'\n"
         "        '(-c --component)'{-c,--component}'[LCSC 元器件编号]:id:_easykiconverter_lcsc_ids'\n"
         "        '--symbol[导出符号库]'\n"
+        "        '--no-symbol[不导出符号库]'\n"
         "        '--footprint[导出封装库]'\n"
+        "        '--no-footprint[不导出封装库]'\n"
+        "        '--target-format[目标格式]:format:(kicad altium xpedition allegro pads eagle pcad cadstar orcad "
+        "librepcb horizon)'\n"
+        "        '--json-report[JSON 导出报告路径]:path:_files'\n"
+        "        '--json[输出 JSON]' '--dry-run[本地预检]' '--offline[禁止网络]'\n"
+        "        '--require[必需产物]:types:'\n"
+        "        '--timeout[导出总时限，单位秒]:seconds:'\n"
         "        '--3d-model[导出 3D 模型]'\n"
         "        '--3d-model-format[3D 模型格式]:format:(wrl step both)'\n"
         "        '--preview[导出预览图]'\n"
@@ -353,6 +382,8 @@ QString CompletionGenerator::generateFish() {
         "\n"
         "# 子命令\n"
         "complete -c easykiconverter -n '__fish_use_subcommand' -a convert -d '转换元器件'\n"
+        "complete -c easykiconverter -n '__fish_use_subcommand' -a capabilities -d '查询导出能力'\n"
+        "complete -c easykiconverter -n '__fish_seen_subcommand_from capabilities' -l json -d '输出 JSON'\n"
         "\n"
         "# convert 子命令\n"
         "complete -c easykiconverter -n '__fish_seen_subcommand_from convert' -a bom -d '转换 BOM 表'\n"
@@ -366,7 +397,18 @@ QString CompletionGenerator::generateFish() {
         "complete -c easykiconverter -n '__fish_seen_subcommand_from convert' -s c -l component -d 'LCSC 元器件编号' "
         "-a '(easykiconverter --complete lcsc-id 2>/dev/null)'\n"
         "complete -c easykiconverter -n '__fish_seen_subcommand_from convert' -l symbol -d '导出符号库'\n"
+        "complete -c easykiconverter -n '__fish_seen_subcommand_from convert' -l no-symbol -d '不导出符号库'\n"
         "complete -c easykiconverter -n '__fish_seen_subcommand_from convert' -l footprint -d '导出封装库'\n"
+        "complete -c easykiconverter -n '__fish_seen_subcommand_from convert' -l no-footprint -d '不导出封装库'\n"
+        "complete -c easykiconverter -n '__fish_seen_subcommand_from convert' -l target-format -d '目标格式' -a 'kicad "
+        "altium xpedition allegro pads eagle pcad cadstar orcad librepcb horizon'\n"
+        "complete -c easykiconverter -n '__fish_seen_subcommand_from convert' -l json-report -d 'JSON 导出报告路径' "
+        "-F\n"
+        "complete -c easykiconverter -n '__fish_seen_subcommand_from convert' -l json -d '输出 JSON'\n"
+        "complete -c easykiconverter -n '__fish_seen_subcommand_from convert' -l dry-run -d '本地预检'\n"
+        "complete -c easykiconverter -n '__fish_seen_subcommand_from convert' -l offline -d '禁止网络'\n"
+        "complete -c easykiconverter -n '__fish_seen_subcommand_from convert' -l require -d '必需产物' -r\n"
+        "complete -c easykiconverter -n '__fish_seen_subcommand_from convert' -l timeout -d '导出总时限（秒）' -r\n"
         "complete -c easykiconverter -n '__fish_seen_subcommand_from convert' -l 3d-model -d '导出 3D 模型'\n"
         "complete -c easykiconverter -n '__fish_seen_subcommand_from convert' -l 3d-model-format -d '3D 模型格式' -a "
         "'wrl step both'\n"

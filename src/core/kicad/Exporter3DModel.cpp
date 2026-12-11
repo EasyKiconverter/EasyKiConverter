@@ -22,7 +22,8 @@ static const QString ENDPOINT_3D_MODEL = "https://modules.easyeda.com/3dmodel/%1
 static const QString ENDPOINT_3D_MODEL_STEP = "https://modules.easyeda.com/qAxj6KHrDKw4blvCG8QJPs7Y/%1";
 static constexpr double WRL_UNIT_TO_MM = 2.54;  ///< WRL 单位到毫米的换算系数。
 
-Exporter3DModel::Exporter3DModel(QObject* parent) : QObject(parent) {}
+Exporter3DModel::Exporter3DModel(QObject* parent, INetworkClient* networkClient)
+    : QObject(parent), m_networkClient(networkClient) {}
 
 Exporter3DModel::~Exporter3DModel() {
     cancel();
@@ -586,15 +587,21 @@ bool Exporter3DModel::downloadModelDataSync(const QString& uuid,
     const QString url = getModelUrl(uuid, format);  ///< 三维模型下载地址。
     const ResourceType resourceType =
         format == ModelFormat::OBJ ? ResourceType::Model3DObj : ResourceType::Model3DStep;  ///< 请求资源类型。
-    const NetworkResult result = NetworkClient::instance().get(QUrl(url), resourceType, policy);  ///< 网络请求结果。
+    INetworkClient& client =
+        m_networkClient ? *m_networkClient : NetworkClient::instance();  ///< 本次使用的网络客户端。
+    const NetworkResult result = client.get(QUrl(url), resourceType, policy);  ///< 网络请求结果。
     if (!result.success) {
+        // 网络层确认超时时保留稳定的英文分类，以便调用方识别。
+        const QString diagnostic = result.diagnostic.errorType == NetworkErrorType::Timeout
+                                       ? QStringLiteral("timeout: %1").arg(result.error)
+                                       : result.error;  ///< 保留网络层确认的超时分类。
         const QString errorMsg =
             QString("Download failed for %1 (%2)%3: %4")
                 .arg(uuid,
                      format == ModelFormat::OBJ ? QStringLiteral("OBJ") : QStringLiteral("STEP"),
                      result.diagnostic.statusCode > 0 ? QStringLiteral(" HTTP %1").arg(result.diagnostic.statusCode)
                                                       : QString(),
-                     result.error);
+                     diagnostic);
         qWarning() << errorMsg;
         if (errorMessage) {
             *errorMessage = errorMsg;

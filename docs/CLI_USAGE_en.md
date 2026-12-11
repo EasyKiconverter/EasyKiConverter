@@ -23,9 +23,13 @@ easykiconverter convert batch -i <component_list_file> -o <output_dir> [options]
 | `--output` | `-o` | Output directory path | - |
 | `--lib-name` | | Export library name | EasyKiConverter |
 | `--component` | `-c` | LCSC component ID | - |
-| `--target-format` | | Target format (kicad/altium/xpedition/allegro/pads/eagle/pcad/cadstar) | kicad |
+| `--target-format` | | Target format (kicad/altium/xpedition/allegro/pads/eagle/pcad/cadstar/orcad/librepcb/horizon) | kicad |
 | `--symbol` | | Export symbol library | true |
 | `--footprint` | | Export footprint library | true |
+| `--no-symbol` | | Disable symbol library export | false |
+| `--no-footprint` | | Disable footprint library export | false |
+| `--json-report` | | Write per-component output status outside the export directory; respects `--no-overwrite` | - |
+| `--timeout` | | Total export time limit in seconds; 0 disables the total limit | 0 |
 | `--3d-model` | | Export 3D models (default WRL format) | false |
 | `--3d-model-format` | | 3D model format (wrl/step/both) | wrl |
 | `--datasheet` | | Export datasheets | false |
@@ -42,6 +46,8 @@ easykiconverter convert batch -i <component_list_file> -o <output_dir> [options]
 | `--quiet` | `-q` | Quiet mode | false |
 | `--debug` | `-d` | Debug mode (generate detailed reports) | false |
 | `--completion` | | Generate shell completion script | - |
+
+The JSON report records per-component output status, errors, and cache/reuse flags. `path` is `null` when the export stage does not provide a final path. A missing model UUID is reported as `reason: "no_model_uuid"`. The report is written atomically.
 
 ## Default Export Options
 
@@ -189,3 +195,31 @@ The CLI module uses a loosely coupled design with the following components:
 - `BatchConverter` - Batch converter
 - `CliConverter` - Main coordinator
 - `CompletionGenerator` - Shell completion script generator
+
+## Machine calls and local preflight
+
+Use `easykiconverter capabilities --json` to inspect stable target IDs, output types, model formats, and write modes. An `experimental` target has an exporter entry point; it does not imply validation in the target EDA application.
+
+```bash
+easykiconverter capabilities --json
+easykiconverter convert bom -i bom.xlsx -o ./output --dry-run --json
+easykiconverter convert bom -i bom.xlsx -o ./output --3d-model --json > result.json
+```
+
+Preflight reads local inputs and checks known output paths without downloading or creating output directories, caches, or configuration. Checks requiring upstream data are marked `not_checked`. For actual exports, JSON mode writes one object to stdout and sends logs and progress to stderr. The object includes `schema_version`, overall status, counts, and per-component output statuses, paths, diagnostics, `reason_code`, and `retryable`. For directory-based footprints, the path identifies the library directory, not necessarily an individual footprint file.
+
+Use `--component` for a single component and `--input` for BOM or list mode. Mixing these input options is rejected so an input cannot be silently ignored.
+
+For targets that embed 3D models in footprint output, a successful model's `path` points to the committed library or directory containing it, rather than a separate STEP file.
+
+When the source has no model UUID, the 3D output is `skipped` with reason `no_model_uuid` and is not retryable. `--require symbol,footprint,3d` makes selected outputs mandatory; a missing required model makes the task fail. `--offline` disables network requests and uses the existing cache. `--no-symbol` and `--no-footprint` disable the corresponding default outputs. `--timeout` specifies a total timeout in seconds; 0 means no limit.
+
+A model download returning HTTP 404 uses `http_not_found` and is not retryable. HTTP 429 uses `http_rate_limited`, the network retry policy's 500, 502, 503 and 504 statuses use `http_server_error`, and a timeout uses `timeout`; these temporary errors are retryable. Component data failures use `component_data_unavailable`, with `retryable` set according to the same policy.
+
+JSON exit codes: 0 success (including allowed skips), 2 invalid arguments or preflight failure, 3 partial failure, 4 complete failure, 124 timeout, and 130 cancellation. Human-readable commands retain their existing success/failure exit codes. For targets that only rebuild whole libraries, inspect the supported write mode and existing library before retrying; individual-item updates are not guaranteed.
+
+Partial failure means a failure occurred while at least one output was generated or reused. Even a single component counted in `failed_count` due to a missing required output can therefore return 3.
+
+The report path must not be a symbolic link; an existing target must be a regular file and its parent directory must exist and be writable. The filesystem can still change after preflight: if writing the report fails, JSON has `status: report_failed` and exit code 5; `export_status` preserves the export outcome, `report` contains the report error, and component results and counts remain unchanged. Cancellation and timeout still return 130 and 124 respectively.
+
+Each output's `diagnostics` array contains non-fatal component diagnostics. The top-level `stage_diagnostics` object records diagnostics by export type. Successful exports can also have warnings.

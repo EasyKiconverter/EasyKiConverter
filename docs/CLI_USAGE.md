@@ -26,6 +26,10 @@ easykiconverter convert batch -i <component_list_file> -o <output_dir> [options]
 | `--target-format` | | 目标格式（kicad/altium/xpedition/allegro/pads/eagle/pcad/cadstar） | kicad |
 | `--symbol` | | 导出符号库 | true |
 | `--footprint` | | 导出封装库 | true |
+| `--no-symbol` | | 不导出符号库 | false |
+| `--no-footprint` | | 不导出封装库 | false |
+| `--json-report` | | 将逐元器件产物状态写入导出目录以外的 JSON 文件；遵守 `--no-overwrite` | - |
+| `--timeout` | | 整次导出的时限（秒）；0 表示不设置总时限 | 0 |
 | `--3d-model` | | 导出 3D 模型（默认 WRL 格式） | false |
 | `--3d-model-format` | | 3D 模型格式（wrl/step/both） | wrl |
 | `--datasheet` | | 导出数据手册 | false |
@@ -42,6 +46,8 @@ easykiconverter convert batch -i <component_list_file> -o <output_dir> [options]
 | `--quiet` | `-q` | 安静模式 | false |
 | `--debug` | `-d` | 调试模式 (生成详细报告) | false |
 | `--completion` | | 生成 Shell 补全脚本 | - |
+
+JSON 报告按元器件和产物记录状态、错误、缓存与复用标志；导出阶段没有提供最终路径时，`path` 为 `null`。没有模型 UUID 时，`reason` 为 `no_model_uuid`。报告文件使用原子写入。
 
 ## 默认导出选项
 
@@ -189,3 +195,31 @@ CLI 模块采用低耦合设计，包含以下组件：
 - `BatchConverter` - 批量转换器
 - `CliConverter` - 主协调器
 - `CompletionGenerator` - Shell 补全脚本生成器
+
+## 机器调用与本地预检
+
+使用 `easykiconverter capabilities --json` 查询目标的稳定 ID、可选产物、模型格式和写入模式。标记为 `experimental` 的目标仅表示已接入导出入口，不代表已经过目标 EDA 的实机兼容性验证。
+
+```bash
+easykiconverter capabilities --json
+easykiconverter convert bom -i bom.xlsx -o ./output --dry-run --json
+easykiconverter convert bom -i bom.xlsx -o ./output --3d-model --json > result.json
+```
+
+预检读取本地输入并检查已知输出路径，不下载数据、不创建输出目录、缓存或配置；需要上游数据才能判断的信息标记为 `not_checked`。实际导出的 JSON 模式在标准输出写入一个对象，日志和进度写入标准错误。结果包含 `schema_version`、整体状态、计数以及按元器件编号组织的产物状态、路径、诊断、`reason_code` 和 `retryable`。库目录型封装的路径表示库目录；它不一定是单个封装文件。
+
+单件模式使用 `--component`；BOM 和列表模式使用 `--input`。混用这些输入选项会被拒绝，避免输入被静默忽略。
+
+对于将 3D 模型嵌入封装输出的目标，成功模型的 `path` 指向包含它的已提交库或目录，而不是独立 STEP 文件。
+
+模型 UUID 不存在时，3D 状态为 `skipped`，原因是 `no_model_uuid`，且不可重试。`--require symbol,footprint,3d` 可要求选中的产物必须成功或复用；例如缺少必需的 3D 模型时退出非零。`--offline` 禁止网络请求并使用已有缓存；`--no-symbol` 和 `--no-footprint` 可关闭默认启用的对应产物。`--timeout` 指定导出时限，单位为秒，0 表示不限制。
+
+模型下载返回 HTTP 404 时使用 `http_not_found` 且不可重试；HTTP 429 使用 `http_rate_limited`，网络重试策略中的 500、502、503、504 使用 `http_server_error`，超时使用 `timeout`，这些临时错误标记为可重试。组件数据获取失败统一使用 `component_data_unavailable`，并根据同一策略设置 `retryable`。
+
+JSON 模式退出码：0 成功（包括允许跳过），2 参数或预检失败，3 部分失败，4 全部失败，124 超时，130 取消。普通人读模式保留原有成功/失败退出码。对只能整体重建的目标，重试前应检查能力中的写入模式和现有库；不要假定可以只更新失败的单个元器件。
+
+部分失败表示存在失败项，同时至少一个产物已生成或复用；即使唯一器件因缺少必需产物而计入 `failed_count`，也可能返回 3。
+
+报告路径不能是符号链接，已有目标必须是普通文件，且父目录须已存在并可写。预检后文件系统状态仍可能发生变化；若报告最终写入失败，JSON 的 `status` 为 `report_failed`、退出码为 5，`export_status` 保留实际导出状态，`report` 包含报告错误，器件结果和计数保持不变。取消和超时仍分别返回 130 和 124。
+
+每个产物的 `diagnostics` 数组包含该器件的非致命诊断；顶层 `stage_diagnostics` 按导出类型记录阶段级诊断。成功状态也可能包含告警。

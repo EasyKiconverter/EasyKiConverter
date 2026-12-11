@@ -506,6 +506,19 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
 
     qDebug() << "SymbolExportStage: Completed. Success:" << successCount << "Failed:" << failedIds.size();
 
+    QStringList committedPaths;  ///< 本次成功提交的主库和伴随文件路径。
+    for (const auto& commitItem : commitItems)
+        committedPaths.append(commitItem.finalPath);
+    {
+        QMutexLocker locker(&m_progressMutex);
+        for (const QString& componentId : collectedIds) {
+            auto item = m_progress.itemStatus.find(componentId);  ///< 已提交符号的进度记录。
+            if (item != m_progress.itemStatus.end()) {
+                item->filePath = finalPath;
+                item->generatedPaths = committedPaths;
+            }
+        }
+    }
     finalizeProgress(true, QString());
 
     // 仅在库提交成功后发布实际保留的已有符号。
@@ -518,6 +531,8 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
             ExportItemStatus status;  ///< 已保留的符号最终状态。
             status.status = ExportItemStatus::Status::Success;
             status.reusedOutput = true;
+            status.filePath = finalPath;
+            status.reusedPaths = {finalPath};
             status.endTime = QDateTime::currentDateTime();
             emit itemStatusChanged(componentId, status);
         }

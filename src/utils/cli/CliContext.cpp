@@ -3,6 +3,7 @@
 #include "services/ComponentService.h"
 #include "services/export/ParallelExportService.h"
 #include "utils/PathSecurity.h"
+#include "utils/TargetCapabilities.h"
 
 #include <QDebug>
 
@@ -88,40 +89,12 @@ ExportOptions CliContext::createExportOptions() const {
     options.symbolLibraryDescription = m_parser.symbolDescription();
     options.footprintLibraryDescription = m_parser.footprintDescription();
 
-    // 目标 EDA 格式
-    const QString format = m_parser.targetFormat();  // 目标格式文本。
-    if (format == QStringLiteral("altium")) {
-        options.targetFormat = TargetEdaFormat::Altium;
-    } else if (format == QStringLiteral("xpedition")) {
-        options.targetFormat = TargetEdaFormat::Xpedition;
-    } else if (format == QStringLiteral("allegro")) {
-        options.targetFormat = TargetEdaFormat::Allegro;
-    } else if (format == QStringLiteral("pads")) {
-        options.targetFormat = TargetEdaFormat::Pads;
-    } else if (format == QStringLiteral("eagle")) {
-        options.targetFormat = TargetEdaFormat::Eagle;
-    } else if (format == QStringLiteral("pcad")) {
-        options.targetFormat = TargetEdaFormat::Pcad;
-    } else if (format == QStringLiteral("cadstar")) {
-        options.targetFormat = TargetEdaFormat::Cadstar;
-    } else if (format == QStringLiteral("orcad")) {
-        options.targetFormat = TargetEdaFormat::Orcad;
-    } else if (format == QStringLiteral("librepcb")) {
-        options.targetFormat = TargetEdaFormat::LibrePcb;
-    } else if (format == QStringLiteral("horizon")) {
-        options.targetFormat = TargetEdaFormat::Horizon;
-    } else {
-        options.targetFormat = TargetEdaFormat::KiCad;
-    }
-    if (options.targetFormat == TargetEdaFormat::Altium &&
-        (options.exportModel3DFormat & ExportOptions::MODEL_3D_FORMAT_WRL)) {
-        // Altium PcbLib 仅可靠嵌入 STEP；CLI 即使收到 wrl/both 也自动收敛到 STEP。
+    // 与 CLI 校验和能力查询共用目标格式映射。
+    TargetCapability capability;  ///< 当前目标的能力描述。
+    if (findTargetCapability(m_parser.targetFormat(), &capability))
+        options.targetFormat = capability.format;
+    if (capability.embeddedModel && options.exportModel3D)
         options.exportModel3DFormat = ExportOptions::MODEL_3D_FORMAT_STEP;
-    }
-    if (options.targetFormat == TargetEdaFormat::Allegro) {
-        if (options.exportModel3D)
-            options.exportModel3DFormat = ExportOptions::MODEL_3D_FORMAT_STEP;
-    }
     if (options.targetFormat == TargetEdaFormat::Orcad) {
         options.exportFootprint = false;
     }

@@ -551,6 +551,17 @@ add_test(NAME test_bom_parser COMMAND test_bom_parser)
 add_executable(test_cli_converters
     test_cli_converters.cpp
 )
+add_dependencies(test_cli_converters appEasyKiconverter_Cpp_Version)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_library(test_cli_loopback_intercept SHARED ../common/CliLoopbackIntercept.cpp)
+    target_link_libraries(test_cli_loopback_intercept PRIVATE ${CMAKE_DL_LIBS})
+    add_dependencies(test_cli_converters test_cli_loopback_intercept)
+    target_compile_definitions(test_cli_converters PRIVATE
+        EASYKI_CLI_LOOPBACK_INTERCEPT="$<TARGET_FILE:test_cli_loopback_intercept>")
+endif()
+target_compile_definitions(test_cli_converters PRIVATE
+    EASYKI_CLI_EXECUTABLE="$<TARGET_FILE:appEasyKiconverter_Cpp_Version>"
+)
 target_link_libraries(test_cli_converters PRIVATE
     Qt6::Test
     EasyKiConverter::Cli
@@ -633,6 +644,8 @@ add_executable(test_exporter_3d_model
 target_link_libraries(test_exporter_3d_model PRIVATE
     Qt6::Test
     Qt6::Gui
+    Qt6::Network
+    EasyKiConverter::Cli
     EasyKiConverterLib
 )
 target_include_directories(test_exporter_3d_model PRIVATE

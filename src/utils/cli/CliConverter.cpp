@@ -62,6 +62,14 @@ QString CliConverter::errorMessage() const {
 }
 
 /**
+ * @brief 返回当前转换任务的 JSON 结果。
+ * @return 未创建转换器时为空对象。
+ */
+QJsonObject CliConverter::jsonResult() const {
+    return m_converter ? m_converter->jsonResult() : QJsonObject();
+}
+
+/**
  * @brief 根据 CLI 模式创建具体转换器。
  * @param mode CLI 模式。
  * @return 对应转换器；模式未知时返回 nullptr。
