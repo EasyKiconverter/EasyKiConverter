@@ -69,6 +69,65 @@ private:
 private slots:
 
     /**
+     * @brief 验证 PADS 孤立伴随文件在预检时阻止不覆盖模式。
+     */
+    void padsPreflightRejectsExistingCompanion() {
+        QTemporaryDir temp;  ///< 隔离配置、缓存和输出的目录。
+        QVERIFY(temp.isValid());
+        const QString output = temp.path() + QStringLiteral("/out");  ///< 已有伴随文件的输出目录。
+        QVERIFY(QDir().mkpath(output));
+        const QString companionPath = output + QStringLiteral("/EasyKiConverter_PADS.p");  ///< 既有伴随文件路径。
+        QFile companion(companionPath);  ///< 用于检查是否被覆盖的既有文件。
+        QVERIFY(companion.open(QIODevice::WriteOnly));
+        const QByteArray original = QByteArrayLiteral("existing library data");  ///< 不应发生变化的既有内容。
+        QCOMPARE(companion.write(original), static_cast<qint64>(original.size()));
+        companion.close();
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();  ///< 子进程的隔离环境。
+        env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+        env.insert(QStringLiteral("XDG_CONFIG_HOME"), temp.path() + QStringLiteral("/config"));
+        env.insert(QStringLiteral("XDG_DATA_HOME"), temp.path() + QStringLiteral("/data"));
+        QProcess process;  ///< 只执行预检的 CLI 进程。
+        process.setProcessEnvironment(env);
+        process.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE),
+                      {QStringLiteral("convert"),
+                       QStringLiteral("component"),
+                       QStringLiteral("-c"),
+                       QStringLiteral("C2994781"),
+                       QStringLiteral("-o"),
+                       output,
+                       QStringLiteral("--target-format"),
+                       QStringLiteral("pads"),
+                       QStringLiteral("--no-footprint"),
+                       QStringLiteral("--no-overwrite"),
+                       QStringLiteral("--dry-run"),
+                       QStringLiteral("--json")});
+        QVERIFY(process.waitForFinished(10000));
+        QCOMPARE(process.exitCode(), 2);
+        QJsonParseError parseError;  ///< 机器可读结果的解析错误。
+        const QJsonObject result =
+            QJsonDocument::fromJson(process.readAllStandardOutput(), &parseError).object();  ///< 预检结果。
+        QCOMPARE(parseError.error, QJsonParseError::NoError);
+        QCOMPARE(result.value(QStringLiteral("reason_code")).toString(), QStringLiteral("preflight_failed"));
+        QVERIFY(result.value(QStringLiteral("message")).toString().contains(companionPath));
+        QCOMPARE(Test::TestPaths::readBytes(companionPath), original);
+        QStringList overwriteArgs = process.arguments();  ///< 允许覆盖时使用的同一预检命令。
+        QVERIFY(overwriteArgs.removeOne(QStringLiteral("--no-overwrite")));
+        QProcess overwriteCheck;  ///< 验证覆盖模式仍允许规划的进程。
+        overwriteCheck.setProcessEnvironment(env);
+        overwriteCheck.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE), overwriteArgs);
+        QVERIFY(overwriteCheck.waitForFinished(10000));
+        QCOMPARE(overwriteCheck.exitCode(), 0);
+        // 解析覆盖模式的预检计划。
+        const QJsonObject plan = QJsonDocument::fromJson(overwriteCheck.readAllStandardOutput(), &parseError)
+                                     .object();  ///< 覆盖模式预检结果。
+        QCOMPARE(parseError.error, QJsonParseError::NoError);
+        QCOMPARE(plan.value(QStringLiteral("status")).toString(), QStringLiteral("planned"));
+        QCOMPARE(Test::TestPaths::readBytes(companionPath), original);
+        QVERIFY(!QFileInfo::exists(temp.path() + QStringLiteral("/config")));
+        QVERIFY(!QFileInfo::exists(temp.path() + QStringLiteral("/data")));
+    }
+
+    /**
      * @brief 验证能力查询与导出器工厂、三维阶段计划一致。
      */
     void capabilitiesMatchExporterAndRunPlan() {

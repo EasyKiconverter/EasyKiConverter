@@ -144,8 +144,11 @@ QJsonObject CliMachine::preflight(const CommandLineParser& parser, const QString
     };
     if (error.isEmpty() && parser.exportSymbol()) {
         const auto exporter = ExporterFactory::createSymbolExporter(capability.format);  ///< 符号导出器描述。
-        if (exporter)
+        if (exporter) {
             checkPath(QStringLiteral("symbol"), exporter->libraryFileExtension());
+            if (error.isEmpty() && capability.format == TargetEdaFormat::Pads)
+                checkPath(QStringLiteral("symbol_companion"), QStringLiteral("_PADS.p"));
+        }
     }
     if (error.isEmpty() && parser.exportFootprint() && capability.footprint) {
         const auto exporter = ExporterFactory::createFootprintExporter(capability.format);  ///< 封装导出器描述。
