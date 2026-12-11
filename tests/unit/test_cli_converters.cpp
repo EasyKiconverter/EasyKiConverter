@@ -1,5 +1,7 @@
 #include "../common/TestPaths.hpp"
 #include "core/ExporterFactory.h"
+#include "core/altium/ExporterAltiumFootprint.h"
+#include "core/altium/compound/OLECompoundReader.h"
 #include "services/export/ExportRunPlan.h"
 #include "services/export/ParallelExportService.h"
 #include "utils/CommandLineParser.h"
@@ -67,6 +69,86 @@ private:
     }
 
 private slots:
+
+    /**
+     * @brief 验证 Altium 嵌入真实 STEP 模型后报告已提交的封装库路径。
+     */
+    void altiumEmbeddedModelReportsContainer() {
+        QTemporaryDir temp;  ///< 隔离缓存和输出的目录。
+        QVERIFY(temp.isValid());
+        const QString cache = temp.path() + QStringLiteral("/cache");  ///< 缓存根目录。
+        const QString componentDir = cache + QStringLiteral("/C25804");  ///< 真实器件缓存目录。
+        const QString modelDir = cache + QStringLiteral("/model3d");  ///< 三维模型缓存目录。
+        QVERIFY(QDir().mkpath(componentDir));
+        QVERIFY(QDir().mkpath(modelDir));
+        QVERIFY(QFile::copy(Test::TestPaths::fixturePath(QStringLiteral("easyeda/c25804_api.json")),
+                            componentDir + QStringLiteral("/cad_data.json")));
+        QVERIFY(QFile::copy(Test::TestPaths::fixturePath(QStringLiteral("easyeda/c25804_cache.json")),
+                            componentDir + QStringLiteral("/component.json")));
+        QFile marker(modelDir + QStringLiteral("/.easykiconverter-model3d.json"));  ///< 测试缓存归属标记。
+        QVERIFY(marker.open(QIODevice::WriteOnly));
+        QVERIFY(marker.write(
+                    QByteArrayLiteral("{\"format\":\"model3d\",\"owner\":\"EasyKiConverter\",\"version\":1}")) > 0);
+        marker.close();
+        // 无损解压真实器件的 STEP 缓存样本。
+        const QByteArray step = qUncompress(Test::TestPaths::readBytes(Test::TestPaths::fixturePath(
+            QStringLiteral("easyeda/c25804_model.step.qz"))));  ///< 无损解压的真实 STEP 数据。
+        QVERIFY(step.startsWith("ISO-10303-21"));
+        QFile model(modelDir + QStringLiteral("/6bd5cd867e9542ebae21caaf5d2d4c4d.step"));  ///< STEP 缓存文件。
+        QVERIFY(model.open(QIODevice::WriteOnly));
+        QCOMPARE(model.write(step), static_cast<qint64>(step.size()));
+        model.close();
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();  ///< 子进程隔离环境。
+        env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+        env.insert(QStringLiteral("XDG_CONFIG_HOME"), temp.path() + QStringLiteral("/config"));
+        env.insert(QStringLiteral("XDG_DATA_HOME"), temp.path() + QStringLiteral("/data"));
+        QProcess process;  ///< 实际离线导出进程。
+        process.setProcessEnvironment(env);
+        process.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE),
+                      {QStringLiteral("convert"),
+                       QStringLiteral("component"),
+                       QStringLiteral("-c"),
+                       QStringLiteral("C25804"),
+                       QStringLiteral("-o"),
+                       temp.path() + QStringLiteral("/out"),
+                       QStringLiteral("--cache-dir"),
+                       cache,
+                       QStringLiteral("--target-format"),
+                       QStringLiteral("altium"),
+                       QStringLiteral("--no-symbol"),
+                       QStringLiteral("--3d-model"),
+                       QStringLiteral("--offline"),
+                       QStringLiteral("--json")});
+        QVERIFY(process.waitForFinished(20000));
+        QCOMPARE(process.exitCode(), 0);
+        QJsonParseError error;  ///< JSON 解析错误。
+        const QJsonObject result =
+            QJsonDocument::fromJson(process.readAllStandardOutput(), &error).object();  ///< 导出结果。
+        QCOMPARE(error.error, QJsonParseError::NoError);
+        // 提取嵌入式三维模型的状态。
+        const QJsonObject modelResult = result.value(QStringLiteral("components"))
+                                            .toObject()
+                                            .value(QStringLiteral("C25804"))
+                                            .toObject()
+                                            .value(QStringLiteral("Model3D"))
+                                            .toObject();
+        const QString libraryPath = temp.path() + QStringLiteral("/out/EasyKiConverter.PcbLib");  ///< 封装库最终路径。
+        QCOMPARE(modelResult.value(QStringLiteral("status")).toString(), QStringLiteral("success"));
+        QCOMPARE(modelResult.value(QStringLiteral("path")).toString(), libraryPath);
+        QVERIFY(modelResult.value(QStringLiteral("generated_paths")).toArray().contains(libraryPath));
+        QVERIFY(QFileInfo::exists(libraryPath));
+        OLECompoundReader reader;  ///< 用于检查导出封装库模型目录的读取器。
+        QVERIFY(reader.open(libraryPath));
+        QByteArray modelIndex;  ///< 库中嵌入模型的索引内容。
+        QVERIFY(reader.readStream(QStringLiteral("Library/Models/Data"), &modelIndex));
+        QVERIFY(modelIndex.contains("EMBED=TRUE"));
+        QVERIFY(modelIndex.contains("NAME=R0603.step"));
+        QByteArray embeddedStep;  ///< PcbLib 中的压缩 STEP 数据。
+        QVERIFY(reader.readStream(QStringLiteral("Library/Models/0"), &embeddedStep));
+        const QByteArray expectedStep =
+            ExporterAltiumFootprint::normalizeStepHeader(step);  ///< 导出时规范化的模型数据。
+        QCOMPARE(qUncompress(qCompress(expectedStep).left(4) + embeddedStep), expectedStep);
+    }
 
     /**
      * @brief 验证 PADS 符号结果包含主库和伴随文件的实际路径。

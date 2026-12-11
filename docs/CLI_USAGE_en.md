@@ -210,6 +210,8 @@ Preflight reads local inputs and checks known output paths without downloading o
 
 Use `--component` for a single component and `--input` for BOM or list mode. Mixing these input options is rejected so an input cannot be silently ignored.
 
+For targets that embed 3D models in footprint output, a successful model's `path` points to the committed library or directory containing it, rather than a separate STEP file.
+
 When the source has no model UUID, the 3D output is `skipped` with reason `no_model_uuid` and is not retryable. `--require symbol,footprint,3d` makes selected outputs mandatory; a missing required model makes the task fail. `--offline` disables network requests and uses the existing cache. `--no-symbol` and `--no-footprint` disable the corresponding default outputs. `--timeout` specifies a total timeout in seconds; 0 means no limit.
 
 A model download returning HTTP 404 uses `http_not_found` and is not retryable. HTTP 429 uses `http_rate_limited`, the network retry policy's 500, 502, 503 and 504 statuses use `http_server_error`, and a timeout uses `timeout`; these temporary errors are retryable. Component data failures use `component_data_unavailable`, with `retryable` set according to the same policy.

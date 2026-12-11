@@ -210,6 +210,8 @@ easykiconverter convert bom -i bom.xlsx -o ./output --3d-model --json > result.j
 
 单件模式使用 `--component`；BOM 和列表模式使用 `--input`。混用这些输入选项会被拒绝，避免输入被静默忽略。
 
+对于将 3D 模型嵌入封装输出的目标，成功模型的 `path` 指向包含它的已提交库或目录，而不是独立 STEP 文件。
+
 模型 UUID 不存在时，3D 状态为 `skipped`，原因是 `no_model_uuid`，且不可重试。`--require symbol,footprint,3d` 可要求选中的产物必须成功或复用；例如缺少必需的 3D 模型时退出非零。`--offline` 禁止网络请求并使用已有缓存；`--no-symbol` 和 `--no-footprint` 可关闭默认启用的对应产物。`--timeout` 指定导出时限，单位为秒，0 表示不限制。
 
 模型下载返回 HTTP 404 时使用 `http_not_found` 且不可重试；HTTP 429 使用 `http_rate_limited`，网络重试策略中的 500、502、503、504 使用 `http_server_error`，超时使用 `timeout`，这些临时错误标记为可重试。组件数据获取失败统一使用 `component_data_unavailable`，并根据同一策略设置 `retryable`。

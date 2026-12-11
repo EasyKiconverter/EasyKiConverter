@@ -853,8 +853,12 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
     qDebug() << "FootprintExportStage: Completed. Success:" << successCount << "Failed:" << failedIds.size();
 
     // 模型已经随封装提交后再发布嵌入结果，避免提前显示完成。
-    for (auto it = embeddedResults.cbegin(); it != embeddedResults.cend(); ++it)
-        emit embeddedModel3DStatusChanged(it.key(), it.value());
+    for (auto it = embeddedResults.cbegin(); it != embeddedResults.cend(); ++it) {
+        ExportItemStatus modelStatus = it.value();  ///< 已随库提交的嵌入式模型状态。
+        modelStatus.filePath = finalPath;
+        modelStatus.generatedPaths = {finalPath};
+        emit embeddedModel3DStatusChanged(it.key(), modelStatus);
+    }
 
     // 只有事务提交成功后才发布封装成功状态。
     for (const QString& componentId : collectedIds) {
