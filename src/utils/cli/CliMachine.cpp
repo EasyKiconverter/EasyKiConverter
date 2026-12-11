@@ -162,9 +162,40 @@ QJsonObject CliMachine::error(const QString& version, const QString& code, const
 }
 
 /**
- * @brief 分类下载阶段中能够明确识别的 HTTP 错误与超时。
- * @param message 下载阶段返回的错误信息。
+ * @brief 分类结构化网络错误，不依赖用户可见文本。
+ * @param diagnostic 请求的结构化诊断。
  * @param retryable 接收是否可重试的结果。
+ * @return 稳定原因码。
+ */
+QString CliMachine::networkReason(const NetworkDiagnostic& diagnostic, bool* retryable) {
+    if (retryable)
+        *retryable = false;
+    if (diagnostic.wasCanceled || diagnostic.errorType == NetworkErrorType::Canceled)
+        return QStringLiteral("cancelled");
+    if (diagnostic.errorType == NetworkErrorType::Timeout) {
+        if (retryable)
+            *retryable = true;
+        return QStringLiteral("timeout");
+    }
+    if (diagnostic.statusCode == 404 || diagnostic.errorType == NetworkErrorType::NotFound)
+        return QStringLiteral("http_not_found");
+    if (diagnostic.statusCode == 429 || diagnostic.errorType == NetworkErrorType::RateLimited) {
+        if (retryable)
+            *retryable = true;
+        return QStringLiteral("http_rate_limited");
+    }
+    if (RetryPolicy().retryableStatusCodes.contains(diagnostic.statusCode)) {
+        if (retryable)
+            *retryable = true;
+        return QStringLiteral("http_server_error");
+    }
+    return QStringLiteral("export_failed");
+}
+
+/**
+ * @brief 从旧版纯文本错误中识别下载故障。
+ * @param message 旧版诊断文本。
+ * @param retryable 接收是否可以重试。
  * @return 稳定原因码。
  */
 QString CliMachine::downloadReason(const QString& message, bool* retryable) {

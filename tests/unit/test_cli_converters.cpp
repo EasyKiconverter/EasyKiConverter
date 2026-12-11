@@ -2,6 +2,7 @@
 #include "core/ExporterFactory.h"
 #include "core/altium/ExporterAltiumFootprint.h"
 #include "core/altium/compound/OLECompoundReader.h"
+#include "core/network/INetworkClient.h"
 #include "services/export/ExportRunPlan.h"
 #include "services/export/ParallelExportService.h"
 #include "utils/CommandLineParser.h"
@@ -924,7 +925,38 @@ private slots:
     }
 
     /**
-     * @brief 验证下载错误中的 404 与超时具有不同的重试策略。
+     * @brief 验证结构化网络诊断分类不受错误文案和语言影响。
+     */
+    void typedNetworkErrorsIgnoreMessageText() {
+        NetworkDiagnostic diagnostic;  ///< 被测试的结构化网络诊断。
+        bool retryable = false;  ///< 分类器返回的重试标记。
+        diagnostic.errorType = NetworkErrorType::Timeout;
+        for (const QString& message : {QStringLiteral("timeout"), QStringLiteral("请求超时"), QStringLiteral("404")}) {
+            diagnostic.errorMessage = message;
+            QCOMPARE(CliMachine::networkReason(diagnostic, &retryable), QStringLiteral("timeout"));
+            QVERIFY(retryable);
+        }
+        diagnostic.errorType = NetworkErrorType::NotFound;
+        QCOMPARE(CliMachine::networkReason(diagnostic, &retryable), QStringLiteral("http_not_found"));
+        QVERIFY(!retryable);
+        diagnostic.errorType = NetworkErrorType::Other;
+        diagnostic.statusCode = 429;
+        QCOMPARE(CliMachine::networkReason(diagnostic, &retryable), QStringLiteral("http_rate_limited"));
+        QVERIFY(retryable);
+        diagnostic.statusCode = 503;
+        QCOMPARE(CliMachine::networkReason(diagnostic, &retryable), QStringLiteral("http_server_error"));
+        QVERIFY(retryable);
+        diagnostic.statusCode = 0;
+        diagnostic.errorMessage = QStringLiteral("HTTP 503 timeout");
+        QCOMPARE(CliMachine::networkReason(diagnostic, &retryable), QStringLiteral("export_failed"));
+        QVERIFY(!retryable);
+        diagnostic.wasCanceled = true;
+        QCOMPARE(CliMachine::networkReason(diagnostic, &retryable), QStringLiteral("cancelled"));
+        QVERIFY(!retryable);
+    }
+
+    /**
+     * @brief 验证旧版下载错误中的 404 与超时具有不同的重试策略。
      */
     void downloadErrorsHaveDifferentRetryPolicies() {
         bool retryable = true;  ///< 分类器返回的重试标记。

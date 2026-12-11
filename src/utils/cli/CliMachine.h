@@ -5,6 +5,7 @@
 
 namespace EasyKiConverter {
 class CommandLineParser;
+struct NetworkDiagnostic;
 
 /**
  * @brief 提供不初始化网络服务的 CLI 能力查询和本地预检。
@@ -59,5 +60,13 @@ public:
      * @return 稳定原因码。
      */
     static QString downloadReason(const QString& message, bool* retryable);
+
+    /**
+     * @brief 根据结构化网络诊断生成稳定原因码。
+     * @param diagnostic 网络请求返回的诊断信息。
+     * @param retryable 接收是否可以重试。
+     * @return 稳定原因码；信息不足时返回通用错误。
+     */
+    static QString networkReason(const NetworkDiagnostic& diagnostic, bool* retryable);
 };
 }  // namespace EasyKiConverter
