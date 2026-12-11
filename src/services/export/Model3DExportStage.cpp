@@ -23,7 +23,7 @@ namespace EasyKiConverter {
  * @brief 初始化三维模型导出阶段及其并发度。
  * @param parent QObject 父对象。
  */
-Model3DExportStage::Model3DExportStage(QObject* parent) : ExportTypeStage("Model3D", 2, parent) {
+Model3DExportStage::Model3DExportStage(QObject* parent) : ExportTypeStage("Model3D", 5, parent) {
     // 在所有模型任务收敛后写入关联清单，确保清单只引用最终文件路径。
     connect(
         this,
@@ -80,7 +80,7 @@ void Model3DExportStage::start(const QStringList& componentIds,
     if (!m_hasCacheSnapshot)
         snapshotModelCache(componentIds, cachedData);
 
-    m_threadPool.setMaxThreadCount(m_options.weakNetworkSupport ? 1 : 2);
+    m_threadPool.setMaxThreadCount(m_options.weakNetworkSupport ? 1 : 5);
 
     if (componentIds.isEmpty()) {
         qWarning() << "Model3DExportStage: No components to export";
