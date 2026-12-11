@@ -20,6 +20,10 @@ namespace EasyKiConverter {
 
 namespace {}  // namespace
 
+/**
+ * @brief 获取网络请求累计接收字节数，供界面计算下载速度。
+ * @return 当前进程累计接收的响应字节数。
+ */
 double ExportProgressViewModel::networkReceivedBytes() const {
     return static_cast<double>(AsyncNetworkRequest::totalReceivedBytes());
 }

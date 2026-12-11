@@ -17,6 +17,10 @@ namespace EasyKiConverter {
 const QList<QNetworkReply*> AsyncNetworkRequest::s_emptyReplies;
 std::atomic<quint64> AsyncNetworkRequest::s_totalReceivedBytes{0};
 
+/**
+ * @brief 读取所有网络请求累计接收的响应字节数。
+ * @return 当前进程累计接收的响应字节数。
+ */
 quint64 AsyncNetworkRequest::totalReceivedBytes() {
     return s_totalReceivedBytes.load(std::memory_order_relaxed);
 }
