@@ -208,6 +208,13 @@ easykiconverter convert bom -i bom.xlsx -o ./output --3d-model --json > result.j
 
 预检读取本地输入并检查已知输出路径，不下载数据、不创建输出目录、缓存或配置；需要上游数据才能判断的信息标记为 `not_checked`。实际导出的 JSON 模式在标准输出写入一个对象，日志和进度写入标准错误。结果包含 `schema_version`、整体状态、计数以及按元器件编号组织的产物状态、路径、诊断、`reason_code` 和 `retryable`。库目录型封装的路径表示库目录；它不一定是单个封装文件。
 
+实际导出时，`--log-level` 控制项目日志和 Qt 日志级别，`--log-file` 将日志同时写入指定文件；
+JSON 模式的人读状态和进度通过相同输出器发送，不受日志级别过滤，`--quiet` 可关闭这些状态和进度；
+`--sync-logging` 使用同步控制台和文件输出。显式日志文件无法打开时，JSON 返回
+`reason_code: log_file_error` 和退出码 4，普通 CLI 向标准错误报告并返回 1。日志刷新或关闭失败时，
+JSON 返回 `log_write_error` 和退出码 4，并在 `export_result` 保留原始导出结果；取消和超时仍分别返回 130 和 124。能力查询不接受日志选项；`--dry-run` 即使指定日志选项也不创建日志文件。
+Unix 系统不接受命名管道作为日志文件路径。
+
 单件模式使用 `--component`；BOM 和列表模式使用 `--input`。混用这些输入选项会被拒绝，避免输入被静默忽略。
 
 对于将 3D 模型嵌入封装输出的目标，成功模型的 `path` 指向包含它的已提交库或目录，而不是独立 STEP 文件。

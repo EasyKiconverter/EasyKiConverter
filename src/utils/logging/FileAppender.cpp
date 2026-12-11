@@ -1,10 +1,22 @@
 #include "FileAppender.h"
 
+#include "FileLogProcess.h"
+
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QDeadlineTimer>
 #include <QDir>
 #include <QFileInfo>
+#include <QRegularExpression>
+#include <QScopeGuard>
 #include <QStandardPaths>
+
+#include <algorithm>
+#include <limits>
+
+#ifdef Q_OS_UNIX
+#    include <sys/stat.h>
+#endif
 
 namespace EasyKiConverter {
 
@@ -26,6 +38,30 @@ static const QStringList s_allowedDirs = {
 FileAppender::FileAppender(const QString& filePath, qint64 maxSize, int maxFiles, bool async)
     // 初始化日志滚动、异步写入和路径状态。
     : m_maxSize(maxSize), m_maxFiles(qMax(1, maxFiles)), m_async(async) {
+    if (m_async) {
+        m_workerInputPath = filePath;
+        m_filePath = filePath.isEmpty() ? QString() : QFileInfo(filePath).absoluteFilePath();
+        m_running.storeRelaxed(1);
+        m_writerThread = QThread::create([this]() { writerThreadFunc(); });
+        m_writerThread->start();
+        bool initialized = false;  ///< 子进程是否在启动时限内完成初始化。
+        {
+            QMutexLocker locker(&m_queueMutex);  ///< 等待写线程报告初始化结果。
+            const QDeadlineTimer deadline(6500);  ///< 子进程启动和文件打开的总等待时间。
+            while (!m_initDone && m_initCondition.wait(&m_queueMutex, deadline)) {
+            }
+            initialized = m_initDone;
+            if (!initialized) {
+                m_abortWrite.store(true);
+                m_pathValid = false;
+            }
+        }
+        if (!initialized) {
+            QMutexLocker locker(&m_fileMutex);  ///< 保存初始化超时诊断。
+            m_lastError = QStringLiteral("Timed out initializing log file: %1").arg(m_filePath);
+        }
+        return;
+    }
     // 验证和规范化路径
     if (!validateAndNormalizePath(filePath)) {
         m_lastError = "Invalid or unsafe file path: " + filePath;
@@ -34,6 +70,18 @@ FileAppender::FileAppender(const QString& filePath, qint64 maxSize, int maxFiles
     }
 
     m_pathValid = true;
+
+#ifdef Q_OS_UNIX
+    // 命名管道在没有接收端时打开即可能永久阻塞，不能作为日志文件。
+    struct stat pathInfo {};  ///< 已存在日志目标的设备类型。
+
+    const QByteArray nativePath = QFile::encodeName(m_filePath);  ///< 用于检查设备类型的本地路径。
+    if (::stat(nativePath.constData(), &pathInfo) == 0 && S_ISFIFO(pathInfo.st_mode)) {
+        m_lastError = QStringLiteral("Cannot use named pipe as log file: %1").arg(m_filePath);
+        m_pathValid = false;
+        return;
+    }
+#endif
 
     // 确保目录存在
     QFileInfo fileInfo(m_filePath);  ///< 日志文件的文件信息。
@@ -48,16 +96,9 @@ FileAppender::FileAppender(const QString& filePath, qint64 maxSize, int maxFiles
 
     // 打开文件
     if (!openFile()) {
-        m_lastError = "Failed to open log file: " + m_filePath;
+        m_lastError = QStringLiteral("Failed to open log file %1: %2").arg(m_filePath, m_file.errorString());
         m_pathValid = false;
         return;
-    }
-
-    // 启动异步写入线程
-    if (m_async) {
-        m_running.storeRelaxed(1);
-        m_writerThread = QThread::create([this]() { writerThreadFunc(); });
-        m_writerThread->start();
     }
 }
 
@@ -65,7 +106,14 @@ FileAppender::FileAppender(const QString& filePath, qint64 maxSize, int maxFiles
  * @brief 关闭文件输出器并刷新剩余日志。
  */
 FileAppender::~FileAppender() {
-    close();
+    if (!closeWithTimeout(3000) && m_writerThread) {
+        m_abortWrite.store(true);
+        m_writerThread->wait();
+        delete m_writerThread;
+        m_writerThread = nullptr;
+        QMutexLocker locker(&m_fileMutex);  ///< 写线程结束后关闭文件。
+        m_file.close();
+    }
 }
 
 /**
@@ -162,19 +210,33 @@ void FileAppender::append(const LogRecord& record, const QString& formatted) {
     if (m_async) {
         // 异步写入：加入队列（带大小限制）
         QMutexLocker locker(&m_queueMutex);
+        if (!m_accepting)
+            return;
 
         // 检查队列大小
-        if (m_maxQueueSize > 0 && m_writeQueue.size() >= m_maxQueueSize) {
+        if (m_maxQueueSize > 0 && m_pendingMessages >= m_maxQueueSize) {
             // 队列已满，设置溢出标记并丢弃最旧的消息
             m_queueOverflow.storeRelaxed(1);
-            m_writeQueue.dequeue();
+            // it：正在检查的队列项。
+            for (auto it = m_writeQueue.begin(); it != m_writeQueue.end(); ++it) {
+                if (!it->flush) {
+                    m_writeQueue.erase(it);
+                    --m_pendingMessages;
+                    break;
+                }
+            }
         }
 
-        m_writeQueue.enqueue(formatted);
+        m_writeQueue.enqueue({formatted, {}});
+        ++m_pendingMessages;
         m_queueCondition.wakeOne();
     } else {
         // 同步写入
-        writeDirect(formatted);
+        QMutexLocker locker(&m_fileMutex);  ///< 防止同步关闭时重新打开文件。
+        if (!m_accepting)
+            return;
+        if (!writeDirect(formatted))
+            m_writeFailed = true;
     }
 }
 
@@ -182,62 +244,108 @@ void FileAppender::append(const LogRecord& record, const QString& formatted) {
  * @brief 刷新异步队列和日志文件。
  */
 void FileAppender::flush() {
-    if (!m_pathValid) {
-        return;
+    (void)flushWithTimeout(5000);
+}
+
+/**
+ * @brief 等待写线程确认队列屏障和文件刷新。
+ * @param timeoutMs 最长等待时间（毫秒）。
+ * @return 超时、文件不可用或写入失败时返回 false。
+ */
+bool FileAppender::flushWithTimeout(int timeoutMs) {
+    if (timeoutMs < 0)
+        return false;
+    const QDeadlineTimer deadline(timeoutMs);  ///< 整个等待过程的截止时间。
+    if (!m_pathValid)
+        return false;
+    if (!m_async) {
+        if (!m_fileMutex.tryLock(timeoutMs))
+            return false;
+        const auto unlock = qScopeGuard([this]() { m_fileMutex.unlock(); });  ///< 自动释放文件锁。
+        if (!m_file.isOpen() || !m_file.flush()) {
+            m_lastError = QStringLiteral("Failed to flush log file %1: %2").arg(m_filePath, m_file.errorString());
+            m_writeFailed = true;
+        }
+        return !m_writeFailed;
     }
-
-    if (m_async) {
-        // 请求刷新
-        m_flushRequested.storeRelaxed(1);
-        m_queueCondition.wakeAll();
-
-        // 等待队列清空（带超时保护）
-        int timeout = 5000;  ///< 等待异步队列清空的最大时间（毫秒）。
-        int waited = 0;  ///< 已等待的时间（毫秒）。
-        while (waited < timeout) {
-            QMutexLocker locker(&m_queueMutex);
-            if (m_writeQueue.isEmpty()) {
-                break;
+    if (!m_queueMutex.tryLock(static_cast<int>(qMax<qint64>(0, deadline.remainingTime()))))
+        return false;
+    const auto unlock = qScopeGuard([this]() { m_queueMutex.unlock(); });  ///< 自动释放队列锁。
+    if (!m_accepting)
+        return false;
+    const auto marker = QSharedPointer<FlushMarker>::create();  ///< 此次刷新的队列屏障。
+    m_writeQueue.enqueue({{}, marker});
+    m_queueCondition.wakeOne();
+    while (!marker->done) {
+        if (!m_flushCondition.wait(&m_queueMutex, deadline) && !marker->done) {
+            // it：正在检查的刷新屏障或日志项。
+            for (auto it = m_writeQueue.begin(); it != m_writeQueue.end(); ++it) {
+                if (it->flush == marker) {
+                    m_writeQueue.erase(it);
+                    break;
+                }
             }
-            locker.unlock();
-            QThread::msleep(10);
-            waited += 10;
+            return false;
         }
     }
-
-    // 刷新文件缓冲
-    QMutexLocker fileLocker(&m_fileMutex);
-    if (m_file.isOpen()) {
-        m_file.flush();
-    }
+    return marker->success;
 }
 
 /**
  * @brief 停止异步线程并关闭日志文件。
  */
 void FileAppender::close() {
-    // 停止异步线程
-    if (m_async && m_writerThread) {
-        m_running.storeRelaxed(0);
-        m_queueCondition.wakeAll();
+    (void)closeWithTimeout(3000);
+}
 
-        // 等待线程结束（带超时保护）
-        if (m_writerThread) {
-            if (!m_writerThread->wait(3000)) {
-                m_writerThread->terminate();
-                m_writerThread->wait();
-            }
-            delete m_writerThread;
-            m_writerThread = nullptr;
+/**
+ * @brief 协作关闭写线程；超时时保留线程对象以供后续重试。
+ * @param timeoutMs 最大等待时间（毫秒）。
+ * @return 写线程和文件成功关闭时返回 true。
+ */
+bool FileAppender::closeWithTimeout(int timeoutMs) {
+    if (timeoutMs < 0)
+        return false;
+    const QDeadlineTimer deadline(timeoutMs);  ///< 关闭操作的统一截止时间。
+    if (!m_closeMutex.tryLock(timeoutMs))
+        return false;
+    const auto unlockClose = qScopeGuard([this]() { m_closeMutex.unlock(); });  ///< 自动释放关闭锁。
+    if (m_async && m_writerThread) {
+        if (!m_queueMutex.tryLock(static_cast<int>(qMax<qint64>(0, deadline.remainingTime()))))
+            return false;
+        {
+            const auto unlock = qScopeGuard([this]() { m_queueMutex.unlock(); });  ///< 防止关闭后继续入队。
+            m_accepting = false;
+            m_running.storeRelaxed(0);
+            m_queueCondition.wakeAll();
         }
+        if (!m_writerThread->wait(static_cast<unsigned long>(qMax<qint64>(0, deadline.remainingTime()))))
+            return false;
+        delete m_writerThread;
+        m_writerThread = nullptr;
     }
 
-    // 关闭文件
-    QMutexLocker locker(&m_fileMutex);
+    if (m_async) {
+        if (!m_queueMutex.tryLock(static_cast<int>(qMax<qint64>(0, deadline.remainingTime()))))
+            return false;
+        const auto unlock = qScopeGuard([this]() { m_queueMutex.unlock(); });  ///< 读取写线程的最终刷新结果。
+        return !m_writeFailed;
+    }
+
+    bool flushed = true;  ///< 最终文件刷新结果。
+    if (!m_fileMutex.tryLock(static_cast<int>(qMax<qint64>(0, deadline.remainingTime()))))
+        return false;
+    const auto unlockFile = qScopeGuard([this]() { m_fileMutex.unlock(); });  ///< 自动释放文件锁。
+    m_accepting = false;
     if (m_file.isOpen()) {
-        m_file.flush();
+        flushed = m_file.flush();
+        if (!flushed)
+            m_lastError = QStringLiteral("Failed to flush log file %1: %2").arg(m_filePath, m_file.errorString());
         m_file.close();
     }
+    if (!flushed)
+        m_writeFailed = true;
+    return flushed && !m_writeFailed && m_pathValid.load();
 }
 
 /**
@@ -263,145 +371,234 @@ bool FileAppender::openFile() {
 
 /**
  * @brief 滚动当前日志文件并清理旧文件。
+ * @return 滚动和重新打开成功时返回 true。
  */
-void FileAppender::rollOver() {
+bool FileAppender::rollOver() {
     // 使用递归锁，允许在 writeDirect 中调用
     QMutexLocker locker(&m_fileMutex);
 
     if (m_file.isOpen()) {
-        m_file.flush();
+        if (!m_file.flush()) {
+            m_lastError =
+                QStringLiteral("Failed to flush log file %1 during rollover: %2").arg(m_filePath, m_file.errorString());
+            m_pathValid = false;
+            m_file.close();
+            return false;
+        }
         m_file.close();
     }
 
-    // 清理旧文件，为新文件腾出空间
-    cleanupOldFiles();
-
-    // 重命名现有文件
-    QString rolledName = generateRolledFileName(1);  ///< 本次滚动生成的目标文件名。
-
-    // 确保目标文件不存在
-    if (QFile::exists(rolledName)) {
-        QFile::remove(rolledName);
+    // 只保留当前文件时，不生成历史文件。
+    if (m_maxFiles <= 1) {
+        if (!cleanupOldFiles()) {
+            m_pathValid = false;
+            return false;
+        }
+        if (!QFile::remove(m_filePath)) {
+            m_pathValid = false;
+            m_lastError = QStringLiteral("Failed to remove log file during rollover: %1").arg(m_filePath);
+            return false;
+        }
+        if (!openFile()) {
+            m_pathValid = false;
+            m_lastError = QStringLiteral("Failed to reopen log file %1: %2").arg(m_filePath, m_file.errorString());
+            return false;
+        }
+        return true;
     }
 
+    // 同一秒内可能多次滚动，序号必须大于仍保留的同秒历史文件。
+    const QFileInfo activeFile(m_filePath);  ///< 当前日志文件的路径信息。
+    const QString timestamp = QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss"));  ///< 滚动时间。
+    const QString prefix = activeFile.baseName() + QLatin1Char('_') + timestamp + QLatin1Char('_');  ///< 同秒文件前缀。
+    const QString suffix = activeFile.completeSuffix().isEmpty()
+                               ? QString()
+                               : QLatin1Char('.') + activeFile.completeSuffix();  ///< 历史文件扩展名。
+    const QDir directory = activeFile.absoluteDir();  ///< 历史日志所在目录。
+    const QStringList directoryFiles = directory.entryList(QDir::Files | QDir::Hidden);  ///< 日志目录中的文件。
+    int highest = 0;  ///< 同秒已使用的最大合法序号。
+    // name：当前检查的目录文件名。
+    for (const QString& name : directoryFiles) {
+        if (!name.startsWith(prefix) || !name.endsWith(suffix) || name.size() <= prefix.size() + suffix.size())
+            continue;
+        const QString number = name.mid(prefix.size(), name.size() - prefix.size() - suffix.size());  ///< 文件序号。
+        bool valid = false;  ///< 文件名中的序号是否有效。
+        const int value = number.toInt(&valid);  ///< 当前文件的序号值。
+        if (valid)
+            highest = qMax(highest, value);
+    }
+    if (highest == std::numeric_limits<int>::max()) {
+        m_pathValid = false;
+        m_lastError = QStringLiteral("No available log rollover name for: %1").arg(m_filePath);
+        return false;
+    }
+    const QString sequence = QString::number(highest + 1).rightJustified(10, QLatin1Char('0'));  ///< 新文件的滚动序号。
+    const QString rolledName = directory.filePath(prefix + sequence + suffix);  ///< 本次滚动的目标路径。
+
     if (!QFile::rename(m_filePath, rolledName)) {
-        // 重命名失败，尝试直接删除并重新创建
-        QFile::remove(m_filePath);
+        m_pathValid = false;
+        m_lastError = QStringLiteral("Failed to rename log file during rollover: %1").arg(m_filePath);
+        return false;
     }
 
     // 重新打开新文件
     m_file.setFileName(m_filePath);
     if (!m_file.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text)) {
         m_pathValid = false;
-        m_lastError = "Failed to reopen log file after rollover";
+        m_lastError = QStringLiteral("Failed to reopen log file %1: %2").arg(m_filePath, m_file.errorString());
+        return false;
     }
+    // 只有当前日志成功归档并重新打开后才清理历史文件。
+    if (!cleanupOldFiles()) {
+        m_pathValid = false;
+        return false;
+    }
+    return true;
 }
 
 /**
  * @brief 删除超过数量限制的历史日志文件。
+ * @return 删除成功或无需删除时返回 true。
  */
-void FileAppender::cleanupOldFiles() {
+bool FileAppender::cleanupOldFiles() {
     // 注意：此函数在 rollOver 中调用，已持有 m_fileMutex
     QDir dir = QFileInfo(m_filePath).absoluteDir();  ///< 日志文件所在目录。
     QString baseName = QFileInfo(m_filePath).baseName();  ///< 日志文件基础名称。
     QString suffix = QFileInfo(m_filePath).completeSuffix();  ///< 日志文件完整扩展名。
-    QString pattern = baseName + "_*";  ///< 历史日志文件匹配模式。
-    if (!suffix.isEmpty()) {
-        pattern += "." + suffix;
+    const QString extension = suffix.isEmpty() ? QString() : QLatin1Char('.') + suffix;  ///< 历史文件扩展名。
+    const QRegularExpression pattern(
+        QStringLiteral("\\A%1_\\d{8}_\\d{6}_\\d+%2\\z")
+            .arg(QRegularExpression::escape(baseName), QRegularExpression::escape(extension)));
+    ///< 仅匹配本日志器生成的历史文件名。
+    const QStringList directoryFiles = dir.entryList(QDir::Files | QDir::Hidden, QDir::Name);  ///< 目录中的文件。
+    QStringList files;  ///< 按名称筛选的历史日志文件列表。
+    // name：当前筛选的历史文件名。
+    for (const QString& name : directoryFiles) {
+        if (pattern.match(name).hasMatch())
+            files.append(name);
     }
 
-    QStringList filters;  ///< 历史日志文件筛选条件。
-    filters << pattern;
-    QStringList files = dir.entryList(filters, QDir::Files, QDir::Name);  ///< 按名称排序的历史日志文件列表。
+    // 兼容旧版未补零的序号，同一秒内按实际数值从旧到新排序。
+    std::sort(files.begin(), files.end(), [&suffix](const QString& left, const QString& right) {
+        const int suffixLength = suffix.isEmpty() ? 0 : suffix.size() + 1;  ///< 扩展名及分隔符的长度。
+        const QString leftBase = left.left(left.size() - suffixLength);  ///< 不含扩展名的左侧文件名。
+        const QString rightBase = right.left(right.size() - suffixLength);  ///< 不含扩展名的右侧文件名。
+        const qsizetype leftSeparator = leftBase.lastIndexOf(QLatin1Char('_'));  ///< 左侧文件序号分隔符。
+        const qsizetype rightSeparator = rightBase.lastIndexOf(QLatin1Char('_'));  ///< 右侧文件序号分隔符。
+        if (leftSeparator >= 0 && rightSeparator >= 0 &&
+            leftBase.left(leftSeparator) == rightBase.left(rightSeparator)) {
+            bool leftValid = false;  ///< 左侧序号是否有效。
+            bool rightValid = false;  ///< 右侧序号是否有效。
+            const int leftIndex = leftBase.mid(leftSeparator + 1).toInt(&leftValid);  ///< 左侧序号。
+            const int rightIndex = rightBase.mid(rightSeparator + 1).toInt(&rightValid);  ///< 右侧序号。
+            if (leftValid && rightValid && leftIndex != rightIndex)
+                return leftIndex < rightIndex;
+        }
+        return left < right;
+    });
 
     // 删除超出数量限制的旧文件
-    while (files.size() >= m_maxFiles - 1) {
+    while (files.size() > m_maxFiles - 1) {
         QString toRemove = dir.absoluteFilePath(files.takeFirst());  ///< 当前待删除的超限日志路径。
-        QFile::remove(toRemove);
+        QFile oldFile(toRemove);  ///< 当前需要删除的历史日志文件。
+        if (!oldFile.remove() && QFileInfo::exists(toRemove)) {
+            m_lastError = QStringLiteral("Failed to remove old log file %1: %2").arg(toRemove, oldFile.errorString());
+            return false;
+        }
     }
-}
-
-/**
- * @brief 生成指定滚动序号的历史日志文件名。
- * @param index 历史日志滚动序号。
- * @return 生成的历史日志文件路径。
- */
-QString FileAppender::generateRolledFileName(int index) const {
-    QFileInfo fileInfo(m_filePath);  ///< 当前日志文件的文件信息。
-    QString baseName = fileInfo.baseName();  ///< 当前日志文件基础名称。
-    QString suffix = fileInfo.completeSuffix();  ///< 当前日志文件扩展名。
-    QString path = fileInfo.absolutePath();  ///< 当前日志目录路径。
-
-    QString timestamp = QDateTime::currentDateTime().toString("yyyyMMdd_HHmmss");  ///< 滚动时间戳。
-    QString rolledName = QString("%1_%2_%3").arg(baseName, timestamp, QString::number(index));  ///< 滚动日志文件名。
-
-    if (!suffix.isEmpty()) {
-        rolledName += "." + suffix;
-    }
-
-    return QDir(path).absoluteFilePath(rolledName);
+    return true;
 }
 
 /**
  * @brief 消费异步日志队列并写入文件。
  */
 void FileAppender::writerThreadFunc() {
-    while (m_running.loadRelaxed()) {
-        QString message;  ///< 当前待写入的日志消息。
-        bool overflowed = false;  ///< 本轮处理前是否发生过队列溢出。
+    FileLogProcess process(&m_abortWrite);  ///< 当前写线程管理的文件日志子进程。
+    const bool initialized = process.open(m_workerInputPath, m_maxSize.load(), m_maxFiles.load(), 5000);
+    ///< 文件初始化结果。
+    if (!initialized) {
+        QMutexLocker locker(&m_fileMutex);  ///< 保存子进程初始化诊断。
+        m_lastError =
+            QStringLiteral("Failed to initialize log file %1: %2").arg(m_workerInputPath, process.lastError());
+    }
+    {
+        QMutexLocker locker(&m_queueMutex);  ///< 通知构造线程初始化已完成。
+        m_pathValid = initialized && !m_abortWrite.load();
+        m_initDone = true;
+        m_writeFailed = !m_pathValid.load();
+        m_initCondition.wakeAll();
+    }
+    if (!m_pathValid.load())
+        return;
 
+    bool failed = false;  ///< 子进程是否已经报告设备或通信失败。
+    while (true) {
+        QJsonArray messages;  ///< 本轮发送给子进程的日志批次。
+        QSharedPointer<FlushMarker> marker;  ///< 日志批次之后需要确认的刷新屏障。
+        bool stopping = false;  ///< 队列排空且已请求关闭。
         {
-            QMutexLocker locker(&m_queueMutex);
-
-            // 等待新消息或刷新请求
-            while (m_writeQueue.isEmpty() && m_running.loadRelaxed() && !m_flushRequested.loadRelaxed()) {
+            QMutexLocker locker(&m_queueMutex);  ///< 保护消息队列和刷新屏障。
+            while (m_writeQueue.isEmpty() && m_running.loadRelaxed() && !m_abortWrite.load() &&
+                   !m_queueOverflow.loadRelaxed())
                 m_queueCondition.wait(&m_queueMutex, 100);
+            if (m_abortWrite.load())
+                break;
+            if (m_queueOverflow.fetchAndStoreRelaxed(0))
+                messages.append(QStringLiteral("[WARNING] Log queue overflow occurred, some messages were dropped"));
+            qsizetype batchSize = 0;  ///< 当前批次的近似 UTF-16 字符数。
+            while (!m_writeQueue.isEmpty() && messages.size() < 128 && batchSize < 131072) {
+                if (m_writeQueue.head().flush) {
+                    if (messages.isEmpty())
+                        marker = m_writeQueue.dequeue().flush;
+                    break;
+                }
+                const QueueEntry entry = m_writeQueue.dequeue();  ///< 本轮取出的普通日志记录。
+                --m_pendingMessages;
+                batchSize += entry.message.size();
+                messages.append(entry.message);
             }
-
-            if (!m_writeQueue.isEmpty()) {
-                message = m_writeQueue.dequeue();
-            }
-
-            // 检查是否有溢出发生过
-            if (m_queueOverflow.loadRelaxed()) {
-                overflowed = true;
-                m_queueOverflow.storeRelaxed(0);
-            }
+            stopping = !m_running.loadRelaxed() && m_writeQueue.isEmpty() && messages.isEmpty() && !marker;
         }
-
-        // 如果发生过溢出，添加警告消息
-        if (overflowed) {
-            writeDirect("[WARNING] Log queue overflow occurred, some messages were dropped");
-        }
-
-        if (!message.isEmpty()) {
-            writeDirect(message);
-        }
-
-        // 处理刷新请求
-        if (m_flushRequested.loadRelaxed()) {
-            QMutexLocker fileLocker(&m_fileMutex);
-            if (m_file.isOpen()) {
-                m_file.flush();
+        if (stopping)
+            break;
+        if (!failed && !messages.isEmpty() && !process.append(messages, -1, m_maxSize.load(), m_maxFiles.load())) {
+            failed = true;
+            {
+                QMutexLocker locker(&m_fileMutex);  ///< 保存子进程的写入错误。
+                m_lastError = process.lastError();
             }
-            m_flushRequested.storeRelaxed(0);
+            QMutexLocker locker(&m_queueMutex);  ///< 停止接收无法写入的新消息。
+            m_writeFailed = true;
+            m_accepting = false;
+            m_running.storeRelaxed(0);
+        }
+        if (marker) {
+            if (!failed && !process.flush()) {
+                failed = true;
+                QMutexLocker locker(&m_fileMutex);  ///< 保存子进程的刷新错误。
+                m_lastError = process.lastError();
+            }
+            QMutexLocker locker(&m_queueMutex);  ///< 确认等待中的刷新屏障。
+            if (failed) {
+                m_writeFailed = true;
+                m_accepting = false;
+                m_running.storeRelaxed(0);
+            }
+            marker->success = !m_writeFailed;
+            marker->done = true;
+            m_flushCondition.wakeAll();
         }
     }
-
-    // 写入剩余消息
-    while (true) {
-        QString message;  ///< 线程退出前待写入的剩余日志消息。
-        {
-            QMutexLocker locker(&m_queueMutex);
-            if (m_writeQueue.isEmpty()) {
-                break;
-            }
-            message = m_writeQueue.dequeue();
-        }
-
-        if (!message.isEmpty()) {
-            writeDirect(message);
-        }
+    if (!failed && !m_abortWrite.load() && !process.close()) {
+        failed = true;
+        QMutexLocker locker(&m_fileMutex);  ///< 保存子进程的最终关闭错误。
+        m_lastError = process.lastError();
+    }
+    if (failed || m_abortWrite.load()) {
+        process.terminate();
+        QMutexLocker locker(&m_queueMutex);  ///< 保留失败状态并唤醒刷新等待者。
+        m_writeFailed = true;
+        m_flushCondition.wakeAll();
     }
 }
 
@@ -409,34 +606,42 @@ void FileAppender::writerThreadFunc() {
  * @brief 将格式化文本写入文件并按需触发滚动。
  * @param formatted 已格式化的日志文本。
  */
-void FileAppender::writeDirect(const QString& formatted) {
+bool FileAppender::writeDirect(const QString& formatted) {
     QMutexLocker locker(&m_fileMutex);
 
     if (!m_pathValid) {
-        return;
+        return false;
     }
 
     if (!m_file.isOpen()) {
-        openFile();
+        if (!openFile()) {
+            m_lastError = QStringLiteral("Failed to open log file %1: %2").arg(m_filePath, m_file.errorString());
+            return false;
+        }
     }
 
     if (m_file.isOpen()) {
-        m_file.write(formatted.toUtf8());
-        m_file.write("\n");
+        const QByteArray bytes = formatted.toUtf8();  ///< UTF-8 编码的日志正文。
+        if (m_file.write(bytes) != bytes.size() || m_file.write("\n") != 1) {
+            m_lastError = QStringLiteral("Failed to write log file %1: %2").arg(m_filePath, m_file.errorString());
+            return false;
+        }
 
         // 检查是否需要滚动（避免在锁内调用 rollOver，因为它也使用同一个递归锁）
         if (needsRollover()) {
             locker.unlock();  // 释放锁
-            rollOver();  // rollOver 会重新获取锁
+            return rollOver();  // rollOver 会重新获取锁
         }
+        return true;
     }
+    return false;
 }
 
 /**
  * @brief 判断日志文件是否达到滚动大小限制。
  */
 bool FileAppender::needsRollover() const {
-    return m_file.size() >= m_maxSize;
+    return !m_file.isSequential() && m_file.size() >= m_maxSize;
 }
 
 }  // namespace EasyKiConverter

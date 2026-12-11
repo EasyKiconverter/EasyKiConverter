@@ -31,9 +31,29 @@ public:
     virtual void flush() {}
 
     /**
+     * @brief 在给定时限内刷新输出器。
+     * @param timeoutMs 最长等待时间（毫秒）。
+     * @return 刷新成功时返回 true；未实现限时刷新时返回 false。
+     */
+    virtual bool flushWithTimeout(int timeoutMs) {
+        Q_UNUSED(timeoutMs);
+        return false;
+    }
+
+    /**
      * @brief 关闭输出器
      */
     virtual void close() {}
+
+    /**
+     * @brief 请求关闭输出器并等待完成。
+     * @param timeoutMs 最长等待时间（毫秒）。
+     * @return 成功关闭时返回 true；未实现限时关闭时返回 false。
+     */
+    virtual bool closeWithTimeout(int timeoutMs) {
+        Q_UNUSED(timeoutMs);
+        return false;
+    }
 
     /**
      * @brief 设置格式化器

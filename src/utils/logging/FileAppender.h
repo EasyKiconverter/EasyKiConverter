@@ -11,6 +11,8 @@
 #include <QThread>
 #include <QWaitCondition>
 
+#include <atomic>
+
 namespace EasyKiConverter {
 
 /**
@@ -56,9 +58,23 @@ public:
     void flush() override;
 
     /**
+     * @brief 等待写线程完成此前消息及文件缓冲刷新。
+     * @param timeoutMs 最大等待时间（毫秒）。
+     * @return 刷新成功时返回 true；超时或写入失败时返回 false。
+     */
+    bool flushWithTimeout(int timeoutMs) override;
+
+    /**
      * @brief 关闭文件和后台线程
      */
     void close() override;
+
+    /**
+     * @brief 停止接收日志并等待写线程协作退出。
+     * @param timeoutMs 最长等待时间（毫秒）。
+     * @return 成功退出且没有写入错误时返回 true。
+     */
+    bool closeWithTimeout(int timeoutMs) override;
 
     /**
      * @brief 设置最大文件大小
@@ -72,7 +88,7 @@ public:
      * @brief 获取最大文件大小
      */
     qint64 maxSize() const {
-        return m_maxSize;
+        return m_maxSize.load();
     }
 
     /**
@@ -80,14 +96,14 @@ public:
      * @param maxFiles 最大保留文件数。
      */
     void setMaxFiles(int maxFiles) {
-        m_maxFiles = maxFiles;
+        m_maxFiles = qMax(1, maxFiles);
     }
 
     /**
      * @brief 获取最大文件数
      */
     int maxFiles() const {
-        return m_maxFiles;
+        return m_maxFiles.load();
     }
 
     /**
@@ -109,6 +125,7 @@ public:
      * @param maxSize 最大消息数（0 表示无限制，默认 10000）
      */
     void setMaxQueueSize(int maxSize) {
+        QMutexLocker locker(&m_queueMutex);  ///< 保护队列大小配置。
         m_maxQueueSize = maxSize;
     }
 
@@ -116,6 +133,7 @@ public:
      * @brief 获取异步队列最大大小
      */
     int maxQueueSize() const {
+        QMutexLocker locker(&m_queueMutex);  ///< 保护队列大小配置。
         return m_maxQueueSize;
     }
 
@@ -123,37 +141,56 @@ public:
      * @brief 检查文件路径是否有效
      */
     bool isValidPath() const {
-        return m_pathValid;
+        return m_pathValid.load();
     }
 
     /**
      * @brief 获取最后一次错误信息
      */
     QString lastError() const {
+        QMutexLocker locker(&m_fileMutex);  ///< 保护与滚动线程共享的错误文本。
         return m_lastError;
     }
 
 private:
+    struct FlushMarker {
+        bool done = false;  ///< 写线程是否已确认刷新。
+        bool success = false;  ///< 刷新前的写入及刷新是否成功。
+    };
+
+    struct QueueEntry {
+        QString message;  ///< 待写入的日志消息。
+        QSharedPointer<FlushMarker> flush;  ///< 非空时为刷新屏障。
+    };
+
     QString m_filePath;  ///< 当前日志文件路径。
+    QString m_workerInputPath;  ///< 子进程验证前的原始日志路径。
     QString m_canonicalPath;  ///< 解析后的规范化日志路径。
     QString m_baseDir;  ///< 日志文件所在基础目录。
-    qint64 m_maxSize;  ///< 单个日志文件的最大字节数。
-    int m_maxFiles;  ///< 保留的历史日志文件数量上限。
+    std::atomic<qint64> m_maxSize;  ///< 单个日志文件的最大字节数。
+    std::atomic_int m_maxFiles;  ///< 保留的历史日志文件数量上限。
     bool m_async;  ///< 是否使用异步写入线程。
     int m_maxQueueSize = 10000;  ///< 异步日志队列大小上限。
-    bool m_pathValid = false;  ///< 当前日志路径是否通过安全校验。
+    std::atomic_bool m_pathValid{false};  ///< 当前日志路径是否通过安全校验。
     QString m_lastError;  ///< 最近一次路径或文件操作错误。
 
     QFile m_file;  ///< 当前打开的日志文件。
     mutable QRecursiveMutex m_fileMutex;  ///< 支持嵌套调用的文件递归锁。
+    QMutex m_closeMutex;  ///< 串行化关闭操作及线程对象生命周期。
 
     // 异步写入相关
     QThread* m_writerThread = nullptr;  ///< 异步日志写入线程。
-    QQueue<QString> m_writeQueue;  ///< 待写入的日志消息队列。
+    QQueue<QueueEntry> m_writeQueue;  ///< 待写入的日志消息和刷新屏障队列。
     mutable QMutex m_queueMutex;  ///< 保护日志消息队列的互斥量。
     QWaitCondition m_queueCondition;  ///< 唤醒异步写入线程的条件变量。
+    QWaitCondition m_flushCondition;  ///< 等待写线程确认刷新的条件变量。
+    QWaitCondition m_initCondition;  ///< 等待文件日志子进程完成初始化。
+    bool m_initDone = false;  ///< 子进程是否已完成初始化。
+    std::atomic_bool m_abortWrite{false};  ///< 关闭超时后请求取消子进程通信。
+    int m_pendingMessages = 0;  ///< 当前队列中的普通消息数量。
+    bool m_accepting = true;  ///< 是否仍接受异步消息。
+    bool m_writeFailed = false;  ///< 写线程是否检测到写入错误。
     QAtomicInt m_running;  ///< 异步写入线程运行状态。
-    QAtomicInt m_flushRequested;  ///< 异步刷新请求标志。
     QAtomicInt m_queueOverflow;  ///< 队列溢出标志。
 
     /**
@@ -177,20 +214,15 @@ private:
 
     /**
      * @brief 滚动日志文件
+     * @return 滚动和重新打开成功时返回 true。
      */
-    void rollOver();
+    bool rollOver();
 
     /**
      * @brief 清理旧日志文件
+     * @return 旧文件已删除或不存在时返回 true。
      */
-    void cleanupOldFiles();
-
-    /**
-     * @brief 生成滚动文件名
-     * @param index 历史日志滚动序号。
-     * @return 生成的历史日志文件路径。
-     */
-    QString generateRolledFileName(int index) const;
+    bool cleanupOldFiles();
 
     /**
      * @brief 后台写入线程函数
@@ -201,7 +233,7 @@ private:
      * @brief 直接写入（同步模式或关闭时使用）
      * @param formatted 已格式化的日志文本。
      */
-    void writeDirect(const QString& formatted);
+    bool writeDirect(const QString& formatted);
 
     /**
      * @brief 检查是否需要滚动

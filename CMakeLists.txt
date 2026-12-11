@@ -195,10 +195,10 @@ else()
 endif()
 
 # 添加源码模块（包含所有子模块的 CMakeLists.txt）
+option(EASYKICONVERTER_BUILD_TESTS "Build tests for EasyKiConverter" OFF)
 add_subdirectory(src)
 
 # 添加测试模块（可选构建）
-option(EASYKICONVERTER_BUILD_TESTS "Build tests for EasyKiConverter" OFF)
 if(EASYKICONVERTER_BUILD_TESTS)
     message(STATUS "Tests build is ENABLED")
     enable_testing()
@@ -398,6 +398,10 @@ endif()
 
 # 安装规则
 include(GNUInstallDirs)
+if(WIN32)
+    add_dependencies(appEasyKiconverter_Cpp_Version easyki_log_worker)
+    install(TARGETS easyki_log_worker RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+endif()
 install(TARGETS appEasyKiconverter_Cpp_Version
     BUNDLE DESTINATION .
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}

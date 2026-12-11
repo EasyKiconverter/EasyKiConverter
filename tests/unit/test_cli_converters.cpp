@@ -29,6 +29,7 @@
 #    include <QTcpServer>
 
 #    include <csignal>
+#    include <sys/stat.h>
 #    include <unistd.h>
 #endif
 
@@ -78,6 +79,205 @@ private:
     }
 
 private slots:
+
+    /**
+     * @brief 验证 JSON 离线导出会应用日志级别和日志文件选项。
+     */
+    void jsonLoggingOptionsAndFailures() {
+        QTemporaryDir temp(canonicalTempTemplate());  ///< 隔离缓存和日志的临时目录。
+        QVERIFY(temp.isValid());
+        const QString cache = temp.path() + QStringLiteral("/cache");  ///< 离线器件缓存根目录。
+        QVERIFY(QDir().mkpath(cache + QStringLiteral("/C2994781")));
+        QVERIFY(QFile::copy(Test::TestPaths::fixturePath(QStringLiteral("easyeda/c2994781_api.json")),
+                            cache + QStringLiteral("/C2994781/cad_data.json")));
+        QVERIFY(QFile::copy(Test::TestPaths::fixturePath(QStringLiteral("easyeda/c2994781_cache.json")),
+                            cache + QStringLiteral("/C2994781/component.json")));
+        QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();  ///< 隔离 CLI 配置的环境。
+        environment.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+        environment.insert(QStringLiteral("XDG_CONFIG_HOME"), temp.path() + QStringLiteral("/config"));
+        environment.insert(QStringLiteral("XDG_DATA_HOME"), temp.path() + QStringLiteral("/data"));
+        const QStringList baseArgs = {QStringLiteral("convert"),
+                                      QStringLiteral("component"),
+                                      QStringLiteral("-c"),
+                                      QStringLiteral("C2994781"),
+                                      QStringLiteral("-o"),
+                                      temp.path() + "/out",
+                                      QStringLiteral("--cache-dir"),
+                                      cache,
+                                      QStringLiteral("--offline"),
+                                      QStringLiteral("--json")};  ///< 离线导出的公共参数。
+        // sync：分别验证同步与异步日志选项。
+        for (const bool sync : {false, true}) {
+            // level：本轮验证的日志过滤级别。
+            for (const QString& level : {QStringLiteral("debug"), QStringLiteral("error")}) {
+                const QString logPath =
+                    temp.path() + QLatin1Char('/') + level +
+                    (sync ? QStringLiteral("-sync.log") : QStringLiteral("-async.log"));  ///< 日志文件。
+                QStringList arguments = baseArgs + QStringList{QStringLiteral("--log-level"),
+                                                               level,
+                                                               QStringLiteral("--log-file"),
+                                                               logPath};  ///< 本次导出参数。
+                if (sync)
+                    arguments.append(QStringLiteral("--sync-logging"));
+                QProcess process;  ///< 真实 CLI 导出进程。
+                process.setProcessEnvironment(environment);
+                process.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE), arguments);
+                QVERIFY(process.waitForFinished(30000));
+                QCOMPARE(process.exitCode(), 0);
+                QJsonParseError parseError;  ///< 标准输出的 JSON 解析状态。
+                QVERIFY(QJsonDocument::fromJson(process.readAllStandardOutput(), &parseError).isObject());
+                QCOMPARE(parseError.error, QJsonParseError::NoError);
+                QFile file(logPath);  ///< 待核验的日志文件。
+                QVERIFY(file.open(QIODevice::ReadOnly));
+                const QByteArray data = file.readAll();  ///< 已刷新的日志字节。
+                if (level == QStringLiteral("debug"))
+                    QVERIFY(data.contains(QStringLiteral("日志调试级别已启用").toUtf8()));
+                else
+                    QVERIFY(!data.contains(QStringLiteral("日志系统已初始化").toUtf8()));
+            }
+        }
+        // sync：检查同步与异步初始化失败的 JSON 契约。
+        for (const bool sync : {false, true}) {
+            QStringList arguments = baseArgs + QStringList{QStringLiteral("--log-file"), temp.path()};  ///< 导出参数。
+            if (sync)
+                arguments.append(QStringLiteral("--sync-logging"));
+            QProcess invalid;  ///< 日志路径不可打开的导出进程。
+            invalid.setProcessEnvironment(environment);
+            invalid.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE), arguments);
+            QVERIFY(invalid.waitForFinished(10000));
+            QCOMPARE(invalid.exitCode(), 4);
+            QJsonParseError parseError;  ///< 初始化错误的 JSON 解析状态。
+            const QJsonObject result = QJsonDocument::fromJson(invalid.readAllStandardOutput(), &parseError).object();
+            QCOMPARE(parseError.error, QJsonParseError::NoError);
+            QCOMPARE(result.value(QStringLiteral("reason_code")).toString(), QStringLiteral("log_file_error"));
+            QVERIFY(result.value(QStringLiteral("message")).toString().contains(temp.path()));
+        }
+#ifdef Q_OS_LINUX
+        const QString pipePath = temp.filePath(QStringLiteral("blocked.fifo"));  ///< 没有接收端的命名管道。
+        const QByteArray nativePipePath = QFile::encodeName(pipePath);  ///< 创建命名管道使用的本地路径。
+        QCOMPARE(::mkfifo(nativePipePath.constData(), 0600), 0);
+        QProcess pipe;  ///< 指定命名管道作为日志文件的进程。
+        pipe.setProcessEnvironment(environment);
+        pipe.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE),
+                   baseArgs + QStringList{QStringLiteral("--log-file"), pipePath});
+        QVERIFY(pipe.waitForFinished(10000));
+        QCOMPARE(pipe.exitCode(), 4);
+        QJsonParseError pipeError;  ///< 命名管道初始化错误的 JSON 解析状态。
+        const QJsonObject pipeResult =
+            QJsonDocument::fromJson(pipe.readAllStandardOutput(), &pipeError).object();  ///< 命名管道错误对象。
+        QCOMPARE(pipeError.error, QJsonParseError::NoError);
+        QCOMPARE(pipeResult.value(QStringLiteral("reason_code")).toString(), QStringLiteral("log_file_error"));
+        QVERIFY(pipeResult.value(QStringLiteral("message")).toString().contains(pipePath));
+        const QString fullPath = temp.filePath(QStringLiteral("full.log"));  ///< 模拟设备写入失败的日志路径。
+        QVERIFY(QFile::link(QStringLiteral("/dev/full"), fullPath));
+        QProcess full;  ///< 输出日志时设备返回错误的离线导出进程。
+        full.setProcessEnvironment(environment);
+        full.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE),
+                   baseArgs + QStringList{QStringLiteral("--log-file"), fullPath});
+        QVERIFY(full.waitForFinished(30000));
+        QCOMPARE(full.exitCode(), 4);
+        QJsonParseError fullError;  ///< 日志写入失败时的 JSON 解析状态。
+        const QJsonObject fullResult =
+            QJsonDocument::fromJson(full.readAllStandardOutput(), &fullError).object();  ///< 包含原始导出结果的诊断。
+        QCOMPARE(fullError.error, QJsonParseError::NoError);
+        QCOMPARE(fullResult.value(QStringLiteral("reason_code")).toString(), QStringLiteral("log_write_error"));
+        const QJsonObject exportResult = fullResult.value(QStringLiteral("export_result")).toObject();  ///< 原始结果。
+        QCOMPARE(exportResult.value(QStringLiteral("status")).toString(), QStringLiteral("success"));
+        QVERIFY(exportResult.value(QStringLiteral("components")).toObject().contains(QStringLiteral("C2994781")));
+        const QString blockedPath = temp.filePath(QStringLiteral("blocked.log"));  ///< 永久阻塞的日志文件。
+        const QString releasePath = temp.filePath(QStringLiteral("release"));  ///< 失败时用于清理的释放标记。
+        QProcessEnvironment blockedEnvironment = environment;  ///< 模拟文件设备阻塞的进程环境。
+        blockedEnvironment.insert(QStringLiteral("LD_PRELOAD"), QString::fromUtf8(EASYKI_TEST_LOG_INTERCEPT));
+        blockedEnvironment.insert(QStringLiteral("EASYKI_TEST_BLOCK_LOG"), blockedPath);
+        blockedEnvironment.insert(QStringLiteral("EASYKI_TEST_RELEASE_FILE"), releasePath);
+        QProcess blocked;  ///< 日志文件永久阻塞的真实离线导出进程。
+        blocked.setProcessEnvironment(blockedEnvironment);
+        blocked.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE),
+                      baseArgs + QStringList{QStringLiteral("--log-level"),
+                                             QStringLiteral("debug"),
+                                             QStringLiteral("--log-file"),
+                                             blockedPath});
+        const bool finished = blocked.waitForFinished(25000);  ///< 不解除阻塞时 CLI 是否在时限内退出。
+        if (!finished) {
+            QFile release(releasePath);  ///< 失败时释放辅助进程，避免遗留受阻进程。
+            if (release.open(QIODevice::WriteOnly))
+                release.close();
+            blocked.kill();
+            blocked.waitForFinished();
+        }
+        QVERIFY(finished);
+        QCOMPARE(blocked.exitCode(), 4);
+        QJsonParseError blockedError;  ///< 永久阻塞时标准输出的解析结果。
+        const QJsonObject blockedResult =
+            QJsonDocument::fromJson(blocked.readAllStandardOutput(), &blockedError).object();  ///< 日志错误和导出结果。
+        QCOMPARE(blockedError.error, QJsonParseError::NoError);
+        QCOMPARE(blockedResult.value(QStringLiteral("reason_code")).toString(), QStringLiteral("log_write_error"));
+        QCOMPARE(
+            blockedResult.value(QStringLiteral("export_result")).toObject().value(QStringLiteral("status")).toString(),
+            QStringLiteral("success"));
+#endif
+    }
+
+    /**
+     * @brief JSON 进度的标准错误持续阻塞时，导出结果仍能返回且进程能够退出。
+     */
+    void jsonProgressBlockedStderr() {
+#ifdef Q_OS_LINUX
+        QTemporaryDir temp(canonicalTempTemplate());  ///< 隔离缓存、输出和受阻标准错误的目录。
+        QVERIFY(temp.isValid());
+        const QString cache = temp.path() + QStringLiteral("/cache/C2994781");  ///< 离线器件缓存目录。
+        QVERIFY(QDir().mkpath(cache));
+        QVERIFY(QFile::copy(Test::TestPaths::fixturePath(QStringLiteral("easyeda/c2994781_api.json")),
+                            cache + QStringLiteral("/cad_data.json")));
+        QVERIFY(QFile::copy(Test::TestPaths::fixturePath(QStringLiteral("easyeda/c2994781_cache.json")),
+                            cache + QStringLiteral("/component.json")));
+        const QString stderrPath = temp.filePath(QStringLiteral("stderr.log"));  ///< 模拟阻塞的标准错误文件。
+        const QString releasePath = temp.filePath(QStringLiteral("release"));  ///< 失败时释放设备的标记。
+        QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();  ///< 故障注入与配置环境。
+        environment.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+        environment.insert(QStringLiteral("XDG_CONFIG_HOME"), temp.filePath(QStringLiteral("config")));
+        environment.insert(QStringLiteral("XDG_DATA_HOME"), temp.filePath(QStringLiteral("data")));
+        environment.insert(QStringLiteral("LD_PRELOAD"), QString::fromUtf8(EASYKI_TEST_LOG_INTERCEPT));
+        environment.insert(QStringLiteral("EASYKI_TEST_BLOCK_LOG"), stderrPath);
+        environment.insert(QStringLiteral("EASYKI_TEST_RELEASE_FILE"), releasePath);
+        QProcess process;  ///< JSON 进度被定向到受阻标准错误的真实 CLI 进程。
+        process.setProcessEnvironment(environment);
+        process.setStandardErrorFile(stderrPath);
+        process.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE),
+                      {QStringLiteral("convert"),
+                       QStringLiteral("component"),
+                       QStringLiteral("-c"),
+                       QStringLiteral("C2994781"),
+                       QStringLiteral("-o"),
+                       temp.filePath(QStringLiteral("out")),
+                       QStringLiteral("--cache-dir"),
+                       temp.filePath(QStringLiteral("cache")),
+                       QStringLiteral("--offline"),
+                       QStringLiteral("--json"),
+                       QStringLiteral("--log-level"),
+                       QStringLiteral("error"),
+                       QStringLiteral("--progress")});
+        const bool finished = process.waitForFinished(25000);  ///< 标准错误始终阻塞时的退出结果。
+        if (!finished) {
+            QFile release(releasePath);  ///< 测试失败时释放辅助进程。
+            if (release.open(QIODevice::WriteOnly))
+                release.close();
+            process.kill();
+            process.waitForFinished();
+        }
+        QVERIFY(finished);
+        QCOMPARE(process.exitCode(), 4);
+        QJsonParseError parseError;  ///< 标准输出 JSON 的解析状态。
+        const QJsonObject result =
+            QJsonDocument::fromJson(process.readAllStandardOutput(), &parseError).object();  ///< 导出和日志结果。
+        QCOMPARE(parseError.error, QJsonParseError::NoError);
+        QCOMPARE(result.value(QStringLiteral("reason_code")).toString(), QStringLiteral("log_write_error"));
+        QCOMPARE(result.value(QStringLiteral("export_result")).toObject().value(QStringLiteral("status")).toString(),
+                 QStringLiteral("success"));
+#else
+        QSKIP("受控标准错误阻塞测试当前仅支持 Linux");
+#endif
+    }
 
     /**
      * @brief 验证 Altium 嵌入真实 STEP 模型后报告已提交的封装库路径。
@@ -1062,7 +1262,13 @@ private slots:
         for (const QStringList& args : cases) {
             QProcess process;  ///< 待验证的 CLI 进程。
             process.setProcessEnvironment(env);
-            process.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE), args);
+            QStringList actualArgs = args;  ///< 符合各命令契约的实际参数。
+            if (args.first() != QStringLiteral("capabilities"))
+                actualArgs += QStringList{QStringLiteral("--log-level"),
+                                          QStringLiteral("debug"),
+                                          QStringLiteral("--log-file"),
+                                          temp.path() + QStringLiteral("/readonly.log")};
+            process.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE), actualArgs);
             QVERIFY(process.waitForFinished(10000));
             QCOMPARE(process.exitCode(), 0);
             QJsonParseError error;  ///< JSON 解析错误。
@@ -1075,6 +1281,7 @@ private slots:
         QVERIFY(!QFileInfo::exists(output));
         QVERIFY(!QFileInfo::exists(temp.path() + QStringLiteral("/config")));
         QVERIFY(!QFileInfo::exists(temp.path() + QStringLiteral("/data")));
+        QVERIFY(!QFileInfo::exists(temp.path() + QStringLiteral("/readonly.log")));
     }
 
     /**

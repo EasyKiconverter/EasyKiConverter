@@ -116,6 +116,12 @@ public:
              int line = 0);
 
     /**
+     * @brief 将 CLI 人读进度原样发送到已配置的输出器，不受日志级别过滤。
+     * @param message 已格式化的进度或状态文本。
+     */
+    void writeProgress(const QString& message);
+
+    /**
      * @brief 检查是否应该记录日志（用于条件求值优化）
      * 
      * 性能优化：快速路径使用原子变量，无需获取锁
@@ -130,9 +136,23 @@ public:
     void flush();
 
     /**
+     * @brief 在总时限内刷新全部输出器并报告失败。
+     * @param timeoutMs 最长等待时间（毫秒）。
+     * @return 所有输出器均成功刷新时返回 true。
+     */
+    bool flushWithTimeout(int timeoutMs);
+
+    /**
      * @brief 关闭所有 Appender
      */
     void close();
+
+    /**
+     * @brief 在总时限内关闭全部输出器并报告失败。
+     * @param timeoutMs 最长等待时间（毫秒）。
+     * @return 所有输出器均成功关闭时返回 true。
+     */
+    bool closeWithTimeout(int timeoutMs);
 
     /**
      * @brief 设置线程名称（用于日志输出）

@@ -227,6 +227,7 @@ jobs:
           $deployDir = "$env:GITHUB_WORKSPACE\build\bin"
           $requiredFiles = @(
             "easykiconverter.exe",
+            "easyki-log-worker.exe",
             "Qt6Core.dll",
             "Qt6Gui.dll",
             "Qt6Qml.dll",
