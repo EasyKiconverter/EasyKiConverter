@@ -964,7 +964,21 @@ private slots:
         QCOMPARE(error.error, QJsonParseError::NoError);
         QCOMPARE(result.value(QStringLiteral("status")).toString(), QStringLiteral("partial_failure"));
         QCOMPARE(result.value(QStringLiteral("success_count")).toInt(), 1);
-        QVERIFY(result.value(QStringLiteral("failed_count")).toInt() > 0);
+        QCOMPARE(result.value(QStringLiteral("failed_count")).toInt(), 57);
+        // 验证离线缓存缺失不会被误认为可自动重试的网络故障。
+        const QJsonObject components = result.value(QStringLiteral("components")).toObject();  ///< 全部器件结果。
+        int missingCount = 0;  ///< 缺少本地器件数据的数量。
+        for (auto it = components.constBegin(); it != components.constEnd(); ++it) {
+            if (it.key() == QStringLiteral("C2994781"))
+                continue;
+            const QJsonObject failure =
+                it.value().toObject().value(QStringLiteral("component_data")).toObject();  ///< 器件数据失败详情。
+            QCOMPARE(failure.value(QStringLiteral("reason_code")).toString(),
+                     QStringLiteral("component_data_unavailable"));
+            QVERIFY(!failure.value(QStringLiteral("retryable")).toBool());
+            ++missingCount;
+        }
+        QCOMPARE(missingCount, 57);
         // 有缓存元器件的产物结果。
         const QJsonObject item = result.value(QStringLiteral("components"))
                                      .toObject()
