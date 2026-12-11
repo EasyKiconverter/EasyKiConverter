@@ -30,6 +30,10 @@ CommandLineParser::CommandLineParser(int argc, char* argv[])
     , m_componentOption(QStringList() << "c" << "component", "LCSC 元器件编号", "id")
     , m_symbolOption("symbol", "导出符号库 (默认: true)")
     , m_footprintOption("footprint", "导出封装库 (默认: true)")
+    , m_noSymbolOption("no-symbol", "不导出符号库")
+    , m_noFootprintOption("no-footprint", "不导出封装库")
+    , m_jsonReportOption("json-report", "将导出结果写入 JSON 文件", "path")
+    , m_timeoutOption("timeout", "导出总时限（秒，默认不限制）", "seconds", "0")
     , m_3dModelOption("3d-model", "导出 3D 模型")
     , m_3dModelFormatOption("3d-model-format", "3D 模型格式 (wrl/step/both，默认: wrl)", "format", "wrl")
     , m_datasheetOption("datasheet", "导出数据手册")
@@ -99,6 +103,10 @@ void CommandLineParser::setupCliOptions() {
     m_parser.addOption(m_componentOption);
     m_parser.addOption(m_symbolOption);
     m_parser.addOption(m_footprintOption);
+    m_parser.addOption(m_noSymbolOption);
+    m_parser.addOption(m_noFootprintOption);
+    m_parser.addOption(m_jsonReportOption);
+    m_parser.addOption(m_timeoutOption);
     m_parser.addOption(m_3dModelOption);
     m_parser.addOption(m_3dModelFormatOption);
     m_parser.addOption(m_datasheetOption);
@@ -299,90 +307,7 @@ QStringList CommandLineParser::positionalArguments() const {
  * @brief 校验通用选项和 CLI 转换选项的组合是否合法。
  */
 bool CommandLineParser::validate() const {
-    // 验证日志级别
-    if (m_parser.isSet(m_logLevelOption)) {
-        // 获取用户指定的日志级别。
-        QString level = logLevel();
-        // 定义允许的日志级别集合。
-        QStringList validLevels = {"trace", "debug", "info", "warn", "error", "fatal"};
-        if (!validLevels.contains(level)) {
-            return false;
-        }
-    }
-
-    // 验证语言设置
-    if (m_parser.isSet(m_languageOption)) {
-        // 获取用户指定的界面语言。
-        QString lang = language();
-        // 定义允许的界面语言集合。
-        QStringList validLangs = {"zh_CN", "en"};
-        if (!validLangs.contains(lang)) {
-            return false;
-        }
-    }
-
-    // 验证主题设置
-    if (m_parser.isSet(m_themeOption)) {
-        // 获取用户指定的界面主题。
-        QString theme = this->theme();
-        // 定义允许的界面主题集合。
-        QStringList validThemes = {"dark", "light"};
-        if (!validThemes.contains(theme)) {
-            return false;
-        }
-    }
-
-    // CLI 模式验证
-    if (m_parser.isSet(m_cacheDirOption) && cacheDir().trimmed().isEmpty()) {
-        return false;
-    }
-
-    if (m_parser.isSet(m_diskCacheLimitOption)) {
-        // 保存磁盘缓存大小的解析状态。
-        bool ok = false;
-        // 读取用户指定的磁盘缓存大小。
-        const int sizeMB = m_parser.value(m_diskCacheLimitOption).toInt(&ok);
-        if (!ok || sizeMB <= 0) {
-            return false;
-        }
-    }
-
-    // CLI 模式验证
-    if (isCliMode()) {
-        if (m_parser.isSet(m_3dModelFormatOption)) {
-            if (!VALID_3D_MODEL_FORMATS.contains(model3DFormat())) {
-                return false;
-            }
-        }
-
-        if (m_parser.isSet(m_3dPathModeOption)) {
-            if (!VALID_3D_PATH_MODES.contains(model3DPathMode())) {
-                return false;
-            }
-        }
-
-        // 验证输出目录
-        if (!m_parser.isSet(m_outputOption)) {
-            return false;
-        }
-
-        // BOM 转换需要输入文件
-        if (m_cliMode == CliMode::ConvertBom && !m_parser.isSet(m_inputOption)) {
-            return false;
-        }
-
-        // 单个元器件转换需要组件编号
-        if (m_cliMode == CliMode::ConvertComponent && !m_parser.isSet(m_componentOption)) {
-            return false;
-        }
-
-        // 批量转换需要输入文件
-        if (m_cliMode == CliMode::ConvertBatch && !m_parser.isSet(m_inputOption)) {
-            return false;
-        }
-    }
-
-    return true;
+    return validationError().isEmpty();
 }
 
 /**
@@ -449,6 +374,43 @@ QString CommandLineParser::validationError() const {
 
     // CLI 模式验证错误
     if (isCliMode()) {
+        bool validTimeout = false;  ///< 超时参数是否为可接受的整数。
+        const int timeout = m_parser.value(m_timeoutOption).toInt(&validTimeout);  ///< 用户指定的总时限。
+        if (!validTimeout || timeout < 0 || timeout > 2147483)
+            errors.append(QStringLiteral("--timeout 必须是 0 到 2147483 的整数秒"));
+        if (m_parser.isSet(m_jsonReportOption) && jsonReportPath().trimmed().isEmpty())
+            errors.append(QStringLiteral("JSON 报告路径不能为空"));
+        const QStringList targets = {QStringLiteral("kicad"),
+                                     QStringLiteral("altium"),
+                                     QStringLiteral("xpedition"),
+                                     QStringLiteral("allegro"),
+                                     QStringLiteral("pads"),
+                                     QStringLiteral("eagle"),
+                                     QStringLiteral("pcad"),
+                                     QStringLiteral("cadstar"),
+                                     QStringLiteral("orcad"),
+                                     QStringLiteral("librepcb"),
+                                     QStringLiteral("horizon")};  ///< 支持的目标格式。
+        if (!targets.contains(targetFormat()))
+            errors.append(QStringLiteral("无效的目标格式: %1（有效值: %2）").arg(targetFormat(), targets.join(", ")));
+        if (m_parser.isSet(m_symbolOption) && m_parser.isSet(m_noSymbolOption))
+            errors.append(QStringLiteral("--symbol 和 --no-symbol 不能同时使用"));
+        if (m_parser.isSet(m_footprintOption) && m_parser.isSet(m_noFootprintOption))
+            errors.append(QStringLiteral("--footprint 和 --no-footprint 不能同时使用"));
+        if (!exportSymbol() && (!exportFootprint() || targetFormat() == QStringLiteral("orcad")) && !export3DModel() &&
+            !exportPreview() && !exportDatasheet())
+            errors.append(QStringLiteral("至少选择一种导出内容"));
+        if (targetFormat() == QStringLiteral("orcad") && m_parser.isSet(m_footprintOption))
+            errors.append(QStringLiteral("OrCAD 暂不支持封装导出，请使用 --no-footprint"));
+        if (export3DModel() && !exportFootprint() &&
+            (targetFormat() == QStringLiteral("altium") || targetFormat() == QStringLiteral("allegro") ||
+             targetFormat() == QStringLiteral("librepcb") || targetFormat() == QStringLiteral("horizon")))
+            errors.append(QStringLiteral("所选目标将 3D 模型嵌入封装，不能同时使用 --3d-model 和 --no-footprint"));
+        if (export3DModel() && m_parser.isSet(m_3dModelFormatOption) &&
+            (targetFormat() == QStringLiteral("altium") || targetFormat() == QStringLiteral("allegro") ||
+             targetFormat() == QStringLiteral("librepcb") || targetFormat() == QStringLiteral("horizon")) &&
+            model3DFormat() != QStringLiteral("step"))
+            errors.append(QStringLiteral("所选目标的 3D 模型仅支持 STEP，请使用 --3d-model-format step"));
         if (m_parser.isSet(m_3dModelFormatOption)) {
             // 获取用户指定的三维模型格式。
             const QString format = model3DFormat();
@@ -487,6 +449,9 @@ QString CommandLineParser::validationError() const {
         }
     }
 
+    if (isCompletionRequested() && !QStringList({QStringLiteral("bash"), QStringLiteral("zsh"), QStringLiteral("fish")})
+                                        .contains(completionShell()))
+        errors.append(QStringLiteral("无效的补全 shell：%1（有效值: bash, zsh, fish）").arg(completionShell()));
     return errors.join("\n");
 }
 
@@ -538,16 +503,14 @@ QString CommandLineParser::componentId() const {
  * @brief 返回符号导出开关，未设置时默认开启。
  */
 bool CommandLineParser::exportSymbol() const {
-    // 默认为 true，除非显式设置为 false
-    return !m_parser.isSet(m_symbolOption) || m_parser.value(m_symbolOption).toLower() != "false";
+    return !m_parser.isSet(m_noSymbolOption);
 }
 
 /**
  * @brief 返回封装导出开关，未设置时默认开启。
  */
 bool CommandLineParser::exportFootprint() const {
-    // 默认为 true，除非显式设置为 false
-    return !m_parser.isSet(m_footprintOption) || m_parser.value(m_footprintOption).toLower() != "false";
+    return !m_parser.isSet(m_noFootprintOption);
 }
 
 /**

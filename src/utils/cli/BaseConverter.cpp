@@ -5,7 +5,27 @@
 #include "CliPrinter.h"
 #include "services/export/ParallelExportService.h"
 
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSaveFile>
+#include <QTimer>
+
+#include <csignal>
+
 namespace EasyKiConverter {
+
+namespace {
+volatile std::sig_atomic_t cliInterruptRequested = 0;  ///< 信号处理器设置的中断标记。
+
+/**
+ * @brief 在信号上下文中记录中断，交由事件循环安全处理。
+ * @param signalNumber 收到的信号编号。
+ */
+void handleCliInterrupt(int signalNumber) {
+    Q_UNUSED(signalNumber);
+    cliInterruptRequested = 1;
+}
+}  // namespace
 
 /**
  * @brief 创建基类并初始化 CLI 上下文与输出打印器。
@@ -48,6 +68,17 @@ bool BaseConverter::runExport(const QStringList& componentIds) {
     ExportOptions options = context()->createExportOptions();
     // 获取负责预加载和导出的共享服务。
     ParallelExportService* exportService = context()->exportService();
+    cliInterruptRequested = 0;
+    const auto previousHandler = std::signal(SIGINT, handleCliInterrupt);  ///< 执行转换前的信号处理器。
+    QTimer interruptTimer;  ///< 在 Qt 线程中转发用户中断。
+    interruptTimer.setInterval(100);
+    connect(&interruptTimer, &QTimer::timeout, this, [exportService]() {
+        if (cliInterruptRequested) {
+            cliInterruptRequested = 0;
+            exportService->cancelExport();
+        }
+    });
+    interruptTimer.start();
     exportService->setOptions(options);
     exportService->setOutputPath(context()->parser().outputDir());
 
@@ -55,6 +86,19 @@ bool BaseConverter::runExport(const QStringList& componentIds) {
     connect(exportService, &ParallelExportService::progressChanged, this, &BaseConverter::onProgressChanged);
     connect(exportService, &ParallelExportService::completed, this, &BaseConverter::onExportCompleted);
     connect(exportService, &ParallelExportService::failed, this, &BaseConverter::onExportFailed);
+    connect(exportService, &ParallelExportService::cancelled, this, [this]() {
+        if (errorMessage().isEmpty())
+            setError(QCoreApplication::translate("CliConverter", "导出已取消"));
+    });
+
+    QTimer deadlineTimer;  ///< 可选的整次导出超时定时器。
+    deadlineTimer.setSingleShot(true);
+    connect(&deadlineTimer, &QTimer::timeout, this, [this, exportService]() {
+        setError(QCoreApplication::translate("CliConverter", "导出超过指定时间限制"));
+        exportService->cancelExport();
+    });
+    if (context()->parser().exportTimeoutSeconds() > 0)
+        deadlineTimer.start(context()->parser().exportTimeoutSeconds() * 1000);
 
     CliExportWaiter::waitForPreload(exportService, componentIds);
     if (errorMessage().isEmpty()) {
@@ -65,6 +109,63 @@ bool BaseConverter::runExport(const QStringList& componentIds) {
     printMessage(QCoreApplication::translate("CliConverter", "\n转换完成: 成功 %1, 失败 %2")
                      .arg(m_successCount)
                      .arg(m_failedCount));
+    if (!context()->parser().jsonReportPath().isEmpty()) {
+        const ExportOverallProgress progress = exportService->getProgress();  ///< 最终导出进度快照。
+        QJsonObject components;  ///< 按元器件编号组织的产物状态。
+        for (const QString& componentId : componentIds) {
+            QJsonObject outputs;  ///< 当前元器件的各类产物。
+            for (auto type = progress.exportTypeProgress.cbegin(); type != progress.exportTypeProgress.cend(); ++type) {
+                const auto item = type->itemStatus.constFind(componentId);  ///< 当前产物状态。
+                if (item == type->itemStatus.cend())
+                    continue;
+                QString status;  ///< 对外公开的稳定状态名称。
+                // 将内部状态枚举转换为报告中的稳定英文值。
+                switch (item->status) {
+                    case ExportItemStatus::Status::Pending:
+                        status = QStringLiteral("pending");
+                        break;
+                    case ExportItemStatus::Status::InProgress:
+                        status = QStringLiteral("in_progress");
+                        break;
+                    case ExportItemStatus::Status::Success:
+                        status = QStringLiteral("success");
+                        break;
+                    case ExportItemStatus::Status::Failed:
+                        status = QStringLiteral("failed");
+                        break;
+                    case ExportItemStatus::Status::Skipped:
+                        status = QStringLiteral("skipped");
+                        break;
+                }
+                QJsonObject details{
+                    {QStringLiteral("status"), status},
+                    {QStringLiteral("path"),
+                     item->filePath.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(item->filePath)},
+                    {QStringLiteral("error"), item->errorMessage},
+                    {QStringLiteral("reason"), item->noModelAvailable ? QStringLiteral("no_model_uuid") : QString()},
+                    {QStringLiteral("used_cached_source"), item->usedCachedSource},
+                    {QStringLiteral("reused_output"), item->reusedOutput},
+                    {QStringLiteral("no_model_available"), item->noModelAvailable}};  ///< 产物详情。
+                outputs.insert(type.key(), details);
+            }
+            components.insert(componentId, outputs);
+        }
+        const QJsonObject report{{QStringLiteral("success"), m_exportSuccess},
+                                 {QStringLiteral("success_count"), m_successCount},
+                                 {QStringLiteral("failed_count"), m_failedCount},
+                                 {QStringLiteral("error"), errorMessage()},
+                                 {QStringLiteral("components"), components}};  ///< 完整导出报告。
+        const QByteArray data = QJsonDocument(report).toJson();  ///< 序列化后的报告内容。
+        QSaveFile file(context()->parser().jsonReportPath());  ///< 原子写入的报告文件。
+        if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit()) {
+            setError(QCoreApplication::translate("CliConverter", "无法写入 JSON 报告: %1").arg(file.errorString()));
+            if (previousHandler != SIG_ERR)
+                std::signal(SIGINT, previousHandler);
+            return false;
+        }
+    }
+    if (previousHandler != SIG_ERR)
+        std::signal(SIGINT, previousHandler);
     return m_exportSuccess;
 }
 

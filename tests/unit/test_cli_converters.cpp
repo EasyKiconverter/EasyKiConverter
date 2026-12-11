@@ -1,13 +1,17 @@
+#include "services/export/ParallelExportService.h"
 #include "utils/CommandLineParser.h"
 #include "utils/cli/BatchConverter.h"
 #include "utils/cli/BomConverter.h"
 #include "utils/cli/CliContext.h"
 #include "utils/cli/CliConverter.h"
+#include "utils/cli/CliExportWaiter.h"
 #include "utils/cli/ComponentConverter.h"
 
 #include <QCoreApplication>
+#include <QProcess>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTimer>
 
 using namespace EasyKiConverter;
 
@@ -44,6 +48,57 @@ private:
     }
 
 private slots:
+
+    /**
+     * @brief 验证错误的 CLI 参数在无图形会话时立即失败。
+     */
+    void invalidArgumentsExitWithoutGui() {
+        const QString program = QString::fromUtf8(EASYKI_CLI_EXECUTABLE);  ///< 构建系统提供的应用程序路径。
+        const QList<QStringList> arguments = {
+            {QStringLiteral("convert"), QStringLiteral("component"), QStringLiteral("--unknown")},
+            {QStringLiteral("convert"), QStringLiteral("component"), QStringLiteral("--symbol=false")},
+            {QStringLiteral("convert"),
+             QStringLiteral("component"),
+             QStringLiteral("-c"),
+             QStringLiteral("C12345"),
+             QStringLiteral("-o"),
+             QStringLiteral("test-output"),
+             QStringLiteral("--target-format"),
+             QStringLiteral("kicda")}};  ///< 无效参数用例。
+        for (const QStringList& args : arguments) {
+            QProcess process;  ///< 被测命令行进程。
+            QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();  ///< 隔离图形平台的进程环境。
+            environment.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+            process.setProcessEnvironment(environment);
+            process.start(program, args);
+            QVERIFY(process.waitForStarted(5000));
+            if (!process.waitForFinished(5000)) {
+                process.kill();
+                process.waitForFinished();
+                QFAIL("无效参数导致进程一直等待");
+            }
+            QVERIFY(process.exitCode() != 0);
+            QVERIFY(!process.readAllStandardError().isEmpty());
+        }
+    }
+
+    /**
+     * @brief 验证同步发出的导出失败不会在进入事件循环后永久等待。
+     */
+    void synchronousExportFailureDoesNotHang() {
+        ParallelExportService service;  ///< 尚未预加载的导出服务。
+        bool timedOut = false;  ///< 标记回归测试保护定时器是否触发。
+        QTimer timer;  ///< 限制失败时的等待时长。
+        timer.setSingleShot(true);
+        connect(&timer, &QTimer::timeout, &service, [&]() {
+            timedOut = true;
+            service.cancelExport();
+            QCoreApplication::quit();
+        });
+        timer.start(1000);
+        CliExportWaiter::waitForExport(&service);
+        QVERIFY(!timedOut);
+    }
 
     // ========== CliConverter 分发 ==========
 

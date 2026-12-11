@@ -26,6 +26,10 @@ easykiconverter convert batch -i <component_list_file> -o <output_dir> [options]
 | `--target-format` | | 目标格式（kicad/altium/xpedition/allegro/pads/eagle/pcad/cadstar） | kicad |
 | `--symbol` | | 导出符号库 | true |
 | `--footprint` | | 导出封装库 | true |
+| `--no-symbol` | | 不导出符号库 | false |
+| `--no-footprint` | | 不导出封装库 | false |
+| `--json-report` | | 将逐元器件产物状态写入 JSON 文件 | - |
+| `--timeout` | | 整次导出的时限（秒）；0 表示不设置总时限 | 0 |
 | `--3d-model` | | 导出 3D 模型（默认 WRL 格式） | false |
 | `--3d-model-format` | | 3D 模型格式（wrl/step/both） | wrl |
 | `--datasheet` | | 导出数据手册 | false |
@@ -42,6 +46,8 @@ easykiconverter convert batch -i <component_list_file> -o <output_dir> [options]
 | `--quiet` | `-q` | 安静模式 | false |
 | `--debug` | `-d` | 调试模式 (生成详细报告) | false |
 | `--completion` | | 生成 Shell 补全脚本 | - |
+
+JSON 报告按元器件和产物记录状态、错误、缓存与复用标志；导出阶段没有提供最终路径时，`path` 为 `null`。没有模型 UUID 时，`reason` 为 `no_model_uuid`。报告文件使用原子写入。
 
 ## 默认导出选项
 

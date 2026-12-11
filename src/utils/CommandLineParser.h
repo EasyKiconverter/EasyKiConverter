@@ -54,6 +54,30 @@ public:
     bool parse();
 
     /**
+     * @brief 返回命令行解析失败的具体原因。
+     * @return 解析器生成的错误信息。
+     */
+    QString parseError() const {
+        return m_parser.errorText();
+    }
+
+    /**
+     * @brief 返回 JSON 导出报告的目标路径。
+     * @return 未指定时为空字符串。
+     */
+    QString jsonReportPath() const {
+        return m_parser.value(m_jsonReportOption);
+    }
+
+    /**
+     * @brief 返回整次 CLI 导出的可选超时时间。
+     * @return 秒数，零表示不设置总时限。
+     */
+    int exportTimeoutSeconds() const {
+        return m_parser.value(m_timeoutOption).toInt();
+    }
+
+    /**
      * @brief 验证参数值的有效性
      * @return 所有参数有效返回 true，否则返回 false
      */
@@ -366,6 +390,10 @@ private:
     QCommandLineOption m_componentOption;  ///< 元器件编号列表选项。
     QCommandLineOption m_symbolOption;  ///< 符号库导出选项。
     QCommandLineOption m_footprintOption;  ///< 封装库导出选项。
+    QCommandLineOption m_noSymbolOption;  ///< 禁止导出符号库。
+    QCommandLineOption m_noFootprintOption;  ///< 禁止导出封装库。
+    QCommandLineOption m_jsonReportOption;  ///< JSON 报告输出路径。
+    QCommandLineOption m_timeoutOption;  ///< 整次导出的总时限。
     QCommandLineOption m_3dModelOption;  ///< 三维模型导出选项。
     QCommandLineOption m_3dModelFormatOption;  ///< 三维模型格式选项。
     QCommandLineOption m_datasheetOption;  ///< 数据手册导出选项。

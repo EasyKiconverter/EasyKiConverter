@@ -551,6 +551,10 @@ add_test(NAME test_bom_parser COMMAND test_bom_parser)
 add_executable(test_cli_converters
     test_cli_converters.cpp
 )
+add_dependencies(test_cli_converters appEasyKiconverter_Cpp_Version)
+target_compile_definitions(test_cli_converters PRIVATE
+    EASYKI_CLI_EXECUTABLE="$<TARGET_FILE:appEasyKiconverter_Cpp_Version>"
+)
 target_link_libraries(test_cli_converters PRIVATE
     Qt6::Test
     EasyKiConverter::Cli

@@ -437,27 +437,6 @@ bool applyTaskbarIcon(bool darkMode, QWindow* window = nullptr, const char* cont
  * @param argv 命令行参数数组。
  */
 int main(int argc, char* argv[]) {
-    // 渲染表面格式。
-    QSurfaceFormat surfaceFormat = QSurfaceFormat::defaultFormat();
-    surfaceFormat.setAlphaBufferSize(8);
-    QSurfaceFormat::setDefaultFormat(surfaceFormat);
-    QQuickWindow::setDefaultAlphaBuffer(true);
-
-#ifdef _WIN32
-    // Windows 透明无边框窗口在 Vulkan 后端下可能出现圆角透明区域被合成为黑色。
-    // Direct3D 11 是 Qt Quick 在 Windows 上更稳定的默认路径。
-    QQuickWindow::setGraphicsApi(QSGRendererInterface::Direct3D11);
-    qInfo() << "已将 Windows 渲染后端设置为 Direct3D 11，并启用 alpha buffer";
-#elif defined(Q_OS_MACOS)
-    // macOS 上没有通用 Vulkan 驱动，Metal 是 Qt Quick 的原生后端。
-    QQuickWindow::setGraphicsApi(QSGRendererInterface::Metal);
-    qInfo() << "已将 macOS 渲染后端设置为 Metal";
-#else
-    // 其他非 Windows 平台保留 Vulkan 优先策略。
-    QQuickWindow::setGraphicsApi(QSGRendererInterface::Vulkan);
-    qInfo() << "已将渲染后端优先设置为 Vulkan";
-#endif
-
     // 设置 stdout 为无缓冲模式，确保日志颜色正常显示
     setvbuf(stdout, nullptr, _IONBF, 0);
     setvbuf(stderr, nullptr, _IONBF, 0);
@@ -468,9 +447,14 @@ int main(int argc, char* argv[]) {
     bool showVersion = false;
     // 是否请求 CLI 模式。
     bool cliModeRequested = false;
+    bool rawCliIntent = false;  ///< 参数解析失败时仍保留命令行调用意图。
     for (int i = 1; i < argc; ++i) {
         // 当前命令行参数。
         QString arg = QString::fromLocal8Bit(argv[i]);
+        if (arg.compare(QStringLiteral("convert"), Qt::CaseInsensitive) == 0 || arg == QStringLiteral("--completion") ||
+            arg.startsWith(QStringLiteral("--completion=")) || arg == QStringLiteral("--complete") ||
+            arg.startsWith(QStringLiteral("--complete=")))
+            rawCliIntent = true;
         // 支持 Unix 风格（-h, --help）和 Windows 风格（/h, /help, /?, ?）的参数
         if (arg == "--help" || arg == "-h" || arg == "/h" || arg == "/help" || arg == "/?" || arg == "?") {
             showHelp = true;
@@ -495,7 +479,8 @@ int main(int argc, char* argv[]) {
 
     // 纯 CLI 模式：--completion, --complete, --help, --version, convert 子命令
     // 这些模式不需要 QApplication，只需要 QCoreApplication
-    cliModeRequested = isCompletionMode || isCompleteMode || showHelp || showVersion || isCliMode || isConvertCommand;
+    cliModeRequested =
+        rawCliIntent || isCompletionMode || isCompleteMode || showHelp || showVersion || isCliMode || isConvertCommand;
 
     if (cliModeRequested) {
         // 纯 CLI 模式：使用 QCoreApplication
@@ -504,6 +489,14 @@ int main(int argc, char* argv[]) {
         app.setApplicationVersion(EasyKiConverter::APP_VERSION);
         app.setOrganizationName("EasyKiConverter");
         app.setOrganizationDomain("easykiconverter.com");
+
+        if (!parsed) {
+            QTextStream err(stderr);
+            err << QCoreApplication::translate("main", "错误: 无效的命令行参数") << ": " << cmdParser.parseError()
+                << "\n";
+            err << cmdParser.helpText();
+            return 1;
+        }
 
         if (showHelp) {
             // 帮助文本。
@@ -521,14 +514,15 @@ int main(int argc, char* argv[]) {
             return 0;
         }
 
-        if (!parsed) {
+        if (!cmdParser.validate()) {
             QTextStream err(stderr);
-            err << QCoreApplication::translate("main", "错误: 无效的命令行参数") << "\n";
+            err << QCoreApplication::translate("main", "错误: 参数值无效") << "\n";
+            err << cmdParser.validationError() << "\n\n";
             err << cmdParser.helpText();
             return 1;
         }
 
-        // 尽早初始化语言管理器，使后续验证错误消息能正确翻译
+        // 参数验证成功后初始化语言管理器
         {
             // 语言管理器实例。
             auto* langManager = EasyKiConverter::LanguageManager::instance();
@@ -537,14 +531,6 @@ int main(int argc, char* argv[]) {
             if (!cliLang.isEmpty() && (cliLang == "zh_CN" || cliLang == "en")) {
                 langManager->setLanguage(cliLang, /*force=*/true);
             }
-        }
-
-        if (!cmdParser.validate()) {
-            QTextStream err(stderr);
-            err << QCoreApplication::translate("main", "错误: 参数值无效") << "\n";
-            err << cmdParser.validationError() << "\n\n";
-            err << cmdParser.helpText();
-            return 1;
         }
 
         // 配置文件路径。
@@ -637,6 +623,27 @@ int main(int argc, char* argv[]) {
         Q_ASSERT_X(false, "main", "Unhandled CLI mode path");
         return 1;
     }
+
+    // 渲染表面格式。
+    QSurfaceFormat surfaceFormat = QSurfaceFormat::defaultFormat();
+    surfaceFormat.setAlphaBufferSize(8);
+    QSurfaceFormat::setDefaultFormat(surfaceFormat);
+    QQuickWindow::setDefaultAlphaBuffer(true);
+
+#ifdef _WIN32
+    // Windows 透明无边框窗口在 Vulkan 后端下可能出现圆角透明区域被合成为黑色。
+    // Direct3D 11 是 Qt Quick 在 Windows 上更稳定的默认路径。
+    QQuickWindow::setGraphicsApi(QSGRendererInterface::Direct3D11);
+    qInfo() << "已将 Windows 渲染后端设置为 Direct3D 11，并启用 alpha buffer";
+#elif defined(Q_OS_MACOS)
+    // macOS 上没有通用 Vulkan 驱动，Metal 是 Qt Quick 的原生后端。
+    QQuickWindow::setGraphicsApi(QSGRendererInterface::Metal);
+    qInfo() << "已将 macOS 渲染后端设置为 Metal";
+#else
+    // 其他非 Windows 平台保留 Vulkan 优先策略。
+    QQuickWindow::setGraphicsApi(QSGRendererInterface::Vulkan);
+    qInfo() << "已将渲染后端优先设置为 Vulkan";
+#endif
 
     // GUI 模式：使用完整的 QApplication
     // 设置 QML 样式为 Basic，以消除原生样式自定义警告

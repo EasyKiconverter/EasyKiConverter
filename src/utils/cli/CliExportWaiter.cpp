@@ -17,10 +17,17 @@ void CliExportWaiter::waitForPreload(ParallelExportService* service, const QStri
 
     // 处理预加载期间的 Qt 事件。
     QEventLoop preloadLoop;
-    QObject::connect(service, &ParallelExportService::preloadCompleted, &preloadLoop, &QEventLoop::quit);
-    QObject::connect(service, &ParallelExportService::failed, &preloadLoop, &QEventLoop::quit);
+    bool finished = false;  ///< 标记事件循环启动前同步完成的情况。
+    const auto finish = [&]() {
+        finished = true;
+        preloadLoop.quit();
+    };  ///< 收敛所有终止信号。
+    QObject::connect(service, &ParallelExportService::preloadCompleted, &preloadLoop, finish);
+    QObject::connect(service, &ParallelExportService::failed, &preloadLoop, finish);
+    QObject::connect(service, &ParallelExportService::cancelled, &preloadLoop, finish);
     service->startPreload(componentIds);
-    preloadLoop.exec();
+    if (!finished)
+        preloadLoop.exec();
 }
 
 /**
@@ -33,10 +40,17 @@ void CliExportWaiter::waitForExport(ParallelExportService* service) {
 
     // 处理导出期间的 Qt 事件。
     QEventLoop exportLoop;
-    QObject::connect(service, &ParallelExportService::completed, &exportLoop, &QEventLoop::quit);
-    QObject::connect(service, &ParallelExportService::failed, &exportLoop, &QEventLoop::quit);
+    bool finished = false;  ///< 标记事件循环启动前同步完成的情况。
+    const auto finish = [&]() {
+        finished = true;
+        exportLoop.quit();
+    };  ///< 收敛所有终止信号。
+    QObject::connect(service, &ParallelExportService::completed, &exportLoop, finish);
+    QObject::connect(service, &ParallelExportService::failed, &exportLoop, finish);
+    QObject::connect(service, &ParallelExportService::cancelled, &exportLoop, finish);
     service->startExport();
-    exportLoop.exec();
+    if (!finished)
+        exportLoop.exec();
 }
 
 }  // namespace EasyKiConverter

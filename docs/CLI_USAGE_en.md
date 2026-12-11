@@ -23,9 +23,13 @@ easykiconverter convert batch -i <component_list_file> -o <output_dir> [options]
 | `--output` | `-o` | Output directory path | - |
 | `--lib-name` | | Export library name | EasyKiConverter |
 | `--component` | `-c` | LCSC component ID | - |
-| `--target-format` | | Target format (kicad/altium/xpedition/allegro/pads/eagle/pcad/cadstar) | kicad |
+| `--target-format` | | Target format (kicad/altium/xpedition/allegro/pads/eagle/pcad/cadstar/orcad/librepcb/horizon) | kicad |
 | `--symbol` | | Export symbol library | true |
 | `--footprint` | | Export footprint library | true |
+| `--no-symbol` | | Disable symbol library export | false |
+| `--no-footprint` | | Disable footprint library export | false |
+| `--json-report` | | Write per-component output status to a JSON file | - |
+| `--timeout` | | Total export time limit in seconds; 0 disables the total limit | 0 |
 | `--3d-model` | | Export 3D models (default WRL format) | false |
 | `--3d-model-format` | | 3D model format (wrl/step/both) | wrl |
 | `--datasheet` | | Export datasheets | false |
@@ -42,6 +46,8 @@ easykiconverter convert batch -i <component_list_file> -o <output_dir> [options]
 | `--quiet` | `-q` | Quiet mode | false |
 | `--debug` | `-d` | Debug mode (generate detailed reports) | false |
 | `--completion` | | Generate shell completion script | - |
+
+The JSON report records per-component output status, errors, and cache/reuse flags. `path` is `null` when the export stage does not provide a final path. A missing model UUID is reported as `reason: "no_model_uuid"`. The report is written atomically.
 
 ## Default Export Options
 
