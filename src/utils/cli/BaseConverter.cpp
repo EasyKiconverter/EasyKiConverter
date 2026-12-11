@@ -262,6 +262,12 @@ bool BaseConverter::runExport(const QStringList& componentIds) {
         m_jsonResult = QJsonObject{
             {QStringLiteral("schema_version"), 1},
             {QStringLiteral("program_version"), QCoreApplication::applicationVersion()},
+            {QStringLiteral("target"), context()->parser().targetFormat()},
+            {QStringLiteral("output_dir"), context()->parser().outputDir()},
+            {QStringLiteral("write_mode"),
+             context()->parser().updateMode()               ? QStringLiteral("update")
+             : context()->parser().overwriteExistingFiles() ? QStringLiteral("overwrite")
+                                                            : QStringLiteral("append")},
             {QStringLiteral("status"),
              !terminationReason.isEmpty() ? terminationReason
                                           : (m_exportSuccess ? QStringLiteral("success")

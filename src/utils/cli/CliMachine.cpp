@@ -12,11 +12,87 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QRegularExpression>
 #include <QSet>
 #include <QTextStream>
 
 namespace EasyKiConverter {
+
+/**
+ * @brief 从已保存报告生成只读、保守的重试计划。
+ * @param path 报告路径。
+ * @param version 程序版本。
+ * @param error 接收读取或格式错误。
+ * @return 版本化计划或错误结果。
+ */
+QJsonObject CliMachine::retryPlan(const QString& path, const QString& version, QString& error) {
+    QFile file(path);  ///< 待读取的导出报告。
+    if (!file.open(QIODevice::ReadOnly))
+        error = QStringLiteral("无法打开报告: %1").arg(path);
+    QJsonParseError parseError;  ///< 报告 JSON 的解析状态。
+    const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &parseError);  ///< 解析后的报告。
+    const QJsonObject report = document.object();  ///< 报告对象。
+    if (error.isEmpty() && (parseError.error != QJsonParseError::NoError || !document.isObject() ||
+                            report.value(QStringLiteral("schema_version")).toInt() != 1 ||
+                            !report.value(QStringLiteral("components")).isObject()))
+        error = QStringLiteral("报告格式或版本无效");
+    QJsonArray retryItems;  ///< 明确标记为临时故障的产物。
+    QJsonArray existingOutputs;  ///< 已生成或复用的产物。
+    const QJsonObject components = report.value(QStringLiteral("components")).toObject();  ///< 逐器件结果。
+    for (auto component = components.constBegin(); error.isEmpty() && component != components.constEnd(); ++component) {
+        if (!BomParser::validateId(component.key()) || !component.value().isObject()) {
+            error = QStringLiteral("报告包含无效器件结果: %1").arg(component.key());
+            break;
+        }
+        const QJsonObject outputs = component.value().toObject();  ///< 当前器件的产物结果。
+        for (auto output = outputs.constBegin(); output != outputs.constEnd(); ++output) {
+            if (!output.value().isObject()) {
+                error = QStringLiteral("报告包含无效产物结果");
+                break;
+            }
+            const QJsonObject detail = output.value().toObject();  ///< 当前产物的状态详情。
+            if (!detail.value(QStringLiteral("status")).isString() ||
+                !detail.value(QStringLiteral("retryable")).isBool() ||
+                !detail.value(QStringLiteral("reason_code")).isString()) {
+                error = QStringLiteral("报告产物缺少状态或重试字段");
+                break;
+            }
+            const QString status = detail.value(QStringLiteral("status")).toString();  ///< 当前产物状态。
+            if (status == QStringLiteral("success") || status == QStringLiteral("reused"))
+                existingOutputs.append(QJsonObject{{QStringLiteral("component_id"), component.key()},
+                                                   {QStringLiteral("output"), output.key()},
+                                                   {QStringLiteral("path"), detail.value(QStringLiteral("path"))},
+                                                   {QStringLiteral("status"), status}});
+            if ((status == QStringLiteral("failed") || status == QStringLiteral("cancelled")) &&
+                detail.value(QStringLiteral("retryable")).toBool())
+                retryItems.append(
+                    QJsonObject{{QStringLiteral("component_id"), component.key()},
+                                {QStringLiteral("output"), output.key()},
+                                {QStringLiteral("reason_code"), detail.value(QStringLiteral("reason_code"))}});
+        }
+    }
+    if (!error.isEmpty())
+        return CliMachine::error(version, QStringLiteral("invalid_report"), error);
+    const QString target = report.value(QStringLiteral("target")).toString();  ///< 报告中的目标格式。
+    TargetCapability capability;  ///< 与导出器共用的目标能力。
+    const bool knownTarget = findTargetCapability(target, &capability);  ///< 是否可识别目标格式。
+    return {{QStringLiteral("schema_version"), 1},
+            {QStringLiteral("program_version"), version},
+            {QStringLiteral("status"), QStringLiteral("planned")},
+            {QStringLiteral("source_status"), report.value(QStringLiteral("status"))},
+            {QStringLiteral("target"), target.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(target)},
+            {QStringLiteral("write_mode"), report.value(QStringLiteral("write_mode"))},
+            {QStringLiteral("output_dir"), report.value(QStringLiteral("output_dir"))},
+            {QStringLiteral("retry_items"), retryItems},
+            {QStringLiteral("existing_outputs"), existingOutputs},
+            {QStringLiteral("in_place_safe"), false},
+            {QStringLiteral("strategy"),
+             knownTarget ? QStringLiteral("new_directory") : QStringLiteral("insufficient_information")},
+            {QStringLiteral("supports_incremental"),
+             knownTarget && capability.writeModes.contains(QStringLiteral("append"))},
+            {QStringLiteral("reason"), QStringLiteral("无法仅凭部分重试结果保证原库及其他产物不被替换")}};
+}
 
 /**
  * @brief 解析现有父目录的符号链接，保留尚未创建的路径部分。

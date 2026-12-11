@@ -1080,6 +1080,53 @@ private slots:
     }
 
     /**
+     * @brief 验证整库目标的重试计划不会指示原地覆盖。
+     */
+    void retryPlanKeepsWholeLibrarySafe() {
+        QTemporaryDir temp(canonicalTempTemplate());  ///< 隔离报告和输出路径。
+        QVERIFY(temp.isValid());
+        const QString reportPath = temp.path() + QStringLiteral("/report.json");  ///< 导出结果报告路径。
+        const QString output = temp.path() + QStringLiteral("/existing.SchLib");  ///< 先前成功的库文件。
+        QFile library(output);  ///< 用于验证只读计划不会修改产物。
+        QVERIFY(library.open(QIODevice::WriteOnly));
+        QCOMPARE(library.write("existing"), 8);
+        library.close();
+        const QJsonObject report{
+            {QStringLiteral("schema_version"), 1},
+            {QStringLiteral("status"), QStringLiteral("partial_failure")},
+            {QStringLiteral("target"), QStringLiteral("altium")},
+            {QStringLiteral("write_mode"), QStringLiteral("overwrite")},
+            {QStringLiteral("output_dir"), temp.path()},
+            {QStringLiteral("components"),
+             QJsonObject{{QStringLiteral("C2040"),
+                          QJsonObject{{QStringLiteral("Symbol"),
+                                       QJsonObject{{QStringLiteral("status"), QStringLiteral("success")},
+                                                   {QStringLiteral("path"), output},
+                                                   {QStringLiteral("reason_code"), QString()},
+                                                   {QStringLiteral("retryable"), false}}},
+                                      {QStringLiteral("Model3D"),
+                                       QJsonObject{{QStringLiteral("status"), QStringLiteral("failed")},
+                                                   {QStringLiteral("reason_code"), QStringLiteral("timeout")},
+                                                   {QStringLiteral("retryable"), true}}}}}}}};  ///< 模拟导出结果。
+        QFile file(reportPath);  ///< 输入报告文件。
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QVERIFY(file.write(QJsonDocument(report).toJson()) > 0);
+        file.close();
+        QProcess process;  ///< 只读重试计划进程。
+        process.start(
+            QString::fromUtf8(EASYKI_CLI_EXECUTABLE),
+            {QStringLiteral("retry-plan"), QStringLiteral("--from-report"), reportPath, QStringLiteral("--json")});
+        QVERIFY(process.waitForFinished(10000));
+        QCOMPARE(process.exitCode(), 0);
+        const QJsonObject result = QJsonDocument::fromJson(process.readAllStandardOutput()).object();  ///< 计划结果。
+        QCOMPARE(result.value(QStringLiteral("strategy")).toString(), QStringLiteral("new_directory"));
+        QVERIFY(!result.value(QStringLiteral("in_place_safe")).toBool());
+        QCOMPARE(result.value(QStringLiteral("retry_items")).toArray().size(), 1);
+        QCOMPARE(result.value(QStringLiteral("existing_outputs")).toArray().size(), 1);
+        QCOMPARE(Test::TestPaths::readBytes(output), QByteArray("existing"));
+    }
+
+    /**
      * @brief 验证标准输入的诊断、去重和严格模式。
      */
     void batchStdinReportsInputAndSupportsStrictMode() {

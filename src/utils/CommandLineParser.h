@@ -79,6 +79,14 @@ public:
     }
 
     /**
+     * @brief 获取用于生成重试计划的报告路径。
+     * @return 报告路径。
+     */
+    QString fromReport() const {
+        return m_parser.value(m_fromReportOption);
+    }
+
+    /**
      * @brief 返回命令行解析失败的具体原因。
      * @return 解析器生成的错误信息。
      */
@@ -455,6 +463,7 @@ private:
     QCommandLineOption m_dryRunOption;  ///< 只执行本地预检。
     QCommandLineOption m_offlineOption;  ///< 禁止网络并使用本地缓存。
     QCommandLineOption m_strictInputOption;  ///< 发现无效输入时拒绝导出。
+    QCommandLineOption m_fromReportOption;  ///< 重试计划使用的报告文件。
     QCommandLineOption m_requireOption;  ///< 必须生成或复用的产物。
     QCommandLineOption m_3dModelOption;  ///< 三维模型导出选项。
     QCommandLineOption m_3dModelFormatOption;  ///< 三维模型格式选项。

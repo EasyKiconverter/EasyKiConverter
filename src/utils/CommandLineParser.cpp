@@ -40,6 +40,7 @@ CommandLineParser::CommandLineParser(int argc, char* argv[])
     , m_dryRunOption("dry-run", "仅进行本地预检，不发起网络请求或写入文件")
     , m_offlineOption("offline", "禁止网络请求，仅使用本地缓存")
     , m_strictInputOption("strict-input", "发现无效输入时拒绝导出")
+    , m_fromReportOption("from-report", "读取导出报告生成只读重试计划", "path")
     , m_requireOption("require", "必须成功或复用的产物，逗号分隔（symbol,footprint,3d）", "types")
     , m_3dModelOption("3d-model", "导出 3D 模型")
     , m_3dModelFormatOption("3d-model-format", "3D 模型格式 (wrl/step/both，默认: wrl)", "format", "wrl")
@@ -118,6 +119,7 @@ void CommandLineParser::setupCliOptions() {
     m_parser.addOption(m_dryRunOption);
     m_parser.addOption(m_offlineOption);
     m_parser.addOption(m_strictInputOption);
+    m_parser.addOption(m_fromReportOption);
     m_parser.addOption(m_requireOption);
     m_parser.addOption(m_3dModelOption);
     m_parser.addOption(m_3dModelFormatOption);
@@ -344,6 +346,18 @@ QString CommandLineParser::validationError() const {
     for (const QCommandLineOption& option : singleValueOptions) {
         if (m_parser.values(option).size() > 1)
             errors.append(QStringLiteral("选项不能重复指定: --%1").arg(option.names().last()));
+    }
+    if (m_parser.values(m_fromReportOption).size() > 1)
+        errors.append(QStringLiteral("选项不能重复指定: --from-report"));
+    if (m_parser.positionalArguments().value(0) == QStringLiteral("retry-plan")) {
+        if (m_parser.positionalArguments().size() != 1 || fromReport().trimmed().isEmpty())
+            errors.append(QStringLiteral("重试计划需要 --from-report 和单个命令"));
+        for (const QString& option : m_parser.optionNames()) {
+            if (option != QStringLiteral("from-report") && option != QStringLiteral("json"))
+                errors.append(QStringLiteral("重试计划不支持选项: --%1").arg(option));
+        }
+    } else if (m_parser.isSet(m_fromReportOption)) {
+        errors.append(QStringLiteral("--from-report 只能用于 retry-plan"));
     }
 
     if (m_parser.positionalArguments().value(0) == QStringLiteral("capabilities")) {
