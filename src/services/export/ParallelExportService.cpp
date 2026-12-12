@@ -25,7 +25,13 @@
 
 namespace EasyKiConverter {
 
-ParallelExportService::ParallelExportService(QObject* parent) : QObject(parent), m_progress() {
+/**
+ * @brief 初始化导出服务并保留可选的嵌入模型下载客户端。
+ * @param parent 父对象。
+ * @param embeddedClient 由调用者管理生命周期的客户端。
+ */
+ParallelExportService::ParallelExportService(QObject* parent, INetworkClient* embeddedClient)
+    : QObject(parent), m_embeddedClient(embeddedClient), m_progress() {
     m_progress.currentStage = ExportOverallProgress::Stage::Idle;
 }
 
@@ -351,7 +357,8 @@ void ParallelExportService::registerStageAndStart(ExportTypeStage* stage,
                 onExportTypeCompleted(typeName, success, failed, skipped);
             });
 
-    if (typeName == QStringLiteral("Footprint") && m_options.exportModel3D &&
+    // 组合库只勾选符号和模型时，封装阶段以 Symbol 注册，实际模型信号仍由封装对象发出。
+    if (m_options.exportModel3D &&
         (m_options.targetFormat == TargetEdaFormat::Altium || m_options.targetFormat == TargetEdaFormat::Allegro ||
          m_options.targetFormat == TargetEdaFormat::LibrePcb || m_options.targetFormat == TargetEdaFormat::Horizon)) {
         if (auto* footprintStage = qobject_cast<FootprintExportStage*>(stage)) {

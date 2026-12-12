@@ -60,12 +60,14 @@ ComponentService::ComponentService(QObject* parent)
             LogModule::Core,
             ErrorDiagnostic::Event::ServiceInit,
             QStringLiteral("ComponentService: Memory allocation failed: ") + QString::fromUtf8(e.what()));
-        std::terminate();
+        // 默认 terminate 处理器可能再次阻塞写入标准错误，致命诊断已限时发送。
+        std::abort();
     } catch (...) {
         Logger::instance()->logError(LogModule::Core,
                                      ErrorDiagnostic::Event::ServiceInit,
                                      QStringLiteral("ComponentService: Failed to initialize sub-services!"));
-        std::terminate();
+        // 默认 terminate 处理器可能再次阻塞写入标准错误，致命诊断已限时发送。
+        std::abort();
     }
 
     initializeApiConnections();

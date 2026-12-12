@@ -152,7 +152,7 @@ void ExportStageLaunchCoordinator::start(ParallelExportService& owner) {
     }
 
     if (enableFootprint) {
-        auto* stage = new FootprintExportStage(&owner);  ///< 新建的封装导出阶段。
+        auto* stage = new FootprintExportStage(&owner, owner.m_embeddedClient);  ///< 新建的封装导出阶段。
         stage->setOptions(owner.m_options);
         stage->setAltiumFootprintNames(altiumNames);
         owner.registerStageAndStart(

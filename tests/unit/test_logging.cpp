@@ -1,8 +1,9 @@
 #include "../common/MockNetworkClient.hpp"
+#include "../common/TestPaths.hpp"
 #include "models/ComponentData.h"
 #include "services/CadDataLoader.h"
+#include "services/ComponentCacheService.h"
 #include "services/export/DatasheetExportWorker.h"
-#include "services/export/FootprintExportStage.h"
 #include "services/export/ParallelExportService.h"
 #include "utils/logging/ErrorLogAppender.h"
 #include "utils/logging/ErrorLogFormatter.h"
@@ -25,7 +26,8 @@
 #include <QTest>
 #include <QTextStream>
 
-#include <exception>
+#include <cerrno>
+#include <cstdlib>
 #include <thread>
 #include <vector>
 
@@ -131,6 +133,12 @@ private slots:
     void testEmbeddedStepDiagnostic();
     void testDisplayVersion();
     void testServiceInitFatal();
+#ifdef Q_OS_LINUX
+    void testServiceInitFatalWriteFailure_data();
+    void testServiceInitFatalWriteFailure();
+    void testServiceInitFatalFullPipe_data();
+    void testServiceInitFatalFullPipe();
+#endif
     void testLongRedactionInputs();
     void testOversizedErrorMetadata();
     void testBulkErrorLog();
@@ -1869,57 +1877,59 @@ void TestLogging::testEmbeddedStepDiagnostic() {
     const auto sink = QSharedPointer<ErrorLogAppender>::create(path);  ///< 捕获阶段失败。
     logger->addAppender(sink);
     const auto cleanup = qScopeGuard([&] { logger->removeAppender(sink); });  ///< 恢复输出器。
-    const QString id = QStringLiteral("C2040");  ///< 测试器件编号。
-    // target：在封装阶段补下载 STEP 的目标。
+    auto* cache = ComponentCacheService::instance();  ///< 使用真实磁盘缓存预加载离线器件。
+    const auto previous = cache->cacheDir();  ///< 保存原有缓存目录。
+    QVERIFY(cache->setCacheDir(temp.filePath("cache")));
+    const auto restore = qScopeGuard([&] { cache->setCacheDir(previous); });  ///< 恢复全局目录。
+    const QString id = QStringLiteral("C2040");  ///< 同时包含符号、封装和模型编号的离线样本。
+    const auto directory = temp.filePath("cache/" + id);  ///< 仅提供 CAD 和元数据，不预置 STEP。
+    QVERIFY(QDir().mkpath(directory));
+    QVERIFY(QFile::copy(Test::TestPaths::fixturePath("easyeda/c2040_cache.json"), directory + "/component.json"));
+    QVERIFY(QFile::copy(Test::TestPaths::fixturePath("easyeda/c2040_api.json"), directory + "/cad_data.json"));
+    // target：覆盖常规封装和以 Symbol 注册的组合库两条路径。
     for (const auto target :
          {TargetEdaFormat::Altium, TargetEdaFormat::Allegro, TargetEdaFormat::LibrePcb, TargetEdaFormat::Horizon}) {
         QTemporaryDir output;  ///< 不同目标使用独立输出目录。
         QVERIFY(output.isValid());
-        ExportOptions options;  ///< 启用嵌入式模型。
+        ExportOptions options;  ///< Allegro 仅选择符号和模型，保留 GUI 的实际选项组合。
         options.outputPath = output.path();
         options.libName = QStringLiteral("Embedded");
-        options.exportSymbol = false;
         options.targetFormat = target;
-        options.exportFootprint = true;
+        options.exportSymbol = target == TargetEdaFormat::Allegro;
+        options.exportFootprint = !options.exportSymbol;
         options.exportModel3D = true;
-        ParallelExportService service;  ///< 通过实际阶段回调记录诊断。
+        Test::MockNetworkClient client;  ///< 模型请求只访问模拟响应。
+        ParallelExportService service(nullptr, &client);  ///< 经过导出计划、阶段注册和真实信号连接。
         service.setOptions(options);
-        service.startPreload({});
-        const auto component = QSharedPointer<ComponentData>::create();  ///< 最小封装夹具。
-        component->setLcscId(id);
-        const auto footprint = QSharedPointer<FootprintData>::create();  ///< 缺少 STEP 的封装。
-        FootprintInfo info;  ///< 各目标共用的封装信息。
-        info.name = QStringLiteral("PKG");
-        info.type = QStringLiteral("smd");
-        footprint->setInfo(info);
-        Model3DData model;  ///< 每次使用未缓存的模型。
-        model.setUuid(QUuid::createUuid().toString(QUuid::WithoutBraces));
-        model.setName(QStringLiteral("MODEL"));
-        footprint->setModel3D(model);
-        component->setFootprintData(footprint);
-        Test::MockNetworkClient client;  ///< 所有模型请求仅访问模拟响应。
-        const auto url =
-            QStringLiteral("https://modules.easyeda.com/qAxj6KHrDKw4blvCG8QJPs7Y/") + model.uuid();  ///< STEP 端点。
+        QSignalSpy ready(&service, &ParallelExportService::preloadCompleted);  ///< 等待离线预加载。
+        QSignalSpy done(&service, &ParallelExportService::completed);  ///< 等待阶段结束。
+        QSignalSpy items(&service, &ParallelExportService::itemStatusChanged);  ///< 核对实际注册名称和模型状态。
+        service.startPreload({id});
+        QTRY_COMPARE(ready.size(), 1);
+        QCOMPARE(ready.first().first().toInt(), 1);
+        const auto data = service.cachedData().value(id);  ///< 样本解析出的模型数据。
+        QVERIFY(data && data->model3DData() && !data->model3DData()->uuid().isEmpty());
+        const auto url = QStringLiteral("https://modules.easyeda.com/qAxj6KHrDKw4blvCG8QJPs7Y/") +
+                         data->model3DData()->uuid();  ///< STEP 端点。
         client.addErrorResponse(url, "Cookie: private-value", 429, 1);
-        FootprintExportStage stage(nullptr, &client);  ///< 使用真实嵌入模型入口。
-        stage.setOptions(options);
-        QSignalSpy done(&stage, &FootprintExportStage::completed);  ///< 等待工作线程结束。
-        QSignalSpy models(&stage, &FootprintExportStage::embeddedModel3DStatusChanged);  ///< 采集独立模型失败。
-        stage.start({id}, {{id, component}});
+        service.startExport();
         QTRY_COMPARE_WITH_TIMEOUT(done.count(), 1, 10000);
         QCOMPARE(client.lastUrl(), url);
-        QVERIFY(!models.isEmpty());
-        const auto status = qvariant_cast<ExportItemStatus>(models.first().at(1));  ///< 实际补下载失败。
-        QCOMPARE(status.status, ExportItemStatus::Status::Failed);
-        QVERIFY(!status.propagatedFromFootprint);
-        QCOMPARE(status.networkStatusCode, 429);
-        QCOMPARE(status.networkRetryCount, 1);
-        QVERIFY(QMetaObject::invokeMethod(&service,
-                                          "onExportItemStatusChanged",
-                                          Qt::DirectConnection,
-                                          Q_ARG(QString, id),
-                                          Q_ARG(QString, QStringLiteral("Model3D")),
-                                          Q_ARG(ExportItemStatus, status)));
+        QStringList stages;  ///< 服务实际转发的阶段名称。
+        int failures = 0;  ///< 独立模型下载失败数，不计封装派生状态。
+        // item：真实服务信号中的器件、阶段和状态。
+        for (const auto& item : items) {
+            stages << item.at(1).toString();
+            const auto status = qvariant_cast<ExportItemStatus>(item.at(2));  ///< 通过信号转发的状态。
+            if (stages.last() != "Model3D" || status.propagatedFromFootprint ||
+                status.status != ExportItemStatus::Status::Failed)
+                continue;
+            QCOMPARE(status.networkStatusCode, 429);
+            QCOMPARE(status.networkRetryCount, 1);
+            ++failures;
+        }
+        QVERIFY(stages.contains(options.exportSymbol ? "Symbol" : "Footprint"));
+        QCOMPARE(failures, 1);
     }
     QVERIFY(sink->flushWithTimeout(5000));
     QFile file(path);  ///< 检查四条实际错误记录。
@@ -1963,7 +1973,104 @@ void TestLogging::testServiceInitFatal() {
     const auto text = QString::fromUtf8(file.readAll());  ///< 已写入的致命诊断。
     QCOMPARE(text.count("[FATAL] [Core]"), 1);
     QVERIFY(text.contains("原因=元件服务初始化失败") && !text.contains("sensitive-value"));
+    QVERIFY(!process.readAllStandardError().contains("[FATAL]"));
 }
+
+#ifdef Q_OS_LINUX
+/**
+ * @brief 覆盖写入报错和写入进程阻塞两种刷新失败。
+ */
+void TestLogging::testServiceInitFatalWriteFailure_data() {
+    QTest::addColumn<bool>("blocked");
+    QTest::newRow("ENOSPC") << false;
+    QTest::newRow("timeout") << true;
+}
+
+/**
+ * @brief 首条致命错误未及时落盘时只向标准错误报告一次受控诊断。
+ */
+void TestLogging::testServiceInitFatalWriteFailure() {
+    QTemporaryDir temp;  ///< 隔离子进程默认文件。
+    QVERIFY(temp.isValid());
+    const auto path = temp.filePath("error.log");  ///< 故障注入目标。
+    QFETCH(bool, blocked);  ///< 是否模拟写入阻塞。
+    const auto release = temp.filePath("release");  ///< 退出时解除写入阻塞。
+    const auto notify = temp.filePath("blocked");  ///< 确认写入进程已命中阻塞钩子。
+    const auto cleanup =
+        qScopeGuard([&] { (void)QFile(release).open(QIODevice::WriteOnly); });  ///< 断言失败时也释放钩子。
+    auto environment = QProcessEnvironment::systemEnvironment();  ///< 只向子进程注入文件故障。
+    environment.insert("LD_PRELOAD", QString::fromUtf8(EASYKI_TEST_LOG_INTERCEPT));
+    if (blocked) {
+        environment.insert("EASYKI_TEST_BLOCK_LOG", path);
+        environment.insert("EASYKI_TEST_RELEASE_FILE", release);
+        environment.insert("EASYKI_TEST_BLOCK_NOTIFY", notify);
+    } else {
+        environment.insert("EASYKI_TEST_FAIL_LOG", path);
+    }
+    QProcess process;  ///< 直接调用服务初始化故障路径，随后立即终止。
+    process.setProcessEnvironment(environment);
+    process.start(QCoreApplication::applicationFilePath(), {"--service-fatal-probe", path});
+    QVERIFY(process.waitForFinished(10000));
+    QVERIFY(process.exitStatus() == QProcess::CrashExit || process.exitCode() != 0);
+    QVERIFY(QFileInfo::exists(path));
+    QCOMPARE(QFileInfo(path).size(), 0);
+    if (blocked)
+        QVERIFY(QFileInfo::exists(notify));
+    const auto text = QString::fromUtf8(process.readAllStandardError());  ///< 仅允许受控字段。
+    QCOMPARE(text.count("[FATAL] [Core]"), 1);
+    QCOMPARE(text.count("原因=元件服务初始化失败"), 1);
+    QVERIFY(!text.contains("sensitive-value"));
+    QVERIFY(process.readAllStandardOutput().isEmpty());
+}
+
+/**
+ * @brief 同时验证仅默认文件和显式同步控制台两种致命输出路径。
+ */
+void TestLogging::testServiceInitFatalFullPipe_data() {
+    QTest::addColumn<bool>("syncConsole");
+    QTest::newRow("fallback") << false;
+    QTest::newRow("sync-console") << true;
+}
+
+/**
+ * @brief 写盘失败且标准错误管道已满，无人读取时也必须在时限内异常退出。
+ */
+void TestLogging::testServiceInitFatalFullPipe() {
+    QFETCH(bool, syncConsole);  ///< 是否同时配置同步控制台。
+    QTemporaryDir temp;  ///< 隔离命名管道和日志文件。
+    QVERIFY(temp.isValid());
+    const auto path = temp.filePath("error.log");  ///< 注入磁盘写满的目标。
+    const auto fifo = QFile::encodeName(temp.filePath("stderr.fifo"));  ///< 避免 QProcess 自动排空标准错误。
+    QCOMPARE(mkfifo(fifo.constData(), 0600), 0);
+    const int pipe = open(fifo.constData(), O_RDWR | O_NONBLOCK | O_CLOEXEC);  ///< 保持读端打开，全程不读取。
+    QVERIFY(pipe >= 0);
+    const auto cleanup = qScopeGuard([pipe] { close(pipe); });  ///< 子进程结束后释放管道。
+    const QByteArray block(4096, 'x');  ///< 填充到 Linux 管道不再接受单字节写入。
+    while (write(pipe, block.constData(), block.size()) > 0) {
+    }
+    QCOMPARE(write(pipe, "x", 1), -1);
+    QCOMPARE(errno, EAGAIN);
+    auto environment = QProcessEnvironment::systemEnvironment();  ///< 使默认文件刷新失败。
+    environment.insert("LD_PRELOAD", QString::fromUtf8(EASYKI_TEST_LOG_INTERCEPT));
+    environment.insert("EASYKI_TEST_FAIL_LOG", path);
+    if (syncConsole)
+        environment.insert("EASYKI_TEST_FATAL_SYNC", "1");
+    QProcess process;  ///< 使用真正阻塞的标准错误写端。
+    process.setProcessEnvironment(environment);
+    process.setStandardErrorFile(QFile::decodeName(fifo));
+    process.start(QCoreApplication::applicationFilePath(), {"--service-fatal-probe", path});
+    const bool exited = process.waitForFinished(4000);  ///< 不能依赖父进程排空管道。
+    if (!exited) {
+        process.kill();
+        process.waitForFinished(1000);
+    }
+    QVERIFY(exited);
+    QCOMPARE(process.exitStatus(), QProcess::CrashExit);
+    QVERIFY(QFileInfo::exists(path));
+    QCOMPARE(QFileInfo(path).size(), 0);
+    QVERIFY(process.readAllStandardOutput().isEmpty());
+}
+#endif
 
 /**
  * @brief 缓存缺失时重新预加载同一器件，重试轮次独立于导出项重试，原始消息不得落盘。
@@ -2758,8 +2865,10 @@ int main(int argc, char** argv) {
         Logger::instance()->clearAppenders();
         Logger::instance()->addAppender(sink);
         if (args.at(1) == QStringLiteral("--service-fatal-probe")) {
+            if (qEnvironmentVariableIsSet("EASYKI_TEST_FATAL_SYNC"))
+                Logger::instance()->addAppender(QSharedPointer<ConsoleAppender>::create(false, false, true));
             Logger::instance()->logError(LogModule::Core, ErrorDiagnostic::Event::ServiceInit, "sensitive-value");
-            std::terminate();
+            std::abort();
         }
         QtLogAdapter::install();
         qFatal("fatal-probe access_token=sensitive-value");
