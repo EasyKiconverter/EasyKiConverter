@@ -305,6 +305,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         }
         ExportItemStatus modelStatus;  ///< 嵌入式三维模型的失败状态。
         modelStatus.status = ExportItemStatus::Status::Failed;
+        modelStatus.propagatedFromFootprint = true;
         modelStatus.errorMessage = errorMessage;
         modelStatus.endTime = QDateTime::currentDateTime();
         emit embeddedModel3DStatusChanged(componentId, modelStatus);
@@ -488,6 +489,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
                                            : m_options.targetFormat == TargetEdaFormat::Horizon
                                                ? QStringLiteral("Horizon Pool 导出失败，3D 模型未写入最终库")
                                                : QStringLiteral("Altium PcbLib 导出失败，3D 模型未写入最终库");
+                modelStatus.propagatedFromFootprint = true;
                 modelStatus.endTime = status.endTime;
                 emit embeddedModel3DStatusChanged(componentId, modelStatus);
             }

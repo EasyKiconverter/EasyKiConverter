@@ -35,8 +35,14 @@ static const QStringList s_allowedDirs = {
  * @param maxFiles 保留的日志文件数量上限。
  * @param async 是否启用异步日志写入。
  * @param sharedFile 是否启用跨进程协调。
+ * @param deferred 是否延迟启动异步日志写线程。
  */
-FileAppender::FileAppender(const QString& filePath, qint64 maxSize, int maxFiles, bool async, bool sharedFile)
+FileAppender::FileAppender(const QString& filePath,
+                           qint64 maxSize,
+                           int maxFiles,
+                           bool async,
+                           bool sharedFile,
+                           bool deferred)
     // 初始化日志滚动、异步写入和路径状态。
     : m_sharedFile(sharedFile), m_maxSize(maxSize), m_maxFiles(qMax(1, maxFiles)), m_async(async) {
     if (m_async) {
@@ -44,6 +50,12 @@ FileAppender::FileAppender(const QString& filePath, qint64 maxSize, int maxFiles
         m_filePath = filePath.isEmpty() ? QString() : QFileInfo(filePath).absoluteFilePath();
         m_running.storeRelaxed(1);
         m_writerThread = QThread::create([this]() { writerThreadFunc(); });
+        if (deferred) {
+            // 先允许有界入队，实际文件可用性由后台线程确认。
+            m_deferred = true;
+            m_pathValid = !filePath.isEmpty();
+            return;
+        }
         m_writerThread->start();
         bool initialized = false;  ///< 子进程是否在启动时限内完成初始化。
         {
@@ -216,6 +228,10 @@ void FileAppender::append(const LogRecord& record, const QString& formatted) {
         if (!m_accepting)
             return;
 
+        if (m_deferred) {
+            m_deferred = false;
+            m_writerThread->start();
+        }
         // 检查队列大小
         if (m_maxQueueSize > 0 && m_pendingMessages >= m_maxQueueSize) {
             // 队列已满，设置溢出标记并丢弃最旧的消息
@@ -276,10 +292,14 @@ bool FileAppender::flushWithTimeout(int timeoutMs) {
     const auto unlock = qScopeGuard([this]() { m_queueMutex.unlock(); });  ///< 自动释放队列锁。
     if (!m_accepting)
         return false;
+    if (m_deferred)
+        return true;
     const auto marker = QSharedPointer<FlushMarker>::create();  ///< 此次刷新的队列屏障。
     m_writeQueue.enqueue({{}, marker});
     m_queueCondition.wakeOne();
     while (!marker->done) {
+        if (m_initDone && !m_pathValid.load())
+            return false;
         if (!m_flushCondition.wait(&m_queueMutex, deadline) && !marker->done) {
             // it：正在检查的刷新屏障或日志项。
             for (auto it = m_writeQueue.begin(); it != m_writeQueue.end(); ++it) {
@@ -322,8 +342,12 @@ bool FileAppender::closeWithTimeout(int timeoutMs) {
             m_running.storeRelaxed(0);
             m_queueCondition.wakeAll();
         }
-        if (!m_writerThread->wait(static_cast<unsigned long>(qMax<qint64>(0, deadline.remainingTime()))))
+        if (!m_writerThread->wait(static_cast<unsigned long>(qMax<qint64>(0, deadline.remainingTime())))) {
+            // 可选输出器关闭超时后取消受阻通信；显式日志仍可在设备恢复后再次等待。
+            if (!affectsOutcome())
+                m_abortWrite.store(true);
             return false;
+        }
         delete m_writerThread;
         m_writerThread = nullptr;
     }
@@ -531,6 +555,12 @@ void FileAppender::writerThreadFunc() {
         m_pathValid = initialized && !m_abortWrite.load();
         m_initDone = true;
         m_writeFailed = !m_pathValid.load();
+        if (m_writeFailed) {
+            m_accepting = false;
+            m_writeQueue.clear();
+            m_pendingMessages = 0;
+            m_flushCondition.wakeAll();
+        }
         m_initCondition.wakeAll();
     }
     if (!m_pathValid.load())

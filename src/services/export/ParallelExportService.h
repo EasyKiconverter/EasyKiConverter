@@ -314,6 +314,7 @@ private:
     std::atomic<bool> m_cancelRequested{false};  ///< 当前导出是否已请求取消
     int m_nextPreloadIndex{0};  ///< 下一批预加载索引
     quint64 m_activeRunGeneration{0};  ///< 当前导出会话代数，用于屏蔽取消后的迟到回调
+    QHash<QString, QHash<QString, int>> m_reportedFailures;  ///< 当前任务各阶段、器件已记录的失败重试序号。
     QString m_errorTaskId;  ///< 用于关联本次导出错误的唯一任务编号。
 };
 

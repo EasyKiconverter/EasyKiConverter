@@ -666,25 +666,17 @@ void ParallelExportService::onExportItemStatusChanged(const QString& componentId
     }
 
     ExportTypeProgress& typeProgress = m_progress.exportTypeProgress[typeName];  ///< 当前类型的进度记录。
-    const auto previous = typeProgress.itemStatus.constFind(componentId);  ///< 当前阶段此前的器件状态。
-    bool reportFailure =
-        enrichedStatus.status == ExportItemStatus::Status::Failed &&
-        !m_progress.preloadProgress.failedComponents.contains(componentId) &&
-        (previous == typeProgress.itemStatus.cend() || previous->status != ExportItemStatus::Status::Failed ||
-         previous->errorMessage != enrichedStatus.errorMessage);
-    ///< 只报告尚未记录的实际导出失败，不重复记录预加载失败。
-    if (reportFailure && typeName == QStringLiteral("Model3D") &&
-        (m_options.targetFormat == TargetEdaFormat::Altium || m_options.targetFormat == TargetEdaFormat::Allegro ||
-         m_options.targetFormat == TargetEdaFormat::LibrePcb || m_options.targetFormat == TargetEdaFormat::Horizon)) {
-        const auto footprint = m_progress.exportTypeProgress.constFind(QStringLiteral("Footprint"));
-        ///< 用于识别嵌入式模型的封装失败镜像。
-        if (footprint != m_progress.exportTypeProgress.cend()) {
-            const auto item = footprint->itemStatus.constFind(componentId);  ///< 对应的封装状态。
-            if (item != footprint->itemStatus.cend() && item->status == ExportItemStatus::Status::Failed &&
-                item->errorMessage == enrichedStatus.errorMessage)
-                reportFailure = false;
-        }
-    }
+    // 进度快照也会更新 itemStatus，单独跟踪实际回调，避免快照吞掉首条错误。
+    auto& failures = m_reportedFailures[typeName];  ///< 本阶段已记录的器件失败。
+    const bool reportFailure = enrichedStatus.status == ExportItemStatus::Status::Failed &&
+                               !enrichedStatus.propagatedFromFootprint &&
+                               !m_progress.preloadProgress.failedComponents.contains(componentId) &&
+                               failures.value(componentId, -1) != enrichedStatus.retryCount;
+    ///< 每次独立尝试仅在首个失败回调记录根因。
+    if (reportFailure)
+        failures.insert(componentId, enrichedStatus.retryCount);
+    else if (enrichedStatus.status != ExportItemStatus::Status::Failed)
+        failures.remove(componentId);
     ExportProgressAggregator::mergeItemStatus(typeProgress, componentId, enrichedStatus);
 
     // FootprintExportStage 会先发出真实的嵌入结果，再发出封装结果。
@@ -708,10 +700,12 @@ void ParallelExportService::onExportItemStatusChanged(const QString& componentId
     }
     emit itemStatusChanged(componentId, typeName, enrichedStatus);
 
-    // Altium、Allegro 和 LibrePCB 的 STEP 都在封装阶段写入目标库，没有独立的 Model3D stage。
+    // Altium、Allegro、Horizon 和 LibrePCB 的 STEP 都在封装阶段写入目标库，没有独立的 Model3D stage。
     // 将封装结果镜像到 Model3D，确保 UI 状态、成功率和总体完成判定一致。
     if (shouldMirrorAltiumModel3DStatus) {
-        onExportItemStatusChanged(componentId, QStringLiteral("Model3D"), status);
+        ExportItemStatus mirrored = status;  ///< 由封装阶段兜底传播的模型结果。
+        mirrored.propagatedFromFootprint = status.status == ExportItemStatus::Status::Failed;
+        onExportItemStatusChanged(componentId, QStringLiteral("Model3D"), mirrored);
     }
 
     // 更新整体进度

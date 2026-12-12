@@ -142,6 +142,7 @@ struct ExportItemStatus {
     QDateTime startTime;  ///< 开始时间
     QDateTime endTime;  ///< 结束时间
     int retryCount = 0;  ///< 已重试次数
+    bool propagatedFromFootprint = false;  ///< 封装失败派生的模型状态，仅用于诊断去重。
 
     /**
      * @brief 判断导出项是否已完成（无论成功或失败）

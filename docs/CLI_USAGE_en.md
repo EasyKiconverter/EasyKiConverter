@@ -219,6 +219,8 @@ on Unix, a named pipe cannot be used as a log file.
 
 Actual exports also append ERROR and FATAL to `logs/error.log` in the local application data directory, independently of `--log-level`; the file rotates by size. An unavailable default error log is reported to the console without changing the export result. When `--log-file` names the same path, one appender serves both purposes: configured messages are retained, ERROR and FATAL are always retained, and duplicate records are avoided. The combined file also uses error-log redaction. A hard-link alias to the default file is rejected because it would point to the old file after rotation. See the [FAQ](user/FAQ_en.md) for finding and sharing logs.
 
+Preflight checks both ancestor and descendant paths, including the default log lock file and rotated backups. For example, combining `--json-report report.json` with `--log-file report.json/run.log` fails before any directory is created. JSON mode returns `preflight_failed` and exit code 2. The check also covers automatically generated debug log paths.
+
 To protect inputs and existing outputs, preflight rejects an explicit log path that resolves to the input, effective configuration file, or JSON report, overlaps the output, effective cache or default cache directory, or is an existing file with multiple hard links. It reads the configuration without writing it and resolves symbolic links before comparison. If the default error log overlaps a path used by the current task, it is disabled with a diagnostic instead of changing that file.
 
 An existing configuration path must point to a regular file. Preflight rejects directories, named pipes and other special files to avoid blocking while reading them.

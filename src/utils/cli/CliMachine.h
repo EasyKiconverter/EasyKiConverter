@@ -24,9 +24,13 @@ public:
      * @param parser 已通过参数校验的命令行参数。
      * @param version 程序版本。
      * @param error 接收预检错误。
+     * @param logPath 本次启动固定的普通日志路径，省略时读取显式参数。
      * @return 版本化预检结果。
      */
-    static QJsonObject preflight(const CommandLineParser& parser, const QString& version, QString& error);
+    static QJsonObject preflight(const CommandLineParser& parser,
+                                 const QString& version,
+                                 QString& error,
+                                 const QString& logPath = {});
 
     /**
      * @brief 只读检查导出报告并生成保守的重试计划。
@@ -43,6 +47,19 @@ public:
      * @return 错误说明；路径安全时为空。
      */
     static QString reportPathError(const CommandLineParser& parser);
+
+    /**
+     * @brief 获取 GUI 和 CLI 共用的默认错误日志路径。
+     * @return 应用本地数据目录下的日志路径，目录不可用时为空。
+     */
+    static QString defaultErrorLogPath();
+
+    /**
+     * @brief 判断显式路径能否与默认错误日志共用输出器。
+     * @param path 显式日志路径。
+     * @return 解析后为同一路径时返回 true。
+     */
+    static bool sharesErrorLog(const QString& path);
 
     /**
      * @brief 检查日志文件是否与输入、报告或导出目录冲突。

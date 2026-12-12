@@ -10,6 +10,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLockFile>
 #include <QProcess>
 #include <QScopeGuard>
 #include <QSignalSpy>
@@ -17,6 +18,9 @@
 #include <QTemporaryFile>
 #include <QTest>
 #include <QTextStream>
+
+#include <thread>
+#include <vector>
 
 #ifdef Q_OS_UNIX
 #    include <fcntl.h>
@@ -108,6 +112,10 @@ private slots:
     void testLoggerProgressIgnoresLevel();
     void testIndependentErrorLevel();
     void testErrorLogRedaction();
+    void testBulkErrorLog();
+    void testDeferredErrorLog();
+    void testDeferredOverflow();
+    void testDeferredWorkerFailure();
     void testSharedExplicitProgressIsRedacted();
     void testFatalErrorFlushedBeforeAbort();
     void testSharedErrorLogConcurrentRotation();
@@ -1620,7 +1628,7 @@ void TestLogging::testIndependentErrorLevel() {
  * @brief 持久化错误记录应省略常见凭据、网络地址和请求内容。
  */
 void TestLogging::testErrorLogRedaction() {
-    ErrorLogFormatter formatter;  ///< 默认错误日志格式化器。
+    PatternFormatter formatter(PatternFormatter::simplePattern());  ///< 默认错误日志格式化器。
     LogRecord record;  ///< 包含模拟敏感数据的错误记录。
     record.timestamp = QDateTime::currentMSecsSinceEpoch();
     record.level = LogLevel::Error;
@@ -1630,7 +1638,7 @@ void TestLogging::testErrorLogRedaction() {
         "Authorization: Bearer bearer-secret password=pass-secret "
         "access_token=access-secret 密码：chinese-secret "
         "request body: private-body\nprivate-second-line");
-    const QString output = formatter.format(record);  ///< 经过脱敏的持久化记录。
+    const QString output = ErrorLogFormatter::sanitize(formatter.format(record));  ///< 经过脱敏的持久化记录。
     QVERIFY(output.contains(QStringLiteral("ERROR")));
     QVERIFY(output.contains(QStringLiteral("download failed")));
     QVERIFY(!output.contains(QStringLiteral("url-secret")));
@@ -1644,6 +1652,150 @@ void TestLogging::testErrorLogRedaction() {
         QStringLiteral("failed POST /api/private?key=secret HTTP/1.1"));  ///< 包含请求行的错误。
     QVERIFY(!request.contains(QStringLiteral("/api/private")));
     QVERIFY(!request.contains(QStringLiteral("secret")));
+    // sample：每条独立覆盖一条规则，避免前面的头字段遮蔽后面的泄漏。
+    for (const QString& sample : QStringList{"Cookie: a=1; session=demo123",
+                                             "SET-cookie: a=demo; Secure; HttpOnly",
+                                             "Authorization: Digest username=alice, response=demo456",
+                                             "'Proxy-Authorization' = Basic demo",
+                                             "AUTHORIZATION: Bearer demo",
+                                             "Digest username=alice, response=demo",
+                                             "x-api-key: demo",
+                                             "api key = 'key demo'",
+                                             "access_token=\"key demo\"",
+                                             "password = \"abc\\\" demo\"",
+                                             "Bearer demo",
+                                             "Basic demo",
+                                             "密码：demo",
+                                             "请求正文：demo",
+                                             "Response-Body: demo",
+                                             "bad\r\nCookie: demo",
+                                             "https://host/api?x=demo",
+                                             "GET /private?x=demo",
+                                             "path /api?query=demo",
+                                             "body: demo",
+                                             "POST demo HTTP/2",
+                                             "DELETE https://host/demo HTTP/1.1",
+                                             "request payload: demo",
+                                             "response data: demo"}) {
+        const QString prefix = QStringLiteral("C123 HTTP 401 failed ");  ///< 需要保留的诊断。
+        const QString safe = ErrorLogFormatter::sanitize(prefix + sample);  ///< 单项规则的输出。
+        QVERIFY2(safe.startsWith(prefix), qPrintable(safe));
+        QVERIFY2(!safe.contains("demo") && !safe.contains("alice") && !safe.contains("a=1"), qPrintable(safe));
+    }
+    // description：必须原样保留的英文诊断。
+    for (const QString& description : QStringList{"Failed to get component C123",
+                                                  "Failed to delete temporary file",
+                                                  "Could not post update",
+                                                  "Failed to put data",
+                                                  "Invalid head position"})
+        QCOMPARE(ErrorLogFormatter::sanitize(description), description);
+}
+
+/**
+ * @brief 批量过滤与写入测试只约束总超时和完整性，输出分段耗时便于跨版本比较。
+ */
+void TestLogging::testBulkErrorLog() {
+    QTemporaryDir temp;  ///< 隔离批量日志输出。
+    QVERIFY(temp.isValid());
+    const QString path = temp.filePath("bulk.log");  ///< 批量错误日志。
+    QProcess probe;  ///< 独立进程排除其他测试日志和信号订阅影响。
+    probe.start(QCoreApplication::applicationFilePath(), {"--error-benchmark", path});
+    QVERIFY(probe.waitForFinished(30000));
+    QCOMPARE(probe.exitCode(), 0);
+    const auto timings = probe.readAllStandardOutput().trimmed().split(' ');  ///< 初始化、过滤、生产和刷新总耗时。
+    QCOMPARE(timings.size(), 4);
+    qInfo() << "默认日志分段耗时（纳秒）" << timings;
+    QFile file(path);  ///< 检查过滤结果及落盘数量。
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const auto data = file.readAll();  ///< 批量写入后的实际记录。
+    QCOMPARE(data.count("C2040 export failed HTTP 403"), 5000);
+    QVERIFY(!data.contains("progress"));
+    QVERIFY(!data.contains("secret"));
+}
+
+/**
+ * @brief 无错误时不创建文件，并发首次写入在正常关闭时全部落盘。
+ */
+void TestLogging::testDeferredErrorLog() {
+    QTemporaryDir temp;  ///< 隔离日志路径。
+    QVERIFY(temp.isValid());
+    const QString path = temp.filePath("logs/error.log");  ///< 尚不存在的文件。
+    ErrorLogAppender sink(path);  ///< 延迟启动的默认输出器。
+    LogRecord record;  ///< 用于测试过滤和并发的日志。
+    // level：不应触发工作进程的级别。
+    for (const auto level : {LogLevel::Trace, LogLevel::Debug, LogLevel::Info, LogLevel::Warn}) {
+        record.level = level;
+        QVERIFY(!sink.acceptsLevel(level));
+        sink.append(record, "ignored");
+    }
+    QVERIFY(sink.flushWithTimeout(100));
+    QVERIFY(!QFileInfo::exists(temp.filePath("logs")));
+    record.level = LogLevel::Error;
+    std::vector<std::thread> threads;  ///< 并发提交首批记录的线程。
+    // i：并发消息的唯一序号。
+    for (int i = 0; i < 8; ++i)
+        threads.emplace_back(
+            [&, i] { sink.append(record, QStringLiteral("first-%1 Cookie: a=1; session=demo").arg(i)); });
+    // thread：等待所有生产者完成入队。
+    for (auto& thread : threads)
+        thread.join();
+    QVERIFY(sink.closeWithTimeout(5000));
+    QFile file(path);  ///< 关闭后读取实际文件。
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const QByteArray data = file.readAll();  ///< 所有并发记录。
+    QVERIFY(!data.contains("ignored") && !data.contains("demo"));
+    // i：确认每条首批消息仅保留一次。
+    for (int i = 0; i < 8; ++i)
+        QCOMPARE(data.count("first-" + QByteArray::number(i)), 1);
+}
+
+/**
+ * @brief 持有跨进程锁时首条错误不等待打开文件，超限只保留最新记录。
+ */
+void TestLogging::testDeferredOverflow() {
+    QTemporaryDir temp;  ///< 隔离共享文件及锁。
+    QVERIFY(temp.isValid());
+    const QString path = temp.filePath("error.log");  ///< 模拟锁竞争的文件。
+    QLockFile lock(path + ".lock");  ///< 阻止工作进程完成初始化。
+    QVERIFY(lock.tryLock());
+    QElapsedTimer timer;  ///< 构造和入队的总耗时。
+    timer.start();
+    ErrorLogAppender sink(path);  ///< 正在初始化的输出器。
+    sink.setMaxQueueSize(2);
+    LogRecord record;  ///< 待入队的错误消息。
+    record.level = LogLevel::Error;
+    sink.append(record, "oldest");
+    sink.append(record, "middle");
+    sink.append(record, "latest");
+    QVERIFY(timer.elapsed() < 1000);
+    QVERIFY(!sink.flushWithTimeout(100));
+    lock.unlock();
+    QVERIFY(sink.flushWithTimeout(5000));
+    QFile file(path);  ///< 获取实际队列输出。
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const QByteArray data = file.readAll();  ///< 队列溢出后的内容。
+    QVERIFY(data.contains(QStringLiteral("队列溢出").toUtf8()));
+    QVERIFY(!data.contains("oldest") && data.contains("middle") && data.contains("latest"));
+}
+
+/**
+ * @brief 初始化阶段子进程异常退出时及时唤醒刷新调用。
+ */
+void TestLogging::testDeferredWorkerFailure() {
+    QTemporaryDir temp;  ///< 隔离失败日志。
+    QVERIFY(temp.isValid());
+    qputenv("EASYKI_TEST_EXIT_WRITER", "1");
+    const auto cleanup = qScopeGuard([] { qunsetenv("EASYKI_TEST_EXIT_WRITER"); });  ///< 复原测试环境。
+    ErrorLogAppender sink(temp.filePath("error.log"));  ///< 工作进程在握手前退出的输出器。
+    LogRecord record;  ///< 触发首次启动的记录。
+    record.level = LogLevel::Error;
+    sink.append(record, "early failure");
+    QElapsedTimer timer;  ///< 检查是否等待完整超时时间。
+    timer.start();
+    QVERIFY(!sink.flushWithTimeout(5000));
+    QVERIFY(timer.elapsed() < 4000);
+    QVERIFY(!sink.lastError().isEmpty());
+    QVERIFY(!sink.closeWithTimeout(1000));
 }
 
 /**
@@ -1659,6 +1811,10 @@ void TestLogging::testSharedExplicitProgressIsRedacted() {
     logger->clearAppenders();
     logger->addAppender(sink);
     logger->writeProgress(QStringLiteral("progress access_token=hidden-value"));
+    logger->writeProgress(QStringLiteral("progress Cookie: a=1; session=hidden-cookie"));
+    logger->log(LogLevel::Error,
+                LogModule::Export,
+                QStringLiteral("C123 Authorization: Digest username=hidden-user, response=hidden-response"));
     QVERIFY(sink->flushWithTimeout(5000));
     logger->clearAppenders();
     QVERIFY(sink->closeWithTimeout(5000));
@@ -1667,6 +1823,8 @@ void TestLogging::testSharedExplicitProgressIsRedacted() {
     const QByteArray contents = file.readAll();  ///< 持久化的人读进度。
     QVERIFY(contents.contains("progress"));
     QVERIFY(!contents.contains("hidden-value"));
+    QVERIFY(contents.contains("C123"));
+    QVERIFY(!contents.contains("hidden-"));
 }
 
 /**
@@ -1849,6 +2007,33 @@ void TestLogging::testQtLogAdapter() {
 int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);  ///< 测试进程的 Qt 应用对象。
     const QStringList args = app.arguments();  ///< 当前测试进程的参数。
+    if (args.contains(QStringLiteral("--internal-log-writer")) && qEnvironmentVariableIsSet("EASYKI_TEST_EXIT_WRITER"))
+        return 77;
+    if (args.size() == 3 && args.at(1) == QStringLiteral("--error-benchmark")) {
+        QElapsedTimer timer;  ///< 分段统计主线程耗时。
+        timer.start();
+        auto sink = QSharedPointer<ErrorLogAppender>::create(args.at(2));  ///< 使用生产队列与滚动策略。
+        auto* logger = Logger::instance();  ///< 按生产路径分发日志。
+        logger->clearAppenders();
+        logger->addAppender(sink);
+        logger->setGlobalLevel(LogLevel::Trace);
+        const auto init = timer.nsecsElapsed();  ///< 初始化耗时。
+        timer.restart();
+        // i：低级别消息序号。
+        for (int i = 0; i < 100000; ++i)
+            logger->log(LogLevel::Info, LogModule::Export, QStringLiteral("progress"));
+        const auto low = timer.nsecsElapsed();  ///< 过滤耗时。
+        timer.restart();
+        // i：批量错误序号。
+        for (int i = 0; i < 5000; ++i)
+            logger->log(
+                LogLevel::Error, LogModule::Export, QStringLiteral("C2040 export failed HTTP 403 token=secret"));
+        const auto errors = timer.nsecsElapsed();  ///< 生产者耗时。
+        if (!sink->flushWithTimeout(10000))
+            return 1;
+        QTextStream(stdout) << init << " " << low << " " << errors << " " << timer.nsecsElapsed() << Qt::endl;
+        return 0;
+    }
     if (args.size() == 3 && args.at(1) == QStringLiteral("--fatal-error-probe")) {
 #ifdef Q_OS_UNIX
         const rlimit noCore{0, 0};  ///< 避免致命消息测试产生崩溃转储。
@@ -1857,7 +2042,6 @@ int main(int argc, char** argv) {
         const auto sink = QSharedPointer<ErrorLogAppender>::create(args.at(2));  ///< 持久化致命日志的输出器。
         if (!sink->isValidPath())
             return 1;
-        sink->setFormatter(QSharedPointer<ErrorLogFormatter>::create());
         Logger::instance()->clearAppenders();
         Logger::instance()->addAppender(sink);
         QtLogAdapter::install();

@@ -66,6 +66,7 @@ void ExportStageLaunchCoordinator::start(ParallelExportService& owner) {
     owner.m_progress.currentStage = ExportOverallProgress::Stage::Exporting;
     owner.m_progress.startTime = QDateTime::currentDateTime();
     owner.m_progress.exportTypeProgress.clear();
+    owner.m_reportedFailures.clear();
     owner.m_runningExportStages = 0;
 
     // Altium PcbLib 将 STEP 直接嵌入 Library/Models，不生成 KiCad 风格的

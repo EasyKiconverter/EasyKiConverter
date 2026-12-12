@@ -390,6 +390,7 @@ private slots:
         environment.insert(QStringLiteral("XDG_CONFIG_HOME"), temp.filePath(QStringLiteral("config")));
         const auto reject = [&](const QStringList& args) {  ///< 验证进程级 JSON 拒绝结果。
             QProcess process;  ///< 当前冲突场景的 CLI 进程。
+            process.setWorkingDirectory(temp.path());
             process.setProcessEnvironment(environment);
             process.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE), args);
             if (!process.waitForFinished(10000) || process.exitCode() != 2)
@@ -417,6 +418,44 @@ private slots:
                        common +
                        QStringList{QStringLiteral("--json-report"), report, QStringLiteral("--log-file"), report}));
         QCOMPARE(Test::TestPaths::readBytes(report), QByteArray("original report"));
+        const QString futureReport = temp.filePath("future.json");  ///< 尚未创建的报告目标。
+        const QStringList component = QStringList{"convert", "component", "-c", "C2994781"} + common;
+        ///< 用于检查日志和报告的离线参数。
+        // dry：真实执行和只读预检均须拒绝重叠路径。
+        for (bool dry : {false, true}) {
+            QStringList args = component;  ///< 当前模式的参数。
+            if (dry)
+                args << "--dry-run";
+            QVERIFY(reject(args + QStringList{"--json-report", futureReport, "--log-file", futureReport + "/run.log"}));
+            QVERIFY(reject(args + QStringList{"--json-report", futureReport, "--log-file", "./future.json/run.log"}));
+            QVERIFY(
+                reject(args + QStringList{"--json-report", futureReport + "/report.json", "--log-file", futureReport}));
+            QVERIFY(reject(args + QStringList{"--json-report",
+                                              temp.filePath("future_20261212_123456_0001.json"),
+                                              "--log-file",
+                                              futureReport}));
+            QVERIFY(!QFileInfo::exists(futureReport));
+#ifdef Q_OS_LINUX
+            const QString errorLog = temp.filePath("data/EasyKiConverter/EasyKiConverter/logs/error.log");
+            ///< 尚不存在的默认错误日志及其辅助文件。
+            QVERIFY(reject(args + QStringList{"--log-file", errorLog + ".lock"}));
+            QVERIFY(reject(args + QStringList{"--log-file", errorLog, "--json-report", errorLog + ".lock"}));
+            QVERIFY(reject(args + QStringList{"--debug",
+                                              "--json-report",
+                                              temp.filePath("data/EasyKiConverter/EasyKiConverter/debug")}));
+            QVERIFY(!QFileInfo::exists(temp.filePath("data/EasyKiConverter/EasyKiConverter/debug")));
+            QVERIFY(reject(args + QStringList{"--log-file", errorLog + "/child"}));
+            QVERIFY(reject(args + QStringList{"--log-file", QFileInfo(errorLog).absolutePath()}));
+            QVERIFY(!QFileInfo::exists(QFileInfo(errorLog).absolutePath()));
+#endif
+        }
+#ifdef Q_OS_LINUX
+        const QString aliasDir = temp.filePath("alias");  ///< 通过目录别名访问尚未创建的子路径。
+        QVERIFY(QFile::link(temp.path(), aliasDir));
+        QVERIFY(reject(component +
+                       QStringList{"--json-report", futureReport, "--log-file", aliasDir + "/future.json/run.log"}));
+        QVERIFY(!QFileInfo::exists(futureReport));
+#endif
         const QString parentLog = temp.filePath(QStringLiteral("future-parent"));  ///< 尚不存在的输出目录祖先。
         QVERIFY(reject({QStringLiteral("convert"),
                         QStringLiteral("component"),
@@ -476,6 +515,106 @@ private slots:
         QCOMPARE(Test::TestPaths::readBytes(input), bom);
 #endif
     }
+
+#ifdef Q_OS_LINUX
+    /**
+     * @brief 当报告使用默认锁文件或滚动名称时只停用默认日志，保留真实导出结果。
+     */
+    void defaultLogAuxiliaryReportConflict() {
+        QTemporaryDir temp(canonicalTempTemplate());  ///< 独立的应用数据目录。
+        QVERIFY(temp.isValid());
+        const QString logs = temp.filePath("data/EasyKiConverter/EasyKiConverter/logs");  ///< 默认日志目录。
+        QVERIFY(QDir().mkpath(logs));
+        auto env = QProcessEnvironment::systemEnvironment();  ///< 隔离配置和应用数据。
+        env.insert("XDG_DATA_HOME", temp.filePath("data"));
+        env.insert("XDG_CONFIG_HOME", temp.filePath("config"));
+        // name：默认日志的锁和历史文件以及主文件。
+        for (const QString& name : QStringList{"error.log.lock", "error_20261212_123456_1.log", "error.log"}) {
+            const QString report = QDir(logs).filePath(name);  ///< 受保护的机器报告。
+            QProcess process;  ///< 触发离线错误的实际进程。
+            process.setProcessEnvironment(env);
+            process.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE),
+                          {"convert",
+                           "component",
+                           "-c",
+                           "C999999999",
+                           "--offline",
+                           "--cache-dir",
+                           temp.filePath("cache"),
+                           "-o",
+                           temp.filePath("out"),
+                           "--json",
+                           "--json-report",
+                           report});
+            QVERIFY(process.waitForFinished(15000));
+            QCOMPARE(process.exitCode(), 4);
+            const auto result = QJsonDocument::fromJson(process.readAllStandardOutput()).object();  ///< 原始导出结果。
+            QCOMPARE(result.value("status").toString(), QStringLiteral("failed"));
+            QVERIFY(result.value("components").toObject().contains("C999999999"));
+            QCOMPARE(QJsonDocument::fromJson(Test::TestPaths::readBytes(report)).object(), result);
+            QVERIFY(process.readAllStandardError().contains(QStringLiteral("默认错误日志已停用").toUtf8()));
+        }
+    }
+
+    /**
+     * @brief 默认文件写入永久阻塞时仍在有限时间内返回原始业务 JSON。
+     */
+    void defaultLogBlockedWrite() {
+        QTemporaryDir temp(canonicalTempTemplate());  ///< 隔离故障注入标记与应用数据。
+        QVERIFY(temp.isValid());
+        auto env = QProcessEnvironment::systemEnvironment();  ///< 只阻塞默认日志写操作。
+        env.insert("XDG_DATA_HOME", temp.filePath("data"));
+        env.insert("XDG_CONFIG_HOME", temp.filePath("config"));
+        env.insert("LD_PRELOAD", QString::fromUtf8(EASYKI_TEST_LOG_INTERCEPT));
+        env.insert("EASYKI_TEST_BLOCK_LOG", temp.filePath("data/EasyKiConverter/EasyKiConverter/logs/error.log"));
+        env.insert("EASYKI_TEST_BLOCK_NOTIFY", temp.filePath("blocked"));
+        env.insert("EASYKI_TEST_RELEASE_FILE", temp.filePath("release"));
+        QProcess process;  ///< 使用离线缺失器件触发首次写入。
+        process.setProcessEnvironment(env);
+        process.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE),
+                      {"convert",
+                       "component",
+                       "-c",
+                       "C999999999",
+                       "--offline",
+                       "--cache-dir",
+                       temp.filePath("cache"),
+                       "-o",
+                       temp.filePath("out"),
+                       "--json"});
+        QVERIFY(process.waitForFinished(8000));
+        QVERIFY(QFileInfo::exists(temp.filePath("blocked")));
+        QCOMPARE(process.exitCode(), 4);
+        const auto result = QJsonDocument::fromJson(process.readAllStandardOutput()).object();  ///< 完整的导出结果。
+        QVERIFY(result.value("components").toObject().contains("C999999999"));
+        QVERIFY(process.readAllStandardError().contains(QStringLiteral("默认错误日志不可用").toUtf8()));
+    }
+
+    /**
+     * @brief GUI 显式日志打开失败后仍持久化启动早期的 QML 错误。
+     */
+    void guiExplicitFailureKeepsDefaultLog() {
+        QTemporaryDir temp(canonicalTempTemplate());  ///< 隔离 GUI 配置、数据和日志。
+        QVERIFY(temp.isValid());
+        auto env = QProcessEnvironment::systemEnvironment();  ///< 对无界面 GUI 注入加载失败。
+        env.insert("QT_QPA_PLATFORM", "offscreen");
+        env.insert("XDG_DATA_HOME", temp.filePath("data"));
+        env.insert("XDG_CONFIG_HOME", temp.filePath("config"));
+        env.insert("LD_PRELOAD", QString::fromUtf8(EASYKI_TEST_LOG_INTERCEPT));
+        env.insert("EASYKI_TEST_EMPTY_QML", "1");
+        QProcess process;  ///< 显式日志路径是目录的 GUI 启动进程。
+        process.setProcessEnvironment(env);
+        process.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE), {"--log-file", temp.path()});
+        QVERIFY(process.waitForFinished(15000));
+        QCOMPARE(process.exitStatus(), QProcess::NormalExit);
+        QCOMPARE(process.exitCode(), 255);
+        QVERIFY(process.readAllStandardError().contains(temp.path().toUtf8()));
+        const auto data =
+            Test::TestPaths::readBytes(temp.filePath("data/EasyKiConverter/EasyKiConverter/logs/error.log"));
+        ///< 初始化失败时仍可用的默认日志。
+        QVERIFY(data.contains(QStringLiteral("QML引擎根对象加载后为空").toUtf8()));
+    }
+#endif
 
     /**
      * @brief 默认错误文件恰好是批量输入时应停用该输出，不能追加到输入。

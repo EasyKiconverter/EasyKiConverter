@@ -3,6 +3,7 @@
 
 #include "ErrorLogFormatter.h"
 #include "FileAppender.h"
+#include "PatternFormatter.h"
 
 namespace EasyKiConverter {
 
@@ -22,7 +23,11 @@ public:
                               qint64 maxSize = 10 * 1024 * 1024,
                               int maxFiles = 5,
                               bool includeConfigured = false)
-        : FileAppender(filePath, maxSize, maxFiles, true, true), m_includeConfigured(includeConfigured) {}
+        : FileAppender(filePath, maxSize, maxFiles, true, true, !includeConfigured)
+        , m_includeConfigured(includeConfigured) {
+        // 普通记录和直写进度统一在 append 入队前脱敏。
+        setFormatter(QSharedPointer<PatternFormatter>::create(PatternFormatter::simplePattern()));
+    }
 
     /**
      * @brief 判断默认错误文件是否接受该级别。

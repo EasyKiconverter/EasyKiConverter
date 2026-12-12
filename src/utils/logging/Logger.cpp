@@ -168,13 +168,8 @@ void Logger::log(LogLevel level,
     for (const auto& appender : sinks) {
         if (!appender->acceptsLevel(level) || (!configured && !appender->acceptsUnconfiguredLevel(level)))
             continue;
-        QString formatted;  ///< 当前输出器使用的格式化文本。
-        if (appender->formatter()) {
-            formatted = appender->formatter()->format(record);
-        } else {
-            formatted = record.message;
-        }
-        appender->append(record, formatted);
+        const auto formatter = appender->formatter();  ///< 当前输出器复用的格式化器。
+        appender->append(record, formatter ? formatter->format(record) : record.message);
     }
     if (level == LogLevel::Fatal) {
         // Qt 致命消息处理器返回后可能立即终止进程，尽力刷新独立致命日志。
