@@ -24,6 +24,7 @@ struct LogRecord {
     int line = 0;  ///< 行号
     Qt::HANDLE threadId = nullptr;  ///< 线程 ID
     qint64 timestamp = 0;  ///< 毫秒级时间戳
+    qsizetype contextLength = 0;  ///< 由调用方单独提供的诊断前缀长度，不包含错误正文。
     QString threadName;  ///< 可选：线程名称
 
     /**

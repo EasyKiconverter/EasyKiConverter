@@ -489,24 +489,9 @@ void ParallelExportService::logPreloadFailures() const {
         QMutexLocker locker(&m_progressMutex);  ///< 保护进度快照。
         failures = m_progress.preloadProgress.failedComponents;
     }
-    QString target = QStringLiteral("unknown");  ///< 目标格式的稳定标识。
-    // capability：当前检查的目标格式能力描述。
-    for (const auto& capability : targetCapabilities()) {
-        if (capability.format == m_options.targetFormat) {
-            target = capability.id;
-            break;
-        }
-    }
     // it：当前失败器件及其预加载原因。
-    for (auto it = failures.cbegin(); it != failures.cend(); ++it) {
-        LOG_ERROR(LogModule::Export,
-                  "任务={} 版本={} 目标={} 阶段=preload 器件={} 原因={}",
-                  m_errorTaskId,
-                  QCoreApplication::applicationVersion(),
-                  target,
-                  it.key(),
-                  it.value());
-    }
+    for (auto it = failures.cbegin(); it != failures.cend(); ++it)
+        logComponentFailure(QStringLiteral("preload"), it.key(), it.value());
 }
 
 /**
@@ -515,21 +500,7 @@ void ParallelExportService::logPreloadFailures() const {
  * @param reason 失败原因。
  */
 void ParallelExportService::logTaskFailure(const QString& stage, const QString& reason) const {
-    QString target = QStringLiteral("unknown");  ///< 当前任务的目标格式。
-    // capability：当前检查的目标格式能力描述。
-    for (const auto& capability : targetCapabilities()) {
-        if (capability.format == m_options.targetFormat) {
-            target = capability.id;
-            break;
-        }
-    }
-    LOG_ERROR(LogModule::Export,
-              "任务={} 版本={} 目标={} 阶段={} 原因={}",
-              m_errorTaskId,
-              QCoreApplication::applicationVersion(),
-              target,
-              stage,
-              reason);
+    logComponentFailure(stage, {}, reason);
 }
 
 /**
@@ -549,14 +520,15 @@ void ParallelExportService::logComponentFailure(const QString& stage,
             break;
         }
     }
-    LOG_ERROR(LogModule::Export,
-              "任务={} 版本={} 目标={} 阶段={} 器件={} 原因={}",
-              m_errorTaskId,
-              QCoreApplication::applicationVersion(),
-              target,
-              stage,
-              componentId,
-              reason);
+    QString context = LogUtils::format("任务={} 版本={} 目标={} 阶段={}",
+                                       m_errorTaskId,
+                                       QCoreApplication::applicationVersion(),
+                                       target,
+                                       stage);  ///< 与原始失败原因分离的任务信息。
+    if (!componentId.isEmpty())
+        context += QStringLiteral(" 器件=") + componentId;
+    context += QStringLiteral(" 原因=");
+    Logger::instance()->log(LogLevel::Error, LogModule::Export, reason, __FILE__, __FUNCTION__, __LINE__, context);
 }
 
 /**

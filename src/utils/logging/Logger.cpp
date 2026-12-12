@@ -125,13 +125,15 @@ QList<QSharedPointer<IAppender>> Logger::appenders() const {
  * @param file 源文件名。
  * @param function 函数名。
  * @param line 源代码行号。
+ * @param context 由业务层提供的诊断前缀。
  */
 void Logger::log(LogLevel level,
                  LogModule module,
                  const QString& message,
                  const char* file,
                  const char* function,
-                 int line) {
+                 int line,
+                 const QString& context) {
     // 独立输出器可接收被常规配置过滤的错误。
     const bool configured = passesConfiguredLevel(level, module);  ///< 普通输出器是否接受该级别。
     if (!configured && !shouldLog(level, module)) {
@@ -142,7 +144,8 @@ void Logger::log(LogLevel level,
     LogRecord record;  ///< 当前待分发的日志记录。
     record.level = level;
     record.module = module;
-    record.message = message;
+    record.contextLength = context.size();
+    record.message = context.isEmpty() ? message : context + message;
     record.timestamp = QDateTime::currentMSecsSinceEpoch();
     record.threadId = QThread::currentThreadId();
 
@@ -168,8 +171,7 @@ void Logger::log(LogLevel level,
     for (const auto& appender : sinks) {
         if (!appender->acceptsLevel(level) || (!configured && !appender->acceptsUnconfiguredLevel(level)))
             continue;
-        const auto formatter = appender->formatter();  ///< 当前输出器复用的格式化器。
-        appender->append(record, formatter ? formatter->format(record) : record.message);
+        appender->appendRecord(record);
     }
     if (level == LogLevel::Fatal) {
         // Qt 致命消息处理器返回后可能立即终止进程，尽力刷新独立致命日志。

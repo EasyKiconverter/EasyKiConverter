@@ -107,13 +107,15 @@ public:
      * @param file 源文件名（可选）
      * @param function 函数名（可选）
      * @param line 行号（可选）
+     * @param context 可保留的诊断前缀，仅传入受控任务信息，禁止包含原始错误正文。
      */
     void log(LogLevel level,
              LogModule module,
              const QString& message,
              const char* file = nullptr,
              const char* function = nullptr,
-             int line = 0);
+             int line = 0,
+             const QString& context = {});
 
     /**
      * @brief 将 CLI 人读进度原样发送到已配置的输出器，不受日志级别过滤。

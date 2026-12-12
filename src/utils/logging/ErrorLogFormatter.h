@@ -13,16 +13,26 @@ namespace EasyKiConverter {
  */
 class ErrorLogFormatter {
 public:
+    static constexpr qsizetype maxLength = 32768;  ///< 单条正文允许处理的 UTF-16 代码单元上限。
+
     /**
-     * @brief 对已格式化消息或进度文本执行持久化前脱敏。
+     * @brief 生成不包含任何原始正文片段的长度提示。
+     * @param length 正文原始 UTF-16 代码单元数。
+     * @return 超长正文的替代文本。
+     */
+    static QString omission(qsizetype length) {
+        return QStringLiteral("[超长消息已省略，原始长度：%1]").arg(length);
+    }
+
+    /**
+     * @brief 对原始消息或直写进度文本执行持久化前脱敏。
      * @param message 待检查的日志文本。
      * @return 删除常见敏感内容后的单行文本。
      */
     static QString sanitize(const QString& message) {
-        constexpr qsizetype maxLength = 32768;  ///< 限制调用线程逐条扫描的 UTF-16 代码单元数。
         // 不能在凭据或查询串中间截断再匹配，否则敏感前缀可能逃过识别。
         if (message.size() > maxLength)
-            return QStringLiteral("[超长日志已省略]");
+            return omission(message.size());
         QString safe = message;  ///< 待脱敏的单行日志文本。
         // 仅保留第一行，防止续行凭据或正文被当成独立诊断。
         const auto end = safe.indexOf(QLatin1Char('\n'));  ///< 第一处换行位置。
@@ -141,19 +151,22 @@ private:
         ///< 已知的普通英文诊断，不能单凭 HTTP 状态码误删。
         if (!text.contains(QStringLiteral("basic"), Qt::CaseInsensitive))
             return;
-        const auto authStart = context.match(text).capturedStart();  ///< 首个认证上下文的位置。
+        const bool inAuth = context.match(text).hasMatch();  ///< 认证失败提示可出现在凭据任意一侧。
         auto matches = basic.globalMatch(text);  ///< 普通描述之后仍可能出现真实凭据。
         while (matches.hasNext()) {
             const auto match = matches.next();  ///< 当前候选认证值。
-            const bool inAuth = authStart >= 0 && authStart < match.capturedStart();  ///< 认证失败后优先保护非规范值。
             if (inAuth) {
                 if (prose.matchView(QStringView(text).sliced(match.capturedStart(1))).hasMatch())
                     continue;
             } else {
-                static const QRegularExpression encoded(QStringLiteral("^[\\\\\"']*([A-Za-z0-9+/]+={0,2})"));
-                ///< 无认证上下文时仅检查独立 Base64 凭据。
-                const auto value = encoded.matchView(match.capturedView(1)).captured(1).toLatin1();  ///< 编码候选值。
-                if (!QByteArray::fromBase64(value, QByteArray::AbortOnBase64DecodingErrors).contains(':'))
+                static const QRegularExpression encoded(QStringLiteral("^[\\\\\"']*([A-Za-z0-9+/]+)(=*)"));
+                ///< 仅解码数据部分，忽略缺失或过量的尾部填充，防止可恢复凭据泄漏。
+                const auto candidate = encoded.matchView(match.capturedView(1));  ///< 分离数据与尾部填充。
+                const auto value = candidate.capturedView(1).toLatin1();  ///< 编码候选值。
+                const auto padding = candidate.capturedLength(2);  ///< 原始填充数量。
+                const bool malformed = padding > 0 && (padding > 2 || (value.size() + padding) % 4 != 0);
+                ///< 带异常填充的独立 Basic 值按潜在凭据处理。
+                if (!malformed && !QByteArray::fromBase64(value, QByteArray::AbortOnBase64DecodingErrors).contains(':'))
                     continue;
             }
             text.truncate(match.capturedStart());

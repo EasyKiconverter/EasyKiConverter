@@ -32,9 +32,12 @@ private slots:
         const LogLevel oldLevel = logger->globalLevel();  ///< 测试前的全局级别。
         logger->setGlobalLevel(LogLevel::Info);
         QStringList messages;  ///< 已发出的错误记录正文。
-        QObject::connect(logger, &Logger::logRecord, &service, [&messages](const LogRecord& record) {
-            if (record.level == LogLevel::Error && record.module == LogModule::Export)
+        QString context;  ///< 业务层传给错误输出器的独立任务前缀。
+        QObject::connect(logger, &Logger::logRecord, &service, [&messages, &context](const LogRecord& record) {
+            if (record.level == LogLevel::Error && record.module == LogModule::Export) {
+                context = record.message.left(record.contextLength);
                 messages.append(record.message);
+            }
         });
         ExportItemStatus failure;  ///< 重复上报的同一封装失败。
         failure.status = ExportItemStatus::Status::Failed;
@@ -53,6 +56,8 @@ private slots:
         QVERIFY(messages.first().contains(QStringLiteral("阶段=Footprint")));
         QVERIFY(messages.first().contains(QStringLiteral("器件=C2040")));
         QVERIFY(messages.first().contains(QStringLiteral("write failed")));
+        QCOMPARE(context + failure.errorMessage, messages.first());
+        QVERIFY(context.contains(QStringLiteral("阶段=Footprint 器件=C2040")));
         logger->setGlobalLevel(oldLevel);
     }
 

@@ -116,6 +116,7 @@ private slots:
     void testUrlQuoteBoundaries();
     void testBasicAuthContext();
     void testLongRedactionInputs();
+    void testOversizedErrorMetadata();
     void testBulkErrorLog();
     void testDeferredErrorLog();
     void testDeferredOverflow();
@@ -1773,6 +1774,40 @@ void TestLogging::testLongRedactionInputs() {
 }
 
 /**
+ * @brief 超长正文仅保留可信元数据和原始长度，临界长度的正文仍按原规则脱敏。
+ */
+void TestLogging::testOversizedErrorMetadata() {
+    QTemporaryDir temp;  ///< 隔离默认日志文件。
+    QVERIFY(temp.isValid());
+    const QString path = temp.filePath("error.log");  ///< 真实落盘路径。
+    auto* logger = Logger::instance();  ///< 通过日志分发器触发格式化及限时刷新。
+    const auto sink = QSharedPointer<ErrorLogAppender>::create(path);  ///< 默认错误输出器。
+    logger->addAppender(sink);
+    const auto cleanup = qScopeGuard([&] { logger->removeAppender(sink); });  ///< 保证移除测试输出器。
+    const QString boundary = QStringLiteral("boundary ").leftJustified(32768, 'x');  ///< 恰好达到正文上限。
+    const QString huge =
+        QStringLiteral("private-prefix password=secret").leftJustified(65536, '%');  ///< 含格式转义的敏感正文。
+    logger->log(LogLevel::Error, LogModule::Core, boundary);
+    const QString context =
+        QStringLiteral("任务=task-1 版本=3.1.15 目标=altium 阶段=Footprint 器件=C123 原因=");  ///< 可保留的受控上下文。
+    logger->log(LogLevel::Error, LogModule::Export, huge, nullptr, nullptr, 0, context);
+    logger->log(LogLevel::Error, LogModule::Export, huge);
+    logger->log(LogLevel::Fatal, LogModule::Network, huge + "!");
+    QVERIFY(sink->flushWithTimeout(5000));
+    QFile file(path);  ///< 检查格式化后写入的真实记录。
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const auto data = QString::fromUtf8(file.readAll());  ///< 错误和致命日志的持久化内容。
+    QVERIFY(data.contains(boundary));
+    QVERIFY(!data.contains("private-prefix") && !data.contains("secret"));
+    const QRegularExpression timestamp{
+        QStringLiteral(R"(\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}\] )")};  ///< 时间戳格式。
+    QCOMPARE(data.count(timestamp), 4);
+    QVERIFY(data.contains(context + QStringLiteral("[超长消息已省略，原始长度：65536]")));
+    QVERIFY(data.contains(QStringLiteral("[ERROR] [Export] [超长消息已省略，原始长度：65536]")));
+    QVERIFY(data.contains(QStringLiteral("[FATAL] [Network] [超长消息已省略，原始长度：65537]")));
+}
+
+/**
  * @brief 区分普通 Basic 描述、独立 Base64 凭据和认证头。
  */
 void TestLogging::testBasicAuthContext() {
@@ -1781,6 +1816,8 @@ void TestLogging::testBasicAuthContext() {
                                            "Basic configuration error",
                                            "HTTP 401 Basic validation failed for C123",
                                            "HTTP 407 Basic configuration error",
+                                           "Basic validation failed for C123 HTTP 401",
+                                           "Basic configuration error HTTP 407",
                                            "basic settings failed",
                                            "Basic test failed for C123"})
         QCOMPARE(ErrorLogFormatter::sanitize(text), text);
@@ -1801,6 +1838,17 @@ void TestLogging::testBasicAuthContext() {
              QStringLiteral("HTTP/1.1 401 [凭据已省略]"));
     QCOMPARE(ErrorLogFormatter::sanitize("authentication failed: Basic bad-token retry"),
              QStringLiteral("authentication failed: [凭据已省略]"));
+    // auth：认证失败原因可能出现在凭据之后，独立凭据的填充也可能损坏。
+    for (const QString& auth : QStringList{"Basic invalid-token HTTP 401",
+                                           "Basic abc_def-123 HTTP/1.1 407",
+                                           "Basic dXNlcjpwYXNz=== HTTP 401",
+                                           "Basic dXNlcjpwYXNz===",
+                                           "Basic YTpiYw====",
+                                           "Basic YWxpY2U===",
+                                           "Basic YTpiYw",
+                                           "Basic \"dXNlcjpwYXNz===\"",
+                                           "Basic invalid-token authentication failed"})
+        QVERIFY2(ErrorLogFormatter::sanitize(auth).startsWith(QStringLiteral("[凭据已省略]")), qPrintable(auth));
     // auth：覆盖不同长度、填充方式及大小写。
     for (const QString& auth :
          QStringList{"Basic dXNlcjpwYXNz", "basic YTpiYw==", "BASIC YTpiY2Q=", "Basic dTpw HTTP 401"})
@@ -1842,6 +1890,9 @@ void TestLogging::testQtCredentialRedaction() {
     for (const auto& sample : samples)
         qCritical() << "C123 HTTP 401" << sample;
     qCritical() << QStringLiteral("Failed to delete /tmp/file.step: permission denied");
+    qCritical() << QStringLiteral("Basic invalid-token HTTP 401");
+    qCritical() << QStringLiteral("Basic dXNlcjpwYXNz=== HTTP 401");
+    qCritical() << QStringLiteral("Basic dXNlcjpwYXNz===");
     qCritical() << QStringLiteral("GET /private/C123");
     qCritical() << QStringLiteral("Failed to get /home/user/model.step");
     qCritical() << QStringLiteral("\"DELETE /private/C456\"");
@@ -1860,7 +1911,7 @@ void TestLogging::testQtCredentialRedaction() {
     QVERIFY(!data.contains("invalid-token") && !data.contains("dXNlcjpwYXNz") && !data.contains("YWxpY2U"));
     QVERIFY(data.contains("Basic validation failed for C123: invalid input"));
     QCOMPARE(data.count("C123 HTTP 401"), samples.size());
-    QCOMPARE(data.count(QStringLiteral("[凭据已省略]").toUtf8()), samples.size());
+    QCOMPARE(data.count(QStringLiteral("[凭据已省略]").toUtf8()), samples.size() + 3);
     // fragment：凭据开头、内嵌引号内容和各类边界后的尾部都不得残留。
     for (const auto& fragment : {"two", "words", "abc", " def", "&123", ";123", "nested", "tail", "unterminated"})
         QVERIFY2(!data.contains(fragment), fragment);
