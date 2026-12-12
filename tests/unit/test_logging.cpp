@@ -112,6 +112,7 @@ private slots:
     void testLoggerProgressIgnoresLevel();
     void testIndependentErrorLevel();
     void testErrorLogRedaction();
+    void testQtCredentialRedaction();
     void testBulkErrorLog();
     void testDeferredErrorLog();
     void testDeferredOverflow();
@@ -1670,6 +1671,9 @@ void TestLogging::testErrorLogRedaction() {
                                              "Response-Body: demo",
                                              "bad\r\nCookie: demo",
                                              "https://host/api?x=demo",
+                                             "https://host/api?token=\"two demo\"",
+                                             "https://host/api?token=\\\"two demo\\\"",
+                                             "GET /private?token=\"two demo\" HTTP/1.1",
                                              "GET /private?x=demo",
                                              "path /api?query=demo",
                                              "body: demo",
@@ -1682,13 +1686,73 @@ void TestLogging::testErrorLogRedaction() {
         QVERIFY2(safe.startsWith(prefix), qPrintable(safe));
         QVERIFY2(!safe.contains("demo") && !safe.contains("alice") && !safe.contains("a=1"), qPrintable(safe));
     }
+    // requestText：真正的请求行及含查询参数的地址仍需脱敏。
+    for (const auto& requestText : QStringList{"GET /private",
+                                               "request: DELETE /private",
+                                               "failed get /private HTTP/1.1",
+                                               "DELETE https://host/private",
+                                               "get /private?x=abc&y=123"}) {
+        const auto result = ErrorLogFormatter::sanitize(requestText);  ///< 应完整隐藏请求目标。
+        QVERIFY(result.contains(QStringLiteral("[HTTP 请求已省略]")));
+        QVERIFY(!result.contains("private") && !result.contains("123"));
+    }
+    QCOMPARE(ErrorLogFormatter::sanitize("https://host/path?token=abc&x=123 HTTP 403 C123"),
+             QStringLiteral("[地址已省略] HTTP 403 C123"));
     // description：必须原样保留的英文诊断。
     for (const QString& description : QStringList{"Failed to get component C123",
                                                   "Failed to delete temporary file",
+                                                  "Failed to delete /tmp/file.step: permission denied",
+                                                  "Failed to delete /tmp/file.step",
+                                                  "Failed to get /home/user/model.step",
+                                                  "Unable to put /tmp/output.json",
+                                                  "Failed to delete /var/cache/component.json",
+                                                  "Failed to DELETE /tmp/file.step",
                                                   "Could not post update",
                                                   "Failed to put data",
                                                   "Invalid head position"})
         QCOMPARE(ErrorLogFormatter::sanitize(description), description);
+}
+
+/**
+ * @brief 验证 Qt 流式引号转义和特殊字符不会使凭据后缀进入真实错误文件。
+ */
+void TestLogging::testQtCredentialRedaction() {
+    QTemporaryDir temp;  ///< 隔离错误日志。
+    QVERIFY(temp.isValid());
+    const QString path = temp.filePath("error.log");  ///< 持久化目标文件。
+    auto* logger = Logger::instance();  ///< 接收 Qt 适配器转发的错误。
+    const auto sink = QSharedPointer<ErrorLogAppender>::create(path);  ///< 生产错误输出器。
+    logger->addAppender(sink);
+    QtLogAdapter::install();
+    const auto cleanup = qScopeGuard([&] {
+        QtLogAdapter::uninstall();
+        logger->removeAppender(sink);
+    });  ///< 保证断言失败时复原全局日志路由。
+    const QStringList samples{"password=\"two words\"",
+                              "API key=\"two words\"",
+                              "token=\"abc def\"",
+                              "password=abc&123",
+                              "password=\"abc \\\"nested\\\" tail\"",
+                              "\"access_token\" : \"abc def\"",
+                              "password=\"unterminated tail",
+                              "密码：\"abc def\"",
+                              "Bearer \"abc def\"",
+                              "token=abc;123,tail",
+                              "password=abc def"};  ///< 独立经过 Qt 转义的敏感字段。
+    // sample：每次只写入一个字段，确保各条规则单独生效。
+    for (const auto& sample : samples)
+        qCritical() << "C123 HTTP 401" << sample;
+    qCritical() << QStringLiteral("Failed to delete /tmp/file.step: permission denied");
+    QVERIFY(sink->flushWithTimeout(5000));
+    QFile file(path);  ///< 检查最终落盘字节。
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const auto data = file.readAll();  ///< 实际经过 Qt 转义和日志脱敏的记录。
+    QCOMPARE(data.count("C123 HTTP 401"), samples.size());
+    QCOMPARE(data.count(QStringLiteral("[凭据已省略]").toUtf8()), samples.size());
+    // fragment：凭据开头、内嵌引号内容和各类边界后的尾部都不得残留。
+    for (const auto& fragment : {"two", "words", "abc", " def", "&123", ";123", "nested", "tail", "unterminated"})
+        QVERIFY2(!data.contains(fragment), fragment);
+    QVERIFY(data.contains("Failed to delete /tmp/file.step: permission denied"));
 }
 
 /**
