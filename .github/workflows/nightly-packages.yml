@@ -1,0 +1,42 @@
+name: Nightly Packages
+
+on:
+  schedule:
+    - cron: '43 19 * * *' # 03:43 Asia/Shanghai
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package-linux:
+    name: Package Linux
+    uses: ./.github/workflows/pack-linux.yml
+    with:
+      tag_name: ''
+      target_sha: ${{ github.sha }}
+      artifact_prefix: nightly-${{ github.sha }}-
+      artifact_retention_days: 7
+
+  package-windows:
+    name: Package Windows
+    uses: ./.github/workflows/pack-windows.yml
+    with:
+      tag_name: ''
+      target_sha: ${{ github.sha }}
+      artifact_prefix: nightly-${{ github.sha }}-
+      artifact_retention_days: 7
+
+  package-macos:
+    name: Package macOS
+    uses: ./.github/workflows/pack-macos.yml
+    with:
+      tag_name: ''
+      target_sha: ${{ github.sha }}
+      artifact_prefix: nightly-${{ github.sha }}-
+      artifact_retention_days: 7

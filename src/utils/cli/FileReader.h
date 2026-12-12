@@ -1,6 +1,7 @@
 #ifndef FILEREADER_H
 #define FILEREADER_H
 
+#include <QJsonObject>
 #include <QString>
 #include <QStringList>
 
@@ -17,9 +18,10 @@ public:
      * @brief 读取 BOM 表文件
      * @param filePath 文件路径
      * @param errorMessage 错误信息输出
+     * @param diagnostics 可选的输入诊断输出。
      * @return 元器件 ID 列表
      */
-    static QStringList readBomFile(const QString& filePath, QString& errorMessage);
+    static QStringList readBomFile(const QString& filePath, QString& errorMessage, QJsonObject* diagnostics = nullptr);
 
     /**
      * @brief 读取元器件列表文件

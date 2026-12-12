@@ -68,6 +68,19 @@ private slots:
     }
 
     /**
+     * @brief 验证 CAD 网络失败保留结构化 HTTP 状态。
+     */
+    void cadNetworkFailurePreservesStructuredDiagnostic() {
+        MockNetworkClient mock;  ///< 不访问外部服务的网络客户端。
+        const QString componentId = QStringLiteral("C25804");  ///< 测试使用的真实器件编号。
+        mock.addErrorResponse(componentUrl(componentId), QStringLiteral("任意提示"), 503);
+        const CadFetchTaskResult result = CadDataLoader::fetchAndParseCadData(componentId, &mock);  ///< 获取结果。
+        QVERIFY(!result.success);
+        QVERIFY(result.hasNetworkDiagnostic);
+        QCOMPARE(result.networkDiagnostic.statusCode, 503);
+    }
+
+    /**
      * @brief 验证 fetchAndParseCadDataReports404AsMissingComponent 测试场景。
      */
     void fetchAndParseCadDataReports404AsMissingComponent() {

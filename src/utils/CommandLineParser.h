@@ -3,6 +3,7 @@
 
 #include <QCommandLineOption>
 #include <QCommandLineParser>
+#include <QJsonObject>
 #include <QString>
 #include <QStringList>
 
@@ -52,6 +53,38 @@ public:
      * @return 解析成功返回 true，否则返回 false
      */
     bool parse();
+
+    /**
+     * @brief 保存预检时已解析的输入计划，供转换阶段复用。
+     * @param plan 预检结果。
+     */
+    void setInputPlan(const QJsonObject& plan) {
+        m_inputPlan = plan;
+    }
+
+    /**
+     * @brief 获取本次调用已解析的输入计划。
+     * @return 预检计划；未设置时为空。
+     */
+    QJsonObject inputPlan() const {
+        return m_inputPlan;
+    }
+
+    /**
+     * @brief 判断是否拒绝无效输入。
+     * @return 启用严格输入校验时返回 true。
+     */
+    bool strictInput() const {
+        return m_parser.isSet(m_strictInputOption);
+    }
+
+    /**
+     * @brief 获取用于生成重试计划的报告路径。
+     * @return 报告路径。
+     */
+    QString fromReport() const {
+        return m_parser.value(m_fromReportOption);
+    }
 
     /**
      * @brief 返回命令行解析失败的具体原因。
@@ -429,6 +462,8 @@ private:
     QCommandLineOption m_jsonOption;  ///< 机器可读 JSON 输出。
     QCommandLineOption m_dryRunOption;  ///< 只执行本地预检。
     QCommandLineOption m_offlineOption;  ///< 禁止网络并使用本地缓存。
+    QCommandLineOption m_strictInputOption;  ///< 发现无效输入时拒绝导出。
+    QCommandLineOption m_fromReportOption;  ///< 重试计划使用的报告文件。
     QCommandLineOption m_requireOption;  ///< 必须生成或复用的产物。
     QCommandLineOption m_3dModelOption;  ///< 三维模型导出选项。
     QCommandLineOption m_3dModelFormatOption;  ///< 三维模型格式选项。
@@ -453,6 +488,7 @@ private:
     bool m_hasBomSubcommand = false;  ///< 是否出现 BOM 子命令。
     bool m_hasComponentSubcommand = false;  ///< 是否出现 component 子命令。
     bool m_hasBatchSubcommand = false;  ///< 是否出现 batch 子命令。
+    QJsonObject m_inputPlan;  ///< 已解析的输入计划。
 };
 
 }  // namespace EasyKiConverter

@@ -173,6 +173,10 @@ CadFetchTaskResult CadDataLoader::fetchAndParseCadData(const QString& componentI
                                             ? networkClient->get(url, ResourceType::CadData, policy)
                                             : NetworkClient::instance().get(url, ResourceType::CadData, policy);
     if (!networkResult.success) {
+        taskResult.networkDiagnostic = networkResult.diagnostic;
+        if (taskResult.networkDiagnostic.statusCode == 0)
+            taskResult.networkDiagnostic.statusCode = networkResult.statusCode;
+        taskResult.hasNetworkDiagnostic = true;
         taskResult.errorMessage =
             networkResult.error.isEmpty() ? QStringLiteral("CAD request failed") : networkResult.error;
         return taskResult;

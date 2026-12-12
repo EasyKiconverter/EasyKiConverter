@@ -39,6 +39,8 @@ CommandLineParser::CommandLineParser(int argc, char* argv[])
     , m_jsonOption("json", "以 JSON 格式输出结果")
     , m_dryRunOption("dry-run", "仅进行本地预检，不发起网络请求或写入文件")
     , m_offlineOption("offline", "禁止网络请求，仅使用本地缓存")
+    , m_strictInputOption("strict-input", "发现无效输入时拒绝导出")
+    , m_fromReportOption("from-report", "读取导出报告生成只读重试计划", "path")
     , m_requireOption("require", "必须成功或复用的产物，逗号分隔（symbol,footprint,3d）", "types")
     , m_3dModelOption("3d-model", "导出 3D 模型")
     , m_3dModelFormatOption("3d-model-format", "3D 模型格式 (wrl/step/both，默认: wrl)", "format", "wrl")
@@ -116,6 +118,8 @@ void CommandLineParser::setupCliOptions() {
     m_parser.addOption(m_jsonOption);
     m_parser.addOption(m_dryRunOption);
     m_parser.addOption(m_offlineOption);
+    m_parser.addOption(m_strictInputOption);
+    m_parser.addOption(m_fromReportOption);
     m_parser.addOption(m_requireOption);
     m_parser.addOption(m_3dModelOption);
     m_parser.addOption(m_3dModelFormatOption);
@@ -276,7 +280,8 @@ QString CommandLineParser::helpText() const {
     return m_parser.helpText() +
            QStringLiteral(
                "\n命令 / Commands:\n  capabilities --json    查询导出能力 / Query export capabilities\n"
-               "  convert bom|component|batch    转换元器件 / Export components\n");
+               "  convert bom|component|batch    转换元器件 / Export components\n"
+               "  retry-plan --from-report <path> --json    生成重试计划 / Plan retries\n");
 }
 
 /**
@@ -317,6 +322,44 @@ bool CommandLineParser::validate() const {
 QString CommandLineParser::validationError() const {
     // 收集所有命令行参数校验错误。
     QStringList errors;
+
+    const QList<QCommandLineOption> singleValueOptions = {m_logLevelOption,
+                                                          m_logFileOption,
+                                                          m_configOption,
+                                                          m_languageOption,
+                                                          m_themeOption,
+                                                          m_cacheDirOption,
+                                                          m_diskCacheLimitOption,
+                                                          m_inputOption,
+                                                          m_outputOption,
+                                                          m_libNameOption,
+                                                          m_componentOption,
+                                                          m_jsonReportOption,
+                                                          m_timeoutOption,
+                                                          m_requireOption,
+                                                          m_3dModelFormatOption,
+                                                          m_3dPathModeOption,
+                                                          m_symbolDescriptionOption,
+                                                          m_footprintDescriptionOption,
+                                                          m_targetFormatOption,
+                                                          m_completionOption,
+                                                          m_completeOption};  ///< 单值参数集合。
+    for (const QCommandLineOption& option : singleValueOptions) {
+        if (m_parser.values(option).size() > 1)
+            errors.append(QStringLiteral("选项不能重复指定: --%1").arg(option.names().last()));
+    }
+    if (m_parser.values(m_fromReportOption).size() > 1)
+        errors.append(QStringLiteral("选项不能重复指定: --from-report"));
+    if (m_parser.positionalArguments().value(0) == QStringLiteral("retry-plan")) {
+        if (m_parser.positionalArguments().size() != 1 || fromReport().trimmed().isEmpty())
+            errors.append(QStringLiteral("重试计划需要 --from-report 和单个命令"));
+        for (const QString& option : m_parser.optionNames()) {
+            if (option != QStringLiteral("from-report") && option != QStringLiteral("json"))
+                errors.append(QStringLiteral("重试计划不支持选项: --%1").arg(option));
+        }
+    } else if (m_parser.isSet(m_fromReportOption)) {
+        errors.append(QStringLiteral("--from-report 只能用于 retry-plan"));
+    }
 
     if (m_parser.positionalArguments().value(0) == QStringLiteral("capabilities")) {
         for (const QString& option : m_parser.optionNames()) {
@@ -674,6 +717,7 @@ QString CommandLineParser::cliHelpText() const {
     stream << "  --json                  输出机器可读 JSON\n";
     stream << "  --dry-run               仅执行本地预检\n";
     stream << "  --offline               禁止网络请求，使用现有缓存\n";
+    stream << "  --strict-input          拒绝无效编号\n";
     stream << "  --require <types>       必需产物（symbol,footprint,3d）\n";
     stream << "  --timeout <seconds>     导出超时秒数（0 表示不限制）\n";
     stream << "  --3d-model              " << QCoreApplication::translate("CommandLineParser", "导出 3D 模型") << "\n";

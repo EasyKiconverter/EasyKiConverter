@@ -219,6 +219,18 @@ on Unix, a named pipe cannot be used as a log file.
 
 Use `--component` for a single component and `--input` for BOM or list mode. Mixing these input options is rejected so an input cannot be silently ignored.
 
+Batch lists can be read as UTF-8 from standard input with `-i -`, one ID per non-empty line. `input_diagnostics` reports received, accepted, invalid, and duplicate counts, including line numbers for invalid list entries. `--strict-input` rejects invalid IDs before export. BOM counts use candidate cells; invalid values are recognized only when the first row identifies an LCSC or “立创编号” column. `counts_complete: false` means not all invalid entries can be identified.
+
+```sh
+printf 'C2994781\nwrong\nc2994781\n' | easykiconverter convert batch -i - -o ./output --dry-run --json
+printf 'C2994781\n' | easykiconverter convert batch -i - -o ./output --offline --json > result.json
+easykiconverter retry-plan --from-report result.json --json > retry-plan.json
+```
+
+`retry-plan` only reads the report and does not export. `retry_items` lists retryable outputs and `existing_outputs` lists successful or reused outputs; an empty retry list does not establish that the original task succeeded. The current plan does not declare in-place retries safe: inspect the plan and use a new directory. Older reports without a target return `insufficient_information`. Do not overwrite a full-rebuild library with only failed IDs.
+
+`in_place_strategy` distinguishes a required full rebuild, incremental operation requiring review, and insufficient information. `input_components` lists only the original request and does not prove the existing library is complete; `replacement_scope: unknown` means the full impact of writing in place cannot be confirmed.
+
 For targets that embed 3D models in footprint output, a successful model's `path` points to the committed library or directory containing it, rather than a separate STEP file.
 
 When the source has no model UUID, the 3D output is `skipped` with reason `no_model_uuid` and is not retryable. `--require symbol,footprint,3d` makes selected outputs mandatory; a missing required model makes the task fail. `--offline` disables network requests and uses the existing cache. `--no-symbol` and `--no-footprint` disable the corresponding default outputs. `--timeout` specifies a total timeout in seconds; 0 means no limit.

@@ -397,6 +397,17 @@ void Model3DExportStage::startWorker(QObject* worker,
                 }
             }
 
+            if (!success && exportWorker->hasNetworkDiagnostic()) {
+                QMutexLocker locker(&stagePtr->m_progressMutex);
+                auto item = stagePtr->m_progress.itemStatus.find(componentId);  ///< 当前器件的状态。
+                if (item != stagePtr->m_progress.itemStatus.end()) {
+                    const NetworkDiagnostic diagnostic = exportWorker->networkDiagnostic();  ///< 下载诊断。
+                    item->networkErrorType = static_cast<int>(diagnostic.errorType);
+                    item->networkStatusCode = diagnostic.statusCode;
+                    item->networkWasCancelled = diagnostic.wasCanceled;
+                    item->hasNetworkDiagnostic = true;
+                }
+            }
             if (success) {
                 QMutexLocker locker(&stagePtr->m_progressMutex);
                 auto item = stagePtr->m_progress.itemStatus.find(componentId);  ///< 当前元器件状态。

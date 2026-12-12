@@ -20,6 +20,8 @@ BatchConverter::BatchConverter(CliContext* context, QObject* parent) : BaseConve
  */
 bool BatchConverter::execute() {
     printMessage(QCoreApplication::translate("CliConverter", "开始批量转换..."));
+    if (!context()->parser().inputPlan().isEmpty())
+        return runPlannedExport();
 
     // 读取元器件列表文件
     QString readError;

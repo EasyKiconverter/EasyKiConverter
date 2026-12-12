@@ -253,6 +253,8 @@ void Model3DExportWorker::run() {
             }
             if (objData.isEmpty() && !usedWrlCache && !m_cancelled.load() &&
                 !exporter.downloadObjDataSync(uuid, &objData, &error)) {
+                m_networkDiagnostic = exporter.lastNetworkDiagnostic();
+                m_hasNetworkDiagnostic = exporter.hasNetworkDiagnostic();
                 if (error.isEmpty()) {
                     error = QStringLiteral("Failed to download OBJ data for WRL export");
                 }
@@ -322,8 +324,11 @@ void Model3DExportWorker::run() {
                            << uuid;
             }
             if (!stepCacheHit && !m_cancelled.load()) {
-                if (!exporter.downloadStepDataSync(uuid, &stepData, &error) && error.isEmpty()) {
-                    error = QStringLiteral("Failed to download STEP data");
+                if (!exporter.downloadStepDataSync(uuid, &stepData, &error)) {
+                    m_networkDiagnostic = exporter.lastNetworkDiagnostic();
+                    m_hasNetworkDiagnostic = exporter.hasNetworkDiagnostic();
+                    if (error.isEmpty())
+                        error = QStringLiteral("Failed to download STEP data");
                 }
                 if (!stepData.isEmpty() && !Exporter3DModel::hasUsableStepData(stepData)) {
                     qWarning() << "Model3DExportWorker: Rejecting invalid downloaded STEP for" << m_componentId

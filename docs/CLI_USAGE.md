@@ -217,6 +217,18 @@ Unix 系统不接受命名管道作为日志文件路径。
 
 单件模式使用 `--component`；BOM 和列表模式使用 `--input`。混用这些输入选项会被拒绝，避免输入被静默忽略。
 
+批量列表可通过 `-i -` 从标准输入读取 UTF-8，每个非空行填写一个编号。`input_diagnostics` 分别记录接收、接受、无效和重复数量；列表的无效项包含行号。`--strict-input` 发现无效编号时会在导出前失败。BOM 统计以编号候选单元格为单位；只有首行识别到 LCSC 或“立创编号”列时，才能识别该列的无效值；`counts_complete: false` 表示不能确认全部无效项。
+
+```sh
+printf 'C2994781\nwrong\nc2994781\n' | easykiconverter convert batch -i - -o ./output --dry-run --json
+printf 'C2994781\n' | easykiconverter convert batch -i - -o ./output --offline --json > result.json
+easykiconverter retry-plan --from-report result.json --json > retry-plan.json
+```
+
+`retry-plan` 仅读取报告，不执行导出。`retry_items` 列出可重试产物，`existing_outputs` 列出已成功或复用的产物；空重试列表不代表原任务全部成功。当前计划不会将原目录标记为安全，建议人工核对后使用新目录；旧报告缺少目标信息时返回 `insufficient_information`。仅完整重建的库不能用部分失败编号直接覆盖。
+
+`in_place_strategy` 区分需要完整重建、增量操作需要人工核对和信息不足。`input_components` 只是原次任务的编号列表，不能证明包含已有库的全部内容；`replacement_scope: unknown` 表示无法确认原地写入的完整影响范围。
+
 对于将 3D 模型嵌入封装输出的目标，成功模型的 `path` 指向包含它的已提交库或目录，而不是独立 STEP 文件。
 
 模型 UUID 不存在时，3D 状态为 `skipped`，原因是 `no_model_uuid`，且不可重试。`--require symbol,footprint,3d` 可要求选中的产物必须成功或复用；例如缺少必需的 3D 模型时退出非零。`--offline` 禁止网络请求并使用已有缓存；`--no-symbol` 和 `--no-footprint` 可关闭默认启用的对应产物。`--timeout` 指定导出时限，单位为秒，0 表示不限制。

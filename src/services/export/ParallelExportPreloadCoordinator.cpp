@@ -120,6 +120,17 @@ void ParallelExportPreloadCoordinator::handleCollectedData(ParallelExportService
     int failedCount = failedComponents.size();  ///< 初始获取失败的组件数量。
     for (auto it = failedComponents.cbegin(); it != failedComponents.cend(); ++it)  // 当前失败组件记录。
         service.m_progress.preloadProgress.failedComponents[it.key()] = it.value();
+    if (service.m_componentService) {
+        const auto diagnostics = service.m_componentService->batchNetworkDiagnostics();  ///< 当前批次网络诊断。
+        for (auto it = diagnostics.cbegin(); it != diagnostics.cend(); ++it) {
+            ExportItemStatus status;  ///< 可跨导出进度层传递的结构化诊断。
+            status.hasNetworkDiagnostic = true;
+            status.networkErrorType = static_cast<int>(it->errorType);
+            status.networkStatusCode = it->statusCode;
+            status.networkWasCancelled = it->wasCanceled;
+            service.m_progress.preloadProgress.networkDiagnostics.insert(it.key(), status);
+        }
+    }
 
     for (const ComponentData& data : componentDataList) {  // 当前成功获取的组件数据。
         const QString componentId = data.lcscId();  ///< 当前组件编号。

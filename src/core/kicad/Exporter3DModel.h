@@ -3,6 +3,7 @@
 
 #include "core/interfaces/IModel3DExporter.h"
 #include "core/ir/Model3DIR.h"
+#include "core/network/INetworkClient.h"
 
 #include <QByteArray>
 #include <QObject>
@@ -22,6 +23,21 @@ class Exporter3DModel : public QObject, public IModel3DExporter {
     Q_OBJECT
 
 public:
+    /**
+     * @brief 返回最近一次网络请求的结构化错误诊断。
+     * @return 网络诊断信息。
+     */
+    NetworkDiagnostic lastNetworkDiagnostic() const {
+        return m_lastNetworkDiagnostic;
+    }
+
+    /**
+     * @brief 判断最近一次下载是否有结构化网络错误。
+     * @return 网络请求失败时返回 true。
+     */
+    bool hasNetworkDiagnostic() const {
+        return m_hasNetworkDiagnostic;
+    }
     /**
      * @brief 3D 模型格式枚举
      */
@@ -163,6 +179,8 @@ signals:
     void downloadProgress(qint64 bytesReceived, qint64 bytesTotal);
 
 private:
+    NetworkDiagnostic m_lastNetworkDiagnostic;  ///< 最近一次网络请求的诊断。
+    bool m_hasNetworkDiagnostic = false;  ///< 是否记录了网络失败诊断。
     INetworkClient* m_networkClient = nullptr;  ///< 可选的外部网络客户端，生命周期由调用者管理。
     /**
      * @brief 生成 WRL 文件内容

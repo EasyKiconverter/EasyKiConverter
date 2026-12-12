@@ -1,0 +1,17 @@
+name: Nightly Build
+
+on:
+  schedule:
+    - cron: '17 18 * * *' # 02:17 Asia/Shanghai
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  build:
+    name: Build platform matrix
+    uses: ./.github/workflows/build.yml
+    with:
+      platform: all

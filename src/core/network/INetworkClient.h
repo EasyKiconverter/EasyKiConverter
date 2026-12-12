@@ -294,7 +294,8 @@ enum class NetworkErrorType {
     Forbidden,  // 403
     Canceled,
     DecompressionFailed,
-    Other
+    Other,
+    Offline  ///< 请求因离线模式而未发送。
 };
 
 /**
@@ -364,6 +365,8 @@ struct NetworkDiagnostic {
                 return "Canceled";
             case NetworkErrorType::DecompressionFailed:
                 return "DecompressionFailed";
+            case NetworkErrorType::Offline:
+                return "Offline";
             default:
                 return "Other";
         }

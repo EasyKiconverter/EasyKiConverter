@@ -562,6 +562,8 @@ bool Exporter3DModel::downloadModelDataSync(const QString& uuid,
                                             ModelFormat format,
                                             QByteArray* data,
                                             QString* errorMessage) {
+    m_hasNetworkDiagnostic = false;
+    m_lastNetworkDiagnostic = NetworkDiagnostic();
     if (errorMessage) {
         errorMessage->clear();
     }
@@ -591,6 +593,10 @@ bool Exporter3DModel::downloadModelDataSync(const QString& uuid,
         m_networkClient ? *m_networkClient : NetworkClient::instance();  ///< 本次使用的网络客户端。
     const NetworkResult result = client.get(QUrl(url), resourceType, policy);  ///< 网络请求结果。
     if (!result.success) {
+        m_lastNetworkDiagnostic = result.diagnostic;
+        if (m_lastNetworkDiagnostic.statusCode == 0)
+            m_lastNetworkDiagnostic.statusCode = result.statusCode;
+        m_hasNetworkDiagnostic = true;
         // 网络层确认超时时保留稳定的英文分类，以便调用方识别。
         const QString diagnostic = result.diagnostic.errorType == NetworkErrorType::Timeout
                                        ? QStringLiteral("timeout: %1").arg(result.error)

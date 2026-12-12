@@ -17,6 +17,14 @@ on:
         description: '固定的发布提交 SHA'
         required: false
         type: string
+      artifact_prefix:
+        description: 'Actions artifact name prefix'
+        type: string
+        default: ''
+      artifact_retention_days:
+        description: 'Final artifact retention in days (0 uses the repository default)'
+        type: number
+        default: 0
 
 permissions:
   contents: read
@@ -246,7 +254,8 @@ jobs:
       - name: 'Artifact Upload'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: EasyKiConverter-${{ env.VERSION }}-macos-${{ matrix.dist.arch_label }}.dmg
+          name: ${{ inputs.artifact_prefix }}EasyKiConverter-${{ env.VERSION }}-macos-${{ matrix.dist.arch_label }}.dmg
+          retention-days: ${{ inputs.artifact_retention_days || 0 }}
           path: |
             ${{ github.workspace }}/${{ env.PRODUCT }}-${{ env.VERSION }}-macos-${{ matrix.dist.arch_label }}.dmg
             ${{ github.workspace }}/${{ env.PRODUCT }}-${{ env.VERSION }}-macos-${{ matrix.dist.arch_label }}.dmg.sha256sum

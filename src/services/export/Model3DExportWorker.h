@@ -2,6 +2,7 @@
 
 #include "ExportProgress.h"
 #include "IExportWorker.h"
+#include "core/network/INetworkClient.h"
 
 #include <QObject>
 #include <QRunnable>
@@ -103,6 +104,22 @@ public:
     }
 
     /**
+     * @brief 返回本次下载的网络诊断。
+     * @return 结构化网络诊断。
+     */
+    NetworkDiagnostic networkDiagnostic() const {
+        return m_networkDiagnostic;
+    }
+
+    /**
+     * @brief 判断是否记录了网络请求失败。
+     * @return 存在网络诊断时返回 true。
+     */
+    bool hasNetworkDiagnostic() const {
+        return m_hasNetworkDiagnostic;
+    }
+
+    /**
      * @brief 设置导出选项。
      * @param options 导出选项。
      */
@@ -134,6 +151,8 @@ private slots:
     void onDownloadError(const QString& error);
 
 private:
+    NetworkDiagnostic m_networkDiagnostic;  ///< 最近一次模型下载失败的网络诊断。
+    bool m_hasNetworkDiagnostic = false;  ///< 是否记录了网络诊断。
     QString m_componentId;  ///< 元器件ID
     OutputPaths m_outputPaths;  ///< 导出文件路径
     QSharedPointer<ComponentData> m_data;  ///< 预加载的元器件数据

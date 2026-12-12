@@ -9,12 +9,125 @@
 #include "utils/TargetCapabilities.h"
 
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QRegularExpression>
 #include <QSet>
+#include <QTextStream>
 
 namespace EasyKiConverter {
+
+/**
+ * @brief 从已保存报告生成只读、保守的重试计划。
+ * @param path 报告路径。
+ * @param version 程序版本。
+ * @param error 接收读取或格式错误。
+ * @return 版本化计划或错误结果。
+ */
+QJsonObject CliMachine::retryPlan(const QString& path, const QString& version, QString& error) {
+    QFile file(path);  ///< 待读取的导出报告。
+    if (!file.open(QIODevice::ReadOnly))
+        error = QStringLiteral("无法打开报告: %1").arg(path);
+    QJsonParseError parseError;  ///< 报告 JSON 的解析状态。
+    const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &parseError);  ///< 解析后的报告。
+    const QJsonObject report = document.object();  ///< 报告对象。
+    if (error.isEmpty() && (parseError.error != QJsonParseError::NoError || !document.isObject() ||
+                            report.value(QStringLiteral("schema_version")).toInt() != 1 ||
+                            !report.value(QStringLiteral("components")).isObject()))
+        error = QStringLiteral("报告格式或版本无效");
+    QJsonArray retryItems;  ///< 明确标记为临时故障的产物。
+    QJsonArray existingOutputs;  ///< 已生成或复用的产物。
+    int nonRetryableFailures = 0;  ///< 未被选入重试的失败产物数。
+    int skippedOutputs = 0;  ///< 已跳过的产物数。
+    const QJsonObject components = report.value(QStringLiteral("components")).toObject();  ///< 逐器件结果。
+    for (auto component = components.constBegin(); error.isEmpty() && component != components.constEnd(); ++component) {
+        if (!BomParser::validateId(component.key()) || !component.value().isObject()) {
+            error = QStringLiteral("报告包含无效器件结果: %1").arg(component.key());
+            break;
+        }
+        const QJsonObject outputs = component.value().toObject();  ///< 当前器件的产物结果。
+        for (auto output = outputs.constBegin(); output != outputs.constEnd(); ++output) {
+            if (!output.value().isObject()) {
+                error = QStringLiteral("报告包含无效产物结果");
+                break;
+            }
+            const QJsonObject detail = output.value().toObject();  ///< 当前产物的状态详情。
+            if (!detail.value(QStringLiteral("status")).isString() ||
+                !detail.value(QStringLiteral("retryable")).isBool() ||
+                !detail.value(QStringLiteral("reason_code")).isString()) {
+                error = QStringLiteral("报告产物缺少状态或重试字段");
+                break;
+            }
+            const QString status = detail.value(QStringLiteral("status")).toString();  ///< 当前产物状态。
+            if (status == QStringLiteral("success") || status == QStringLiteral("reused"))
+                existingOutputs.append(
+                    QJsonObject{{QStringLiteral("component_id"), component.key()},
+                                {QStringLiteral("output"), output.key()},
+                                {QStringLiteral("path"), detail.value(QStringLiteral("path"))},
+                                {QStringLiteral("generated_paths"), detail.value(QStringLiteral("generated_paths"))},
+                                {QStringLiteral("reused_paths"), detail.value(QStringLiteral("reused_paths"))},
+                                {QStringLiteral("status"), status}});
+            const QString reason = detail.value(QStringLiteral("reason_code")).toString();  ///< 产物原因码。
+            const QString networkReason =
+                detail.value(QStringLiteral("network_reason_code")).toString();  ///< 网络原因码。
+            const bool permanent =
+                reason == QStringLiteral("no_model_uuid") || reason == QStringLiteral("http_not_found") ||
+                reason == QStringLiteral("offline_cache_miss") || reason == QStringLiteral("output_reused") ||
+                networkReason == QStringLiteral("http_not_found") ||
+                networkReason == QStringLiteral("offline_cache_miss");  ///< 明确不能自动重试的原因。
+            const auto isTemporary = [](const QString& code) {
+                return code == QStringLiteral("timeout") || code == QStringLiteral("http_rate_limited") ||
+                       code == QStringLiteral("http_server_error");
+            };  ///< 只接受明确的临时故障原因码。
+            const bool temporary = isTemporary(reason) || isTemporary(networkReason);  ///< 是否为可确认的临时故障。
+            if (status == QStringLiteral("skipped"))
+                ++skippedOutputs;
+            if ((status == QStringLiteral("failed") || status == QStringLiteral("cancelled")) &&
+                detail.value(QStringLiteral("retryable")).toBool() && !permanent && temporary)
+                retryItems.append(QJsonObject{
+                    {QStringLiteral("component_id"), component.key()},
+                    {QStringLiteral("output"), output.key()},
+                    {QStringLiteral("reason_code"), detail.value(QStringLiteral("reason_code"))},
+                    {QStringLiteral("network_reason_code"), detail.value(QStringLiteral("network_reason_code"))}});
+            else if (status == QStringLiteral("failed") || status == QStringLiteral("cancelled"))
+                ++nonRetryableFailures;
+        }
+    }
+    if (!error.isEmpty())
+        return CliMachine::error(version, QStringLiteral("invalid_report"), error);
+    const QString target = report.value(QStringLiteral("target")).toString();  ///< 报告中的目标格式。
+    TargetCapability capability;  ///< 与导出器共用的目标能力。
+    const bool knownTarget = findTargetCapability(target, &capability);  ///< 是否可识别目标格式。
+    const bool hasMetadata = knownTarget && report.value(QStringLiteral("write_mode")).isString() &&
+                             report.value(QStringLiteral("output_dir")).isString();  ///< 是否具有目标与路径信息。
+    const bool incremental =
+        knownTarget && capability.writeModes.contains(QStringLiteral("append"));  ///< 是否支持追加。
+    return {{QStringLiteral("schema_version"), 1},
+            {QStringLiteral("program_version"), version},
+            {QStringLiteral("status"), QStringLiteral("planned")},
+            {QStringLiteral("source_status"), report.value(QStringLiteral("status"))},
+            {QStringLiteral("target"), target.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(target)},
+            {QStringLiteral("write_mode"), report.value(QStringLiteral("write_mode"))},
+            {QStringLiteral("output_dir"), report.value(QStringLiteral("output_dir"))},
+            {QStringLiteral("retry_items"), retryItems},
+            {QStringLiteral("existing_outputs"), existingOutputs},
+            {QStringLiteral("non_retryable_failure_count"), nonRetryableFailures},
+            {QStringLiteral("skipped_count"), skippedOutputs},
+            {QStringLiteral("replacement_scope"), QStringLiteral("unknown")},
+            {QStringLiteral("in_place_safe"), false},
+            {QStringLiteral("strategy"),
+             hasMetadata ? QStringLiteral("new_directory") : QStringLiteral("insufficient_information")},
+            {QStringLiteral("in_place_strategy"),
+             !hasMetadata  ? QStringLiteral("insufficient_information")
+             : incremental ? QStringLiteral("incremental_requires_review")
+                           : QStringLiteral("full_rebuild_required")},
+            {QStringLiteral("supports_incremental"), incremental},
+            {QStringLiteral("input_components"), report.value(QStringLiteral("input_components"))},
+            {QStringLiteral("selected_outputs"), report.value(QStringLiteral("selected_outputs"))},
+            {QStringLiteral("reason"), QStringLiteral("无法仅凭部分重试结果保证原库及其他产物不被替换")}};
+}
 
 /**
  * @brief 解析现有父目录的符号链接，保留尚未创建的路径部分。
@@ -84,9 +197,42 @@ QJsonObject CliMachine::error(const QString& version, const QString& code, const
 }
 
 /**
- * @brief 分类下载阶段中能够明确识别的 HTTP 错误与超时。
- * @param message 下载阶段返回的错误信息。
+ * @brief 分类结构化网络错误，不依赖用户可见文本。
+ * @param diagnostic 请求的结构化诊断。
  * @param retryable 接收是否可重试的结果。
+ * @return 稳定原因码。
+ */
+QString CliMachine::networkReason(const NetworkDiagnostic& diagnostic, bool* retryable) {
+    if (retryable)
+        *retryable = false;
+    if (diagnostic.wasCanceled || diagnostic.errorType == NetworkErrorType::Canceled)
+        return QStringLiteral("cancelled");
+    if (diagnostic.errorType == NetworkErrorType::Offline)
+        return QStringLiteral("offline_cache_miss");
+    if (diagnostic.errorType == NetworkErrorType::Timeout) {
+        if (retryable)
+            *retryable = true;
+        return QStringLiteral("timeout");
+    }
+    if (diagnostic.statusCode == 404 || diagnostic.errorType == NetworkErrorType::NotFound)
+        return QStringLiteral("http_not_found");
+    if (diagnostic.statusCode == 429 || diagnostic.errorType == NetworkErrorType::RateLimited) {
+        if (retryable)
+            *retryable = true;
+        return QStringLiteral("http_rate_limited");
+    }
+    if (RetryPolicy().retryableStatusCodes.contains(diagnostic.statusCode)) {
+        if (retryable)
+            *retryable = true;
+        return QStringLiteral("http_server_error");
+    }
+    return QStringLiteral("export_failed");
+}
+
+/**
+ * @brief 从旧版纯文本错误中识别下载故障。
+ * @param message 旧版诊断文本。
+ * @param retryable 接收是否可以重试。
  * @return 稳定原因码。
  */
 QString CliMachine::downloadReason(const QString& message, bool* retryable) {
@@ -162,16 +308,58 @@ QString CliMachine::reportPathError(const CommandLineParser& parser) {
  */
 QJsonObject CliMachine::preflight(const CommandLineParser& parser, const QString& version, QString& error) {
     QStringList ids;  ///< 待处理的规范化元器件编号。
+    QJsonArray invalid;  ///< 无效输入及其行号。
+    QJsonArray duplicates;  ///< 重复输入及其行号。
+    int received = 0;  ///< 非空输入记录数量。
+    bool completeCounts = true;  ///< 是否能够统计全部原始记录。
+    QJsonObject bomDiagnostics;  ///< BOM 编号单元格诊断。
     if (parser.cliMode() == CommandLineParser::CliMode::ConvertComponent) {
         const QString id = parser.componentId().trimmed().toUpper();  ///< 规范化单个编号。
-        if (!BomParser::validateId(id))
+        if (!BomParser::validateId(id)) {
             error = QStringLiteral("元器件编号无效: %1").arg(id);
-        else
+            invalid.append(QJsonObject{{QStringLiteral("value"), id}});
+        } else
             ids.append(id);
+        received = 1;
     } else if (parser.cliMode() == CommandLineParser::CliMode::ConvertBom) {
-        ids = FileReader::readBomFile(parser.inputFile(), error);
+        ids = FileReader::readBomFile(parser.inputFile(), error, &bomDiagnostics);
+        received = bomDiagnostics.value(QStringLiteral("received_count")).toInt();
+        invalid = bomDiagnostics.value(QStringLiteral("invalid")).toArray();
+        duplicates = bomDiagnostics.value(QStringLiteral("duplicates")).toArray();
+        completeCounts = bomDiagnostics.value(QStringLiteral("counts_complete")).toBool();
     } else if (parser.cliMode() == CommandLineParser::CliMode::ConvertBatch) {
-        ids = FileReader::readComponentListFile(parser.inputFile(), error);
+        QFile file;  ///< 列表文件或标准输入。
+        if (parser.inputFile() == QStringLiteral("-")) {
+            if (!file.open(stdin, QIODevice::ReadOnly))
+                error = QStringLiteral("无法读取标准输入");
+        } else {
+            file.setFileName(parser.inputFile());
+            if (!file.open(QIODevice::ReadOnly))
+                error = QStringLiteral("无法打开输入文件: %1").arg(parser.inputFile());
+        }
+        if (error.isEmpty()) {
+            QTextStream stream(&file);  ///< UTF-8 输入流。
+            stream.setEncoding(QStringConverter::Utf8);
+            QSet<QString> seenInput;  ///< 已接受的规范化编号。
+            int lineNumber = 0;  ///< 当前物理行号。
+            while (!stream.atEnd()) {
+                const QString value = stream.readLine().trimmed();  ///< 当前输入记录。
+                ++lineNumber;
+                if (value.isEmpty())
+                    continue;
+                ++received;
+                const QString id = value.toUpper();  ///< 规范化编号。
+                if (!BomParser::validateId(value))
+                    invalid.append(QJsonObject{{QStringLiteral("value"), value}, {QStringLiteral("line"), lineNumber}});
+                else if (seenInput.contains(id))
+                    duplicates.append(
+                        QJsonObject{{QStringLiteral("value"), value}, {QStringLiteral("line"), lineNumber}});
+                else {
+                    ids.append(id);
+                    seenInput.insert(id);
+                }
+            }
+        }
     } else {
         error = QStringLiteral("无效的转换子命令");
     }
@@ -186,6 +374,18 @@ QJsonObject CliMachine::preflight(const CommandLineParser& parser, const QString
     }
     if (error.isEmpty() && normalized.isEmpty())
         error = QStringLiteral("输入中没有有效的元器件编号");
+    if (error.isEmpty() && parser.strictInput() && !invalid.isEmpty())
+        error = QStringLiteral("严格输入模式不允许无效编号");
+    const QJsonObject inputDiagnostics{
+        {QStringLiteral("unit"),
+         bomDiagnostics.isEmpty() ? QStringLiteral("non_empty_records") : QStringLiteral("candidate_cells")},
+        {QStringLiteral("received_count"), received},
+        {QStringLiteral("accepted_count"), normalized.size()},
+        {QStringLiteral("invalid_count"), invalid.size()},
+        {QStringLiteral("duplicate_count"), duplicates.size()},
+        {QStringLiteral("counts_complete"), completeCounts},
+        {QStringLiteral("invalid"), invalid},
+        {QStringLiteral("duplicates"), duplicates}};  ///< 输入诊断汇总。
 
     const QString output = QFileInfo(parser.outputDir()).absoluteFilePath();  ///< 输出目录的绝对路径。
     QFileInfo outputInfo(output);  ///< 输出目录的现有状态。
@@ -237,8 +437,11 @@ QJsonObject CliMachine::preflight(const CommandLineParser& parser, const QString
         if (exporter)
             checkPath(QStringLiteral("footprint"), exporter->libraryFileExtension(), exporter->isDirectoryOutput());
     }
-    if (!error.isEmpty())
-        return CliMachine::error(version, QStringLiteral("preflight_failed"), error);
+    if (!error.isEmpty()) {
+        QJsonObject result = CliMachine::error(version, QStringLiteral("preflight_failed"), error);  ///< 预检失败结果。
+        result.insert(QStringLiteral("input_diagnostics"), inputDiagnostics);
+        return result;
+    }
     QJsonArray outputs;  ///< 本次选择的导出产物。
     if (parser.exportSymbol())
         outputs.append(QStringLiteral("symbol"));
@@ -256,6 +459,7 @@ QJsonObject CliMachine::preflight(const CommandLineParser& parser, const QString
         {QStringLiteral("status"), QStringLiteral("planned")},
         {QStringLiteral("target"), capability.id},
         {QStringLiteral("component_ids"), QJsonArray::fromStringList(normalized)},
+        {QStringLiteral("input_diagnostics"), inputDiagnostics},
         {QStringLiteral("outputs"), outputs},
         {QStringLiteral("required_outputs"), QJsonArray::fromStringList(parser.requiredOutputs())},
         {QStringLiteral("model_format"),
