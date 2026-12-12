@@ -2,7 +2,7 @@
   "id": "code-review",
   "purpose": "对工作区、提交或 Pull Request 进行只读、按风险排序且基于证据的审查。",
   "triggers": ["审查工作区", "审查提交", "审查 Pull Request"],
-  "required_sources": ["VERSION", "docs/developer/VERSIONING.md", "docs/developer/ai-development/policy/AI_POLICY.md", "docs/developer/ai-development/skills/code-review/SKILL.md"],
+  "required_sources": ["VERSION.txt", "docs/developer/VERSIONING.md", "docs/developer/ai-development/policy/AI_POLICY.md", "docs/developer/ai-development/skills/code-review/SKILL.md"],
   "optional_sources": ["AGENTS.md", "CLAUDE.md", "PROJECT_INSTRUCTIONS.md"],
   "side_effects": [],
   "verification": ["version-policy-and-channels", "recorded-base-and-head", "diff-and-test-evidence"],

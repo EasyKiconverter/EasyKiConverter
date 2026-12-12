@@ -1,4 +1,4 @@
-"""从 VERSION 校验和同步版本。分发材料仅在验证源码归档后生成，不执行远程写入。"""
+"""从 VERSION.txt 校验和同步版本。分发材料仅在验证源码归档后生成，不执行远程写入。"""
 
 from __future__ import annotations
 
@@ -149,7 +149,9 @@ def plan(root, target, notes=False):
     values = target.mapping()
     if not target.tag and target.kind != "dev":
         raise ValueError("不能用历史别名或构建元数据定义发布版本")
-    files = {"VERSION": re.sub(r"^[^\r\n]+", display, version_text(root / "VERSION"))}
+    files = {
+        "VERSION.txt": re.sub(r"^[^\r\n]+", display, version_text(root / "VERSION.txt"))
+    }
     for name, pattern in [
         ("vcpkg.json", r'("version-string"\s*:\s*")[^"]+'),
         ("mkdocs.yml", r"^(  version: )[^\r\n]+"),
@@ -267,7 +269,7 @@ def distribution(root, version, archive, sha, pkgrel):
             version,
             archive=source,
         )
-        for file in ("VERSION", META):
+        for file in ("VERSION.txt", META):
             member = source.getmember(f"EasyKiConverter-{display}/{file}")
             if not member.isfile() or source.extractfile(member).read().replace(
                 b"\r\n", b"\n"
@@ -343,7 +345,7 @@ def run(args):
         changes = plan(ROOT, target, args.generate_release_notes)
         if args.metainfo_only:
             if target.display != version.display:
-                raise ValueError("只更新 AppStream 时必须与 VERSION 一致")
+                raise ValueError("只更新 AppStream 时必须与 VERSION.txt 一致")
             changes = {p: b for p, b in changes.items() if p == ROOT / META}
         result["changes"] = [str(p.relative_to(ROOT)) for p in changes]
         if args.check and changes:

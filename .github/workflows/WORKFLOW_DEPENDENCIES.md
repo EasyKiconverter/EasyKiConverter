@@ -164,7 +164,7 @@ gh workflow run nightly-packages.yml --ref v3.1.15
 
 ## 版本与发布边界
 
-- [版本管理](../../docs/developer/VERSIONING.md)规定分支与标签。VERSION 触发完整验证。Docs Check 在每个 PR 上检查派生文件和版本测试，纯文档仍跳过平台编译。
+- [版本管理](../../docs/developer/VERSIONING.md)规定分支与标签。VERSION.txt 触发完整验证。Docs Check 在每个 PR 上检查派生文件和版本测试，纯文档仍跳过平台编译。
 - release.yml 只接受标签 push 或明确的手动执行。手动执行的 refs/tags/ 引用、tag_name、target_sha 和检出提交必须一致。工作流按标签互斥，公开阶段跨版本串行。默认 pending 可能被替换，重试前先核对运行状态。
 - 稳定标签 v3.2、v3.2.1 和历史三段式标签要求全部平台制品。v3.3-rc1 只要求两个架构各一份 AppImage 与 ZIP，发布为 Pre-release。每份文件都必须有 SHA256 校验和。
 - release-approval 后再次校验提交与草稿文件摘要，按已公开稳定版本判断 Latest。Nightly 不进入发布流程。Flathub 和 AUR 需单独授权。

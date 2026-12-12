@@ -25,11 +25,11 @@ v3.2, 3.2 and 3.2.0 compare equal. Publish only v3.2. Use UTC dates and increasi
 
 ## Branches and forward ports
 
-master holds official releases. Check the maintainer plan, target VERSION and freeze announcements. v3.2 carries development then maintenance, v3.3 the next window. Use one topic branch per issue and return the PR to its base. Examples include feat/format-v3.3, refactor/core-v3.3, fix/cache-v3.2 and docs/help-v3.3. Fix the oldest affected line first. Use git log --cherry or patch IDs to detect existing fixes. Forward-port with cherry-pick -x, resolve conflicts, retest and link the original PR. Obtain authorization for remote actions and feature merges to master. Disambiguate refs/heads/v3.2 and refs/tags/v3.2.
+master holds official releases. Check the maintainer plan, target VERSION.txt and freeze announcements. v3.2 carries development then maintenance, v3.3 the next window. Use one topic branch per issue and return the PR to its base. Examples include feat/format-v3.3, refactor/core-v3.3, fix/cache-v3.2 and docs/help-v3.3. Fix the oldest affected line first. Use git log --cherry or patch IDs to detect existing fixes. Forward-port with cherry-pick -x, resolve conflicts, retest and link the original PR. Obtain authorization for remote actions and feature merges to master. Disambiguate refs/heads/v3.2 and refs/tags/v3.2.
 
 ## Commands and builds
 
-CMake configuration requires Python 3.8 or later. CI uses 3.12. The root VERSION file is authoritative. The QML module has its own API version.
+CMake configuration requires Python 3.8 or later. CI uses 3.12. The root VERSION.txt file is authoritative. The QML module has its own API version.
 
 ```bash
 python tools/python/manage_version.py --check
@@ -42,7 +42,7 @@ python tools/python/manage_version.py --nightly 20261212 --build 2 --sha abc1234
 python tools/python/manage_version.py 3.2 --dry-run --json
 ```
 
-Remove --dry-run on the topic branch to synchronize VERSION, vcpkg.json, MkDocs and Doxygen. Stable versions also update AppxManifest and AppStream while keeping history. Changes are planned before replacement and rolled back on exceptions. After power loss check git diff and --check. CI supplies VERSION_FROM_CI. CLI, logs and title bar share the generated header.
+Remove --dry-run on the topic branch to synchronize VERSION.txt, vcpkg.json, MkDocs and Doxygen. Stable versions also update AppxManifest and AppStream while keeping history. Changes are planned before replacement and rolled back on exceptions. After power loss check git diff and --check. CI supplies VERSION_FROM_CI. CLI, logs and title bar share the generated header.
 
 ## Release history range
 
@@ -67,7 +67,7 @@ python3 -m unittest discover -s tests/python -p 'test_version*.py'
 
 A dash prohibits upgradeable packages. Windows resource numbers append zero to CMake components, while product strings preserve the display version. MSIX reserves the last field for the Store. Both macOS bundle fields use three numbers. DEB, RPM and Arch keep the stable text and increment package revisions separately.
 
-| VERSION | Tag | Branch | CMake | MSIX | macOS | DEB / RPM / Arch |
+| VERSION.txt | Tag | Branch | CMake | MSIX | macOS | DEB / RPM / Arch |
 | --- | --- | --- | --- | --- | --- | --- |
 | 3.1.15 | v3.1.15 | v3.1.15 | 3.1.15 | 3.1.15.0 | 3.1.15 | 3.1.15 |
 | 3.2-dev.20261212 | — | v3.2 | 3.2.0 | — | — | — |
@@ -92,6 +92,6 @@ After publication, generate a new directory using the verified full SHA and GitH
 python tools/python/manage_version.py --distribution build/distribution --archive "$ARCHIVE" --sha "$SHA" --json
 ```
 
-The archive must include the Git commit marker, VERSION and AppStream. Apply the URL, tag and commit from flathub-source.json to the application source in the separate Flathub manifest. Preserve dependency pins, run flatpak-builder and lint, verify identity and obtain authorization before opening a PR. The local.yml manifest keeps its directory source. Linux simulations do not certify Windows, macOS, stores or remote approval.
+The archive must include the Git commit marker, VERSION.txt and AppStream. Apply the URL, tag and commit from flathub-source.json to the application source in the separate Flathub manifest. Preserve dependency pins, run flatpak-builder and lint, verify identity and obtain authorization before opening a PR. The local.yml manifest keeps its directory source. Linux simulations do not certify Windows, macOS, stores or remote approval.
 
 [Linux](https://docs.kernel.org/process/2.Process.html) · [MSIX](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/app-package-requirements) · [Apple](https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundleversion) · [Debian](https://www.debian.org/doc/debian-policy/ch-controlfields.html) · [RPM](https://rpm.org/docs/latest/man/rpm-version.7) · [Arch](https://man.archlinux.org/man/vercmp.8) · [GitHub](https://docs.github.com/en/actions/concepts/security/github_token)

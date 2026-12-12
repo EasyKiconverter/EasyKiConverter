@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.16)
 find_package(Python3 3.8 REQUIRED COMPONENTS Interpreter)
 set(VERSION_TOOL "${CMAKE_CURRENT_SOURCE_DIR}/tools/python/versioning.py")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" "${VERSION_TOOL}")
+    "${CMAKE_CURRENT_SOURCE_DIR}/VERSION.txt" "${VERSION_TOOL}")
 if(DEFINED VERSION_FROM_CI AND VERSION_FROM_CI MATCHES ";|^$")
     message(FATAL_ERROR "Invalid version override")
 endif()

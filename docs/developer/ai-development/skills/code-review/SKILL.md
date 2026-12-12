@@ -11,7 +11,7 @@ description: 对 EasyKiConverter 的工作区、提交或 Pull Request 进行只
 
 ## [版本管理](../../../VERSIONING.md)
 
-只读核对 VERSION、实际标签目标、分支归属、手动 ref 和 target_sha。检查 RC 与 Nightly 不能进入商店、旧维护版不能成为 Latest、草稿摘要和审批不可绕过。核对修复是否遗漏后续版本。
+只读核对 VERSION.txt、实际标签目标、分支归属、手动 ref 和 target_sha。检查 RC 与 Nightly 不能进入商店、旧维护版不能成为 Latest、草稿摘要和审批不可绕过。核对修复是否遗漏后续版本。
 
 ## 必读资料
 

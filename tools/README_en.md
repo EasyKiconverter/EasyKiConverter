@@ -126,7 +126,7 @@ python tools/python/build_project.py --check
 
 ### [manage_version.py](python/manage_version.py)
 
-CMake configuration requires Python 3.8 or later. CI uses 3.12. The root VERSION file is authoritative. The QML module has its own API version. [Versioning and releases](../docs/developer/VERSIONING_en.md)
+CMake configuration requires Python 3.8 or later. CI uses 3.12. The root VERSION.txt file is authoritative. The QML module has its own API version. [Versioning and releases](../docs/developer/VERSIONING_en.md)
 
 ```bash
 python tools/python/manage_version.py --check

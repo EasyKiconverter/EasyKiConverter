@@ -86,4 +86,4 @@ sequenceDiagram
 
 ## [版本策略](../VERSIONING.md)
 
-版本事实来自 VERSION。构建和打包使用 versioning.py，UpdateCheckerService 用相同向量验证数值顺序。应用只提示稳定版本。
+版本事实来自 VERSION.txt。构建和打包使用 versioning.py，UpdateCheckerService 用相同向量验证数值顺序。应用只提示稳定版本。

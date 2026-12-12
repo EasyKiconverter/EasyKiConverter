@@ -20,7 +20,7 @@ CI_CLASSIFIER_FILES = {
     "tests/python/test_classify_ci_changes.py",
 }
 BUILD_FILE_NAMES = {
-    "VERSION",  # 构建版本定义。
+    "VERSION.txt",  # 构建版本定义。
     "CMakeLists.txt",
     "CMakePresets.json",
     "CMakeSettings.json",

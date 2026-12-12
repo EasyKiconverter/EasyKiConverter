@@ -25,11 +25,11 @@ v3.2、3.2、3.2.0 比较等价，仅发布 v3.2。日期按 UTC，日内序号�
 
 ## 分支和修复同步
 
-master 为正式主线。核对维护者计划、目标分支 VERSION 和冻结通知。v3.2 负责 3.2 开发和维护，v3.3 负责下一窗口。一个问题一个分支，连续提交后 PR 回原版本分支。示例为 feat/format-v3.3、refactor/core-v3.3、fix/cache-v3.2、docs/help-v3.3。先修最早受影响的维护线，再用 git log --cherry 或补丁 ID 检查后续系列。逐线 cherry-pick -x，解决冲突、重测并关联原 PR。功能版合入 master 和远程操作需授权。分支和标签可能同名，始终显式使用 refs/heads/v3.2 与 refs/tags/v3.2。
+master 为正式主线。核对维护者计划、目标分支 VERSION.txt 和冻结通知。v3.2 负责 3.2 开发和维护，v3.3 负责下一窗口。一个问题一个分支，连续提交后 PR 回原版本分支。示例为 feat/format-v3.3、refactor/core-v3.3、fix/cache-v3.2、docs/help-v3.3。先修最早受影响的维护线，再用 git log --cherry 或补丁 ID 检查后续系列。逐线 cherry-pick -x，解决冲突、重测并关联原 PR。功能版合入 master 和远程操作需授权。分支和标签可能同名，始终显式使用 refs/heads/v3.2 与 refs/tags/v3.2。
 
 ## 操作与构建
 
-CMake 配置时需要 Python 3.8 或更高版本，CI 使用 3.12。根目录 VERSION 是唯一版本来源。QML 模块版本独立维护。
+CMake 配置时需要 Python 3.8 或更高版本，CI 使用 3.12。根目录 VERSION.txt 是唯一版本来源。QML 模块版本独立维护。
 
 ```bash
 python tools/python/manage_version.py --check
@@ -42,7 +42,7 @@ python tools/python/manage_version.py --nightly 20261212 --build 2 --sha abc1234
 python tools/python/manage_version.py 3.2 --dry-run --json
 ```
 
-移除 --dry-run 后在主题分支同步 VERSION、vcpkg.json、MkDocs 和 Doxygen。稳定版同时更新 AppxManifest 与 AppStream，保留历史。先生成计划再替换，异常回滚。断电后核对 git diff 和 --check。CI 经 VERSION_FROM_CI 传入完整版本，CLI、日志和标题栏共享生成的版本头。
+移除 --dry-run 后在主题分支同步 VERSION.txt、vcpkg.json、MkDocs 和 Doxygen。稳定版同时更新 AppxManifest 与 AppStream，保留历史。先生成计划再替换，异常回滚。断电后核对 git diff 和 --check。CI 经 VERSION_FROM_CI 传入完整版本，CLI、日志和标题栏共享生成的版本头。
 
 ## 发布日志的比较范围
 
@@ -67,7 +67,7 @@ python3 -m unittest discover -s tests/python -p 'test_version*.py'
 
 表中短横线表示禁止生成可升级安装包。Windows 资源的数字部分使用 CMake 三段加零，产品字符串保留完整版本。MSIX 保留第四段给商店。macOS 的两个 Bundle 字段都使用三段数字。DEB、RPM 和 Arch 保留原稳定版本文本，打包修订单独递增。
 
-| VERSION | Tag | Branch | CMake | MSIX | macOS | DEB / RPM / Arch |
+| VERSION.txt | Tag | Branch | CMake | MSIX | macOS | DEB / RPM / Arch |
 | --- | --- | --- | --- | --- | --- | --- |
 | 3.1.15 | v3.1.15 | v3.1.15 | 3.1.15 | 3.1.15.0 | 3.1.15 | 3.1.15 |
 | 3.2-dev.20261212 | — | v3.2 | 3.2.0 | — | — | — |
@@ -92,6 +92,6 @@ python3 -m unittest discover -s tests/python -p 'test_version*.py'
 python tools/python/manage_version.py --distribution build/distribution --archive "$ARCHIVE" --sha "$SHA" --json
 ```
 
-归档须含 Git 提交标记、VERSION 和 AppStream。用 flathub-source.json 中的 URL、tag、commit 更新独立 Flathub manifest 的应用源，保留依赖固定值，运行 flatpak-builder 和 lint。确认身份并另获授权后提交 PR。主仓库 local.yml 仍使用本地源码。Linux 模拟不代表 Windows、macOS、商店或远程审批已通过。
+归档须含 Git 提交标记、VERSION.txt 和 AppStream。用 flathub-source.json 中的 URL、tag、commit 更新独立 Flathub manifest 的应用源，保留依赖固定值，运行 flatpak-builder 和 lint。确认身份并另获授权后提交 PR。主仓库 local.yml 仍使用本地源码。Linux 模拟不代表 Windows、macOS、商店或远程审批已通过。
 
 [Linux](https://docs.kernel.org/process/2.Process.html) · [MSIX](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/app-package-requirements) · [Apple](https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundleversion) · [Debian](https://www.debian.org/doc/debian-policy/ch-controlfields.html) · [RPM](https://rpm.org/docs/latest/man/rpm-version.7) · [Arch](https://man.archlinux.org/man/vercmp.8) · [GitHub](https://docs.github.com/en/actions/concepts/security/github_token)

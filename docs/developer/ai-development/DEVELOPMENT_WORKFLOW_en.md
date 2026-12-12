@@ -57,4 +57,4 @@ Record the baseline ref/commit, actual commands with exit status, and a reason f
 
 ## [Version policy](../VERSIONING_en.md)
 
-Inspect VERSION on the target branch, release history and freeze notes. During v3.2 maintenance send features to v3.3. Start fixes on the oldest affected line. Check for duplicates before each cherry-pick -x, rerun tests and link PRs. Use fully qualified refs when names coincide.
+Inspect VERSION.txt on the target branch, release history and freeze notes. During v3.2 maintenance send features to v3.3. Start fixes on the oldest affected line. Check for duplicates before each cherry-pick -x, rerun tests and link PRs. Use fully qualified refs when names coincide.

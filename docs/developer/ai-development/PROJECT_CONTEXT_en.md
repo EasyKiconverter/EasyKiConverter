@@ -86,4 +86,4 @@ Lower-priority material cannot override higher-priority facts. Reports must iden
 
 ## [Version policy](../VERSIONING_en.md)
 
-VERSION is authoritative. Builds and packages use versioning.py. UpdateCheckerService shares numeric test vectors. The application announces only stable versions.
+VERSION.txt is authoritative. Builds and packages use versioning.py. UpdateCheckerService shares numeric test vectors. The application announces only stable versions.

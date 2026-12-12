@@ -20,6 +20,14 @@ from tools.python.versioning import parse
 
 
 class Versions(unittest.TestCase):
+    def test_root_does_not_shadow_cpp_version_header(self):
+        # 模拟大小写不敏感的头文件查找，覆盖 Windows 和 macOS 默认文件系统。
+        names = {
+            entry.name.casefold() for entry in manager.ROOT.iterdir() if entry.is_file()
+        }
+        self.assertNotIn("version", names)
+        self.assertTrue((manager.ROOT / "VERSION.txt").is_file())
+
     def test_vectors(self):
         # 两端解析同一个文件。
         data = json.loads(
@@ -41,7 +49,7 @@ class VersionTools(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         for name in [
-            "VERSION",
+            "VERSION.txt",
             "CMakeLists.txt",
             "resources/windows_meta.rc.in",
             "src/core/Version.h.in",
@@ -75,9 +83,9 @@ class VersionTools(unittest.TestCase):
             )
         )
 
-    def test_simulated_lifecycle(self):
+    def _reset_lifecycle(self):
         # 不依赖开发分支当前处于哪一阶段。
-        (self.root / "VERSION").write_text("3.1.15\n")
+        (self.root / "VERSION.txt").write_text("3.1.15\n")
         path = self.root / manager.META
         # 保持真实模板中的格式，去掉后续正式记录。
         xml = path.read_text(encoding="utf-8")
@@ -88,6 +96,12 @@ class VersionTools(unittest.TestCase):
                 + xml[xml.index('    <release version="3.1.15"') :]
             ).encode()
         )
+        # 同步临时副本中的截图链接与派生文件，生产环境仍禁止改写历史。
+        manager.apply(manager.plan(self.root, parse("3.1.15")))
+
+    def test_simulated_lifecycle(self):
+        path = self.root / manager.META
+        self._reset_lifecycle()
         for value in [
             "3.1.15",
             "3.2-dev.20261212",
@@ -164,7 +178,7 @@ class VersionTools(unittest.TestCase):
         paths = [
             self.root / name
             for name in (
-                "VERSION",
+                "VERSION.txt",
                 "vcpkg.json",
                 "mkdocs.yml",
                 "Doxyfile",
@@ -229,7 +243,7 @@ class VersionTools(unittest.TestCase):
         )
 
     def test_rollback(self):
-        (self.root / "VERSION").write_bytes(b"3.1.15\r\n")
+        (self.root / "VERSION.txt").write_bytes(b"3.1.15\r\n")
         entries = set(self.root.rglob("*"))
         changes = manager.plan(self.root, parse("9.8-dev.20261212"))
         original = {path: path.read_bytes() for path in changes}
@@ -248,7 +262,20 @@ class VersionTools(unittest.TestCase):
         self.assertEqual(original, {path: path.read_bytes() for path in changes})
         self.assertEqual(entries, set(self.root.rglob("*")))
 
+    def test_lifecycle_reset_after_future_releases(self):
+        self._reset_lifecycle()
+        manager.apply(manager.plan(self.root, parse("3.2")))
+        for version in ("3.2.1", "3.3", "4.0"):
+            with self.subTest(version=version):
+                manager.apply(manager.plan(self.root, parse(version)))
+                with self.assertRaisesRegex(ValueError, "历史 AppStream"):
+                    manager.plan(self.root, parse("3.2"))
+                self._reset_lifecycle()
+                manager.apply(manager.plan(self.root, parse("3.2")))
+                self.assertEqual(manager.current(self.root).display, "3.2")
+
     def test_stable_screenshot_lifecycle(self):
+        self._reset_lifecycle()
         path = self.root / manager.META
         xml = path.read_text(encoding="utf-8")
         old = ElementTree.fromstring(xml).findtext("screenshots/screenshot/image")
@@ -318,7 +345,7 @@ class VersionTools(unittest.TestCase):
             archive, "w:gz", format=tarfile.PAX_FORMAT, pax_headers={"comment": sha}
         ) as tar:
             for name in [
-                "VERSION",
+                "VERSION.txt",
                 manager.META,
                 *(
                     p.relative_to(self.root).as_posix()
@@ -437,7 +464,7 @@ class Publication(unittest.TestCase):
             policy.asset_fingerprint([("asset", None)])
 
     def test_scope(self):
-        self.assertTrue(classify_paths(["VERSION"])["run_full"])
+        self.assertTrue(classify_paths(["VERSION.txt"])["run_full"])
         self.assertFalse(classify_paths(["docs/developer/VERSIONING.md"])["run_full"])
 
     def test_policy_documents(self):

@@ -138,7 +138,7 @@ class AppDirTests(unittest.TestCase):
             shutil.copy(guard.ROOT / name, path)
         shutil.copy(sys.executable, self.binary)
         (self.root / ".gitignore").write_text("/build/\n")
-        (self.root / "VERSION").write_text("3.2\n")
+        (self.root / "VERSION.txt").write_text("3.2\n")
         for args in (
             ["init", "-q"],
             ["add", "."],
@@ -154,7 +154,7 @@ class AppDirTests(unittest.TestCase):
         ):
             subprocess.run(["git", *args], cwd=self.root, check=True)
         before = guard.source_identity(self.root)
-        (self.root / "VERSION").write_text("3.3\n")
+        (self.root / "VERSION.txt").write_text("3.3\n")
         self.assertNotEqual(before, guard.source_identity(self.root))
         for mode in ("deb", "appimage"):
             result = subprocess.run(

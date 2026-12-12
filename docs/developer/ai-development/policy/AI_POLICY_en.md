@@ -64,4 +64,4 @@ This policy uses repository-relative links and does not depend on `master` or an
 
 ## [Version policy](../../VERSIONING_en.md)
 
-Confirm the phase using the maintainer-designated branch and VERSION. The X.Y merge window accepts features. RC freeze and X.Y.Z maintenance admit only applicable fixes. Nightly creates no tags. Verify authority separately for first publication, retry, master merges, tags, workflows, publication approval, Flathub and AUR. Never move tags or bypass approval.
+Confirm the phase using the maintainer-designated branch and VERSION.txt. The X.Y merge window accepts features. RC freeze and X.Y.Z maintenance admit only applicable fixes. Nightly creates no tags. Verify authority separately for first publication, retry, master merges, tags, workflows, publication approval, Flathub and AUR. Never move tags or bypass approval.

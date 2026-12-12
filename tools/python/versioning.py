@@ -139,10 +139,10 @@ def parse(value):
 
 def current(root=ROOT):
     """读取唯一的项目版本定义。"""
-    raw = (root / "VERSION").read_text(encoding="utf-8").rstrip("\n")
+    raw = (root / "VERSION.txt").read_text(encoding="utf-8").rstrip("\n")
     version = parse(raw)
     if version.display != raw:
-        raise ValueError("VERSION 不应包含标签前缀")
+        raise ValueError("VERSION.txt 不应包含标签前缀")
     return version
 
 

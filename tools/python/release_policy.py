@@ -72,7 +72,7 @@ def validate_target(tag, ref, expected, head, peeled, branches, project):
     ):
         raise ValueError("执行 ref、标签提交、HEAD 或指定 SHA 不一致")
     if version.display != project.display:
-        raise ValueError("标签与 VERSION 不一致")
+        raise ValueError("标签与 VERSION.txt 不一致")
     allowed = {"origin/" + version.branch}
     if version.kind != "rc":
         allowed.add("origin/master")
