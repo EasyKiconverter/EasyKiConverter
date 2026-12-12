@@ -708,6 +708,7 @@ jobs:
           fi
           echo "✓ hicolor icons verified ($ICON_COUNT icons found)"
 
+          python3 tools/python/verify_appdir.py record "$APPIMAGE_DST_PATH" "$VERSION" "${{ matrix.dist.appimage_arch }}" --ci
           echo "=== AppDir verification passed ==="
 
       - name: Upload AppDir Artifact
@@ -797,7 +798,7 @@ jobs:
           appimage="./EasyKiConverter-${{ steps.version.outputs.VERSION }}-linux-${{ matrix.dist.appimage_arch }}.AppImage"
           test -s "$appimage"
           chmod +x "$appimage"
-          APPIMAGE_EXTRACT_AND_RUN=1 QT_QPA_PLATFORM=offscreen "$appimage" --version | grep -Fx "EasyKiConverter ${{ steps.version.outputs.VERSION }}"
+          APPIMAGE_EXTRACT_AND_RUN=1 QT_QPA_PLATFORM=offscreen timeout 30 "$appimage" --version | grep -Fx "EasyKiConverter ${{ steps.version.outputs.VERSION }}"
 
       - name: Upload Artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

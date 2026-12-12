@@ -134,6 +134,8 @@ package_appimage() {
 
     fix_permissions "$appdir"
 
+    python3 "$PROJECT_ROOT/tools/python/verify_appdir.py" verify "$appdir" "$version" "$appimage_arch" --ci --git-hash "$git_hash"
+
     # build-core 阶段已经完成依赖部署。这里不能再次运行 linuxdeploy，
     # 否则它会重写自定义 AppRun 并生成 AppRun.wrapped，导致 AppImage
     # 启动时绕过 AppRun 中的 LD_LIBRARY_PATH 配置。
@@ -152,10 +154,8 @@ package_appimage() {
         echo "ERROR: appimagetool not found or not executable: $appimagetool" >&2
         exit 1
     fi
-    ARCH="$appimage_arch" "$appimagetool" "$appdir"
-
-    chmod +x "${product}"-*.AppImage
-    mv "${product}"-*.AppImage "$output_name"
+    ARCH="$appimage_arch" "$appimagetool" "$appdir" "$output_name"
+    chmod +x "$output_name"
     sha256sum "$output_name" | tee "${output_name}.sha256sum"
 }
 
@@ -172,10 +172,9 @@ package_nfpm() {
     local output_name="${product}-${version}-linux-${output_arch}.${extension}"
 
     fix_permissions "$appdir"
+    python3 "$PROJECT_ROOT/tools/python/verify_appdir.py" verify "$appdir" "$version" "$nfpm_arch" --ci --output-arch "$output_arch" --git-hash "$git_hash"
     render_nfpm_config "$appdir" "$version" "$nfpm_arch" "$nfpm_config"
-    nfpm pkg --packager "$packager" --target . --config "$nfpm_config"
-
-    find . -maxdepth 1 -name "*.${extension}" -exec mv {} "$output_name" \;
+    nfpm pkg --packager "$packager" --target "$output_name" --config "$nfpm_config"
     sha256sum "$output_name" | tee "${output_name}.sha256sum"
 }
 

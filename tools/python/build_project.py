@@ -296,6 +296,7 @@ class BuildManager:
 
         # 初始 CMake 选项
         self.cmake_options = self.config.get("cmake_options", {})
+        self.package_version = None  # Linux 独立打包目录使用的完整显示版本。
 
     def _ensure_build_dirs(self) -> None:
         """确保构建相关目录存在"""
@@ -848,6 +849,9 @@ class BuildManager:
             cmake_cmd.append(f"-DQt6_DIR={qt.config_dir.as_posix()}")
             self.logger.info(f"  关联 Qt6: {qt.config_dir}")
 
+        if self.package_version:
+            cmake_cmd.extend([f"-DVERSION_FROM_CI={self.package_version}", "-DCMAKE_INSTALL_PREFIX=/usr"])
+
         for opt, val in self.cmake_options.items():
             cmake_cmd.append(f"-D{opt}={'ON' if val else 'OFF'}")
 
@@ -1082,10 +1086,20 @@ def main():
     )
     parser.add_argument("-v", "--verbose", action="store_true", help="显示详细输出")
 
+    parser.add_argument("--package-version", help="在独立目录构建指定完整版本的 Linux 分发包")
     args = parser.parse_args()
     build_dir = Path(args.build_dir) if args.build_dir else None
     qt_path = args.qt_path if args.qt_path else None
     manager = BuildManager(verbose=args.verbose, build_dir=build_dir, qt_path=qt_path)
+
+    if args.package_version:
+        from versioning import parse
+
+        if not build_dir or parse(args.package_version).display != args.package_version:
+            parser.error("打包需要独立构建目录和规范显示版本")
+        manager.package_version = args.package_version
+        manager.cmake_options["ENABLE_SYMBOL_FOOTPRINT_DEBUG_EXPORT"] = False
+        manager.cmake_options["EASYKICONVERTER_BUILD_TESTS"] = False
 
     # Coverage 模式: 启用覆盖率编译选项并强制运行测试
     run_tests = args.test
