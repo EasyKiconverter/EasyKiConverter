@@ -81,6 +81,11 @@ public:
         collectAddresses(safe, ranges);
         mergeRanges(ranges);
         const auto networkCount = ranges.size();  ///< 已确定边界的请求和地址区间数量。
+        /**
+         * @brief 仅将独立 HTTP 状态码视为诊断起点，避免误认凭据中的数字前缀。
+         */
+        static const QRegularExpression statusSuffix(
+            QStringLiteral("(?i)^\\s+HTTP(?:/\\d(?:\\.\\d)?)?\\s+[1-5][0-9]{2}(?=\\s|$|[\"']$)"));
         // pattern 为字段起始规则，marker 为该类型的省略提示。
         const auto protectTail = [&](const QRegularExpression& pattern, const QString& marker) {
             qsizetype index = 0;  ///< 按原文顺序检查字段是否已被请求或地址覆盖。
@@ -91,8 +96,12 @@ public:
                     ++index;
                 // 地址内部的字段随请求一起隐藏，不能吞掉请求结束后的诊断。
                 if (index < networkCount && ranges.at(index).start <= match.capturedStart() &&
-                    match.capturedEnd() < ranges.at(index).end)
-                    continue;
+                    match.capturedEnd() <= ranges.at(index).end) {
+                    // 参数以赋值符结尾时，空白后可能仍是凭据。仅在诊断边界明确时保留后文。
+                    if (match.capturedEnd() < ranges.at(index).end ||
+                        statusSuffix.matchView(QStringView(safe).sliced(match.capturedEnd())).hasMatch())
+                        continue;
+                }
                 ranges.append(
                     {match.capturedStart(), safe.size(), pattern.captureCount() ? match.captured(1) + marker : marker});
                 break;

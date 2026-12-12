@@ -1921,26 +1921,46 @@ void TestLogging::testBasicAuthContext() {
  */
 void TestLogging::testOverlappingRedaction_data() {
     QTest::addColumn<QString>("message");
+    QTest::addColumn<QString>("expected");
+    QTest::newRow("empty-token") << QStringLiteral("https://host/login?token= HTTP 401 C123")
+                                 << QStringLiteral("[地址已省略] HTTP 401 C123");
+    QTest::newRow("empty-session") << QStringLiteral("/login?session= HTTP 403 C123")
+                                   << QStringLiteral("[地址已省略] HTTP 403 C123");
+    QTest::newRow("empty-request") << QStringLiteral("GET /login?token= HTTP 403 C123")
+                                   << QStringLiteral("[HTTP 请求已省略] HTTP 403 C123");
+    QTest::newRow("empty-followed-by-token") << QStringLiteral("/login?token= HTTP 403 C123 token= two words")
+                                             << QStringLiteral("[地址已省略] HTTP 403 C123 token=[凭据已省略]");
+    QTest::newRow("ambiguous-token") << QStringLiteral("https://host/login?token= demo123 HTTP 401 C123")
+                                     << QStringLiteral("[地址已省略]");
+    QTest::newRow("ambiguous-session") << QStringLiteral("GET /login?session= two words HTTP 403 C123")
+                                       << QStringLiteral("[HTTP 请求已省略]");
+    QTest::newRow("invalid-status") << QStringLiteral("/login?token= HTTP 401demo123")
+                                    << QStringLiteral("[地址已省略]");
     QTest::newRow("request-followed-by-secret")
-        << QStringLiteral("Failed GET /private/C123/token=demo HTTP/1.1 HTTP 403 token= two words");
-    QTest::newRow("bare-request-secret") << QStringLiteral("request: GET /private/C123/password=abc def");
-    QTest::newRow("request-token") << QStringLiteral("Failed GET /private/C123/token=demo HTTP/1.1");
-    QTest::newRow("request-session") << QStringLiteral("Failed GET /private/C123/session=demo HTTP/1.1");
-    QTest::newRow("request-object") << QStringLiteral("failed GET /private/C123/{id} HTTP/1.1");
-    QTest::newRow("password-spaces") << QStringLiteral("Basic password= two words");
-    QTest::newRow("token-space") << QStringLiteral("Basic token= demo123");
-    QTest::newRow("password-colon") << QStringLiteral("Basic password: demo123");
-    QTest::newRow("password-tail") << QStringLiteral("Basic password=abc def");
-    QTest::newRow("quoted") << QStringLiteral("Basic \"access_token\" = \"two words\"");
-    QTest::newRow("chinese") << QStringLiteral("Basic 密码： demo123");
-    QTest::newRow("body") << QStringLiteral("Basic payload: two words");
-    QTest::newRow("unquoted-object") << QStringLiteral("Basic {field: two words}");
-    QTest::newRow("cookie") << QStringLiteral("Basic Cookie: session=demo123; secret=two words");
-    QTest::newRow("authorization") << QStringLiteral("Basic Authorization: Bearer demo123");
-    QTest::newRow("overlap") << QStringLiteral("Basic password=abc def Bearer demo123");
-    QTest::newRow("structured") << QStringLiteral("Basic {\"field\": \"two words\"}");
-    QTest::newRow("multiple") << QStringLiteral("Basic dTpw HTTP 407 Basic token= demo123");
-    QTest::newRow("url") << QStringLiteral("Basic password=abc https://host/path?token=demo123 def");
+        << QStringLiteral("Failed GET /private/C123/token=demo HTTP/1.1 HTTP 403 token= two words")
+        << QStringLiteral("Failed [HTTP 请求已省略] HTTP 403 token=[凭据已省略]");
+    QTest::newRow("bare-request-secret") << QStringLiteral("request: GET /private/C123/password=abc def")
+                                         << QStringLiteral("[HTTP 请求已省略]");
+    QTest::newRow("request-token") << QStringLiteral("Failed GET /private/C123/token=demo HTTP/1.1")
+                                   << QStringLiteral("Failed [HTTP 请求已省略]");
+    QTest::newRow("request-session") << QStringLiteral("Failed GET /private/C123/session=demo HTTP/1.1")
+                                     << QStringLiteral("Failed [HTTP 请求已省略]");
+    QTest::newRow("request-object") << QStringLiteral("failed GET /private/C123/{id} HTTP/1.1")
+                                    << QStringLiteral("failed [HTTP 请求已省略]");
+    QTest::newRow("password-spaces") << QStringLiteral("Basic password= two words") << QString();
+    QTest::newRow("token-space") << QStringLiteral("Basic token= demo123") << QString();
+    QTest::newRow("password-colon") << QStringLiteral("Basic password: demo123") << QString();
+    QTest::newRow("password-tail") << QStringLiteral("Basic password=abc def") << QString();
+    QTest::newRow("quoted") << QStringLiteral("Basic \"access_token\" = \"two words\"") << QString();
+    QTest::newRow("chinese") << QStringLiteral("Basic 密码： demo123") << QString();
+    QTest::newRow("body") << QStringLiteral("Basic payload: two words") << QString();
+    QTest::newRow("unquoted-object") << QStringLiteral("Basic {field: two words}") << QString();
+    QTest::newRow("cookie") << QStringLiteral("Basic Cookie: session=demo123; secret=two words") << QString();
+    QTest::newRow("authorization") << QStringLiteral("Basic Authorization: Bearer demo123") << QString();
+    QTest::newRow("overlap") << QStringLiteral("Basic password=abc def Bearer demo123") << QString();
+    QTest::newRow("structured") << QStringLiteral("Basic {\"field\": \"two words\"}") << QString();
+    QTest::newRow("multiple") << QStringLiteral("Basic dTpw HTTP 407 Basic token= demo123") << QString();
+    QTest::newRow("url") << QStringLiteral("Basic password=abc https://host/path?token=demo123 def") << QString();
 }
 
 /**
@@ -1970,16 +1990,13 @@ void TestLogging::testOverlappingRedaction() {
     QVERIFY(data.contains("[ERROR]"));
     const auto direct = ErrorLogFormatter::sanitize(input);  ///< 直接调用的脱敏结果。
     QVERIFY(direct.startsWith("C123 HTTP 401 "));
-    if (message.contains("GET /private/")) {
-        QCOMPARE(data.count(QStringLiteral("[HTTP 请求已省略]")), 2);
-        const QString expected =
-            (message.startsWith("request:") ? QString() : message.section(' ', 0, 0) + " ") +
-            QStringLiteral("[HTTP 请求已省略]") +
-            (message.contains("HTTP 403") ? QStringLiteral(" HTTP 403 token=[凭据已省略]") : QString());
-        ///< 只保留请求外的诊断和独立字段名。
+    QFETCH(QString, expected);  ///< 边界明确时逐字核对保留的诊断，其余用例检查敏感片段。
+    if (!expected.isEmpty()) {
         QCOMPARE(ErrorLogFormatter::sanitize(message), expected);
         QCOMPARE(direct, QStringLiteral("C123 HTTP 401 ") + expected);
         QCOMPARE(data.count(expected), 2);
+        if (expected.contains(QStringLiteral("[HTTP 请求已省略]")))
+            QCOMPARE(data.count(QStringLiteral("[HTTP 请求已省略]")), 2);
     }
     // fragment：敏感值首部、尾部以及第二个凭据均不可残留。
     for (const auto& fragment :
