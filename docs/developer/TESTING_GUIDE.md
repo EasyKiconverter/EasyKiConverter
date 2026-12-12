@@ -201,3 +201,7 @@ QCOMPARE(spy.count(), 1);
 2. 补 CLI `convert bom/component/batch` 集成测试。
 3. 扩展 QML 测试到主流程状态变化和错误提示。
 4. 为大 BOM 和批量导出建立 benchmark 趋势记录。
+
+## [版本策略](VERSIONING.md)
+
+执行 verification-policy.json 的 versioning 项和 test_update_checker_service。检查 tests/version-vectors.json、真实构建显示版本、非法输入、旧配置、失败回滚和 Latest。模拟仅写临时目录，网络使用 Mock。分开报告 Linux、其他平台模拟和实机结果。

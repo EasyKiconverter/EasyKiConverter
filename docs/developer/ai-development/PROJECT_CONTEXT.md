@@ -83,3 +83,7 @@ sequenceDiagram
 5. Roadmap 或其他计划性说明。
 
 低优先级内容不能覆盖高优先级事实；审查或实现报告必须标明结论对应的分支和提交。
+
+## [版本策略](../VERSIONING.md)
+
+版本事实来自 VERSION。构建和打包使用 versioning.py，UpdateCheckerService 用相同向量验证数值顺序。应用只提示稳定版本。

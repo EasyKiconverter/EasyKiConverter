@@ -266,3 +266,53 @@ class Publication(unittest.TestCase):
     def test_scope(self):
         self.assertTrue(classify_paths(["VERSION"])["run_full"])
         self.assertFalse(classify_paths(["docs/developer/VERSIONING.md"])["run_full"])
+
+    def test_policy_documents(self):
+        # 逐格核对双语平台表，拒绝过期规则。
+        developer = manager.ROOT / "docs/developer"
+        ai = developer / "ai-development"
+        rules = json.loads(
+            (ai / "verification-policy.json").read_text(encoding="utf-8")
+        )
+        self.assertIn("versioning", rules["classification_profiles"]["full"])
+        self.assertIn("version_vectors", rules["minimum_policy"]["versioning"])
+        for filename in ["VERSIONING.md", "VERSIONING_en.md"]:
+            guide = (developer / filename).read_text(encoding="utf-8")
+            rows = [line for line in guide.splitlines() if line.startswith("| 3.")]
+            self.assertEqual(len(rows), 5)
+            for row in rows:
+                fields = [cell.strip() for cell in row.strip("|").split("|")]
+                mapping = parse(fields[0]).mapping()
+                self.assertEqual(
+                    fields,
+                    [
+                        mapping[k] or "—"
+                        for k in [
+                            "display",
+                            "tag",
+                            "branch",
+                            "cmake",
+                            "windows",
+                            "macos",
+                            "linux",
+                        ]
+                    ],
+                )
+            for term in (
+                "release-approval",
+                "target_sha",
+                "cherry-pick -x",
+                "GITHUB_TOKEN",
+                "--distribution",
+            ):
+                self.assertIn(term, guide)
+        index = json.loads((ai / "skill-index.json").read_text(encoding="utf-8"))
+        self.assertEqual(
+            set(index["versioning"]["skills"]),
+            {"development", "testing", "documentation", "code-review", "release"},
+        )
+        for name in index["versioning"]["skills"]:
+            meta = json.loads(
+                (ai / "skills" / name / "SKILL.meta.json").read_text(encoding="utf-8")
+            )
+            self.assertIn(index["versioning"]["guide"], meta["required_sources"])

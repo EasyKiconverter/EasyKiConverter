@@ -26,3 +26,7 @@
 - 提交和 PR 不作为默认 Skill；只有用户明确要求时，按项目规则手动执行 Git/GitHub 操作。
 
 Skills 只补充任务专属步骤，规则正文仍以 [AI 协作政策](policy/AI_POLICY.md) 为准；`skill-index.json`、front matter 和机器可读元数据由 docs-check 校验。
+
+## [版本策略](../VERSIONING.md)
+
+版本任务从 development 确认阶段，testing 验证共享向量和隔离模拟，code-review 检查渠道，documentation 同步双语映射，release 核实授权和重试。

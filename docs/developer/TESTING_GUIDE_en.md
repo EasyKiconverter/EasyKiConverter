@@ -56,3 +56,7 @@ GitHub Actions automatically runs all builds with testing enabled. If unit tests
 
 ---
 If you have questions, please consult the core development team.
+
+## [Version policy](VERSIONING_en.md)
+
+Run the versioning profile in verification-policy.json and test_update_checker_service. Check tests/version-vectors.json, displayed build versions, invalid input, legacy settings, rollback and Latest. Write simulations only in temporary directories and mock the network. Separate Linux results, simulations and native validation.

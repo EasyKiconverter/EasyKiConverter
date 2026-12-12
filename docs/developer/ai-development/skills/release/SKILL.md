@@ -9,6 +9,12 @@ description: 按 EasyKiConverter 当前仓库规则准备并执行版本发布�
 
 用户要求准备或执行 EasyKiConverter 的正式版本发布时使用。发布准备、创建标签、推送标签、公开 GitHub Release、更新 Flathub、推送 AUR 是不同阶段；调用本 Skill 不自动授权任何外部写入。
 
+## [版本管理](../../../VERSIONING.md)
+
+以 VERSION 和维护者计划选择系列。3.1.15 沿用旧分支。3.2 起功能版和维护版都从 vX.Y 系列交付，正式版可按授权进入 master。运行 manage_version.py --next feature、--next patch 或 --next rc 查看目标，先用目标版本加 --dry-run --json 预演。RC 冻结普通功能，仅从对应系列创建 Pre-release，禁止 Latest、MSIX、安装程序、原生 Linux 包、DMG 和稳定分发。Nightly 只使用两个 nightly 工作流，以分支提交生成开发版本，禁止创建发布标签。仅稳定版要求全部平台包。
+
+审批阶段由 easyki-publish-latest 串行化，复核完整制品摘要，旧维护版本不得取代较新稳定版。审批前核实其他待发布队列，确认没有 pending 被替换。历史标签若不含这些门禁，停止并报告，不改标签。稳定版公开后，在目标提交的干净检出中运行 manage_version.py --distribution build/distribution --archive "$ARCHIVE" --sha "$SHA" --json，核对 Git 归档、AppStream、Flathub 应用源片段和 AUR 文件。必须先用 git remote -v 确认真实外部仓库，不能仅凭目录名推断。
+
 ## 必读资料
 
 - `docs/developer/ai-development/policy/AI_POLICY.md`
@@ -27,9 +33,9 @@ description: 按 EasyKiConverter 当前仓库规则准备并执行版本发布�
 
 - 以当前 checkout 的源码、测试、工作流和配置为准；每次发布前重新确认资产矩阵、脚本参数、平台状态和分发渠道要求，不依赖本 Skill 中的历史版本号或旧资产清单。
 - 遵循项目分支约定：一个主题分支可有多个相关提交，PR 回到对应版本分支。发布目标分支由维护者按本次发布计划确认；不要把“必须先合并到 `master`”当作通用前置条件。目标 commit 必须同时满足当前发布政策和 `release.yml` 的分支准入校验，不得直接改写受保护分支。
-- 版本号、更新日志、发布说明、应用元数据和打包配置必须一致。运行版本管理脚本前先读 `--help` 和脚本实现；脚本中的 `--push-aur` 会进行远端写入，不得与本地版本同步步骤混为一谈。
+- 版本号、更新日志、发布说明、应用元数据和打包配置必须一致。运行版本管理脚本前先读 `--help` 和脚本实现；脚本仅生成本地材料。AUR 推送须另行授权。
 - 不得移动、重建或强制推送已存在的版本标签；若标签已存在，先比较标签对象和目标 commit，发现不一致立即停止。
-- GitHub 发布工作流会依据标签打包 Linux、Windows 和 macOS 制品，校验资产和 SHA256 后创建 Draft Release；公开发布由 `release-approval` Environment 单独审批。Agent 不得绕过该门禁直接发布。
+- GitHub 发布工作流会依据稳定标签打包 Linux、Windows 和 macOS 制品，校验资产和 SHA256 后创建 Draft Release；公开发布由 `release-approval` Environment 单独审批。Agent 不得绕过该门禁直接发布。
 - Flathub 是独立仓库和审核流程：更新应提交到实际 Flathub 仓库并遵循其 PR/CI/审核要求，不假设可直接推送主分支。
 - AUR 是独立 Git 仓库：校验源码归档校验和、`PKGBUILD`、`.SRCINFO` 和构建结果后才可推送；`SKIP` 不能被当作已验证校验和。
 - Issue #210 的缓存清理安全验收是已知发布风险。每次正式发布前都必须重新核实 Issue 状态及旧版本升级、缓存迁移和清理的真实验收证据；若仍未完成，不得宣称该风险已关闭或自行判定稳定发布无阻塞。后续版本也应从当前 Issue、CI 和发布风险清单重新确认未关闭的 P0/P1。
@@ -71,6 +77,7 @@ description: 按 EasyKiConverter 当前仓库规则准备并执行版本发布�
 2. **首次发布（远端标签不存在）**：先确认推送凭据类型。经用户明确授权相应的标签和 workflow 动作后，创建指向精确 commit 的带注释标签并核对 peeled commit SHA，再推送标签。若使用普通用户凭据、PAT 或 GitHub App 凭据，推送后检查是否已产生 Release workflow run；若使用仓库 `GITHUB_TOKEN`，不得期待标签 push 自动触发 workflow，而应走下述手动触发路径。凭据类型或触发结果无法确认时停止，不盲目补发。
 3. **手动触发及精确 ref 校验**：仅在用户已明确授权 `workflow_dispatch` 时使用。先确认该 workflow 文件存在于仓库默认分支（GitHub 的 [`workflow_dispatch` 规则](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)要求工作流位于默认分支），再同时满足以下条件：
    - `--ref` 精确使用已核实的目标版本标签，不使用默认分支或其他分支。
+   - `target_sha` 必须是预定的完整 40 位提交 SHA。
    - `tag_name` 输入与 `--ref` 标签名称逐字完全一致。
    - 该标签解析出的 commit SHA 与预定发布 commit SHA 完全一致。
    - 启动后检查 workflow run 的 `head_sha` 与目标 commit SHA 完全一致；不一致时停止，不继续重试或操作 Release。
