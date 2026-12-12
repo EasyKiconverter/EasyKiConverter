@@ -2,7 +2,7 @@
 # 本地打包脚本 - 用于在本地测试 DEB 和 AppImage 打包流程
 # 用法: ./tools/linux/build-packages.sh [appimage|deb|all]
 
-set -e
+set -eo pipefail
 
 # ==================== 配置变量 ====================
 # 可执行文件名（小写，保持与 desktop 文件一致）
@@ -274,18 +274,14 @@ install_tools() {
 
 # 获取版本信息
 get_version() {
-    if [ -n "$VERSION" ]; then
-        # 去掉版本号中的 v 前缀（如果有）
-        echo "$VERSION" | sed 's/^v//'
-    else
-        # 从 git tag 获取版本号，去掉 v 前缀
-        git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' || echo "3.0.7"
-    fi
+    python3 "$PROJECT_ROOT/tools/python/versioning.py" ${VERSION:+"$VERSION"} | cut -d';' -f1
 }
 
 # 构建 AppDir
 build_appdir() {
-    local VERSION=$(get_version)
+    local resolved_version
+    resolved_version=$(get_version) || return 1
+    local VERSION="$resolved_version"
     local APP_DIR="${PROJECT_ROOT}/build/EasyKiConverter.AppDir"
     local BUILD_DIR="${PROJECT_ROOT}/build/appimage-build"
     
@@ -634,7 +630,9 @@ EOF
 build_appimage() {
     print_info "构建 AppImage..."
     
-    local VERSION=$(get_version)
+    local resolved_version
+    resolved_version=$(get_version) || return 1
+    local VERSION="$resolved_version"
     local APP_DIR="${PROJECT_ROOT}/build/EasyKiConverter.AppDir"
     
     if [ ! -d "$APP_DIR" ]; then
@@ -673,7 +671,9 @@ build_appimage() {
 build_deb() {
     print_info "构建 DEB 包..."
     
-    local VERSION=$(get_version)
+    local resolved_version
+    resolved_version=$(get_version) || return 1
+    local VERSION="$resolved_version"
     local APP_DIR="${PROJECT_ROOT}/build/EasyKiConverter.AppDir"
     
     if [ ! -d "$APP_DIR" ]; then

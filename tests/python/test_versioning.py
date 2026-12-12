@@ -1,9 +1,19 @@
 """使用与 Qt 相同的版本优先级向量。"""
 
+import hashlib
 import json
+import os
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
+from xml.etree import ElementTree
 
+from tools.python import manage_version as manager
 from tools.python.versioning import parse
 
 
@@ -19,3 +29,148 @@ class Versions(unittest.TestCase):
         for value in data["invalid"]:
             with self.subTest(value=value), self.assertRaises(ValueError):
                 parse(value)
+
+
+class VersionTools(unittest.TestCase):
+    """所有写操作都在隔离副本中运行。"""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        for name in [
+            "VERSION",
+            "Doxyfile",
+            "mkdocs.yml",
+            "vcpkg.json",
+            manager.APPX,
+            manager.META,
+            "tools/python/manage_version.py",
+            "tools/python/versioning.py",
+        ]:
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(manager.ROOT / name, path)
+        shutil.copytree(
+            manager.ROOT / "deploy/archlinux", self.root / "deploy/archlinux"
+        )
+
+    def invoke(self, *args):
+        return json.loads(
+            subprocess.check_output(
+                [sys.executable, "tools/python/manage_version.py", *args, "--json"],
+                cwd=self.root,
+            )
+        )
+
+    def test_simulated_lifecycle(self):
+        # 不依赖开发分支当前处于哪一阶段。
+        (self.root / "VERSION").write_text("3.1.15\n")
+        path = self.root / manager.META
+        # 保持真实模板中的格式，去掉后续正式记录。
+        xml = path.read_text(encoding="utf-8")
+        path.write_bytes(
+            (
+                xml[: xml.index("  <releases>") + len("  <releases>")]
+                + "\n"
+                + xml[xml.index('    <release version="3.1.15"') :]
+            ).encode()
+        )
+        for value in [
+            "3.1.15",
+            "3.2-dev.20261212",
+            "3.2-rc1",
+            "3.2-rc10",
+            "3.2",
+            "3.2.1",
+            "3.2.10",
+            "3.3",
+            "4.0",
+        ]:
+            with self.subTest(value=value):
+                before = manager.current(self.root)
+                dry = self.invoke(value, "--dry-run")
+                self.assertEqual(manager.current(self.root), before)
+                self.assertEqual(self.invoke(value), dry)
+                result = self.invoke("--check")
+                self.assertEqual(result["display"], value)
+                self.assertEqual(result["changes"], [])
+                numeric = value.split("-")[0]
+                if numeric.count(".") == 1:
+                    numeric += ".0"
+                self.assertEqual(result["cmake"], numeric)
+                self.assertEqual(
+                    subprocess.check_output(
+                        [sys.executable, "tools/python/versioning.py"],
+                        cwd=self.root,
+                        text=True,
+                    ).strip(),
+                    value + ";" + numeric,
+                )
+                preview = "-" in value
+                self.assertEqual(result["windows"], None if preview else numeric + ".0")
+                self.assertEqual(result["linux"], None if preview else value)
+                self.assertEqual(result["macos"], None if preview else numeric)
+                if not preview:
+                    self.assertEqual(
+                        ElementTree.parse(path).find("releases/release").get("version"),
+                        value,
+                    )
+
+    def test_next(self):
+        self.assertEqual(parse("3.1.15").next_version("feature").display, "3.2")
+        self.assertEqual(parse("3.2").next_version("patch").display, "3.2.1")
+        self.assertEqual(parse("3.3-rc9").next_version("rc").display, "3.3-rc10")
+        self.assertEqual(
+            parse("3.2.1").nightly("20261212", 2, "abc1234").display,
+            "3.3-dev.20261212.2+git.abc1234",
+        )
+        self.assertEqual(self.invoke("--compare", "v3.2", "3.2.0")["comparison"], 0)
+        with self.assertRaises(ValueError):
+            parse("3.2-rc1").next_version("patch")
+
+    def test_rollback(self):
+        changes = manager.plan(self.root, parse("9.8-dev.20261212"))
+        original = {path: path.read_bytes() for path in changes}
+        replace_file = os.replace
+
+        def fail_second(src, dst):
+            if dst.name == "vcpkg.json":
+                raise OSError("写入失败")
+            replace_file(src, dst)
+
+        with (
+            mock.patch.object(os, "replace", side_effect=fail_second),
+            self.assertRaises(OSError),
+        ):
+            manager.apply(changes)
+        self.assertEqual(original, {path: path.read_bytes() for path in changes})
+
+    def test_distribution(self):
+        # 构造离线归档，不创建标签或访问外部仓库。
+        target = parse("9.8.1")
+        manager.apply(manager.plan(self.root, target))
+        sha = "a" * 40
+        archive = self.root / "source.tar.gz"
+        with tarfile.open(
+            archive, "w:gz", format=tarfile.PAX_FORMAT, pax_headers={"comment": sha}
+        ) as tar:
+            for name in ["VERSION", manager.META]:
+                tar.add(
+                    self.root / name, arcname=f"EasyKiConverter-{target.display}/{name}"
+                )
+        with mock.patch.object(subprocess, "check_output", return_value=sha):
+            files = manager.distribution(self.root, target, archive, sha, 2)
+            for name in ("PKGBUILD", ".SRCINFO"):
+                self.assertIn(
+                    hashlib.sha256(archive.read_bytes()).hexdigest(), files[name]
+                )
+                self.assertNotIn("SKIP", files[name])
+                self.assertIn("v9.8.1.tar.gz", files[name])
+            self.assertIn("pkgrel=2", files["PKGBUILD"])
+            self.assertEqual(json.loads(files["flathub-source.json"])["commit"], sha)
+            for value in ["9.8-rc1", "9.8-dev.20261212"]:
+                with self.assertRaises(ValueError):
+                    manager.distribution(self.root, parse(value), archive, sha, 1)
+            with self.assertRaises(ValueError):
+                manager.distribution(self.root, target, archive, "b" * 40, 1)

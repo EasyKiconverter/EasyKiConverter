@@ -13,7 +13,7 @@ PROJECT_NAME           = "EasyKiConverter"
 PROJECT_BRIEF          = "LCSC/EasyEDA 元件转 KiCad 库文件转换器"
 
 # 项目版本（从 vcpkg.json 或 CMakeLists.txt 同步）
-PROJECT_NUMBER         = 3.0.5
+PROJECT_NUMBER         = 3.1.15
 
 # 项目 logo（可选）
 # PROJECT_LOGO           = resources/icons/app_icon.png
