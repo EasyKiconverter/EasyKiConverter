@@ -260,6 +260,26 @@ void FileAppender::append(const LogRecord& record, const QString& formatted) {
 }
 
 /**
+ * @brief 将同步文件的最后一次磁盘操作交给可终止的辅助进程。
+ * @param record 需要写入的致命记录。
+ * @param deadline 整个致命记录分发的截止时间。
+ * @return 辅助进程确认写入并刷新时返回 true。
+ */
+bool FileAppender::appendFinalRecord(const LogRecord& record, const QDeadlineTimer& deadline) {
+    if (m_async || !m_pathValid || deadline.hasExpired() || !m_fileMutex.tryLock())
+        return false;
+    const auto unlock = qScopeGuard([this] { m_fileMutex.unlock(); });  ///< 防止同步写入或滚动同时访问目标。
+    if (!m_accepting)
+        return false;
+
+    const QJsonArray messages{formatRecord(record)};  ///< 保留显式文件的常规格式。
+    FileLogProcess process;  ///< 由子进程承担文件打开、滚动和写入。
+    if (!process.open(m_filePath, maxSize(), maxFiles(), static_cast<int>(deadline.remainingTime()), m_sharedFile))
+        return false;
+    return !deadline.hasExpired() && process.append(messages, static_cast<int>(deadline.remainingTime()));
+}
+
+/**
  * @brief 刷新异步队列和日志文件。
  */
 void FileAppender::flush() {

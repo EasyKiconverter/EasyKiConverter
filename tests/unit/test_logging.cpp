@@ -138,6 +138,8 @@ private slots:
     void testServiceInitFatalWriteFailure();
     void testServiceInitFatalFullPipe_data();
     void testServiceInitFatalFullPipe();
+    void testServiceInitFatalSyncFile_data();
+    void testServiceInitFatalSyncFile();
 #endif
     void testLongRedactionInputs();
     void testOversizedErrorMetadata();
@@ -2070,6 +2072,68 @@ void TestLogging::testServiceInitFatalFullPipe() {
     QCOMPARE(QFileInfo(path).size(), 0);
     QVERIFY(process.readAllStandardOutput().isEmpty());
 }
+
+/**
+ * @brief 覆盖可写及写入阻塞的独立同步日志文件。
+ */
+void TestLogging::testServiceInitFatalSyncFile_data() {
+    QTest::addColumn<bool>("blocked");
+    QTest::newRow("writable") << false;
+    QTest::newRow("blocked") << true;
+}
+
+/**
+ * @brief 按 CLI 的注册顺序配置独立同步文件，验证默认日志先落盘且退出有界。
+ */
+void TestLogging::testServiceInitFatalSyncFile() {
+    QFETCH(bool, blocked);  ///< 是否阻塞显式文件写入。
+    QTemporaryDir temp;  ///< 隔离默认文件、显式文件和故障注入标记。
+    QVERIFY(temp.isValid());
+    const auto defaultLog = temp.filePath("error.log");  ///< 结构化错误日志。
+    const auto explicitLog = temp.filePath("explicit.log");  ///< 模拟独立 --log-file。
+    const auto release = temp.filePath("release");  ///< 失败后解除阻塞。
+    const auto notify = temp.filePath("blocked");  ///< 证明显式文件确实进入写入钩子。
+    auto environment = QProcessEnvironment::systemEnvironment();  ///< 子进程环境。
+    if (blocked) {
+        environment.insert("LD_PRELOAD", QString::fromUtf8(EASYKI_TEST_LOG_INTERCEPT));
+        environment.insert("EASYKI_TEST_BLOCK_LOG", explicitLog);
+        environment.insert("EASYKI_TEST_RELEASE_FILE", release);
+        environment.insert("EASYKI_TEST_BLOCK_NOTIFY", notify);
+    }
+    QProcess process;  ///< 模拟记录启动致命错误后立即终止。
+    const auto cleanup = qScopeGuard([&] { (void)QFile(release).open(QIODevice::WriteOnly); });  ///< 清理故障注入。
+    process.setProcessEnvironment(environment);
+    QElapsedTimer timer;  ///< 检查排序和退出共用四秒测试时限。
+    timer.start();
+    process.start(QCoreApplication::applicationFilePath(), {"--service-fatal-probe", defaultLog, explicitLog});
+    if (blocked) {
+        QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(notify), 2000);
+        QFile alreadyWritten(defaultLog);  ///< 显式写入一旦阻塞，默认日志应已可读。
+        QVERIFY(alreadyWritten.open(QIODevice::ReadOnly));
+        QVERIFY(QString::fromUtf8(alreadyWritten.readAll()).contains("原因=元件服务初始化失败"));
+    }
+    const bool exited = process.waitForFinished(
+        static_cast<int>(qMax<qint64>(0, 4000 - timer.elapsed())));  ///< 保持阻塞直到进程退出或等待超时。
+    if (!exited) {
+        process.kill();
+        process.waitForFinished(1000);
+    }
+    QVERIFY(exited);
+    QCOMPARE(process.exitStatus(), QProcess::CrashExit);
+    QFile error(defaultLog);  ///< 默认文件必须在退出前写好。
+    QVERIFY(error.open(QIODevice::ReadOnly));
+    const auto summary = QString::fromUtf8(error.readAll());  ///< 已持久化的受控摘要。
+    QCOMPARE(summary.count("原因=元件服务初始化失败"), 1);
+    QVERIFY(!summary.contains("sensitive-value"));
+    if (blocked) {
+        QVERIFY(QFileInfo::exists(notify));
+    } else {
+        QFile file(explicitLog);  ///< 正常情况下显式日志也保留最后一条记录。
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll().count("sensitive-value"), 1);
+    }
+    QVERIFY(process.readAllStandardOutput().isEmpty());
+}
 #endif
 
 /**
@@ -2854,7 +2918,8 @@ int main(int argc, char** argv) {
         return 0;
     }
     if (args.size() == 3 && (args.at(1) == QStringLiteral("--fatal-error-probe") ||
-                             args.at(1) == QStringLiteral("--service-fatal-probe"))) {
+                             args.at(1) == QStringLiteral("--service-fatal-probe")) ||
+        (args.size() == 4 && args.at(1) == QStringLiteral("--service-fatal-probe"))) {
 #ifdef Q_OS_UNIX
         const rlimit noCore{0, 0};  ///< 避免致命消息测试产生崩溃转储。
         (void)setrlimit(RLIMIT_CORE, &noCore);
@@ -2863,6 +2928,13 @@ int main(int argc, char** argv) {
         if (!sink->isValidPath())
             return 1;
         Logger::instance()->clearAppenders();
+        if (args.size() == 4) {
+            const auto explicitLog = QSharedPointer<FileAppender>::create(args.at(3), 10 * 1024 * 1024, 5, false);
+            ///< 模拟 CLI 在默认文件前注册独立同步日志。
+            if (!explicitLog->isValidPath())
+                return 1;
+            Logger::instance()->addAppender(explicitLog);
+        }
         Logger::instance()->addAppender(sink);
         if (args.at(1) == QStringLiteral("--service-fatal-probe")) {
             if (qEnvironmentVariableIsSet("EASYKI_TEST_FATAL_SYNC"))

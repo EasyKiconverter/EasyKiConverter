@@ -2,6 +2,7 @@
 
 #include "ConsoleAppender.h"
 #include "ErrorLogFormatter.h"
+#include "FileAppender.h"
 #include "FileLogProcess.h"
 #include "PatternFormatter.h"
 
@@ -170,35 +171,68 @@ void Logger::log(LogLevel level,
 
     // 分发到各 Appender
     const auto sinks = appenders();  ///< 持有引用的输出器快照，避免 I/O 阻塞列表锁。
-    bool fatalConsole = false;  ///< 结构化致命记录统一走限时控制台，避免同步阻塞或重复报告。
+    const bool terminating = level == LogLevel::Fatal && diagnostic;  ///< 业务方即将终止进程的结构化错误。
+    QDeadlineTimer deadline;  ///< 默认文件、显式同步文件及标准错误共用的出口时限。
+    bool failed = false;  ///< 独立错误文件是否未能及时刷新。
+    bool fatalConsole = false;  ///< 是否需通过限时机制发送控制台诊断。
+    QList<FileAppender*> finalFiles;  ///< 默认文件与控制台完成后尝试写入的显式同步文件。
+    if (terminating) {
+        deadline.setRemainingTime(2500);
+        // appender：优先记录到独立错误文件，避免显式输出影响落盘。
+        for (const auto& appender : sinks) {
+            if (!appender->acceptsUnconfiguredLevel(level) || !appender->acceptsLevel(level))
+                continue;
+            appender->appendRecord(record);
+            if (!appender->flushWithTimeout(static_cast<int>(qMin<qint64>(2000, deadline.remainingTime()))))
+                failed = true;
+        }
+    }
+
     // appender：当前接收日志的输出器。
     for (const auto& appender : sinks) {
         if (!appender->acceptsLevel(level) || (!configured && !appender->acceptsUnconfiguredLevel(level)))
             continue;
-        if (level == LogLevel::Fatal && diagnostic && dynamic_cast<ConsoleAppender*>(appender.data())) {
-            fatalConsole = true;
-            continue;
+        if (terminating) {
+            if (appender->acceptsUnconfiguredLevel(level))
+                continue;
+            if (dynamic_cast<ConsoleAppender*>(appender.data())) {
+                fatalConsole = true;
+                continue;
+            }
+            auto* file = dynamic_cast<FileAppender*>(appender.data());  ///< 可选的独立显式文件。
+            if (file && !file->isAsync()) {
+                finalFiles.append(file);
+                continue;
+            }
         }
         appender->appendRecord(record);
     }
     if (level == LogLevel::Fatal) {
-        // Qt 致命消息处理器返回后可能立即终止进程，尽力刷新独立致命日志。
-        bool failed = false;  ///< 任一独立错误文件未在限时内完成刷新。
-        // appender：接收致命错误的独立输出器。
-        for (const auto& appender : sinks) {
-            if (appender->acceptsUnconfiguredLevel(level) && !appender->flushWithTimeout(2000))
-                failed = true;
+        if (!terminating) {
+            // appender：Qt 致命消息返回后也可能立即终止。
+            for (const auto& appender : sinks) {
+                if (appender->acceptsUnconfiguredLevel(level) && !appender->flushWithTimeout(2000))
+                    failed = true;
+            }
         }
         if (failed || fatalConsole) {
             // 绕过 Qt 和日志分发器，避免递归；多个输出器失败时也只报告一次。
             const auto summary = QStringLiteral("[FATAL] [%1] %2\n")
                                      .arg(logModuleToString(module), ErrorLogFormatter::persistentMessage(record))
                                      .toUtf8();  ///< 只使用受控字段，禁止输出原始异常。
-            const QDeadlineTimer deadline(500);  ///< 启动、写入和关闭共享同一限时。
+            const QDeadlineTimer consoleDeadline(terminating ? qMin<qint64>(500, deadline.remainingTime()) : 500);
+            ///< 控制台最多等待半秒，且不得延长结构化致命记录的时限。
             FileLogProcess console;  ///< 由辅助进程承担可能阻塞的标准错误写入。
-            if (console.openConsole(true, static_cast<int>(deadline.remainingTime())) &&
-                console.appendConsole(summary, static_cast<int>(deadline.remainingTime())))
-                (void)console.close(static_cast<int>(deadline.remainingTime()));
+            if (!consoleDeadline.hasExpired() &&
+                console.openConsole(true, static_cast<int>(consoleDeadline.remainingTime())) &&
+                console.appendConsole(summary, static_cast<int>(consoleDeadline.remainingTime())))
+                (void)console.close(static_cast<int>(consoleDeadline.remainingTime()));
+        }
+        // file：保留显式文件的最后一条日志，且不挤占默认文件或控制台的时间。
+        for (auto* file : finalFiles) {
+            if (deadline.hasExpired())
+                break;
+            (void)file->appendFinalRecord(record, deadline);
         }
     }
 }

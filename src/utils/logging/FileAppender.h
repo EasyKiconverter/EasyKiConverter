@@ -5,6 +5,7 @@
 #include "LogLevel.h"
 
 #include <QAtomicInt>
+#include <QDeadlineTimer>
 #include <QFile>
 #include <QMutex>
 #include <QQueue>
@@ -55,6 +56,14 @@ public:
      * @param formatted 已格式化的日志文本。
      */
     void append(const LogRecord& record, const QString& formatted) override;
+
+    /**
+     * @brief 使用辅助进程限时追加并刷新同步日志的最后一条记录。
+     * @param record 即将终止进程的致命记录。
+     * @param deadline 与其他致命输出共用的截止时间。
+     * @return 文件确认写入且已刷新时返回 true。
+     */
+    bool appendFinalRecord(const LogRecord& record, const QDeadlineTimer& deadline);
 
     /**
      * @brief 刷新缓冲区到文件
