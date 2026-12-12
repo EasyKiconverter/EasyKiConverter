@@ -220,9 +220,11 @@ void Logger::log(LogLevel level,
             const auto summary = QStringLiteral("[FATAL] [%1] %2\n")
                                      .arg(logModuleToString(module), ErrorLogFormatter::persistentMessage(record))
                                      .toUtf8();  ///< 只使用受控字段，禁止输出原始异常。
-            const QDeadlineTimer consoleDeadline(terminating ? qMin<qint64>(500, deadline.remainingTime()) : 500);
+            const QDeadlineTimer consoleLimit(500);  ///< 标准错误写入的独立上限。
+            const QDeadlineTimer consoleDeadline = terminating ? qMin(consoleLimit, deadline) : consoleLimit;
             ///< 控制台最多等待半秒，且不得延长结构化致命记录的时限。
             FileLogProcess console;  ///< 由辅助进程承担可能阻塞的标准错误写入。
+            console.limitReapingTo(consoleDeadline);
             if (!consoleDeadline.hasExpired() &&
                 console.openConsole(true, static_cast<int>(consoleDeadline.remainingTime())) &&
                 console.appendConsole(summary, static_cast<int>(consoleDeadline.remainingTime())))

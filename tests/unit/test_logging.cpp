@@ -2078,8 +2078,10 @@ void TestLogging::testServiceInitFatalFullPipe() {
  */
 void TestLogging::testServiceInitFatalSyncFile_data() {
     QTest::addColumn<bool>("blocked");
-    QTest::newRow("writable") << false;
-    QTest::newRow("blocked") << true;
+    QTest::addColumn<bool>("denyKill");
+    QTest::newRow("writable") << false << false;
+    QTest::newRow("blocked") << true << false;
+    QTest::newRow("kill-denied") << true << true;
 }
 
 /**
@@ -2087,6 +2089,7 @@ void TestLogging::testServiceInitFatalSyncFile_data() {
  */
 void TestLogging::testServiceInitFatalSyncFile() {
     QFETCH(bool, blocked);  ///< 是否阻塞显式文件写入。
+    QFETCH(bool, denyKill);  ///< 是否拒绝对写入辅助进程发出的终止请求。
     QTemporaryDir temp;  ///< 隔离默认文件、显式文件和故障注入标记。
     QVERIFY(temp.isValid());
     const auto defaultLog = temp.filePath("error.log");  ///< 结构化错误日志。
@@ -2100,10 +2103,12 @@ void TestLogging::testServiceInitFatalSyncFile() {
         environment.insert("EASYKI_TEST_RELEASE_FILE", release);
         environment.insert("EASYKI_TEST_BLOCK_NOTIFY", notify);
     }
+    if (denyKill)
+        environment.insert("EASYKI_TEST_DENY_KILL", "1");
     QProcess process;  ///< 模拟记录启动致命错误后立即终止。
     const auto cleanup = qScopeGuard([&] { (void)QFile(release).open(QIODevice::WriteOnly); });  ///< 清理故障注入。
     process.setProcessEnvironment(environment);
-    QElapsedTimer timer;  ///< 检查排序和退出共用四秒测试时限。
+    QElapsedTimer timer;  ///< 跟踪端到端耗时，允许 500 毫秒用于启动和测试调度。
     timer.start();
     process.start(QCoreApplication::applicationFilePath(), {"--service-fatal-probe", defaultLog, explicitLog});
     if (blocked) {
@@ -2113,7 +2118,7 @@ void TestLogging::testServiceInitFatalSyncFile() {
         QVERIFY(QString::fromUtf8(alreadyWritten.readAll()).contains("原因=元件服务初始化失败"));
     }
     const bool exited = process.waitForFinished(
-        static_cast<int>(qMax<qint64>(0, 4000 - timer.elapsed())));  ///< 保持阻塞直到进程退出或等待超时。
+        static_cast<int>(qMax<qint64>(0, 3000 - timer.elapsed())));  ///< 保持阻塞直到进程退出或等待超时。
     if (!exited) {
         process.kill();
         process.waitForFinished(1000);

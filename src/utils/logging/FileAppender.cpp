@@ -274,6 +274,7 @@ bool FileAppender::appendFinalRecord(const LogRecord& record, const QDeadlineTim
 
     const QJsonArray messages{formatRecord(record)};  ///< 保留显式文件的常规格式。
     FileLogProcess process;  ///< 由子进程承担文件打开、滚动和写入。
+    process.limitReapingTo(deadline);
     if (!process.open(m_filePath, maxSize(), maxFiles(), static_cast<int>(deadline.remainingTime()), m_sharedFile))
         return false;
     return !deadline.hasExpired() && process.append(messages, static_cast<int>(deadline.remainingTime()));

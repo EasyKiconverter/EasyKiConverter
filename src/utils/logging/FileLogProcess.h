@@ -1,6 +1,7 @@
 #ifndef FILELOGPROCESS_H
 #define FILELOGPROCESS_H
 
+#include <QDeadlineTimer>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QProcess>
@@ -25,6 +26,14 @@ public:
                             const QProcessEnvironment& environment = QProcessEnvironment::systemEnvironment());
     /** @brief 停止仍在运行的子进程。 */
     ~FileLogProcess();
+
+    /**
+     * @brief 将析构时的等待限制在调用方的剩余预算内。
+     * @param deadline 终止请求和延后回收之间允许等待的截止时间。
+     */
+    void limitReapingTo(const QDeadlineTimer& deadline) {
+        m_reapDeadline = deadline;
+    }
 
     /**
      * @brief 启动子进程并打开日志文件。
@@ -103,6 +112,7 @@ private:
 
     std::unique_ptr<QProcess> m_process;  ///< 负责文件 I/O 的子进程。
     const std::atomic_bool* m_cancel;  ///< 父输出器发出的协作取消标志。
+    QDeadlineTimer m_reapDeadline{QDeadlineTimer::Forever};  ///< 析构等待的可选截止时间。
     QString m_lastError;  ///< 最近一次通信或设备错误。
 };
 
