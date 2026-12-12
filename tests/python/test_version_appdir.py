@@ -2,10 +2,12 @@
 
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -92,6 +94,37 @@ class AppDirTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 guard.verify_appdir(*args)
             self.assertEqual(probe.call_count, 2)
+
+    def test_apprun_version_is_read_only(self):
+        # 从两个打包入口读取实际启动脚本，隔离 HOME 检查版本探测的副作用。
+        self.script('test "$1" = --version && echo "EasyKiConverter 3.1.15"')
+        for name in (
+            "tools/linux/build-packages.sh",
+            ".github/workflows/pack-linux.yml",
+        ):
+            with self.subTest(name=name):
+                template = (guard.ROOT / name).read_text(encoding="utf-8")
+                script = re.search(
+                    r"""/AppRun" << *'EOF'\n(.*?)^ *EOF$""",
+                    template,
+                    re.MULTILINE | re.DOTALL,
+                )
+                self.assertIsNotNone(script)
+                launcher = self.app / "AppRun"
+                launcher.write_text(
+                    textwrap.dedent(script[1]).replace(
+                        "__BINARY_NAME__", self.binary.name
+                    ),
+                    encoding="utf-8",
+                )
+                home = self.root / "home"
+                result = subprocess.check_output(
+                    ["bash", str(launcher), "--version"],
+                    env=dict(os.environ, HOME=str(home), APPIMAGE="/example.AppImage"),
+                    timeout=5,
+                )
+                self.assertEqual(result, b"EasyKiConverter 3.1.15\n")
+                self.assertFalse(home.exists())
 
     def test_local_package_entry_preserves_unowned_cache(self):
         # 真实入口必须在安装工具或生成制品前停止，不能删除用户文件。

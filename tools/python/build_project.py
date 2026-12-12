@@ -664,7 +664,7 @@ class BuildManager:
         # 3. Ninja (可选)
         ninja_path = shutil.which("ninja")
         if ninja_path:
-            self.logger.info(f"  ✓ Ninja: 已安装")
+            self.logger.info("  ✓ Ninja: 已安装")
         else:
             self.logger.warning("  ⚠ Ninja: 未找到 (可选，使用 Makefiles)")
 
@@ -850,7 +850,12 @@ class BuildManager:
             self.logger.info(f"  关联 Qt6: {qt.config_dir}")
 
         if self.package_version:
-            cmake_cmd.extend([f"-DVERSION_FROM_CI={self.package_version}", "-DCMAKE_INSTALL_PREFIX=/usr"])
+            cmake_cmd.extend(
+                [
+                    f"-DVERSION_FROM_CI={self.package_version}",
+                    "-DCMAKE_INSTALL_PREFIX=/usr",
+                ]
+            )
 
         for opt, val in self.cmake_options.items():
             cmake_cmd.append(f"-D{opt}={'ON' if val else 'OFF'}")
@@ -1086,7 +1091,9 @@ def main():
     )
     parser.add_argument("-v", "--verbose", action="store_true", help="显示详细输出")
 
-    parser.add_argument("--package-version", help="在独立目录构建指定完整版本的 Linux 分发包")
+    parser.add_argument(
+        "--package-version", help="在独立目录构建指定完整版本的 Linux 分发包"
+    )
     args = parser.parse_args()
     build_dir = Path(args.build_dir) if args.build_dir else None
     qt_path = args.qt_path if args.qt_path else None

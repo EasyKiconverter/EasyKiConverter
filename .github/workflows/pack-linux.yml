@@ -594,8 +594,10 @@ jobs:
               exit 0
           }
           
-          # 后台安装 desktop 文件（不阻塞启动）
-          install_desktop_file &
+          # 版本探测不注册桌面文件，避免解包目录退出时仍在后台复制图标。
+          if [ "${1:-}" != "--version" ]; then
+              install_desktop_file &
+          fi
           
           # 检查是否需要卸载
           if [ "$1" = "--uninstall" ]; then

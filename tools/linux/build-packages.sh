@@ -348,10 +348,13 @@ EOF
         # 查找所有实际的插件文件（不是符号链接）
         find "$APP_DIR/usr/qml" -name "lib*.so" -type f 2>/dev/null | while read plugin; do
             # 使用 ldd 查找依赖的 Qt 库
-            ldd "$plugin" 2>/dev/null | grep "$QT_LIB_DIR" | awk '{print $3}' | sort -u | while read lib; do
+            # Qt 不一定有待补充的依赖，空集是合法结果，ldd 失败仍由 pipefail 传递。
+            LD_LIBRARY_PATH="$QT_LIB_DIR:${LD_LIBRARY_PATH:-}" ldd "$plugin" | \
+                awk -v dir="$QT_LIB_DIR/" 'index($3,dir)==1 {print $3}' | sort -u | while read -r lib; do
                 libname=$(basename "$lib")
                 if [ ! -f "$APP_DIR/usr/lib/$libname" ]; then
-                    cp "$lib" "$APP_DIR/usr/lib/" 2>/dev/null && echo "  复制: $libname" || true
+                    cp "$lib" "$APP_DIR/usr/lib/"
+                    echo "  复制: $libname"
                 fi
             done
         done
@@ -540,8 +543,10 @@ uninstall_desktop_file() {
     exit 0
 }
 
-# 后台安装 desktop 文件（不阻塞启动）
-install_desktop_file &
+# 版本探测不注册桌面文件，避免解包目录退出时仍在后台复制图标。
+if [ "${1:-}" != "--version" ]; then
+    install_desktop_file &
+fi
 
 # 检查是否需要卸载
 if [ "$1" = "--uninstall" ]; then
@@ -577,14 +582,22 @@ build_appimage() {
     fi
     python3 "$PROJECT_ROOT/tools/python/verify_appdir.py" verify "$APP_DIR" "$VERSION" "$APPIMAGE_ARCH"
     
-    # 只收取本轮生成的文件，避免通配符捡到旧制品。
+    # 与 CI 一样直接封装已验证目录，避免二次部署改写程序和 AppRun。
     local output_dir="${PROJECT_ROOT}/build/packages"
-    local staging
+    local filename="EasyKiConverter-${VERSION}-linux-${APPIMAGE_ARCH}.AppImage"
+    local appimagetool deploy_root staging
+    deploy_root=$(dirname "$(readlink -f "$(command -v linuxdeploy)")")
+    # AppRun 可能是指向 usr/bin/linuxdeploy 的符号链接。
+    deploy_root="${deploy_root%/usr/bin}"
+    appimagetool="$deploy_root/plugins/linuxdeploy-plugin-appimage/usr/bin/appimagetool"
+    if [[ ! -x "$appimagetool" ]]; then
+        appimagetool=$(command -v appimagetool) || { print_error "找不到 appimagetool"; return 1; }
+    fi
     mkdir -p "$output_dir"
     staging=$(mktemp -d "$output_dir/appimage.XXXXXXXX")
-    (cd "$staging" && linuxdeploy --appdir "$APP_DIR" --output appimage)
-    python3 tools/python/verify_appdir.py verify "$APP_DIR" "$VERSION" "$APPIMAGE_ARCH"
-    mv "$staging"/EasyKiConverter-*.AppImage "$output_dir/EasyKiConverter-${VERSION}-linux-${APPIMAGE_ARCH}.AppImage"
+    ARCH="$APPIMAGE_ARCH" "$appimagetool" "$APP_DIR" "$staging/$filename"
+    chmod +x "$staging/$filename"
+    mv "$staging/$filename" "$output_dir/$filename"
     rmdir "$staging"
 
     # 生成校验和
@@ -614,7 +627,9 @@ build_deb() {
     mkdir -p "$output_dir"
     
     # 渲染 nfpm.yaml 中的环境变量和相对路径
-    local temp_nfpm_config="${output_dir}/nfpm_temp.yaml"
+    local staging temp_nfpm_config
+    staging=$(mktemp -d "$output_dir/deb.XXXXXXXX")
+    temp_nfpm_config="$staging/nfpm.yaml"
     python3 "$PROJECT_ROOT/tools/python/render_nfpm_config.py" \
         --template "$PROJECT_ROOT/deploy/nfpm.yaml" \
         --output "$temp_nfpm_config" \
@@ -626,8 +641,10 @@ build_deb() {
     # 运行 nfpm 构建（必须指定 --packager）
     export NFPM_ARCH
     local filename="EasyKiConverter-${VERSION}-linux-${NFPM_ARCH}.deb"
-    nfpm package --packager deb --config "$temp_nfpm_config" --target "$output_dir/$filename"
+    nfpm package --packager deb --config "$temp_nfpm_config" --target "$staging/$filename"
+    mv "$staging/$filename" "$output_dir/$filename"
     rm -f "$temp_nfpm_config"
+    rmdir "$staging"
     (cd "$output_dir" && sha256sum "$filename" > "$filename.sha256sum")
     print_info "DEB 包构建完成: $output_dir/$filename"
 }
