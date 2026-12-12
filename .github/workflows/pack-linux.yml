@@ -716,9 +716,11 @@ jobs:
       - name: Upload AppDir Artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: built-appdir-${{ matrix.dist.deb_arch }}
+          name: built-appdir-${{ matrix.dist.deb_arch }}-${{ steps.version.outputs.VERSION }}
           path: ${{ github.workspace }}/${{ env.PRODUCT }}.AppDir
-          retention-days: 1
+          retention-days: ${{ inputs.artifact_retention_days || 1 }}
+          if-no-files-found: error
+          overwrite: true
 
   # ===========================================================================
   # 阶段 2: 独立打包任务 (Package Anywhere)
@@ -765,7 +767,7 @@ jobs:
       - name: Download AppDir
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: built-appdir-${{ matrix.dist.deb_arch }}
+          name: built-appdir-${{ matrix.dist.deb_arch }}-${{ steps.version.outputs.VERSION }}
           path: ${{ env.PRODUCT }}.AppDir
 
       - name: Debug - List AppDir
@@ -799,6 +801,7 @@ jobs:
         run: |
           appimage="./EasyKiConverter-${{ steps.version.outputs.VERSION }}-linux-${{ matrix.dist.appimage_arch }}.AppImage"
           test -s "$appimage"
+          sha256sum --check --strict "$appimage.sha256sum"
           chmod +x "$appimage"
           APPIMAGE_EXTRACT_AND_RUN=1 QT_QPA_PLATFORM=offscreen timeout 30 "$appimage" --version | grep -Fx "EasyKiConverter ${{ steps.version.outputs.VERSION }}"
 
@@ -807,6 +810,7 @@ jobs:
         with:
           name: ${{ inputs.artifact_prefix }}EasyKiConverter-${{ steps.version.outputs.VERSION }}-linux-${{ matrix.dist.appimage_arch }}.AppImage
           retention-days: ${{ inputs.artifact_retention_days || 0 }}
+          if-no-files-found: error
           path: |
             EasyKiConverter-*.AppImage
             EasyKiConverter-*.AppImage.sha256sum
@@ -856,7 +860,7 @@ jobs:
       - name: Download AppDir
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: built-appdir-${{ matrix.dist.deb_arch }}
+          name: built-appdir-${{ matrix.dist.deb_arch }}-${{ steps.version.outputs.VERSION }}
           path: ${{ env.PRODUCT }}.AppDir
 
       - name: Generate DEB
@@ -929,7 +933,7 @@ jobs:
       - name: Download AppDir
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: built-appdir-${{ matrix.dist.deb_arch }}
+          name: built-appdir-${{ matrix.dist.deb_arch }}-${{ steps.version.outputs.VERSION }}
           path: ${{ env.PRODUCT }}.AppDir
 
       - name: Generate RPM
@@ -1002,7 +1006,7 @@ jobs:
       - name: Download AppDir
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: built-appdir-${{ matrix.dist.deb_arch }}
+          name: built-appdir-${{ matrix.dist.deb_arch }}-${{ steps.version.outputs.VERSION }}
           path: ${{ env.PRODUCT }}.AppDir
 
       - name: Generate Arch Package

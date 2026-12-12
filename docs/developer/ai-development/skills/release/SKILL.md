@@ -11,7 +11,7 @@ description: 按 EasyKiConverter 当前仓库规则准备并执行版本发布�
 
 ## [版本管理](../../../VERSIONING.md)
 
-以 VERSION.txt 和维护者计划选择系列。3.1.15 沿用旧分支。3.2 起功能版和维护版都从 vX.Y 系列交付，正式版可按授权进入 master。运行 manage_version.py --next feature、--next patch 或 --next rc 查看目标，先用目标版本加 --dry-run --json 预演。RC 冻结普通功能，仅从对应系列创建 Pre-release，禁止 Latest、MSIX、安装程序、原生 Linux 包、DMG 和稳定分发。Nightly 只使用两个 nightly 工作流，以分支提交生成开发版本，禁止创建发布标签。仅稳定版要求全部平台包。
+以 VERSION.txt 和维护者计划选择系列。3.1.15 沿用旧分支。3.2 起功能版和维护版都从 vX.Y 系列交付，正式版可按授权进入 master。运行 manage_version.py --next feature、--next patch 或 --next rc 查看目标，先用目标版本加 --dry-run --json 预演。RC 冻结普通功能，仅从对应系列创建 Pre-release，禁止 Latest、MSIX、安装程序、原生 Linux 包、DMG 和稳定分发。Nightly 通过 Actions 提供 Linux AppImage、Windows 便携 ZIP 和 macOS DMG。两个入口共用 `nightly-version.yml`，由首次运行固定版本分支提交，重跑恢复原 SHA。正式发布标签和原生安装包遵循各自的发布门禁。
 
 审批阶段由 easyki-publish-latest 串行化，复核完整制品摘要，旧维护版本不得取代较新稳定版。审批前核实其他待发布队列，确认没有 pending 被替换。历史标签若不含这些门禁，停止并报告，不改标签。稳定版公开后，在目标提交的干净检出中运行 manage_version.py --distribution build/distribution --archive "$ARCHIVE" --sha "$SHA" --json，核对 Git 归档、AppStream、Flathub 应用源片段和 AUR 文件。必须先用 git remote -v 确认真实外部仓库，不能仅凭目录名推断。
 

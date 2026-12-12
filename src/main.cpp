@@ -65,6 +65,19 @@
 
 namespace {
 
+/**
+ * @brief 在首次访问配置、缓存和日志路径前设置应用标识。
+ * @param app 命令行或图形应用实例。
+ */
+void setApplicationIdentity(QCoreApplication& app) {
+    const QString version = QString::fromLatin1(EasyKiConverter::APP_VERSION);  ///< 包含构建元数据的版本。
+    const bool isNightly = version.section('+', 0, 0).contains(QStringLiteral("-dev."));  ///< 是否为夜间版。
+    app.setApplicationName(isNightly ? QStringLiteral("EasyKiConverter Nightly") : QStringLiteral("EasyKiConverter"));
+    app.setApplicationVersion(version);
+    app.setOrganizationName(QStringLiteral("EasyKiConverter"));
+    app.setOrganizationDomain(QStringLiteral("easykiconverter.com"));
+}
+
 QSharedPointer<EasyKiConverter::ErrorLogAppender> g_errorLogAppender;  ///< 默认错误日志输出器。
 bool g_errorLogFailureReported = false;  ///< 是否已经报告默认错误日志失败。
 
@@ -582,10 +595,7 @@ int main(int argc, char* argv[]) {
     if (cliModeRequested) {
         // 纯 CLI 模式：使用 QCoreApplication
         QCoreApplication app(argc, argv);
-        app.setApplicationName("EasyKiConverter");
-        app.setApplicationVersion(EasyKiConverter::APP_VERSION);
-        app.setOrganizationName("EasyKiConverter");
-        app.setOrganizationDomain("easykiconverter.com");
+        setApplicationIdentity(app);
 
         if (!parsed) {
             if (rawJson) {
@@ -958,10 +968,7 @@ int main(int argc, char* argv[]) {
     });
 
     // 设置应用程序信息
-    app.setApplicationName("EasyKiConverter");
-    app.setApplicationVersion(EasyKiConverter::APP_VERSION);
-    app.setOrganizationName("EasyKiConverter");
-    app.setOrganizationDomain("easykiconverter.com");
+    setApplicationIdentity(app);
 
     // 注意：所有 CLI 模式处理（--help, --version, --completion, --complete, convert 子命令）
     // 已在 QCoreApplication 阶段处理完毕。如果到达此处，说明是纯 GUI 启动。

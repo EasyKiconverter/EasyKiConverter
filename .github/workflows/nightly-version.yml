@@ -1,0 +1,82 @@
+name: Resolve Nightly Source
+
+on:
+  workflow_call:
+    outputs:
+      version:
+        value: ${{ jobs.resolve.outputs.version }}
+      sha:
+        value: ${{ jobs.resolve.outputs.sha }}
+
+permissions:
+  actions: read
+  contents: read
+
+env:
+  NIGHTLY_SOURCE_REF: refs/heads/v3.1.15
+
+jobs:
+  resolve:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.id.outputs.version }}
+      sha: ${{ steps.source.outputs.sha }}
+    steps:
+      - name: Restore the original source on rerun
+        if: github.run_attempt != 1
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: nightly-source
+          path: ${{ runner.temp }}/nightly-source
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
+
+      - name: Select the source ref
+        id: ref
+        run: |
+          ref="$NIGHTLY_SOURCE_REF"
+          if [[ "$GITHUB_RUN_ATTEMPT" != 1 ]]; then
+            ref="$(cat "$RUNNER_TEMP/nightly-source/sha")"
+            if [[ ! "$ref" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "Invalid saved nightly source SHA" >&2
+              exit 1
+            fi
+          fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ steps.ref.outputs.ref }}
+          persist-credentials: false
+
+      - name: Record the checked-out commit
+        id: source
+        env:
+          SOURCE_REF: ${{ steps.ref.outputs.ref }}
+        run: |
+          sha="$(git rev-parse HEAD)"
+          if [[ "$GITHUB_RUN_ATTEMPT" == 1 ]]; then
+            mkdir -p "$RUNNER_TEMP/nightly-source"
+            printf '%s\n' "$sha" > "$RUNNER_TEMP/nightly-source/sha"
+          elif [[ "$sha" != "$SOURCE_REF" ]]; then
+            echo "Checkout did not match the original nightly source SHA" >&2
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Save the original source for reruns
+        if: github.run_attempt == 1
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: nightly-source
+          path: ${{ runner.temp }}/nightly-source/sha
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Resolve the nightly version
+        id: id
+        env:
+          NIGHTLY_TARGET_SHA: ${{ steps.source.outputs.sha }}
+        run: |
+          python3 tools/python/release_policy.py nightly
+          echo "### Nightly source: ${NIGHTLY_SOURCE_REF#refs/heads/} @ $NIGHTLY_TARGET_SHA" >> "$GITHUB_STEP_SUMMARY"

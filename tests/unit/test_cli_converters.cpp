@@ -1052,12 +1052,20 @@ private slots:
                 QVERIFY(process.waitForFinished(30000));
                 const QByteArray standardOutput = process.readAllStandardOutput();  ///< 导出进程的机器可读结果。
                 const QByteArray standardError = process.readAllStandardError();  ///< 导出进程的诊断输出。
+                if (process.exitCode() != 0) {
+                    // QtTest 会截断长断言消息，单独保留末尾的提交失败与回滚日志。
+                    const QList<QByteArray> errorLines = standardError.split('\n');  ///< 子进程的诊断行。
+                    for (const QByteArray& line : errorLines) {  // 当前待筛选的子进程诊断。
+                        if (line.contains("[WARN]") || line.contains("[ERROR]"))
+                            qWarning().noquote() << QString::fromUtf8(line.trimmed());
+                    }
+                }
                 const QString diagnostic =
                     QStringLiteral("exit=%1 level=%2 sync=%3 stdout=%4 stderr=%5")
                         .arg(process.exitCode())
                         .arg(level)
                         .arg(sync)
-                        .arg(QString::fromUtf8(standardOutput), QString::fromUtf8(standardError));
+                        .arg(QString::fromUtf8(standardOutput), QString::fromUtf8(standardError.right(1800)));
                 ///< 首轮失败时保留日志选项和实际错误原因。
                 QVERIFY2(process.exitCode() == 0, qPrintable(diagnostic));
                 QJsonParseError parseError;  ///< 标准输出的 JSON 解析状态。

@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
   packages: read
 
@@ -15,13 +16,7 @@ concurrency:
 
 jobs:
   version:
-    runs-on: ubuntu-24.04
-    outputs:
-      version: ${{ steps.id.outputs.version }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - id: id
-        run: python3 tools/python/release_policy.py nightly
+    uses: ./.github/workflows/nightly-version.yml
 
   package-linux:
     name: Package Linux
@@ -30,8 +25,8 @@ jobs:
     with:
       nightly_version: ${{ needs.version.outputs.version }}
       tag_name: ''
-      target_sha: ${{ github.sha }}
-      artifact_prefix: nightly-${{ github.sha }}-
+      target_sha: ${{ needs.version.outputs.sha }}
+      artifact_prefix: nightly-${{ needs.version.outputs.sha }}-
       artifact_retention_days: 7
 
   package-windows:
@@ -41,6 +36,17 @@ jobs:
     with:
       nightly_version: ${{ needs.version.outputs.version }}
       tag_name: ''
-      target_sha: ${{ github.sha }}
-      artifact_prefix: nightly-${{ github.sha }}-
+      target_sha: ${{ needs.version.outputs.sha }}
+      artifact_prefix: nightly-${{ needs.version.outputs.sha }}-
+      artifact_retention_days: 7
+
+  package-macos:
+    name: Package macOS
+    needs: version
+    uses: ./.github/workflows/pack-macos.yml
+    with:
+      nightly_version: ${{ needs.version.outputs.version }}
+      tag_name: ''
+      target_sha: ${{ needs.version.outputs.sha }}
+      artifact_prefix: nightly-${{ needs.version.outputs.sha }}-
       artifact_retention_days: 7
