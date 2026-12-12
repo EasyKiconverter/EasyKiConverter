@@ -1924,6 +1924,14 @@ void TestLogging::testOverlappingRedaction_data() {
     QTest::addColumn<QString>("expected");
     QTest::newRow("empty-token") << QStringLiteral("https://host/login?token= HTTP 401 C123")
                                  << QStringLiteral("[地址已省略] HTTP 401 C123");
+    // 网络请求失败时使用 HTTP %1: %2 拼接状态码和错误描述。
+    QTest::newRow("empty-token-network-error") << QStringLiteral("/login?token= HTTP 401: Unauthorized C123")
+                                               << QStringLiteral("[地址已省略] HTTP 401: Unauthorized C123");
+    QTest::newRow("empty-token-comma") << QStringLiteral("/login?token= HTTP 401, C123")
+                                       << QStringLiteral("[地址已省略] HTTP 401, C123");
+    QTest::newRow("empty-session-status-secret")
+        << QStringLiteral("GET /login?session= HTTP 403: C123 password= two words")
+        << QStringLiteral("[HTTP 请求已省略] HTTP 403: C123 password=[凭据已省略]");
     QTest::newRow("empty-session") << QStringLiteral("/login?session= HTTP 403 C123")
                                    << QStringLiteral("[地址已省略] HTTP 403 C123");
     QTest::newRow("empty-request") << QStringLiteral("GET /login?token= HTTP 403 C123")
