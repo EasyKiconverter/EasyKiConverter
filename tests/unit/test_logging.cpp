@@ -2100,7 +2100,9 @@ void TestLogging::testServiceInitFatalSyncFile() {
     const auto explicitLog = temp.filePath("explicit.log");  ///< 模拟独立 --log-file。
     const auto release = temp.filePath("release");  ///< 失败后解除阻塞。
     const auto notify = temp.filePath("blocked");  ///< 证明显式文件确实进入写入钩子。
+    const auto elapsedPath = temp.filePath("elapsed");  ///< 子进程记录的致命日志调用耗时。
     auto environment = QProcessEnvironment::systemEnvironment();  ///< 子进程环境。
+    environment.insert("EASYKI_TEST_FATAL_ELAPSED", elapsedPath);
     if (blocked) {
         environment.insert("LD_PRELOAD", QString::fromUtf8(EASYKI_TEST_LOG_INTERCEPT));
         environment.insert("EASYKI_TEST_BLOCK_LOG", explicitLog);
@@ -2112,8 +2114,6 @@ void TestLogging::testServiceInitFatalSyncFile() {
     QProcess process;  ///< 模拟记录启动致命错误后立即终止。
     const auto cleanup = qScopeGuard([&] { (void)QFile(release).open(QIODevice::WriteOnly); });  ///< 清理故障注入。
     process.setProcessEnvironment(environment);
-    QElapsedTimer timer;  ///< 跟踪端到端耗时，允许 500 毫秒用于启动和测试调度。
-    timer.start();
     process.start(QCoreApplication::applicationFilePath(), {"--service-fatal-probe", defaultLog, explicitLog});
     if (blocked) {
         QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(notify), 2000);
@@ -2121,14 +2121,19 @@ void TestLogging::testServiceInitFatalSyncFile() {
         QVERIFY(alreadyWritten.open(QIODevice::ReadOnly));
         QVERIFY(QString::fromUtf8(alreadyWritten.readAll()).contains("原因=元件服务初始化失败"));
     }
-    const bool exited = process.waitForFinished(
-        static_cast<int>(qMax<qint64>(0, 3000 - timer.elapsed())));  ///< 保持阻塞直到进程退出或等待超时。
+    const bool exited = process.waitForFinished(6000);  ///< 保持写入阻塞，给系统处理异常终止预留时间。
     if (!exited) {
         process.kill();
         process.waitForFinished(1000);
     }
     QVERIFY(exited);
     QCOMPARE(process.exitStatus(), QProcess::CrashExit);
+    QFile elapsedFile(elapsedPath);  ///< 读取调用耗时，排除子进程启动和系统处理 abort 的时间。
+    QVERIFY(elapsedFile.open(QIODevice::ReadOnly));
+    const auto elapsed = elapsedFile.readAll().trimmed();  ///< Logger 返回时采样的毫秒数。
+    bool valid = false;  ///< 耗时文件必须包含有效整数。
+    const auto milliseconds = elapsed.toLongLong(&valid);  ///< 给调度波动预留半秒，仍能检测额外的一秒等待。
+    QVERIFY2(valid && milliseconds >= 0 && milliseconds < 3000, elapsed.constData());
     QFile error(defaultLog);  ///< 默认文件必须在退出前写好。
     QVERIFY(error.open(QIODevice::ReadOnly));
     const auto summary = QString::fromUtf8(error.readAll());  ///< 已持久化的受控摘要。
@@ -2948,7 +2953,17 @@ int main(int argc, char** argv) {
         if (args.at(1) == QStringLiteral("--service-fatal-probe")) {
             if (qEnvironmentVariableIsSet("EASYKI_TEST_FATAL_SYNC"))
                 Logger::instance()->addAppender(QSharedPointer<ConsoleAppender>::create(false, false, true));
+            const QString elapsedPath = qEnvironmentVariable("EASYKI_TEST_FATAL_ELAPSED");  ///< 可选的耗时记录。
+            QElapsedTimer elapsed;  ///< 仅测量日志分发、写入和辅助进程回收。
+            elapsed.start();
             Logger::instance()->logError(LogModule::Core, ErrorDiagnostic::Event::ServiceInit, "sensitive-value");
+            const auto milliseconds = elapsed.elapsed();  ///< 在系统处理异常退出之前采样。
+            if (!elapsedPath.isEmpty()) {
+                QFile elapsedFile(elapsedPath);  ///< 在终止前持久化测量结果。
+                if (!elapsedFile.open(QIODevice::WriteOnly) ||
+                    elapsedFile.write(QByteArray::number(milliseconds)) < 0 || !elapsedFile.flush())
+                    return 1;
+            }
             std::abort();
         }
         QtLogAdapter::install();
