@@ -462,6 +462,17 @@ add_test(NAME test_export_target_model COMMAND test_export_target_model)
 
 # 日志系统测试
 add_executable(test_logging test_logging.cpp)
+if(TARGET easyki_log_worker)
+    add_dependencies(test_logging easyki_log_worker)
+    target_compile_definitions(test_logging PRIVATE EASYKI_LOG_WORKER_EXECUTABLE="$<TARGET_FILE:easyki_log_worker>")
+endif()
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_library(test_log_write_intercept SHARED log_write_intercept.cpp)
+    target_link_libraries(test_log_write_intercept PRIVATE ${CMAKE_DL_LIBS})
+    target_compile_definitions(test_logging PRIVATE
+        EASYKI_TEST_LOG_INTERCEPT="$<TARGET_FILE:test_log_write_intercept>")
+    add_dependencies(test_logging test_log_write_intercept)
+endif()
 target_link_libraries(test_logging PRIVATE
     Qt6::Test
     EasyKiConverterLogging
@@ -555,9 +566,10 @@ add_dependencies(test_cli_converters appEasyKiconverter_Cpp_Version)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_library(test_cli_loopback_intercept SHARED ../common/CliLoopbackIntercept.cpp)
     target_link_libraries(test_cli_loopback_intercept PRIVATE ${CMAKE_DL_LIBS})
-    add_dependencies(test_cli_converters test_cli_loopback_intercept)
+    add_dependencies(test_cli_converters test_cli_loopback_intercept test_log_write_intercept)
     target_compile_definitions(test_cli_converters PRIVATE
-        EASYKI_CLI_LOOPBACK_INTERCEPT="$<TARGET_FILE:test_cli_loopback_intercept>")
+        EASYKI_CLI_LOOPBACK_INTERCEPT="$<TARGET_FILE:test_cli_loopback_intercept>"
+        EASYKI_TEST_LOG_INTERCEPT="$<TARGET_FILE:test_log_write_intercept>")
 endif()
 target_compile_definitions(test_cli_converters PRIVATE
     EASYKI_CLI_EXECUTABLE="$<TARGET_FILE:appEasyKiconverter_Cpp_Version>"

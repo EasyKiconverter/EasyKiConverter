@@ -12,6 +12,8 @@
 #include <QThread>
 #include <QWaitCondition>
 
+#include <atomic>
+
 namespace EasyKiConverter {
 
 /**
@@ -33,8 +35,9 @@ public:
      * @brief 构造函数
      * @param useColors 是否启用彩色输出
      * @param async 是否启用异步输出（默认 true，更好的性能）
+     * @param stderrOnly 是否将所有级别写入标准错误流。
      */
-    explicit ConsoleAppender(bool useColors = true, bool async = true);
+    explicit ConsoleAppender(bool useColors = true, bool async = true, bool stderrOnly = false);
 
     /**
      * @brief 析构函数
@@ -54,9 +57,23 @@ public:
     void flush() override;
 
     /**
+     * @brief 等待写线程完成此前消息和输出流刷新。
+     * @param timeoutMs 最大等待时间（毫秒）。
+     * @return 刷新成功时返回 true；超时或写入失败时返回 false。
+     */
+    bool flushWithTimeout(int timeoutMs) override;
+
+    /**
      * @brief 关闭输出器
      */
     void close() override;
+
+    /**
+     * @brief 停止接收日志并等待写线程协作退出。
+     * @param timeoutMs 最长等待时间（毫秒）。
+     * @return 成功退出且没有写入错误时返回 true。
+     */
+    bool closeWithTimeout(int timeoutMs) override;
 
     /**
      * @brief 启用/禁用彩色输出
@@ -92,22 +109,39 @@ public:
      * @param size 数据大小。
      */
     void setMaxQueueSize(int size) {
+        QMutexLocker locker(&m_queueMutex);  ///< 保护队列大小配置。
         m_maxQueueSize = size;
     }
 
 private:
-    bool m_useColors;  ///< 是否为终端输出添加 ANSI 颜色。
-    bool m_async;  ///< 是否使用异步写入线程。
-    QMutex m_mutex;  ///< 保护同步控制台写入的互斥量。
+    struct FlushMarker {
+        bool done = false;  ///< 写线程是否已确认刷新。
+        bool success = false;  ///< 刷新前的写入及刷新是否成功。
+    };
 
+    struct QueueEntry {
+        QByteArray data;  ///< UTF-8 编码的日志正文。
+        bool isError = false;  ///< 是否写入标准错误流。
+        QSharedPointer<FlushMarker> flush;  ///< 非空时为队列中的刷新屏障。
+    };
+
+    bool m_useColors;  ///< 是否允许为终端输出添加 ANSI 颜色。
+    bool m_async;  ///< 是否使用异步写入线程。
+    bool m_stderrOnly;  ///< 是否将所有日志写入标准错误流。
+    QMutex m_mutex;  ///< 保护同步控制台写入的互斥量。
+    QMutex m_closeMutex;  ///< 串行化关闭操作及线程对象生命周期。
     // 异步写入相关
     QThread* m_writerThread = nullptr;  ///< 异步日志写入线程。
     QMutex m_queueMutex;  ///< 保护异步写入队列的互斥量。
-    QQueue<QByteArray> m_writeQueue;  ///< 待写入的带流标记日志队列。
+    QQueue<QueueEntry> m_writeQueue;  ///< 待写入的日志正文与目标流队列。
     QWaitCondition m_queueCondition;  ///< 唤醒异步写入线程的条件变量。
+    QWaitCondition m_flushCondition;  ///< 等待写线程确认刷新的条件变量。
+    int m_pendingMessages = 0;  ///< 当前队列中普通消息的数量。
+    bool m_accepting = true;  ///< 是否仍接受新的异步消息。
+    bool m_writeFailed = false;  ///< 写线程是否检测到输出错误。
     QAtomicInt m_running;  ///< 异步写入线程运行状态。
-    QAtomicInt m_flushRequested;  ///< 异步刷新请求标志。
     QAtomicInt m_queueOverflow;  ///< 队列溢出标志。
+    std::atomic_bool m_abortWrite{false};  ///< 析构时请求取消受阻的子进程通信。
     int m_maxQueueSize = 1000;  // 最大队列大小
 
     // ANSI 颜色代码
@@ -125,8 +159,9 @@ private:
 
     /**
      * @brief 检测终端是否支持颜色
+     * @param isError 是否检查标准错误流。
      */
-    static bool supportsColors();
+    static bool supportsColors(bool isError);
 
     /**
      * @brief 获取带颜色的字符串
@@ -145,7 +180,13 @@ private:
      * @param data 数据缓冲区。
      * @param isError 是否为错误输出。
      */
-    void writeDirect(const QByteArray& data, bool isError);
+    bool writeDirect(const QByteArray& data, bool isError);
+
+    /**
+     * @brief 刷新本输出器使用的标准流。
+     * @return 两个目标均刷新成功时返回 true。
+     */
+    bool flushStreams();
 };
 
 }  // namespace EasyKiConverter

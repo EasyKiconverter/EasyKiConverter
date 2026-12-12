@@ -208,6 +208,15 @@ easykiconverter convert bom -i bom.xlsx -o ./output --3d-model --json > result.j
 
 Preflight reads local inputs and checks known output paths without downloading or creating output directories, caches, or configuration. Checks requiring upstream data are marked `not_checked`. For actual exports, JSON mode writes one object to stdout and sends logs and progress to stderr. The object includes `schema_version`, overall status, counts, and per-component output statuses, paths, diagnostics, `reason_code`, and `retryable`. For directory-based footprints, the path identifies the library directory, not necessarily an individual footprint file.
 
+For actual exports, `--log-level` filters project and Qt logs, and `--log-file` also writes logs to the specified file.
+In JSON mode, human-readable status and progress use the same appenders without level filtering; `--quiet` suppresses them.
+`--sync-logging` uses synchronous console and file output. If an explicit log file cannot be opened, JSON returns
+`reason_code: log_file_error` with exit code 4; human-readable CLI reports the error on stderr and exits 1. A log flush
+or close failure returns `log_write_error` and exit code 4 in JSON mode, preserving the original result in `export_result`;
+cancellation and timeout still return 130 and 124. Capability queries reject logging options.
+on Unix, a named pipe cannot be used as a log file.
+`--dry-run` does not create log files even when logging options are supplied.
+
 Use `--component` for a single component and `--input` for BOM or list mode. Mixing these input options is rejected so an input cannot be silently ignored.
 
 Batch lists can be read as UTF-8 from standard input with `-i -`, one ID per non-empty line. `input_diagnostics` reports received, accepted, invalid, and duplicate counts, including line numbers for invalid list entries. `--strict-input` rejects invalid IDs before export. BOM counts use candidate cells; invalid values are recognized only when the first row identifies an LCSC or “立创编号” column. `counts_complete: false` means not all invalid entries can be identified.

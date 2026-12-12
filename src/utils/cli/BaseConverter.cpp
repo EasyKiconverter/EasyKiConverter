@@ -6,6 +6,7 @@
 #include "CliPrinter.h"
 #include "core/network/INetworkClient.h"
 #include "services/export/ParallelExportService.h"
+#include "utils/logging/Logger.h"
 
 #include <QFile>
 #include <QJsonArray>
@@ -50,7 +51,7 @@ BaseConverter::BaseConverter(CliContext* context, QObject* parent)
 void BaseConverter::printMessage(const QString& message) const {
     if (context()->parser().jsonOutput()) {
         if (!context()->parser().isQuietMode())
-            QTextStream(stderr) << message << Qt::endl;
+            Logger::instance()->writeProgress(message);
         return;
     }
     if (m_printer) {
@@ -65,7 +66,7 @@ void BaseConverter::printMessage(const QString& message) const {
 void BaseConverter::printProgressBar(int progress) const {
     if (context()->parser().jsonOutput()) {
         if (!context()->parser().isQuietMode())
-            QTextStream(stderr) << "Progress: " << progress << "%" << Qt::endl;
+            Logger::instance()->writeProgress(QStringLiteral("Progress: %1%").arg(progress));
         return;
     }
     if (m_printer) {

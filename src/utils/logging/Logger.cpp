@@ -3,6 +3,7 @@
 #include "PatternFormatter.h"
 
 #include <QDateTime>
+#include <QDeadlineTimer>
 #include <QMutexLocker>
 #include <QReadLocker>
 #include <QThread>
@@ -100,8 +101,12 @@ void Logger::removeAppender(QSharedPointer<IAppender> appender) {
  * @brief 移除全部日志输出器。
  */
 void Logger::clearAppenders() {
-    QMutexLocker locker(&m_appendersMutex);  ///< 保护输出器列表的互斥锁。
-    m_appenders.clear();
+    QList<QSharedPointer<IAppender>> removed;  ///< 在释放锁后销毁的输出器。
+    {
+        QMutexLocker locker(&m_appendersMutex);  ///< 保护输出器列表的互斥锁。
+        removed.swap(m_appenders);
+    }
+    removed.clear();
 }
 
 /**
@@ -157,8 +162,9 @@ void Logger::log(LogLevel level,
     emit logRecord(record);
 
     // 分发到各 Appender
-    QMutexLocker locker(&m_appendersMutex);  ///< 保护输出器列表的互斥锁。
-    for (auto& appender : m_appenders) {
+    const auto sinks = appenders();  ///< 持有引用的输出器快照，避免 I/O 阻塞列表锁。
+    // appender：当前接收日志的输出器。
+    for (const auto& appender : sinks) {
         QString formatted;  ///< 当前输出器使用的格式化文本。
         if (appender->formatter()) {
             formatted = appender->formatter()->format(record);
@@ -167,6 +173,21 @@ void Logger::log(LogLevel level,
         }
         appender->append(record, formatted);
     }
+}
+
+/**
+ * @brief 将 CLI 人读进度按输出器配置发送。
+ * @param message 已格式化的进度或状态文本。
+ */
+void Logger::writeProgress(const QString& message) {
+    LogRecord record;  ///< 供输出器选择输出流的进度记录。
+    record.level = LogLevel::Info;
+    record.module = LogModule::Core;
+    record.message = message;
+    const auto sinks = appenders();  ///< 保持输出器生命周期的快照。
+    // sink：当前接收进度的输出器。
+    for (const auto& sink : sinks)
+        sink->append(record, message);
 }
 
 /**
@@ -211,20 +232,62 @@ bool Logger::shouldLog(LogLevel level, LogModule module) const {
  * @brief 刷新全部日志输出器。
  */
 void Logger::flush() {
-    QMutexLocker locker(&m_appendersMutex);  ///< 保护输出器列表的互斥锁。
-    for (auto& appender : m_appenders) {
+    const auto sinks = appenders();  ///< 保持输出器生命周期并避免占用列表锁。
+    // appender：当前需要刷新的输出器。
+    for (const auto& appender : sinks) {
         appender->flush();
     }
+}
+
+/**
+ * @brief 依次刷新输出器并共享统一截止时间。
+ * @param timeoutMs 总等待时限（毫秒）。
+ * @return 所有输出器成功刷新时返回 true。
+ */
+bool Logger::flushWithTimeout(int timeoutMs) {
+    if (timeoutMs < 0)
+        return false;
+    const QDeadlineTimer deadline(timeoutMs);  ///< 所有输出器共享的截止时间。
+    const auto sinks = appenders();  ///< 保持生命周期的输出器快照。
+    bool success = true;  ///< 累计刷新结果。
+    // sink：当前需要限时刷新的输出器。
+    for (const auto& sink : sinks) {
+        const int remaining = static_cast<int>(qMax<qint64>(0, deadline.remainingTime()));  ///< 剩余等待时间。
+        if (!sink->flushWithTimeout(remaining))
+            success = false;
+    }
+    return success;
 }
 
 /**
  * @brief 关闭全部日志输出器。
  */
 void Logger::close() {
-    QMutexLocker locker(&m_appendersMutex);  ///< 保护输出器列表的互斥锁。
-    for (auto& appender : m_appenders) {
+    const auto sinks = appenders();  ///< 保持输出器生命周期并避免占用列表锁。
+    // appender：当前需要关闭的输出器。
+    for (const auto& appender : sinks) {
         appender->close();
     }
+}
+
+/**
+ * @brief 在共享截止时间内协作关闭全部输出器。
+ * @param timeoutMs 总等待时间（毫秒）。
+ * @return 所有输出器成功关闭时返回 true。
+ */
+bool Logger::closeWithTimeout(int timeoutMs) {
+    if (timeoutMs < 0)
+        return false;
+    const QDeadlineTimer deadline(timeoutMs);  ///< 所有输出器共享的截止时间。
+    const auto sinks = appenders();  ///< 保持生命周期的输出器快照。
+    bool success = true;  ///< 累计关闭结果。
+    // sink：当前需要限时关闭的输出器。
+    for (const auto& sink : sinks) {
+        const int remaining = static_cast<int>(qMax<qint64>(0, deadline.remainingTime()));  ///< 剩余等待时间。
+        if (!sink->closeWithTimeout(remaining))
+            success = false;
+    }
+    return success;
 }
 
 /**

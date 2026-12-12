@@ -1,10 +1,31 @@
+#include "utils/logging/FileLogProcess.h"
+#include "utils/logging/FileLogWorker.h"
 #include "utils/logging/Log.h"
 
+#include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QProcess>
+#include <QScopeGuard>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QTemporaryFile>
 #include <QTest>
 #include <QTextStream>
+
+#ifdef Q_OS_UNIX
+#    include <fcntl.h>
+#    include <signal.h>
+#    include <stdlib.h>
+#    include <sys/stat.h>
+#    include <unistd.h>
+#endif
+#ifdef Q_OS_WIN
+#    include <windows.h>
+#endif
 
 using namespace EasyKiConverter;
 
@@ -36,11 +57,43 @@ private slots:
     // ConsoleAppender 测试
     void testConsoleAppenderCreation();
     void testConsoleAppenderColors();
+    void testConsoleAppenderOutput();
+    void testConsoleWorkerForwarding();
+    void testStandaloneConsoleWorker();
+#ifdef Q_OS_WIN
+    void testWindowsConsoleWorker();
+#endif
+    void testConsoleColorsFollowDestination();
+    void testConsoleFlushWaitsForInflightWrite();
+    void testConsoleDestructorStopsBlockedPipe();
+    void testConsoleDestructorWhenKillFails();
+    void testConsoleDestructorStopsBlockedFile();
+    void testConsoleReportsBrokenPipe();
 
     // FileAppender 测试
     void testFileAppenderCreation();
+    void testFileInitializationFailureClose();
     void testFileAppenderWrite();
     void testFileAppenderRollOver();
+    void testFileRapidRollOverPreservesRecords();
+    void testFileRapidRollOverRetainsNewest();
+    void testFileRollOverIgnoresTrailingNewline();
+    void testFileRollOverLegacySequenceOrder();
+    void testFileSingleFileRollOver();
+    void testFileWriteFailurePreservesPath();
+    void testFileRolloverRenameFailurePreservesContents();
+    void testFileRolloverCleanupFailure();
+    void testFileAsyncFlushAndClose();
+    void testFileLogWorkerProtocol();
+    void testFileLogWorkerBlockedWrite();
+    void testLogWorkersExitWithParent();
+    void testFileLogProcessController();
+    void testFileCloseWaitsForFinalFlush();
+    void testFileDestructorStopsBlockedWrite();
+    void testFileDestructorWhenKillFails();
+    void testFileWorkerReapedAfterRecovery();
+    void testTransferredWorkerReapedAfterRecovery();
+    void testFileAsyncFlushReportsWriteFailure();
 
     // Logger 测试
     void testLoggerSingleton();
@@ -49,6 +102,8 @@ private slots:
     void testLoggerShouldLog();
     void testLoggerLogRecord();
     void testLoggerAppenderManagement();
+    void testLoggerProgressIgnoresLevel();
+    void testCustomAppenderWithoutTimedMethods();
 
     // 日志宏测试
     void testLogMacros();
@@ -292,6 +347,784 @@ void TestLogging::testConsoleAppenderColors() {
     appender.flush();
 }
 
+/**
+ * @brief 对比独立进程中同步与异步日志的正文及输出流。
+ */
+void TestLogging::testConsoleAppenderOutput() {
+    // mode：本轮验证的同步或异步输出模式。
+    for (const QString& mode : {QStringLiteral("sync"), QStringLiteral("async")}) {
+        QProcess process;  ///< 隔离 stdout 和 stderr 的日志测试进程。
+        process.start(QCoreApplication::applicationFilePath(), {QStringLiteral("--console-probe"), mode});
+        QVERIFY(process.waitForFinished(10000));
+        QCOMPARE(process.exitCode(), 0);
+        QByteArray output = process.readAllStandardOutput();  ///< 标准输出捕获的日志。
+        QByteArray error = process.readAllStandardError();  ///< 标准错误捕获的日志。
+        output.replace("\r\n", "\n");
+        error.replace("\r\n", "\n");
+        QCOMPARE(output, QStringLiteral("普通日志 HELLO\n").toUtf8());
+        QCOMPARE(error, QStringLiteral("错误日志 ERROR\n").toUtf8());
+    }
+}
+
+/**
+ * @brief 验证两个辅助进程分别继承标准输出和标准错误，确认消息不混入日志流。
+ */
+void TestLogging::testConsoleWorkerForwarding() {
+    QProcess process;  ///< 同时启用两个控制台辅助进程的测试进程。
+    process.start(QCoreApplication::applicationFilePath(), {QStringLiteral("--console-worker-probe")});
+    QVERIFY(process.waitForFinished(10000));
+    QCOMPARE(process.exitStatus(), QProcess::NormalExit);
+    QCOMPARE(process.exitCode(), 0);
+    QByteArray output = process.readAllStandardOutput();  ///< 测试进程的标准输出。
+    QByteArray error = process.readAllStandardError();  ///< 测试进程的标准错误。
+    output.replace("\r\n", "\n");
+    error.replace("\r\n", "\n");
+    QCOMPARE(output, QStringLiteral("普通日志 HELLO\n").toUtf8());
+    QCOMPARE(error, QStringLiteral("错误日志 ERROR\n").toUtf8());
+}
+
+/**
+ * @brief 验证独立控制台辅助程序通过另一条标准流确认原始 UTF-8 输出。
+ */
+void TestLogging::testStandaloneConsoleWorker() {
+#ifdef EASYKI_LOG_WORKER_EXECUTABLE
+    // isError：分别验证标准输出和标准错误作为日志目标。
+    for (const bool isError : {false, true}) {
+        QProcess process;  ///< 被测独立控制台辅助程序。
+        process.setReadChannel(isError ? QProcess::StandardOutput : QProcess::StandardError);
+        process.start(QString::fromUtf8(EASYKI_LOG_WORKER_EXECUTABLE),
+                      {QStringLiteral("--internal-console-writer"),
+                       isError ? QStringLiteral("stderr") : QStringLiteral("stdout")});
+        QVERIFY(process.waitForStarted(5000));
+        const auto exchange = [&process](const QJsonObject& request) {  ///< 发送请求并等待确认。
+            const QByteArray line = QJsonDocument(request).toJson(QJsonDocument::Compact) + '\n';  ///< 请求字节。
+            if (process.write(line) != line.size())
+                return false;
+            while (!process.canReadLine()) {
+                if (!process.waitForReadyRead(5000))
+                    return false;
+            }
+            return QJsonDocument::fromJson(process.readLine()).object().value(QStringLiteral("ok")).toBool();
+        };
+        QVERIFY(exchange({{QStringLiteral("op"), QStringLiteral("open")}}));
+        const QByteArray output = QStringLiteral("首字节 UTF-8\n").toUtf8();  ///< 待核对的原始日志字节。
+        QVERIFY(exchange({{QStringLiteral("op"), QStringLiteral("append")},
+                          {QStringLiteral("data"), QString::fromLatin1(output.toBase64())}}));
+        QVERIFY(exchange({{QStringLiteral("op"), QStringLiteral("close")}}));
+        QVERIFY(process.waitForFinished(5000));
+        QCOMPARE(process.exitCode(), 0);
+        QByteArray actual = isError ? process.readAllStandardError() : process.readAllStandardOutput();  ///< 目标流。
+        actual.replace("\r\n", "\n");
+        QCOMPARE(actual, output);
+    }
+#else
+    QSKIP("未构建独立日志辅助程序");
+#endif
+}
+
+#ifdef Q_OS_WIN
+/**
+ * @brief 验证异步输出能写入分别指定的真实 Windows 控制台缓冲区。
+ */
+void TestLogging::testWindowsConsoleWorker() {
+    QProcess process;  ///< 在独立进程中分配和检查控制台，避免更改测试进程的标准句柄。
+    process.start(QCoreApplication::applicationFilePath(), {QStringLiteral("--windows-console-probe")});
+    QVERIFY(process.waitForFinished(15000));
+    QCOMPARE(process.exitStatus(), QProcess::NormalExit);
+    if (process.exitCode() == 77)
+        QSKIP("当前 Windows 会话无法创建控制台缓冲区");
+    QCOMPARE(process.exitCode(), 0);
+}
+#endif
+
+/**
+ * @brief 验证仅连接终端的输出流带颜色，另一重定向流保持纯文本。
+ */
+void TestLogging::testConsoleColorsFollowDestination() {
+#ifdef Q_OS_UNIX
+    // mode：本轮验证的同步或异步彩色输出模式。
+    for (const QString& mode : {QStringLiteral("color"), QStringLiteral("color-async")}) {
+        // errorTerminal：是否将标准错误连接到伪终端。
+        for (const bool errorTerminal : {false, true}) {
+            const int master = posix_openpt(O_RDWR | O_NOCTTY | O_NONBLOCK);  ///< 伪终端主设备。
+            QVERIFY(master >= 0);
+            QCOMPARE(grantpt(master), 0);
+            QCOMPARE(unlockpt(master), 0);
+            const QString slave = QString::fromLocal8Bit(ptsname(master));  ///< 子进程使用的终端设备。
+            QProcess process;  ///< 一路连接终端、另一路连接管道的测试进程。
+            QProcessEnvironment env = QProcessEnvironment::systemEnvironment();  ///< 子进程终端环境。
+            env.insert(QStringLiteral("TERM"), QStringLiteral("xterm"));
+            process.setProcessEnvironment(env);
+            if (errorTerminal)
+                process.setStandardErrorFile(slave);
+            else
+                process.setStandardOutputFile(slave);
+            process.start(QCoreApplication::applicationFilePath(), {QStringLiteral("--console-probe"), mode});
+            QVERIFY(process.waitForFinished(10000));
+            QCOMPARE(process.exitCode(), 0);
+            char buffer[4096];  ///< 从伪终端读取输出的缓冲区。
+            const ssize_t size = read(master, buffer, sizeof(buffer));  ///< 伪终端返回的字节数。
+            close(master);
+            QVERIFY(size > 0);
+            const QByteArray terminalOutput(buffer, static_cast<int>(size));  ///< 连接终端的日志内容。
+            const QByteArray redirectedOutput = errorTerminal ? process.readAllStandardOutput()
+                                                              : process.readAllStandardError();  ///< 管道中的日志内容。
+            QVERIFY(terminalOutput.contains("\033["));
+            QVERIFY(!redirectedOutput.contains("\033["));
+            QVERIFY(redirectedOutput.contains(errorTerminal ? "HELLO" : "ERROR"));
+        }
+    }
+#else
+    QSKIP("伪终端颜色隔离测试仅在 Unix 平台运行");
+#endif
+}
+
+/**
+ * @brief 验证阻塞管道中的在途写入不会被误判为已刷新，并保留溢出诊断。
+ */
+void TestLogging::testConsoleFlushWaitsForInflightWrite() {
+#ifdef Q_OS_UNIX
+    QTemporaryDir temp;  ///< 测试命名管道所在目录。
+    QVERIFY(temp.isValid());
+    const QByteArray fifo = QFile::encodeName(temp.filePath(QStringLiteral("stdout.fifo")));  ///< 管道路径。
+    QCOMPARE(mkfifo(fifo.constData(), 0600), 0);
+    const int reader = open(fifo.constData(), O_RDONLY | O_NONBLOCK);  ///< 不预先读取的管道接收端。
+    QVERIFY(reader >= 0);
+    QProcess process;  ///< 输出至受控管道的日志探针。
+    process.setReadChannel(QProcess::StandardError);
+    process.setStandardOutputFile(QFile::decodeName(fifo));
+    process.start(QCoreApplication::applicationFilePath(),
+                  {QStringLiteral("--console-probe"), QStringLiteral("blocked")});
+    QVERIFY(process.waitForStarted());
+    QVERIFY(process.waitForReadyRead(5000));
+    QCOMPARE(process.readAllStandardError(), QByteArray("TIMEOUT\n"));
+    QByteArray captured;  ///< 持续读取的控制台数据。
+    QElapsedTimer timer;  ///< 等待子进程退出的时限。
+    timer.start();
+    while (process.state() != QProcess::NotRunning && timer.elapsed() < 15000) {
+        char buffer[65536];  ///< 从管道读取数据的缓冲区。
+        const ssize_t count = read(reader, buffer, sizeof(buffer));  ///< 本次读取的字节数。
+        if (count > 0)
+            captured.append(buffer, static_cast<int>(count));
+        process.waitForFinished(1);
+    }
+    char buffer[65536];  ///< 读取进程结束后的剩余输出。
+    ssize_t count = 0;  ///< 剩余输出的字节数。
+    while ((count = read(reader, buffer, sizeof(buffer))) > 0)
+        captured.append(buffer, static_cast<int>(count));
+    close(reader);
+    QVERIFY(process.state() == QProcess::NotRunning);
+    QCOMPARE(process.exitCode(), 0);
+    QVERIFY(captured.contains("Log queue overflow"));
+    QVERIFY(captured.contains("LAST_MESSAGE"));
+    QVERIFY(!captured.contains("AFTER_CLOSE"));
+#else
+    QSKIP("受控管道测试仅在 Unix 平台运行");
+#endif
+}
+
+/**
+ * @brief 验证 Linux 管道持续不读取时，析构能够协作中止在途写入。
+ */
+void TestLogging::testConsoleDestructorStopsBlockedPipe() {
+#ifdef Q_OS_LINUX
+    QTemporaryDir temp;  ///< 测试命名管道所在目录。
+    QVERIFY(temp.isValid());
+    const QByteArray fifo = QFile::encodeName(temp.filePath(QStringLiteral("stdout.fifo")));  ///< 管道路径。
+    QCOMPARE(mkfifo(fifo.constData(), 0600), 0);
+    const int reader = open(fifo.constData(), O_RDONLY | O_NONBLOCK);  ///< 持续不读取数据的接收端。
+    QVERIFY(reader >= 0);
+    QProcess process;  ///< 析构期间输出管道始终阻塞的子进程。
+    process.setReadChannel(QProcess::StandardError);
+    process.setStandardOutputFile(QFile::decodeName(fifo));
+    process.start(QCoreApplication::applicationFilePath(),
+                  {QStringLiteral("--console-probe"), QStringLiteral("blocked-exit")});
+    QVERIFY(process.waitForStarted());
+    QVERIFY(process.waitForReadyRead(5000));
+    QCOMPARE(process.readAllStandardError(), QByteArray("TIMEOUT\n"));
+    const bool finished = process.waitForFinished(6000);  ///< 不释放管道时进程是否在时限内退出。
+    if (!finished) {
+        process.kill();
+        process.waitForFinished();
+    }
+    close(reader);
+    QVERIFY(finished);
+    QCOMPARE(process.exitCode(), 0);
+#else
+    QSKIP("非阻塞管道析构测试当前仅支持 Linux");
+#endif
+}
+
+/**
+ * @brief 终止受阻控制台子进程失败时，输出器析构不能无限等待。
+ */
+void TestLogging::testConsoleDestructorWhenKillFails() {
+#ifdef Q_OS_LINUX
+    QTemporaryDir temp;  ///< 隔离受控的标准输出管道。
+    QVERIFY(temp.isValid());
+    const QByteArray fifo = QFile::encodeName(temp.filePath(QStringLiteral("stdout.fifo")));  ///< 管道路径。
+    QCOMPARE(mkfifo(fifo.constData(), 0600), 0);
+    const int reader = open(fifo.constData(), O_RDONLY | O_NONBLOCK);  ///< 始终不读取的管道接收端。
+    QVERIFY(reader >= 0);
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();  ///< 控制终止失败的环境。
+    environment.insert(QStringLiteral("LD_PRELOAD"), QString::fromUtf8(EASYKI_TEST_LOG_INTERCEPT));
+    environment.insert(QStringLiteral("EASYKI_TEST_DENY_KILL"), QStringLiteral("1"));
+    QProcess process;  ///< 标准输出受阻并且不能终止辅助进程的测试进程。
+    process.setProcessEnvironment(environment);
+    process.setStandardOutputFile(QFile::decodeName(fifo));
+    process.start(QCoreApplication::applicationFilePath(),
+                  {QStringLiteral("--console-probe"), QStringLiteral("blocked-exit")});
+    QVERIFY(process.waitForStarted());
+    const bool finished = process.waitForFinished(8000);  ///< 终止失败时是否仍能有界退出。
+    if (!finished) {
+        process.kill();
+        process.waitForFinished();
+    }
+    close(reader);
+    QVERIFY(finished);
+    QCOMPARE(process.exitStatus(), QProcess::NormalExit);
+    QCOMPARE(process.exitCode(), 0);
+    QVERIFY(process.readAllStandardError().contains("TIMEOUT\n"));
+#else
+    QSKIP("受控终止失败测试当前仅支持 Linux");
+#endif
+}
+
+/**
+ * @brief 控制台重定向到持续阻塞的普通文件时，析构能够回收辅助进程并退出。
+ */
+void TestLogging::testConsoleDestructorStopsBlockedFile() {
+#ifdef Q_OS_LINUX
+    // 分别验证标准输出和标准错误被重定向到受阻文件的情况。
+    for (const bool isError : {false, true}) {
+        QTemporaryDir temp;  ///< 重定向文件和释放标记所在目录。
+        QVERIFY(temp.isValid());
+        const QString path = temp.filePath(QStringLiteral("console.log"));  ///< 模拟阻塞的标准输出文件。
+        QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();  ///< 子进程的受控故障环境。
+        environment.insert(QStringLiteral("LD_PRELOAD"), QString::fromUtf8(EASYKI_TEST_LOG_INTERCEPT));
+        environment.insert(QStringLiteral("EASYKI_TEST_BLOCK_LOG"), path);
+        environment.insert(QStringLiteral("EASYKI_TEST_RELEASE_FILE"), temp.filePath(QStringLiteral("never-release")));
+        QProcess process;  ///< 重定向标准输出并测试析构的子进程。
+        process.setProcessEnvironment(environment);
+        process.setReadChannel(isError ? QProcess::StandardOutput : QProcess::StandardError);
+        if (isError)
+            process.setStandardErrorFile(path);
+        else
+            process.setStandardOutputFile(path);
+        process.start(QCoreApplication::applicationFilePath(),
+                      {QStringLiteral("--console-probe"),
+                       isError ? QStringLiteral("blocked-error-exit") : QStringLiteral("blocked-exit")});
+        QVERIFY(process.waitForStarted());
+        QVERIFY(process.waitForReadyRead(5000));
+        QCOMPARE(isError ? process.readAllStandardOutput() : process.readAllStandardError(), QByteArray("TIMEOUT\n"));
+        const bool finished = process.waitForFinished(6000);  ///< 不解除文件阻塞时子进程是否按时退出。
+        if (!finished) {
+            QFile release(temp.filePath(QStringLiteral("never-release")));  ///< 失败时释放故障进程。
+            if (release.open(QIODevice::WriteOnly))
+                release.close();
+            process.kill();
+            process.waitForFinished();
+        }
+        QVERIFY(finished);
+        QCOMPARE(process.exitStatus(), QProcess::NormalExit);
+        QCOMPARE(process.exitCode(), 0);
+    }
+#else
+    QSKIP("受控控制台文件阻塞测试当前仅支持 Linux");
+#endif
+}
+
+/**
+ * @brief 验证管道读取端关闭时，异步写入报告失败而非被 SIGPIPE 终止。
+ */
+void TestLogging::testConsoleReportsBrokenPipe() {
+#ifdef Q_OS_LINUX
+    QTemporaryDir temp;  ///< 测试命名管道所在目录。
+    QVERIFY(temp.isValid());
+    const QByteArray fifo = QFile::encodeName(temp.filePath(QStringLiteral("broken.fifo")));  ///< 管道路径。
+    QCOMPARE(mkfifo(fifo.constData(), 0600), 0);
+    const int reader = open(fifo.constData(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);  ///< 待关闭的管道接收端。
+    QVERIFY(reader >= 0);
+    QProcess process;  ///< 在读取端关闭后输出日志的子进程。
+    process.setReadChannel(QProcess::StandardError);
+    process.setStandardOutputFile(QFile::decodeName(fifo));
+    process.start(QCoreApplication::applicationFilePath(),
+                  {QStringLiteral("--console-probe"), QStringLiteral("broken-pipe")});
+    QVERIFY(process.waitForStarted());
+    QVERIFY(process.waitForReadyRead(5000));
+    QCOMPARE(process.readAllStandardError(), QByteArray("READY\n"));
+    close(reader);
+    QCOMPARE(process.write("x", 1), qint64(1));
+    QVERIFY(process.waitForFinished(5000));
+    QCOMPARE(process.exitStatus(), QProcess::NormalExit);
+    QCOMPARE(process.exitCode(), 0);
+#else
+    QSKIP("独立管道写入和 SIGPIPE 测试当前仅支持 Linux");
+#endif
+}
+
+/**
+ * @brief 验证文件初始化失败后刷新和重复关闭均报告失败并保留原因。
+ */
+void TestLogging::testFileInitializationFailureClose() {
+    QTemporaryDir temp;  ///< 用作无效文件目标的现有目录。
+    QVERIFY(temp.isValid());
+    // async：分别检查同步和异步初始化失败。
+    for (const bool async : {false, true}) {
+        FileAppender appender(temp.path(), 1024, 3, async);  ///< 目标是目录，不能作为日志文件打开。
+        QVERIFY(!appender.isValidPath());
+        const QString error = appender.lastError();  ///< 初始化失败的原始诊断。
+        QVERIFY(error.contains(temp.path()));
+        QVERIFY(!appender.flushWithTimeout(5000));
+        QVERIFY(!appender.closeWithTimeout(5000));
+        QVERIFY(!appender.closeWithTimeout(5000));
+        QCOMPARE(appender.lastError(), error);
+    }
+}
+
+/**
+ * @brief 验证异步文件刷新与关闭均保留最后一条已接受记录。
+ */
+void TestLogging::testFileAsyncFlushAndClose() {
+    QTemporaryDir temp;  ///< 独立日志目录。
+    QVERIFY(temp.isValid());
+    const QString path = temp.filePath(QStringLiteral("async.log"));  ///< 异步日志路径。
+    FileAppender appender(path, 10 * 1024 * 1024, 3, true);  ///< 被测异步文件输出器。
+    QVERIFY(appender.isValidPath());
+    appender.setMaxQueueSize(0);
+    LogRecord record;  ///< 通用测试记录。
+    // index：本轮生成的记录序号。
+    for (int index = 0; index < 200; ++index)
+        appender.append(record, QStringLiteral("record-%1").arg(index));
+    QVERIFY(appender.flushWithTimeout(5000));
+    QFile file(path);  ///< 用于验证刷新结果的文件。
+    QVERIFY(file.open(QIODevice::ReadOnly | QIODevice::Text));
+    QVERIFY(file.readAll().contains("record-199\n"));
+    file.close();
+    appender.append(record, QStringLiteral("final-record"));
+    appender.close();
+    appender.append(record, QStringLiteral("after-close"));
+    appender.close();
+    QVERIFY(file.open(QIODevice::ReadOnly | QIODevice::Text));
+    const QByteArray content = file.readAll();  ///< 关闭后的完整日志内容。
+    QVERIFY(content.endsWith("final-record\n"));
+    QVERIFY(!content.contains("after-close"));
+}
+
+/**
+ * @brief 验证内部文件日志进程的初始化、批量写入、刷新及关闭协议。
+ */
+void TestLogging::testFileLogWorkerProtocol() {
+    QTemporaryDir temp;  ///< 隔离辅助进程输出的日志目录。
+    QVERIFY(temp.isValid());
+    const QString path = temp.filePath(QStringLiteral("worker.log"));  ///< 辅助进程使用的日志路径。
+    QProcess process;  ///< 运行内部文件日志协议的独立进程。
+    process.start(QCoreApplication::applicationFilePath(), {QStringLiteral("--internal-log-writer")});
+    QVERIFY(process.waitForStarted());
+    const auto exchange = [&process](const QJsonObject& request) {  ///< 发送请求并读取单条应答。
+        QByteArray line = QJsonDocument(request).toJson(QJsonDocument::Compact);  ///< 序列化后的请求。
+        line.append('\n');
+        if (process.write(line) != line.size() || !process.waitForReadyRead(5000))
+            return QJsonObject{};
+        const QByteArray response = process.readLine();  ///< 辅助进程返回的应答。
+        return QJsonDocument::fromJson(response).object();
+    };
+    QVERIFY(exchange({{QStringLiteral("op"), QStringLiteral("open")},
+                      {QStringLiteral("path"), path},
+                      {QStringLiteral("max_size"), 1048576},
+                      {QStringLiteral("max_files"), 3}})
+                .value(QStringLiteral("ok"))
+                .toBool());
+    QVERIFY(exchange({{QStringLiteral("op"), QStringLiteral("append")},
+                      {QStringLiteral("messages"), QJsonArray{QStringLiteral("第一条"), QStringLiteral("last")}}})
+                .value(QStringLiteral("ok"))
+                .toBool());
+    QVERIFY(exchange({{QStringLiteral("op"), QStringLiteral("flush")}}).value(QStringLiteral("ok")).toBool());
+    QVERIFY(exchange({{QStringLiteral("op"), QStringLiteral("close")}}).value(QStringLiteral("ok")).toBool());
+    QVERIFY(process.waitForFinished(5000));
+    QCOMPARE(process.exitCode(), 0);
+    QFile file(path);  ///< 回读辅助进程写出的文件。
+    QVERIFY(file.open(QIODevice::ReadOnly | QIODevice::Text));
+    QCOMPARE(file.readAll(), QStringLiteral("第一条\nlast\n").toUtf8());
+
+    QProcess invalid;  ///< 日志文件无法打开的辅助进程。
+    invalid.start(QCoreApplication::applicationFilePath(), {QStringLiteral("--internal-log-writer")});
+    QVERIFY(invalid.waitForStarted());
+    const QJsonObject openInvalid{{QStringLiteral("op"), QStringLiteral("open")},
+                                  {QStringLiteral("path"), temp.path()},
+                                  {QStringLiteral("max_size"), 1048576},
+                                  {QStringLiteral("max_files"), 3}};  ///< 将目录作为日志文件的无效请求。
+    const QByteArray invalidLine = QJsonDocument(openInvalid).toJson(QJsonDocument::Compact) + '\n';  ///< 请求字节。
+    QCOMPARE(invalid.write(invalidLine), qint64(invalidLine.size()));
+    QVERIFY(invalid.waitForFinished(5000));
+    QCOMPARE(invalid.exitCode(), 2);
+    const QJsonObject error = QJsonDocument::fromJson(invalid.readAllStandardOutput()).object();  ///< 初始化错误应答。
+    QVERIFY(!error.value(QStringLiteral("ok")).toBool());
+    QVERIFY(error.value(QStringLiteral("error")).toString().contains(temp.path()));
+}
+
+/**
+ * @brief 子进程设备持续阻塞时，父进程可以终止并回收该子进程。
+ */
+void TestLogging::testFileLogWorkerBlockedWrite() {
+#ifdef Q_OS_LINUX
+    QTemporaryDir temp;  ///< 故障设备和释放标记所在目录。
+    QVERIFY(temp.isValid());
+    const QString path = temp.filePath(QStringLiteral("worker.log"));  ///< 模拟阻塞的日志路径。
+    const QString release = temp.filePath(QStringLiteral("release"));  ///< 保持不存在的写入释放标记。
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();  ///< 子进程的故障注入环境。
+    environment.insert(QStringLiteral("LD_PRELOAD"), QString::fromUtf8(EASYKI_TEST_LOG_INTERCEPT));
+    environment.insert(QStringLiteral("EASYKI_TEST_BLOCK_LOG"), path);
+    environment.insert(QStringLiteral("EASYKI_TEST_RELEASE_FILE"), release);
+    QProcess process;  ///< 写入会持续阻塞的辅助进程。
+    process.setProcessEnvironment(environment);
+    process.start(QCoreApplication::applicationFilePath(), {QStringLiteral("--internal-log-writer")});
+    QVERIFY(process.waitForStarted());
+    const QJsonObject open{{QStringLiteral("op"), QStringLiteral("open")},
+                           {QStringLiteral("path"), path},
+                           {QStringLiteral("max_size"), 1048576},
+                           {QStringLiteral("max_files"), 3}};  ///< 初始化日志文件的请求。
+    const QByteArray openLine = QJsonDocument(open).toJson(QJsonDocument::Compact) + '\n';  ///< 初始化请求字节。
+    QCOMPARE(process.write(openLine), qint64(openLine.size()));
+    QVERIFY(process.waitForReadyRead(5000));
+    QVERIFY(QJsonDocument::fromJson(process.readLine()).object().value(QStringLiteral("ok")).toBool());
+    const QJsonObject append{{QStringLiteral("op"), QStringLiteral("append")},
+                             {QStringLiteral("messages"), QJsonArray{QStringLiteral("blocked")}}};  ///< 写入请求。
+    const QByteArray appendLine = QJsonDocument(append).toJson(QJsonDocument::Compact) + '\n';  ///< 写入请求字节。
+    QCOMPARE(process.write(appendLine), qint64(appendLine.size()));
+    QVERIFY(!process.waitForReadyRead(300));
+    QCOMPARE(process.state(), QProcess::Running);
+    process.kill();
+    QVERIFY(process.waitForFinished(5000));
+    QCOMPARE(process.exitStatus(), QProcess::CrashExit);
+#else
+    QSKIP("受控文件写入阻塞测试当前仅支持 Linux");
+#endif
+}
+
+/**
+ * @brief 父进程被强制终止时，设备写入受阻的辅助进程也应退出。
+ */
+void TestLogging::testLogWorkersExitWithParent() {
+#ifdef Q_OS_LINUX
+    // 分别验证文件日志和标准错误日志子进程。
+    for (const QString& mode : {QStringLiteral("file"), QStringLiteral("console")}) {
+        QTemporaryDir temp;  ///< 故障设备及同步标记所在目录。
+        QVERIFY(temp.isValid());
+        const QString path = temp.filePath(QStringLiteral("blocked.log"));  ///< 受阻设备路径。
+        const QString notified = temp.filePath(QStringLiteral("blocked"));  ///< 写入开始阻塞的通知文件。
+        QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();  ///< 故障注入环境。
+        environment.insert(QStringLiteral("LD_PRELOAD"), QString::fromUtf8(EASYKI_TEST_LOG_INTERCEPT));
+        environment.insert(QStringLiteral("EASYKI_TEST_BLOCK_LOG"), path);
+        environment.insert(QStringLiteral("EASYKI_TEST_RELEASE_FILE"), temp.filePath(QStringLiteral("never-release")));
+        environment.insert(QStringLiteral("EASYKI_TEST_BLOCK_NOTIFY"), notified);
+        QProcess parent;  ///< 启动并持有受阻辅助进程的父进程。
+        const auto cleanup = qScopeGuard([&]() {
+            QFile release(temp.filePath(QStringLiteral("never-release")));  ///< 提前失败时释放受阻辅助进程。
+            if (release.open(QIODevice::WriteOnly))
+                release.close();
+            if (parent.state() != QProcess::NotRunning) {
+                parent.kill();
+                parent.waitForFinished();
+            }
+        });  ///< 确保断言失败时不遗留受控测试进程。
+        parent.setProcessEnvironment(environment);
+        parent.setStandardErrorFile(path);
+        parent.start(QCoreApplication::applicationFilePath(), {QStringLiteral("--parent-exit-probe"), mode, path});
+        QVERIFY(parent.waitForStarted());
+        QVERIFY(parent.waitForReadyRead(5000));
+        bool parsed = false;  ///< 辅助进程编号是否成功解析。
+        const qint64 childPid = parent.readLine().trimmed().toLongLong(&parsed);  ///< 待观察的辅助进程编号。
+        QVERIFY(parsed && childPid > 1);
+        QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(notified), 5000);
+        parent.kill();
+        QVERIFY(parent.waitForFinished(5000));
+        const QString statPath = QStringLiteral("/proc/%1/stat").arg(childPid);  ///< Linux 子进程状态文件。
+        QElapsedTimer timer;  ///< 等待受阻子进程退出的时限。
+        timer.start();
+        bool running = true;  ///< 子进程是否仍处于非僵尸状态。
+        while (running && timer.elapsed() < 5000) {
+            QFile status(statPath);  ///< 待读取的内核进程状态。
+            if (!status.open(QIODevice::ReadOnly)) {
+                running = false;
+                break;
+            }
+            const QByteArray data = status.readAll();  ///< 进程状态记录。
+            const qsizetype end = data.lastIndexOf(')');  ///< 进程名后的状态字段位置。
+            running = end < 0 || data.mid(end + 2, 1) != QByteArrayLiteral("Z");
+            if (running)
+                QTest::qWait(20);
+        }
+        if (running) {
+            QFile release(temp.filePath(QStringLiteral("never-release")));  ///< 测试失败时释放故障进程。
+            if (release.open(QIODevice::WriteOnly))
+                release.close();
+            ::kill(static_cast<pid_t>(childPid), SIGKILL);
+        }
+        QVERIFY(!running);
+    }
+    QProcessEnvironment staleEnvironment = QProcessEnvironment::systemEnvironment();  ///< 模拟启动期间父进程已退出。
+    staleEnvironment.insert(QStringLiteral("EASYKI_LOG_PARENT_PID"),
+                            QString::number(QCoreApplication::applicationPid() + 1));
+    QProcess stale;  ///< 父进程身份不再匹配的辅助进程。
+    stale.setProcessEnvironment(staleEnvironment);
+    stale.start(QCoreApplication::applicationFilePath(), {QStringLiteral("--internal-log-writer")});
+    QVERIFY(stale.waitForFinished(5000));
+    QCOMPARE(stale.exitStatus(), QProcess::NormalExit);
+    QCOMPARE(stale.exitCode(), 2);
+    QVERIFY(stale.readAllStandardOutput().isEmpty());
+#else
+    QSKIP("父进程退出信号测试当前仅支持 Linux");
+#endif
+}
+
+/**
+ * @brief 验证子进程控制器确认输出、报告初始化错误并响应协作取消。
+ */
+void TestLogging::testFileLogProcessController() {
+    QTemporaryDir temp;  ///< 隔离控制器输出的临时目录。
+    QVERIFY(temp.isValid());
+    const QString path = temp.filePath(QStringLiteral("controlled.log"));  ///< 正常输出的日志文件。
+    FileLogProcess controller;  ///< 正常初始化和关闭的日志进程控制器。
+    QVERIFY2(controller.open(path, 1048576, 3, 5000), qPrintable(controller.lastError()));
+    QVERIFY2(controller.append(QJsonArray{QStringLiteral("第一条"), QStringLiteral("最后一条")}, 5000),
+             qPrintable(controller.lastError()));
+    QVERIFY(controller.flush(5000));
+    QVERIFY2(controller.close(5000), qPrintable(controller.lastError()));
+    QFile file(path);  ///< 验证子进程确认后实际落盘的日志。
+    QVERIFY(file.open(QIODevice::ReadOnly | QIODevice::Text));
+    QCOMPARE(file.readAll(), QStringLiteral("第一条\n最后一条\n").toUtf8());
+
+    FileLogProcess invalid;  ///< 日志文件初始化失败的控制器。
+    QVERIFY(!invalid.open(temp.path(), 1048576, 3, 5000));
+    QVERIFY(invalid.lastError().contains(temp.path()));
+#ifdef Q_OS_LINUX
+    const QString blockedPath = temp.filePath(QStringLiteral("blocked-controller.log"));  ///< 被控阻塞的日志文件。
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();  ///< 写入故障注入环境。
+    environment.insert(QStringLiteral("LD_PRELOAD"), QString::fromUtf8(EASYKI_TEST_LOG_INTERCEPT));
+    environment.insert(QStringLiteral("EASYKI_TEST_BLOCK_LOG"), blockedPath);
+    environment.insert(QStringLiteral("EASYKI_TEST_RELEASE_FILE"), temp.filePath(QStringLiteral("never-release")));
+    std::atomic_bool cancel{false};  ///< 由另一个线程触发的取消标志。
+    FileLogProcess blocked(&cancel, environment);  ///< 正在等待阻塞设备的控制器。
+    QVERIFY2(blocked.open(blockedPath, 1048576, 3, 5000), qPrintable(blocked.lastError()));
+    QThread* trigger = QThread::create([&cancel]() {
+        QThread::msleep(150);
+        cancel.store(true);
+    });  ///< 在写入开始后请求协作取消的线程。
+    trigger->start();
+    const bool written = blocked.append(QJsonArray{QStringLiteral("blocked")});  ///< 受阻写入的结果。
+    trigger->wait();
+    delete trigger;
+    QVERIFY(!written);
+    QVERIFY(blocked.lastError().contains(QStringLiteral("cancelled")));
+    QVERIFY(blocked.terminate());
+#endif
+}
+
+/**
+ * @brief 在途写入受阻时刷新和关闭按时返回，恢复后保留未被队列策略丢弃的日志。
+ */
+void TestLogging::testFileCloseWaitsForFinalFlush() {
+#ifdef Q_OS_LINUX
+    // 分别验证关闭、刷新和队列溢出时的在途文件写入。
+    for (const QString& mode : {QStringLiteral("--file-close-probe"),
+                                QStringLiteral("--file-flush-probe"),
+                                QStringLiteral("--file-overflow-probe")}) {
+        QTemporaryDir temp;  ///< 受控日志及释放标记所在目录。
+        QVERIFY(temp.isValid());
+        const QString logPath = temp.filePath(QStringLiteral("blocked.log"));  ///< 被控制写入的日志文件。
+        const QString releasePath = temp.filePath(QStringLiteral("release"));  ///< 恢复设备写入的标记文件。
+        QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();  ///< 子进程的受控环境。
+        environment.insert(QStringLiteral("LD_PRELOAD"), QString::fromUtf8(EASYKI_TEST_LOG_INTERCEPT));
+        environment.insert(QStringLiteral("EASYKI_TEST_BLOCK_LOG"), logPath);
+        environment.insert(QStringLiteral("EASYKI_TEST_RELEASE_FILE"), releasePath);
+        environment.insert(QStringLiteral("EASYKI_TEST_BLOCK_NOTIFY"), temp.filePath(QStringLiteral("blocked")));
+        QProcess process;  ///< 调用异步文件限时关闭的独立进程。
+        const auto cleanup = qScopeGuard([&]() {
+            QFile release(releasePath);  ///< 断言失败时释放受阻的辅助进程。
+            if (release.open(QIODevice::WriteOnly))
+                release.close();
+            if (process.state() != QProcess::NotRunning) {
+                process.kill();
+                process.waitForFinished();
+            }
+        });  ///< 保证测试失败时清理受控进程。
+        process.setProcessEnvironment(environment);
+        process.setReadChannel(QProcess::StandardError);
+        process.start(QCoreApplication::applicationFilePath(), {mode, logPath});
+        QVERIFY(process.waitForStarted());
+        QVERIFY(process.waitForReadyRead(5000));
+        QCOMPARE(process.readAllStandardError(), QByteArray("TIMEOUT\n"));
+        QFile release(releasePath);  ///< 创建后允许写入继续的标记文件。
+        QVERIFY(release.open(QIODevice::WriteOnly));
+        release.close();
+        QCOMPARE(process.write("x", 1), qint64(1));
+        QVERIFY(process.waitForFinished(5000));
+        QCOMPARE(process.exitStatus(), QProcess::NormalExit);
+        QCOMPARE(process.exitCode(), 0);
+        QFile log(logPath);  ///< 验证设备恢复后完成刷新的文件。
+        QVERIFY(log.open(QIODevice::ReadOnly));
+        const QByteArray contents = log.readAll();  ///< 最终写入并刷新的日志内容。
+        QVERIFY(contents.contains("final-file-record\n"));
+        QVERIFY(!contents.contains("after-close"));
+        if (mode == QStringLiteral("--file-overflow-probe")) {
+            QVERIFY(contents.contains("Log queue overflow"));
+            QVERIFY(contents.contains("LAST_FILE_MESSAGE\n"));
+        }
+    }
+#else
+    QSKIP("受控文件写入拦截测试当前仅支持 Linux");
+#endif
+}
+
+/**
+ * @brief 文件写入持续阻塞时，关闭超时后的析构能够回收日志进程并退出。
+ */
+void TestLogging::testFileDestructorStopsBlockedWrite() {
+#ifdef Q_OS_LINUX
+    QTemporaryDir temp;  ///< 受控日志设备的临时目录。
+    QVERIFY(temp.isValid());
+    const QString path = temp.filePath(QStringLiteral("stuck.log"));  ///< 需要持续阻塞的日志文件。
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();  ///< 子进程的写入故障环境。
+    environment.insert(QStringLiteral("LD_PRELOAD"), QString::fromUtf8(EASYKI_TEST_LOG_INTERCEPT));
+    environment.insert(QStringLiteral("EASYKI_TEST_BLOCK_LOG"), path);
+    environment.insert(QStringLiteral("EASYKI_TEST_RELEASE_FILE"), temp.filePath(QStringLiteral("never-release")));
+    QProcess process;  ///< 测试输出器析构的独立进程。
+    process.setProcessEnvironment(environment);
+    process.setReadChannel(QProcess::StandardError);
+    process.start(QCoreApplication::applicationFilePath(), {QStringLiteral("--file-destructor-probe"), path});
+    QVERIFY(process.waitForStarted());
+    QVERIFY(process.waitForReadyRead(5000));
+    QCOMPARE(process.readAllStandardError(), QByteArray("TIMEOUT\n"));
+    const bool finished = process.waitForFinished(6000);  ///< 不解除阻塞时进程是否在时限内退出。
+    if (!finished) {
+        process.kill();
+        process.waitForFinished();
+    }
+    QVERIFY(finished);
+    QCOMPARE(process.exitStatus(), QProcess::NormalExit);
+    QCOMPARE(process.exitCode(), 0);
+#else
+    QSKIP("受控文件写入阻塞测试当前仅支持 Linux");
+#endif
+}
+
+/**
+ * @brief 验证底层设备拒绝写入时异步刷新返回失败。
+ */
+void TestLogging::testFileAsyncFlushReportsWriteFailure() {
+#ifdef Q_OS_LINUX
+    QTemporaryDir temp;  ///< 日志设备链接所在目录。
+    QVERIFY(temp.isValid());
+    const QString path = temp.filePath(QStringLiteral("full.log"));  ///< 指向写满设备的测试路径。
+    QVERIFY(QFile::link(QStringLiteral("/dev/full"), path));
+    // async：本轮使用同步或异步文件输出。
+    for (bool async : {false, true}) {
+        FileAppender appender(path, 10 * 1024 * 1024, 3, async);  ///< 向写满设备输出的日志器。
+        QVERIFY(appender.isValidPath());
+        LogRecord record;  ///< 触发写入错误的日志记录。
+        appender.append(record, QStringLiteral("cannot write"));
+        QVERIFY(!appender.flushWithTimeout(5000));
+        QVERIFY(!appender.closeWithTimeout(5000));
+        QVERIFY(!appender.closeWithTimeout(5000));
+    }
+#else
+    QSKIP("该测试需要 Linux /dev/full 设备");
+#endif
+}
+
+/**
+ * @brief 终止受阻子进程失败时，输出器析构不能无限等待。
+ */
+void TestLogging::testFileDestructorWhenKillFails() {
+#ifdef Q_OS_LINUX
+    QTemporaryDir temp;  ///< 隔离受控设备及其通知文件。
+    QVERIFY(temp.isValid());
+    const QString path = temp.filePath(QStringLiteral("stuck.log"));  ///< 需要阻塞的日志文件。
+    const QString notified = temp.filePath(QStringLiteral("blocked"));  ///< 写入已阻塞的通知文件。
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();  ///< 故障注入环境。
+    environment.insert(QStringLiteral("LD_PRELOAD"), QString::fromUtf8(EASYKI_TEST_LOG_INTERCEPT));
+    environment.insert(QStringLiteral("EASYKI_TEST_BLOCK_LOG"), path);
+    environment.insert(QStringLiteral("EASYKI_TEST_RELEASE_FILE"), temp.filePath(QStringLiteral("never-release")));
+    environment.insert(QStringLiteral("EASYKI_TEST_BLOCK_NOTIFY"), notified);
+    environment.insert(QStringLiteral("EASYKI_TEST_DENY_KILL"), QStringLiteral("1"));
+    QProcess process;  ///< 验证终止失败后析构行为的进程。
+    process.setProcessEnvironment(environment);
+    process.start(QCoreApplication::applicationFilePath(), {QStringLiteral("--file-destructor-probe"), path});
+    QVERIFY(process.waitForStarted());
+    const bool finished = process.waitForFinished(8000);  ///< 终止被拒绝时是否仍能有界退出。
+    if (!finished) {
+        process.kill();
+        process.waitForFinished();
+    }
+    QVERIFY(QFileInfo::exists(notified));
+    QVERIFY(finished);
+    QCOMPARE(process.exitStatus(), QProcess::NormalExit);
+    QCOMPARE(process.exitCode(), 0);
+    QVERIFY(process.readAllStandardError().contains("TIMEOUT\n"));
+#else
+    QSKIP("受控终止失败测试当前仅支持 Linux");
+#endif
+}
+
+/**
+ * @brief 子进程终止失败且设备恢复后，辅助进程应自行退出并被回收。
+ */
+void TestLogging::testFileWorkerReapedAfterRecovery() {
+#ifdef Q_OS_LINUX
+    QTemporaryDir temp;  ///< 保存受控日志和释放标记的目录。
+    QVERIFY(temp.isValid());
+    const QString path = temp.filePath(QStringLiteral("stuck.log"));  ///< 需要阻塞的日志文件。
+    const QString release = temp.filePath(QStringLiteral("release"));  ///< 设备恢复标记。
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();  ///< 故障注入环境。
+    environment.insert(QStringLiteral("LD_PRELOAD"), QString::fromUtf8(EASYKI_TEST_LOG_INTERCEPT));
+    environment.insert(QStringLiteral("EASYKI_TEST_BLOCK_LOG"), path);
+    environment.insert(QStringLiteral("EASYKI_TEST_RELEASE_FILE"), release);
+    environment.insert(QStringLiteral("EASYKI_TEST_DENY_KILL"), QStringLiteral("1"));
+    QProcess process;  ///< 验证延迟回收的独立进程。
+    process.setProcessEnvironment(environment);
+    process.start(QCoreApplication::applicationFilePath(), {QStringLiteral("--file-reaper-probe"), path, release});
+    QVERIFY(process.waitForFinished(8000));
+    QCOMPARE(process.exitStatus(), QProcess::NormalExit);
+    QCOMPARE(process.exitCode(), 0);
+#else
+    QSKIP("受控进程回收测试当前仅支持 Linux");
+#endif
+}
+
+/**
+ * @brief 后台线程转交辅助进程后，主线程事件循环应在设备恢复时回收它。
+ */
+void TestLogging::testTransferredWorkerReapedAfterRecovery() {
+#ifdef Q_OS_LINUX
+    QTemporaryDir temp;  ///< 保存受控日志和释放标记的目录。
+    QVERIFY(temp.isValid());
+    const QString path = temp.filePath(QStringLiteral("stuck.log"));  ///< 需要阻塞的日志文件。
+    const QString release = temp.filePath(QStringLiteral("release"));  ///< 设备恢复标记。
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();  ///< 故障注入环境。
+    environment.insert(QStringLiteral("LD_PRELOAD"), QString::fromUtf8(EASYKI_TEST_LOG_INTERCEPT));
+    environment.insert(QStringLiteral("EASYKI_TEST_BLOCK_LOG"), path);
+    environment.insert(QStringLiteral("EASYKI_TEST_RELEASE_FILE"), release);
+    environment.insert(QStringLiteral("EASYKI_TEST_DENY_KILL"), QStringLiteral("1"));
+    QProcess process;  ///< 后台线程转交辅助进程的独立测试进程。
+    process.setProcessEnvironment(environment);
+    process.start(QCoreApplication::applicationFilePath(), {QStringLiteral("--thread-reaper-probe"), path, release});
+    const bool finished = process.waitForFinished(12000);  ///< 是否按时完成回收。
+    if (!finished) {
+        QFile unblock(release);  ///< 超时清理前释放受阻写入。
+        if (unblock.open(QIODevice::WriteOnly))
+            unblock.close();
+        process.kill();
+        process.waitForFinished();
+    }
+    QVERIFY(finished);
+    QCOMPARE(process.exitStatus(), QProcess::NormalExit);
+    QCOMPARE(process.exitCode(), 0);
+#else
+    QSKIP("受控跨线程回收测试当前仅支持 Linux");
+#endif
+}
+
 // ========== FileAppender 测试 ==========
 
 /**
@@ -357,6 +1190,240 @@ void TestLogging::testFileAppenderRollOver() {
 
     appender.close();
     QFile::remove(testPath);
+}
+
+/**
+ * @brief 短时间多次滚动时，未超过保留数量的日志不能互相覆盖。
+ */
+void TestLogging::testFileRapidRollOverPreservesRecords() {
+    QTemporaryDir temp;  ///< 隔离滚动日志的目录。
+    QVERIFY(temp.isValid());
+    const QString path = temp.filePath(QStringLiteral("rapid.log"));  ///< 待滚动的日志路径。
+    FileAppender appender(path, 16, 5, true);  ///< 至多保留五个文件的异步日志器。
+    QVERIFY(appender.isValidPath());
+    appender.setMaxQueueSize(0);
+    LogRecord record;  ///< 触发滚动的日志记录。
+    // index：本轮生成的滚动记录序号。
+    for (int index = 0; index < 3; ++index)
+        appender.append(record, QStringLiteral("rollover-record-%1-abcdefghijklmnopqrstuvwxyz").arg(index));
+    QVERIFY(appender.closeWithTimeout(5000));
+    const QStringList files = QDir(temp.path()).entryList(QDir::Files, QDir::Name);  ///< 实际保留的日志文件。
+    QCOMPARE(files.size(), 4);
+    QByteArray contents;  ///< 所有日志文件的合并内容。
+    // name：本轮读取的日志文件名。
+    for (const QString& name : files) {
+        QFile file(temp.filePath(name));  ///< 当前待读取的日志文件。
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        contents += file.readAll();
+    }
+    // index：本轮验证的滚动记录序号。
+    for (int index = 0; index < 3; ++index)
+        QCOMPARE(contents.count(QStringLiteral("rollover-record-%1-").arg(index).toUtf8()), 1);
+}
+
+/**
+ * @brief 保留数量受限时只清理最旧的历史日志，不触及名称相近的用户文件。
+ */
+void TestLogging::testFileRapidRollOverRetainsNewest() {
+    QTemporaryDir temp;  ///< 隔离滚动日志和用户文件的目录。
+    QVERIFY(temp.isValid());
+    const QString path = temp.filePath(QStringLiteral("[rapid].log"));  ///< 包含通配符字符的日志路径。
+    const QString userPath = temp.filePath(QStringLiteral("[rapid]_notes.log"));  ///< 名称相近的用户文件。
+    QFile userFile(userPath);  ///< 不应被日志清理删除的文件。
+    QVERIFY(userFile.open(QIODevice::WriteOnly));
+    QCOMPARE(userFile.write("keep"), qint64(4));
+    userFile.close();
+    FileAppender appender(path, 16, 3, true);  ///< 包含当前文件在内最多保留三个日志文件。
+    QVERIFY(appender.isValidPath());
+    appender.setMaxQueueSize(0);
+    LogRecord record;  ///< 触发连续滚动的日志记录。
+    // index：本轮生成的历史记录序号。
+    for (int index = 0; index < 5; ++index)
+        appender.append(record, QStringLiteral("retained-record-%1-abcdefghijklmnopqrstuvwxyz").arg(index));
+    QVERIFY(appender.closeWithTimeout(5000));
+    QVERIFY(userFile.open(QIODevice::ReadOnly));
+    QCOMPARE(userFile.readAll(), QByteArray("keep"));
+    userFile.close();
+    const QStringList files = QDir(temp.path()).entryList(QDir::Files, QDir::Name);  ///< 日志文件和用户文件。
+    QCOMPARE(files.size(), 4);
+    QByteArray contents;  ///< 保留日志文件中的内容。
+    // name：本轮读取的保留日志文件名。
+    for (const QString& name : files) {
+        if (temp.filePath(name) == userPath)
+            continue;
+        QFile file(temp.filePath(name));  ///< 当前待读取的日志文件。
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        contents += file.readAll();
+    }
+    // index：本轮验证的历史记录序号。
+    for (int index = 0; index < 5; ++index)
+        QCOMPARE(contents.contains(QStringLiteral("retained-record-%1-").arg(index).toUtf8()), index >= 3);
+}
+
+/**
+ * @brief 后缀多一个换行符的用户文件不能被误识别为历史日志。
+ */
+void TestLogging::testFileRollOverIgnoresTrailingNewline() {
+#ifdef Q_OS_UNIX
+    QTemporaryDir temp;  ///< 保存日志及相似名称用户文件的临时目录。
+    QVERIFY(temp.isValid());
+    const QString userPath = temp.filePath(QStringLiteral("rapid_20000101_000000_1.log\n"));  ///< 非日志用户文件。
+    QFile userFile(userPath);  ///< 清理时必须保留的用户文件。
+    QVERIFY(userFile.open(QIODevice::WriteOnly));
+    QCOMPARE(userFile.write("keep"), qint64(4));
+    userFile.close();
+    FileAppender appender(temp.filePath(QStringLiteral("rapid.log")), 16, 2, true);  ///< 触发历史日志清理的输出器。
+    QVERIFY(appender.isValidPath());
+    LogRecord record;  ///< 触发滚动的日志记录。
+    appender.append(record, QStringLiteral("trigger-rollover-abcdefghijklmnopqrstuvwxyz"));
+    QVERIFY(appender.closeWithTimeout(5000));
+    QVERIFY(userFile.open(QIODevice::ReadOnly));
+    QCOMPARE(userFile.readAll(), QByteArray("keep"));
+#else
+    QSKIP("带换行符的文件名测试仅在 Unix 平台运行");
+#endif
+}
+
+/**
+ * @brief 旧版本未补零的历史序号也必须按数值顺序清理。
+ */
+void TestLogging::testFileRollOverLegacySequenceOrder() {
+    QTemporaryDir temp;  ///< 保存旧版历史日志的临时目录。
+    QVERIFY(temp.isValid());
+    // index：旧格式历史文件的序号。
+    for (const int index : {1, 2, 10}) {
+        QFile file(temp.filePath(QStringLiteral("legacy_20000101_000000_%1.log").arg(index)));  ///< 旧版历史文件。
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        const QByteArray content = QStringLiteral("legacy-%1").arg(index).toUtf8();  ///< 当前历史文件内容。
+        QCOMPARE(file.write(content), qint64(content.size()));
+    }
+    FileAppender appender(temp.filePath(QStringLiteral("legacy.log")), 16, 3, true);  ///< 保留两个历史日志的输出器。
+    QVERIFY(appender.isValidPath());
+    LogRecord record;  ///< 触发滚动的日志记录。
+    appender.append(record, QStringLiteral("new-record-abcdefghijklmnopqrstuvwxyz"));
+    QVERIFY(appender.closeWithTimeout(5000));
+    QVERIFY(!QFileInfo::exists(temp.filePath(QStringLiteral("legacy_20000101_000000_1.log"))));
+    QVERIFY(!QFileInfo::exists(temp.filePath(QStringLiteral("legacy_20000101_000000_2.log"))));
+    QVERIFY(QFileInfo::exists(temp.filePath(QStringLiteral("legacy_20000101_000000_10.log"))));
+}
+
+/**
+ * @brief 只保留当前日志文件时，触发滚动不应卡住或生成历史文件。
+ */
+void TestLogging::testFileSingleFileRollOver() {
+    QTemporaryDir temp;  ///< 保存单文件滚动结果的目录。
+    QVERIFY(temp.isValid());
+    const QString path = temp.filePath(QStringLiteral("single.log"));  ///< 单文件日志路径。
+    QProcess process;  ///< 隔离潜在滚动错误的子进程。
+    process.start(QCoreApplication::applicationFilePath(), {QStringLiteral("--single-file-probe"), path});
+    QVERIFY(process.waitForFinished(5000));
+    QCOMPARE(process.exitStatus(), QProcess::NormalExit);
+    QCOMPARE(process.exitCode(), 0);
+    QCOMPARE(QDir(temp.path()).entryList(QDir::Files), QStringList{QStringLiteral("single.log")});
+    QFile file(path);  ///< 检查滚动后继续写入的内容。
+    QVERIFY(file.open(QIODevice::ReadOnly | QIODevice::Text));
+    QVERIFY(file.readAll().contains("after rollover\n"));
+}
+
+/**
+ * @brief 触发滚动的日志写入失败时，关闭应报告失败并保留原日志路径。
+ */
+void TestLogging::testFileWriteFailurePreservesPath() {
+#ifdef Q_OS_LINUX
+    QTemporaryDir temp;  ///< 受控失败设备所在目录。
+    QVERIFY(temp.isValid());
+    const QString path = temp.filePath(QStringLiteral("rollover.log"));  ///< 模拟写入失败的日志文件。
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();  ///< 进程的故障注入环境。
+    environment.insert(QStringLiteral("LD_PRELOAD"), QString::fromUtf8(EASYKI_TEST_LOG_INTERCEPT));
+    environment.insert(QStringLiteral("EASYKI_TEST_FAIL_LOG"), path);
+    QProcess process;  ///< 验证滚动刷新错误的独立进程。
+    process.setProcessEnvironment(environment);
+    process.start(QCoreApplication::applicationFilePath(), {QStringLiteral("--rollover-error-probe"), path});
+    QVERIFY(process.waitForFinished(5000));
+    QCOMPARE(process.exitStatus(), QProcess::NormalExit);
+    QCOMPARE(process.exitCode(), 0);
+    QVERIFY(QFileInfo::exists(path));
+    QCOMPARE(QDir(temp.path()).entryList(QDir::Files), QStringList{QStringLiteral("rollover.log")});
+#else
+    QSKIP("受控文件写入错误测试当前仅支持 Linux");
+#endif
+}
+
+/**
+ * @brief 重命名失败时保留现有日志内容并报告滚动错误。
+ */
+void TestLogging::testFileRolloverRenameFailurePreservesContents() {
+#ifdef Q_OS_LINUX
+    QTemporaryDir temp;  ///< 受控重命名失败的日志目录。
+    QVERIFY(temp.isValid());
+    const QString path = temp.filePath(QStringLiteral("rollover.log"));  ///< 待滚动的日志路径。
+    // 即将达到保留上限的历史文件必须在新归档失败时保持完整。
+    // index：待创建历史日志的序号。
+    for (const int index : {1, 2}) {
+        QFile oldFile(temp.filePath(QStringLiteral("rollover_20000101_000000_%1.log").arg(index)));
+        ///< 当前历史日志文件。
+        QVERIFY(oldFile.open(QIODevice::WriteOnly));
+        QCOMPARE(oldFile.write("old-record"), qint64(10));
+    }
+    QProcess process;  ///< 验证滚动失败的独立进程。
+    process.start(QCoreApplication::applicationFilePath(), {QStringLiteral("--rollover-rename-probe"), path});
+    QVERIFY(process.waitForFinished(5000));
+    QCOMPARE(process.exitStatus(), QProcess::NormalExit);
+    if (process.exitCode() == 77)
+        QSKIP("当前用户可以绕过目录写入权限");
+    QCOMPARE(process.exitCode(), 0);
+    QFile log(path);  ///< 应保留原有内容的日志文件。
+    QVERIFY(log.open(QIODevice::ReadOnly));
+    QVERIFY(log.readAll().contains("this message triggers rollover\n"));
+    // index：待验证历史日志的序号。
+    for (const int index : {1, 2}) {
+        QFile oldFile(temp.filePath(QStringLiteral("rollover_20000101_000000_%1.log").arg(index)));
+        ///< 应保持原内容的历史日志文件。
+        QVERIFY(oldFile.open(QIODevice::ReadOnly));
+        QCOMPARE(oldFile.readAll(), QByteArray("old-record"));
+    }
+#else
+    QSKIP("受控重命名错误测试当前仅支持 Linux");
+#endif
+}
+
+/**
+ * @brief 删除历史日志失败时报告错误，并保留当前及历史文件。
+ */
+void TestLogging::testFileRolloverCleanupFailure() {
+#ifdef Q_OS_LINUX
+    QTemporaryDir temp;  ///< 受控删除错误的日志目录。
+    QVERIFY(temp.isValid());
+    const QString path = temp.filePath(QStringLiteral("cleanup.log"));  ///< 当前日志路径。
+    const QString oldPath = temp.filePath(QStringLiteral("cleanup_20000101_000000_1.log"));  ///< 待清理历史文件。
+    QFile oldFile(oldPath);  ///< 应在清理失败后保留的历史日志。
+    QVERIFY(oldFile.open(QIODevice::WriteOnly));
+    QCOMPARE(oldFile.write("old-record"), qint64(10));
+    oldFile.close();
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();  ///< 控制历史文件删除失败的环境。
+    environment.insert(QStringLiteral("LD_PRELOAD"), QString::fromUtf8(EASYKI_TEST_LOG_INTERCEPT));
+    environment.insert(QStringLiteral("EASYKI_TEST_FAIL_UNLINK"), oldPath);
+    QProcess process;  ///< 执行故障注入的日志进程。
+    process.setProcessEnvironment(environment);
+    process.start(QCoreApplication::applicationFilePath(), {QStringLiteral("--rollover-cleanup-probe"), path, oldPath});
+    QVERIFY(process.waitForFinished(5000));
+    QCOMPARE(process.exitStatus(), QProcess::NormalExit);
+    QCOMPARE(process.exitCode(), 0);
+    QVERIFY(QFileInfo::exists(path));
+    QVERIFY(oldFile.open(QIODevice::ReadOnly));
+    QCOMPARE(oldFile.readAll(), QByteArray("old-record"));
+    oldFile.close();
+    QByteArray contents;  ///< 保留的当前日志及历史日志内容。
+    // name：本轮读取的日志文件名。
+    for (const QString& name : QDir(temp.path()).entryList(QDir::Files)) {
+        QFile file(temp.filePath(name));  ///< 当前待读取的日志文件。
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        contents += file.readAll();
+    }
+    QVERIFY(contents.contains("current-record-abcdefghijklmnopqrstuvwxyz"));
+#else
+    QSKIP("受控文件删除错误测试当前仅支持 Linux");
+#endif
 }
 
 // ========== Logger 测试 ==========
@@ -457,6 +1524,58 @@ void TestLogging::testLoggerAppenderManagement() {
     QCOMPARE(Logger::instance()->appenders().size(), 0);
 }
 
+/**
+ * @brief 验证人读进度不受日志级别过滤，并按原文交给输出器。
+ */
+void TestLogging::testLoggerProgressIgnoresLevel() {
+    class CaptureAppender : public IAppender {
+    public:
+        QString content;  ///< 最近一次收到的进度文本。
+
+        void append(const LogRecord&, const QString& formatted) override {
+            content = formatted;
+        }
+    };
+
+    auto* logger = Logger::instance();  ///< 本次测试使用的日志器。
+    logger->clearAppenders();
+    logger->setGlobalLevel(LogLevel::Off);
+    const auto capture = QSharedPointer<CaptureAppender>::create();  ///< 捕获进度输出的测试输出器。
+    logger->addAppender(capture);
+    logger->writeProgress(QStringLiteral("Progress: 42%"));
+    QCOMPARE(capture->content, QStringLiteral("Progress: 42%"));
+    logger->clearAppenders();
+    logger->setGlobalLevel(LogLevel::Info);
+}
+
+/**
+ * @brief 未实现限时接口的自定义输出器不得被误报为刷新或关闭成功。
+ */
+void TestLogging::testCustomAppenderWithoutTimedMethods() {
+    class LegacyAppender : public IAppender {
+    public:
+        bool legacyCalled = false;  ///< 限时接口是否意外调用了旧接口。
+
+        /**
+         * @brief 接受测试记录但不产生输出。
+         */
+        void append(const LogRecord&, const QString&) override {}
+
+        void flush() override {
+            legacyCalled = true;
+        }
+
+        void close() override {
+            legacyCalled = true;
+        }
+    };
+
+    LegacyAppender appender;  ///< 只实现传统接口的自定义输出器。
+    QVERIFY(!appender.flushWithTimeout(1));
+    QVERIFY(!appender.closeWithTimeout(1));
+    QVERIFY(!appender.legacyCalled);
+}
+
 // ========== 日志宏测试 ==========
 
 /**
@@ -511,5 +1630,399 @@ void TestLogging::testQtLogAdapter() {
     QtLogAdapter::uninstall();
 }
 
-QTEST_MAIN(TestLogging)
+/**
+ * @brief 执行控制台输出探针或常规日志单元测试。
+ * @param argc 命令行参数数量。
+ * @param argv 命令行参数。
+ * @return 测试进程退出状态。
+ */
+int main(int argc, char** argv) {
+    QCoreApplication app(argc, argv);  ///< 测试进程的 Qt 应用对象。
+    const QStringList args = app.arguments();  ///< 当前测试进程的参数。
+#ifdef Q_OS_WIN
+    if (args.size() == 2 && args.at(1) == QStringLiteral("--windows-console-probe")) {
+        HANDLE output = CreateConsoleScreenBuffer(GENERIC_READ | GENERIC_WRITE,
+                                                  FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                                  nullptr,
+                                                  CONSOLE_TEXTMODE_BUFFER,
+                                                  nullptr);  ///< 标准输出缓冲区。
+        if (output == INVALID_HANDLE_VALUE && AllocConsole())
+            output = CreateConsoleScreenBuffer(GENERIC_READ | GENERIC_WRITE,
+                                               FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                               nullptr,
+                                               CONSOLE_TEXTMODE_BUFFER,
+                                               nullptr);
+        if (output == INVALID_HANDLE_VALUE)
+            return 77;
+        HANDLE error = CreateConsoleScreenBuffer(GENERIC_READ | GENERIC_WRITE,
+                                                 FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                                 nullptr,
+                                                 CONSOLE_TEXTMODE_BUFFER,
+                                                 nullptr);  ///< 标准错误缓冲区。
+        if (error == INVALID_HANDLE_VALUE) {
+            CloseHandle(output);
+            return 77;
+        }
+        const HANDLE oldOutput = GetStdHandle(STD_OUTPUT_HANDLE);  ///< 原始标准输出句柄。
+        const HANDLE oldError = GetStdHandle(STD_ERROR_HANDLE);  ///< 原始标准错误句柄。
+        const auto restore = qScopeGuard([&]() {
+            SetStdHandle(STD_OUTPUT_HANDLE, oldOutput);
+            SetStdHandle(STD_ERROR_HANDLE, oldError);
+            CloseHandle(output);
+            CloseHandle(error);
+        });  ///< 恢复标准句柄并关闭测试缓冲区。
+        if (!SetStdHandle(STD_OUTPUT_HANDLE, output) || !SetStdHandle(STD_ERROR_HANDLE, error))
+            return 1;
+        {
+            ConsoleAppender appender(false, true);  ///< 通过辅助进程写入控制台的异步输出器。
+            LogRecord record;  ///< 分别发送到标准输出和标准错误的日志记录。
+            record.level = LogLevel::Info;
+            appender.append(record, QStringLiteral("OUT_FIRST"));
+            record.level = LogLevel::Error;
+            appender.append(record, QStringLiteral("ERR_FIRST"));
+            if (!appender.closeWithTimeout(10000))
+                return 2;
+        }
+        char outputText[9] = {};  ///< 标准输出首行的字符。
+        char errorText[9] = {};  ///< 标准错误首行的字符。
+        DWORD outputCount = 0;  ///< 已读取的标准输出字符数。
+        DWORD errorCount = 0;  ///< 已读取的标准错误字符数。
+        const COORD origin{0, 0};  ///< 两个测试缓冲区的左上角。
+        if (!ReadConsoleOutputCharacterA(output, outputText, sizeof(outputText), origin, &outputCount) ||
+            !ReadConsoleOutputCharacterA(error, errorText, sizeof(errorText), origin, &errorCount))
+            return 3;
+        return outputCount == sizeof(outputText) && errorCount == sizeof(errorText) &&
+                       QByteArray(outputText, sizeof(outputText)) == QByteArrayLiteral("OUT_FIRST") &&
+                       QByteArray(errorText, sizeof(errorText)) == QByteArrayLiteral("ERR_FIRST")
+                   ? 0
+                   : 4;
+    }
+#endif
+#ifdef Q_OS_LINUX
+    if (args.size() == 4 && args.at(1) == QStringLiteral("--thread-reaper-probe")) {
+        std::atomic_int phase{0};  ///< 线程状态：0 为启动，1 为已转交，2 为结束，负数为失败。
+        QThread* worker = QThread::create([&]() {
+            {
+                FileLogProcess process;  ///< 由工作线程启动和转交的日志子进程。
+                if (!process.open(args.at(2), 1048576, 3, 5000) ||
+                    process.append(QJsonArray{QStringLiteral("blocked")}, 200)) {
+                    phase.store(-1);
+                    return;
+                }
+            }
+            int expected = 0;  ///< 仅在主线程尚未放弃时报告转交完成。
+            if (!phase.compare_exchange_strong(expected, 1))
+                return;
+            while (phase.load() == 1)
+                QThread::msleep(10);
+        });  ///< 保持创建线程存活以测试真实的跨线程转交。
+        worker->start();
+        const auto cleanup = qScopeGuard([&]() {
+            phase.store(2);
+            worker->wait();
+            delete worker;
+        });  ///< 始终停止并回收测试工作线程。
+        QElapsedTimer timer;  ///< 等待转交和回收的时限。
+        timer.start();
+        while (phase.load() == 0 && timer.elapsed() < 7000)
+            QThread::msleep(10);
+        if (phase.load() != 1)
+            return 1;
+        QFile release(args.at(3));  ///< 允许辅助进程完成受阻写入的标记。
+        if (!release.open(QIODevice::WriteOnly))
+            return 2;
+        release.close();
+        timer.restart();
+        while (timer.elapsed() < 4000) {
+            QCoreApplication::processEvents();
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+            bool hasChildren = false;  ///< 当前进程的任一线程是否仍持有子进程。
+            const QDir tasks(QStringLiteral("/proc/self/task"));  ///< 当前进程的线程目录。
+            // task：当前检查的线程编号。
+            for (const QString& task : tasks.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+                QFile children(tasks.filePath(task + QStringLiteral("/children")));  ///< 当前线程的子进程列表。
+                if (children.open(QIODevice::ReadOnly) && !children.readAll().trimmed().isEmpty()) {
+                    hasChildren = true;
+                    break;
+                }
+            }
+            if (!hasChildren)
+                return 0;
+            QThread::msleep(10);
+        }
+        return 3;
+    }
+    if (args.size() == 4 && args.at(1) == QStringLiteral("--file-reaper-probe")) {
+        {
+            FileLogProcess process;  ///< 由主线程直接管理的受阻日志子进程。
+            if (!process.open(args.at(2), 1048576, 3, 5000))
+                return 1;
+            if (process.append(QJsonArray{QStringLiteral("blocked")}, 200))
+                return 2;
+        }
+        QFile release(args.at(3));  ///< 允许辅助进程完成受阻写入的标记。
+        if (!release.open(QIODevice::WriteOnly))
+            return 3;
+        release.close();
+        const QString childrenPath = QStringLiteral("/proc/self/task/%1/children").arg(getpid());  ///< 子进程列表。
+        QElapsedTimer timer;  ///< 等待辅助进程被回收的时限。
+        timer.start();
+        while (timer.elapsed() < 4000) {
+            QCoreApplication::processEvents();
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+            QFile children(childrenPath);  ///< 主线程创建的未回收子进程。
+            if (children.open(QIODevice::ReadOnly) && children.readAll().trimmed().isEmpty())
+                return 0;
+            QThread::msleep(10);
+        }
+        return 4;
+    }
+    if (args.size() == 4 && args.at(1) == QStringLiteral("--rollover-cleanup-probe")) {
+        FileAppender appender(args.at(2), 16, 2, true);  ///< 清理历史文件时受控失败的输出器。
+        if (!appender.isValidPath())
+            return 1;
+        LogRecord record;  ///< 触发滚动的日志记录。
+        appender.append(record, QStringLiteral("current-record-abcdefghijklmnopqrstuvwxyz"));
+        if (appender.closeWithTimeout(5000))
+            return 2;
+        return appender.lastError().contains(args.at(3)) ? 0 : 3;
+    }
+    if (args.size() == 4 && args.at(1) == QStringLiteral("--parent-exit-probe")) {
+        const bool console = args.at(2) == QStringLiteral("console");  ///< 是否测试标准错误子进程。
+        QProcess helper;  ///< 故意在父进程被杀死时仍处于写入阻塞的辅助进程。
+        QProcessEnvironment helperEnvironment = QProcessEnvironment::systemEnvironment();  ///< 辅助进程的父进程身份。
+        helperEnvironment.insert(QStringLiteral("EASYKI_LOG_PARENT_PID"),
+                                 QString::number(QCoreApplication::applicationPid()));
+        helper.setProcessEnvironment(helperEnvironment);
+        if (console)
+            helper.setProcessChannelMode(QProcess::ForwardedErrorChannel);
+        else
+            helper.setStandardErrorFile(QProcess::nullDevice());
+        helper.start(QCoreApplication::applicationFilePath(),
+                     console ? QStringList{QStringLiteral("--internal-console-writer"), QStringLiteral("stderr")}
+                             : QStringList{QStringLiteral("--internal-log-writer")});
+        if (!helper.waitForStarted(5000))
+            return 1;
+        QJsonObject open{{QStringLiteral("op"), QStringLiteral("open")}};  ///< 初始化辅助进程的请求。
+        if (!console) {
+            open.insert(QStringLiteral("path"), args.at(3));
+            open.insert(QStringLiteral("max_size"), 1048576);
+            open.insert(QStringLiteral("max_files"), 3);
+        }
+        const QByteArray openLine = QJsonDocument(open).toJson(QJsonDocument::Compact) + '\n';  ///< 初始化请求字节。
+        if (helper.write(openLine) != openLine.size() || !helper.waitForReadyRead(5000) ||
+            !QJsonDocument::fromJson(helper.readLine()).object().value(QStringLiteral("ok")).toBool())
+            return 2;
+        QJsonObject append{{QStringLiteral("op"), QStringLiteral("append")}};  ///< 触发受阻写入的请求。
+        if (console)
+            append.insert(QStringLiteral("data"), QString::fromLatin1(QByteArrayLiteral("blocked").toBase64()));
+        else
+            append.insert(QStringLiteral("messages"), QJsonArray{QStringLiteral("blocked")});
+        const QByteArray appendLine = QJsonDocument(append).toJson(QJsonDocument::Compact) + '\n';  ///< 写入请求字节。
+        if (helper.write(appendLine) != appendLine.size())
+            return 3;
+        helper.waitForBytesWritten(1000);
+        fprintf(stdout, "%lld\n", static_cast<long long>(helper.processId()));
+        fflush(stdout);
+        helper.waitForFinished(-1);
+        return 4;
+    }
+#endif
+    if (args.size() == 3 && args.at(1) == QStringLiteral("--internal-console-writer"))
+        return runConsoleLogWorker(args.at(2) == QStringLiteral("stderr"));
+    if (args.size() == 2 && args.at(1) == QStringLiteral("--internal-log-writer"))
+        return runFileLogWorker();
+    if (args.size() == 2 && args.at(1) == QStringLiteral("--console-worker-probe")) {
+        FileLogProcess output;  ///< 继承标准输出的子进程控制器。
+        FileLogProcess error;  ///< 继承标准错误的子进程控制器。
+        if (!output.openConsole(false, 5000) || !error.openConsole(true, 5000))
+            return 1;
+        if (!output.appendConsole(QStringLiteral("普通日志 HELLO\n").toUtf8(), 5000) ||
+            !error.appendConsole(QStringLiteral("错误日志 ERROR\n").toUtf8(), 5000))
+            return 2;
+        return output.close(5000) && error.close(5000) ? 0 : 3;
+    }
+    if (args.size() == 3 && args.at(1) == QStringLiteral("--single-file-probe")) {
+        FileAppender appender(args.at(2), 1048576, 3, true);  ///< 运行时调整滚动配置的异步日志器。
+        if (!appender.isValidPath())
+            return 1;
+        appender.setMaxSize(16);
+        appender.setMaxFiles(1);
+        LogRecord record;  ///< 触发滚动及后续写入的日志记录。
+        appender.append(record, QStringLiteral("this message triggers rollover"));
+        appender.append(record, QStringLiteral("after rollover"));
+        return appender.closeWithTimeout(2000) ? 0 : 2;
+    }
+#ifdef Q_OS_LINUX
+    if (args.size() == 3 && args.at(1) == QStringLiteral("--file-destructor-probe")) {
+        FileAppender appender(args.at(2), 1048576, 3, true);  ///< 向永久阻塞设备输出的异步日志器。
+        if (!appender.isValidPath())
+            return 1;
+        LogRecord record;  ///< 触发受阻写入的日志记录。
+        appender.append(record, QStringLiteral("blocked"));
+        if (appender.closeWithTimeout(100))
+            return 2;
+        fprintf(stderr, "TIMEOUT\n");
+        fflush(stderr);
+        return 0;
+    }
+    if (args.size() == 3 && args.at(1) == QStringLiteral("--rollover-rename-probe")) {
+        FileAppender appender(args.at(2), 16, 3, true);  ///< 滚动重命名受控失败的文件输出器。
+        if (!appender.isValidPath())
+            return 1;
+        const QByteArray directory = QFile::encodeName(QFileInfo(args.at(2)).absolutePath());  ///< 日志目录的本地路径。
+        if (chmod(directory.constData(), 0500) != 0)
+            return 4;
+        if (access(directory.constData(), W_OK) == 0) {
+            chmod(directory.constData(), 0700);
+            return 77;
+        }
+        LogRecord record;  ///< 触发滚动的日志记录。
+        appender.append(record, QStringLiteral("this message triggers rollover"));
+        const bool closed = appender.closeWithTimeout(2000);  ///< 无目录写权限时的关闭结果。
+        chmod(directory.constData(), 0700);
+        if (closed)
+            return 2;
+        const QString error = appender.lastError();  ///< 滚动重命名失败的诊断。
+        return error.contains(args.at(2)) && error.contains(QStringLiteral("rename")) ? 0 : 3;
+    }
+    if (args.size() == 3 && args.at(1) == QStringLiteral("--rollover-error-probe")) {
+        FileAppender appender(args.at(2), 16, 3, true);  ///< 滚动时底层写入失败的文件输出器。
+        if (!appender.isValidPath())
+            return 1;
+        LogRecord record;  ///< 触发滚动的日志记录。
+        appender.append(record, QStringLiteral("this message triggers rollover"));
+        if (appender.closeWithTimeout(2000))
+            return 2;
+        const QString error = appender.lastError();  ///< 写入失败的路径及原因。
+        return error.contains(args.at(2)) ? 0 : 3;
+    }
+    if (args.size() == 3 &&
+        (args.at(1) == QStringLiteral("--file-close-probe") || args.at(1) == QStringLiteral("--file-flush-probe") ||
+         args.at(1) == QStringLiteral("--file-overflow-probe"))) {
+        FileAppender appender(args.at(2), 1024 * 1024, 3, true);  ///< 被控设备上的异步文件输出器。
+        if (!appender.isValidPath())
+            return 1;
+        const bool overflow = args.at(1) == QStringLiteral("--file-overflow-probe");  ///< 是否需要触发队列溢出。
+        const bool closeFirst = args.at(1) == QStringLiteral("--file-close-probe");  ///< 首次等待是否请求关闭。
+        if (overflow)
+            appender.setMaxQueueSize(2);
+        LogRecord record;  ///< 限时关闭测试使用的日志记录。
+        appender.append(record, QStringLiteral("final-file-record"));
+        const QString notification = qEnvironmentVariable("EASYKI_TEST_BLOCK_NOTIFY");  ///< 写入已进入设备的标记。
+        QElapsedTimer timer;  ///< 等待首次写入进入设备的时限。
+        timer.start();
+        while (!QFileInfo::exists(notification) && timer.elapsed() < 5000)
+            QThread::msleep(10);
+        if (!QFileInfo::exists(notification))
+            return 5;
+        if (overflow) {
+            // index：用于触发文件队列溢出的记录序号。
+            for (int index = 0; index < 100; ++index)
+                appender.append(record, QStringLiteral("queued-%1").arg(index));
+            appender.append(record, QStringLiteral("LAST_FILE_MESSAGE"));
+        }
+        if (closeFirst ? appender.closeWithTimeout(100) : appender.flushWithTimeout(100))
+            return 2;
+        if (closeFirst)
+            appender.append(record, QStringLiteral("after-close"));
+        fprintf(stderr, "TIMEOUT\n");
+        fflush(stderr);
+        if (getchar() == EOF)
+            return 3;
+        if (!closeFirst && !appender.flushWithTimeout(5000))
+            return 4;
+        if (!appender.closeWithTimeout(5000))
+            return 4;
+        appender.append(record, QStringLiteral("after-close"));
+        return 0;
+    }
+#endif
+    if (args.size() == 3 && args.at(1) == QStringLiteral("--console-probe")) {
+        if (args.at(2) == QStringLiteral("blocked-error-exit")) {
+            ConsoleAppender appender(false, true, true);  ///< 将全部日志发送到受阻标准错误的输出器。
+            LogRecord record;  ///< 触发标准错误写入的日志记录。
+            record.level = LogLevel::Error;
+            appender.append(record, QString(1024 * 1024, QLatin1Char('X')));
+            QThread::msleep(100);
+            if (appender.closeWithTimeout(50))
+                return 1;
+            fprintf(stdout, "TIMEOUT\n");
+            fflush(stdout);
+            return 0;
+        }
+#ifdef Q_OS_LINUX
+        if (args.at(2) == QStringLiteral("broken-pipe")) {
+            ConsoleAppender appender(false, true);  ///< 写向即将失去接收端的管道。
+            LogRecord record;  ///< 断管测试使用的日志记录。
+            record.level = LogLevel::Info;
+            fprintf(stderr, "READY\n");
+            fflush(stderr);
+            if (getchar() == EOF)
+                return 1;
+            appender.append(record, QStringLiteral("broken pipe"));
+            if (appender.flushWithTimeout(3000))
+                return 2;
+            if (appender.closeWithTimeout(3000))
+                return 3;
+            return 0;
+        }
+#endif
+        if (args.at(2) == QStringLiteral("blocked-exit")) {
+#ifdef Q_OS_LINUX
+            const int originalFlags = fcntl(STDOUT_FILENO, F_GETFL);  ///< 创建输出器前原始管道的状态标志。
+#endif
+            ConsoleAppender appender(false, true);  ///< 向持续阻塞的管道写入日志。
+#ifdef Q_OS_LINUX
+            if (originalFlags < 0 || fcntl(STDOUT_FILENO, F_GETFL) != originalFlags)
+                return 2;
+#endif
+            LogRecord record;  ///< 析构测试使用的日志记录。
+            record.level = LogLevel::Info;
+            appender.append(record, QString(1024 * 1024, QLatin1Char('X')));
+            QThread::msleep(100);
+            if (appender.closeWithTimeout(50))
+                return 1;
+            fprintf(stderr, "TIMEOUT\n");
+            fflush(stderr);
+            return 0;
+        }
+        if (args.at(2) == QStringLiteral("blocked")) {
+            ConsoleAppender appender(false, true);  ///< 异步管道写入器。
+            appender.setMaxQueueSize(2);
+            LogRecord record;  ///< 管道测试使用的日志记录。
+            record.level = LogLevel::Info;
+            appender.append(record, QString(1024 * 1024, QLatin1Char('X')));
+            QThread::msleep(100);
+            // index：用于触发控制台队列溢出的记录序号。
+            for (int index = 0; index < 100; ++index)
+                appender.append(record, QStringLiteral("queued-%1").arg(index));
+            appender.append(record, QStringLiteral("LAST_MESSAGE"));
+            if (appender.flushWithTimeout(50))
+                return 1;
+            if (appender.closeWithTimeout(50))
+                return 3;
+            appender.append(record, QStringLiteral("AFTER_CLOSE"));
+            fprintf(stderr, "TIMEOUT\n");
+            fflush(stderr);
+            if (!appender.closeWithTimeout(10000))
+                return 2;
+            appender.close();
+            return 0;
+        }
+        ConsoleAppender appender(args.at(2).startsWith(QStringLiteral("color")),
+                                 args.at(2) == QStringLiteral("async") ||
+                                     args.at(2) == QStringLiteral("color-async"));  ///< 待验证的控制台输出器。
+        LogRecord record;  ///< 用于验证输出流的日志记录。
+        record.level = LogLevel::Info;
+        appender.append(record, QStringLiteral("普通日志 HELLO"));
+        record.level = LogLevel::Error;
+        appender.append(record, QStringLiteral("错误日志 ERROR"));
+        appender.close();
+        return 0;
+    }
+    TestLogging test;  ///< 日志测试集合。
+    return QTest::qExec(&test, argc, argv);
+}
+
 #include "test_logging.moc"

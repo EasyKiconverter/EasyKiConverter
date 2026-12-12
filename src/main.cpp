@@ -24,6 +24,7 @@
 #include "utils/cli/CliConverter.h"
 #include "utils/cli/CliMachine.h"
 #include "utils/cli/CompletionGenerator.h"
+#include "utils/logging/FileLogWorker.h"
 #include "utils/logging/Log.h"
 
 #include <QApplication>
@@ -152,13 +153,21 @@ bool reopenConsoleStream(FILE* stream, const char* device, const char* mode, con
  * @param logLevelStr 命令行指定的日志级别。
  * @param logFilePath 日志文件路径。
  * @param syncLogging 是否启用同步日志。
+ * @param stderrOnly 是否将控制台日志全部路由至标准错误流。
+ * @param error 接收日志文件初始化错误。
+ * @return 指定的日志文件成功打开或无需文件输出时返回 true。
  */
-void setupLogging(bool debugMode, const QString& logLevelStr, const QString& logFilePath, bool syncLogging) {
+bool setupLogging(bool debugMode,
+                  const QString& logLevelStr,
+                  const QString& logFilePath,
+                  bool syncLogging,
+                  bool stderrOnly = false,
+                  QString* error = nullptr) {
     using namespace EasyKiConverter;
 
 #ifdef _WIN32
     // 如果启用调试模式，动态分配控制台（仅对 GUI 应用有效）
-    if (debugMode) {
+    if (debugMode && !stderrOnly) {
         // 尝试分配控制台
         if (AllocConsole()) {
             // 重定向标准输出
@@ -218,7 +227,7 @@ void setupLogging(bool debugMode, const QString& logLevelStr, const QString& log
 
     // 控制台输出（彩色）
     // 默认使用异步模式（更好的性能），--sync-logging 参数可启用同步模式
-    auto consoleAppender = QSharedPointer<ConsoleAppender>::create(true, !syncLogging);
+    auto consoleAppender = QSharedPointer<ConsoleAppender>::create(true, !syncLogging, stderrOnly);  ///< 控制台输出器。
 
     consoleAppender->setFormatter(QSharedPointer<PatternFormatter>::create(PatternFormatter::simplePattern()));
 
@@ -243,9 +252,17 @@ void setupLogging(bool debugMode, const QString& logLevelStr, const QString& log
             logPath = logDir + QString("/easykiconverter_debug_%1.log").arg(timestamp);
         }
 
-        auto fileAppender =
+        auto fileAppender = QSharedPointer<FileAppender>::create(logPath, 10 * 1024 * 1024, 5, !syncLogging);
+        ///< 最多保留五个、每个 10 MB 的日志文件。
 
-            QSharedPointer<FileAppender>::create(logPath, 10 * 1024 * 1024, 5, true);  // 10MB, 5 files, async
+        if (!fileAppender->isValidPath()) {
+            const QString message = fileAppender->lastError();  ///< 日志文件打开失败的诊断。
+            if (error)
+                *error = message;
+            // 保留控制台与 Qt 日志路由，确保 GUI 可继续报告诊断。
+            QtLogAdapter::install();
+            return false;
+        }
 
         fileAppender->setFormatter(QSharedPointer<PatternFormatter>::create(PatternFormatter::simplePattern()));
 
@@ -262,8 +279,11 @@ void setupLogging(bool debugMode, const QString& logLevelStr, const QString& log
                  logLevelStr.isEmpty() ? "default" : logLevelStr);
     }
 
+    LOG_DEBUG(LogModule::Core, "日志调试级别已启用");
+
     // 安装 Qt 日志适配器（将 qDebug/qWarning/qCritical 重定向到新系统）
     QtLogAdapter::install();
+    return true;
 }
 
 /**
@@ -439,6 +459,13 @@ bool applyTaskbarIcon(bool darkMode, QWindow* window = nullptr, const char* cont
  * @param argv 命令行参数数组。
  */
 int main(int argc, char* argv[]) {
+    if (argc == 3 && QByteArray(argv[1]) == QByteArrayLiteral("--internal-console-writer") &&
+        (QByteArray(argv[2]) == QByteArrayLiteral("stdout") || QByteArray(argv[2]) == QByteArrayLiteral("stderr")))
+        return EasyKiConverter::runConsoleLogWorker(QByteArray(argv[2]) == QByteArrayLiteral("stderr"));
+    if (argc == 2 && QByteArray(argv[1]) == QByteArrayLiteral("--internal-log-writer")) {
+        QCoreApplication workerApp(argc, argv);  ///< 内部日志子进程的 Qt 应用对象。
+        return EasyKiConverter::runFileLogWorker();
+    }
     // 设置 stdout 为无缓冲模式，确保日志颜色正常显示
     setvbuf(stdout, nullptr, _IONBF, 0);
     setvbuf(stderr, nullptr, _IONBF, 0);
@@ -702,33 +729,61 @@ int main(int argc, char* argv[]) {
 #endif
             // 初始化日志系统（CLI 模式也需要日志）
             bool debugMode = isDebugMode(cmdParser);
-            if (!rawJson)
-                setupLogging(debugMode, cmdParser.logLevel(), cmdParser.logFile(), cmdParser.isSyncLogging());
+            QString loggingError;  ///< 显式日志文件初始化失败的诊断。
+            if (!setupLogging(debugMode,
+                              cmdParser.logLevel(),
+                              cmdParser.logFile(),
+                              cmdParser.isSyncLogging(),
+                              rawJson,
+                              &loggingError)) {
+                if (rawJson)
+                    QTextStream(stdout) << QJsonDocument(
+                                               EasyKiConverter::CliMachine::error(app.applicationVersion(),
+                                                                                  QStringLiteral("log_file_error"),
+                                                                                  loggingError))
+                                               .toJson(QJsonDocument::Compact)
+                                        << Qt::endl;
+                else
+                    QTextStream(stderr) << loggingError << Qt::endl;
+                return rawJson ? 4 : 1;
+            }
 
             // 创建并执行 CLI 转换器
             EasyKiConverter::CliConverter cliConverter(cmdParser);
             // 操作是否成功。
             bool success = cliConverter.execute();
 
-            if (rawJson) {
-                QJsonObject result = cliConverter.jsonResult();  ///< 转换结果；前置输入失败时为空。
-                if (result.isEmpty())
-                    result = EasyKiConverter::CliMachine::error(
-                        app.applicationVersion(), QStringLiteral("export_failed"), cliConverter.errorMessage());
-                QTextStream(stdout) << QJsonDocument(result).toJson(QJsonDocument::Compact) << Qt::endl;
-            } else if (!success) {
+            if (!rawJson && !success) {
                 QTextStream err(stderr);
                 err << QCoreApplication::translate("main", "错误: ") << cliConverter.errorMessage() << "\n";
             }
 
             // 清理日志
-            if (!rawJson)
-                EasyKiConverter::QtLogAdapter::uninstall();
+            EasyKiConverter::QtLogAdapter::uninstall();
             // 日志记录器实例。
-            auto* logger = rawJson ? nullptr : EasyKiConverter::Logger::instance();
+            auto* logger = EasyKiConverter::Logger::instance();
+            bool loggingSuccess = true;  ///< 日志输出是否在时限内完成。
             if (logger) {
-                logger->flush();
-                logger->close();
+                loggingSuccess = logger->flushWithTimeout(5000);
+                if (!logger->closeWithTimeout(5000))
+                    loggingSuccess = false;
+            }
+            if (!loggingSuccess && !rawJson)
+                QTextStream(stderr) << QStringLiteral("日志刷新或关闭失败，请检查输出设备") << Qt::endl;
+
+            if (rawJson) {
+                QJsonObject result = cliConverter.jsonResult();  ///< 转换结果；前置输入失败时为空。
+                if (!loggingSuccess) {
+                    const QJsonObject exportResult = result;  ///< 日志失败前的完整导出结果。
+                    result = EasyKiConverter::CliMachine::error(app.applicationVersion(),
+                                                                QStringLiteral("log_write_error"),
+                                                                QStringLiteral("日志刷新或关闭失败，请检查输出设备"));
+                    if (!exportResult.isEmpty())
+                        result.insert(QStringLiteral("export_result"), exportResult);
+                } else if (result.isEmpty())
+                    result = EasyKiConverter::CliMachine::error(
+                        app.applicationVersion(), QStringLiteral("export_failed"), cliConverter.errorMessage());
+                QTextStream(stdout) << QJsonDocument(result).toJson(QJsonDocument::Compact) << Qt::endl;
             }
 
             if (rawJson && !success) {
@@ -741,11 +796,15 @@ int main(int argc, char* argv[]) {
                     return 130;
                 if (exportStatus == QStringLiteral("timeout"))
                     return 124;
+                if (!loggingSuccess)
+                    return 4;
                 if (resultStatus == QStringLiteral("report_failed"))
                     return 5;
                 return resultStatus == QStringLiteral("partial_failure") ? 3 : 4;
             }
-            return success ? 0 : 1;
+            if (rawJson && !loggingSuccess)
+                return 4;
+            return success && loggingSuccess ? 0 : 1;
         }
 
         // convert 命令存在但无效子命令（如 easykiconverter convert abc）
@@ -851,7 +910,10 @@ int main(int argc, char* argv[]) {
     bool debugMode = isDebugMode(cmdParser);
 
     // 初始化日志系统（在 QApplication 创建后立即初始化）
-    setupLogging(debugMode, cmdParser.logLevel(), cmdParser.logFile(), cmdParser.isSyncLogging());
+    QString loggingError;  ///< GUI 日志初始化失败的诊断。
+    if (!setupLogging(
+            debugMode, cmdParser.logLevel(), cmdParser.logFile(), cmdParser.isSyncLogging(), false, &loggingError))
+        QTextStream(stderr) << loggingError << Qt::endl;
     EasyKiConverter::TempFileManager::recoverIncompleteTransactions();
 
     // 尝试设置应用程序图标（使用 QGuiApplication::setWindowIcon 确保可靠性）
