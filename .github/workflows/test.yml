@@ -551,6 +551,19 @@ jobs:
           python tools/python/run_ci_tests.py build --config ${{ env.BUILD_TYPE }} --run-only
           $ctestExitCode = $LASTEXITCODE
           if ($ctestExitCode -ne 0) {
+            # 重跑会覆盖失败清单，先保存首轮失败项以便诊断偶发问题。
+            $failedTestsFile = Join-Path $env:GITHUB_WORKSPACE "build\Testing\Temporary\LastTestsFailed.log"
+            $failedTestNames = @()
+            if (Test-Path $failedTestsFile) {
+              $failedTestNames = @(
+                Get-Content $failedTestsFile | ForEach-Object {
+                  if ($_ -match '^\s*\d+:(?<name>[^\s]+)\s*$') {
+                    $Matches['name']
+                  }
+                } | Sort-Object -Unique
+              )
+            }
+            Write-Host "Initial failed tests: $($failedTestNames -join ', ')"
             # 使用 CTest 记录的失败清单重跑实际失败项，避免硬编码无关测试掩盖真实断言。
             $rerunStdout = Join-Path $env:RUNNER_TEMP "ctest-rerun-failed.stdout.log"
             $rerunStderr = Join-Path $env:RUNNER_TEMP "ctest-rerun-failed.stderr.log"
@@ -568,17 +581,6 @@ jobs:
             if (Test-Path $rerunStderr) { Get-Content $rerunStderr }
 
             # CTest 可能只报告 ***Failed 而不转发 QtTest 输出，直接运行失败测试收集原始进程信息。
-            $failedTestsFile = Join-Path $env:GITHUB_WORKSPACE "build\Testing\Temporary\LastTestsFailed.log"
-            $failedTestNames = @()
-            if (Test-Path $failedTestsFile) {
-              $failedTestNames = @(
-                Get-Content $failedTestsFile | ForEach-Object {
-                  if ($_ -match '^\s*\d+:(?<name>[^\s]+)\s*$') {
-                    $Matches['name']
-                  }
-                } | Sort-Object -Unique
-              )
-            }
             foreach ($testName in $failedTestNames) {
               $testExecutable = Join-Path $env:GITHUB_WORKSPACE "build\bin\${testName}.exe"
               if (-not (Test-Path $testExecutable)) {

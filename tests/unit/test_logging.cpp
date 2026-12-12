@@ -2078,7 +2078,8 @@ int main(int argc, char** argv) {
         FileAppender appender(args.at(2), 1048576, 3, true);  ///< 运行时调整滚动配置的异步日志器。
         if (!appender.isValidPath())
             return 1;
-        appender.setMaxSize(16);
+        // 预留 Windows 的 CRLF 空间，确保第二条记录不会再次触发滚动。
+        appender.setMaxSize(20);
         appender.setMaxFiles(1);
         LogRecord record;  ///< 触发滚动及后续写入的日志记录。
         appender.append(record, QStringLiteral("this message triggers rollover"));

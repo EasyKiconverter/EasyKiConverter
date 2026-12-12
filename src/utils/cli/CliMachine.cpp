@@ -4,10 +4,12 @@
 #include "core/ExporterFactory.h"
 #include "core/network/INetworkClient.h"
 #include "services/BomParser.h"
+#include "services/ConfigService.h"
 #include "utils/CommandLineParser.h"
 #include "utils/PathSecurity.h"
 #include "utils/TargetCapabilities.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -356,10 +358,39 @@ QString CliMachine::logPathError(const CommandLineParser& parser, const QString&
         return QStringLiteral("日志文件不能覆盖输入文件: %1").arg(logPath);
     if (!parser.jsonReportPath().isEmpty() && log.compare(resolvedPath(parser.jsonReportPath()), pathCase) == 0)
         return QStringLiteral("日志文件不能覆盖 JSON 报告: %1").arg(logPath);
-    if (!parser.configFile().isEmpty() && log.compare(resolvedPath(parser.configFile()), pathCase) == 0)
+    const QString defaultConfig = ConfigService::defaultConfigPath();  ///< 配置服务使用的默认配置文件。
+    const QString configPath =
+        !parser.configFile().isEmpty()
+            ? parser.configFile()
+            : (parser.isPortableMode() ? QDir(QCoreApplication::applicationDirPath())
+                                             .filePath(QStringLiteral("easykiconverter_config.json"))
+                                       : defaultConfig);
+    ///< 本次任务选择的配置文件。
+    if (log.compare(resolvedPath(configPath), pathCase) == 0 || log.compare(resolvedPath(defaultConfig), pathCase) == 0)
         return QStringLiteral("日志文件不能覆盖配置文件: %1").arg(logPath);
-    if (!parser.cacheDir().isEmpty()) {
-        const QString cache = resolvedPath(parser.cacheDir());  ///< 用户指定的实际缓存目录。
+
+    QString configuredCache = ConfigService::defaultCacheDir();  ///< 配置文件或默认值指定的缓存目录。
+    if (parser.isCacheDirSet()) {
+        configuredCache = QDir::cleanPath(parser.cacheDir());
+    } else {
+        QFile configFile(configPath);  ///< 只读获取实际生效的缓存配置。
+        if (configFile.open(QIODevice::ReadOnly)) {
+            QJsonParseError parseError;  ///< 只读配置解析结果。
+            const QJsonDocument document = QJsonDocument::fromJson(configFile.readAll(), &parseError);
+            ///< 配置文件中已有的缓存设置。
+            if (parseError.error == QJsonParseError::NoError)
+                configuredCache = document.object().value(QStringLiteral("cacheDir")).toString(configuredCache);
+        }
+    }
+    // 服务初始化会先访问默认缓存；目标缓存设置失败时也可能继续使用默认缓存。
+    const QStringList cachePaths{ConfigService::defaultCacheDir(), configuredCache};  ///< 可能使用的缓存目录。
+    // cachePath：当前检查的缓存目录。
+    for (const QString& cachePath : cachePaths) {
+        if (cachePath.isEmpty())
+            continue;
+        const QString cache = resolvedPath(cachePath);  ///< 解析后的缓存目录。
+        if (cache.isEmpty())
+            return QStringLiteral("无法解析缓存目录: %1").arg(cachePath);
         const QString cachePrefix = cache.endsWith(QLatin1Char('/')) ? cache : cache + QLatin1Char('/');
         ///< 包含目录分隔符的缓存目录前缀。
         if (log.compare(cache, pathCase) == 0 || log.startsWith(cachePrefix, pathCase) ||
