@@ -856,6 +856,17 @@ class BuildManager:
                     "-DCMAKE_INSTALL_PREFIX=/usr",
                 ]
             )
+        else:
+            # 普通构建重新读取版本文件，仅清除旧打包配置写入的 /usr 前缀。
+            cmake_cmd.append("-UVERSION_FROM_CI")
+            cache = self.build_dir / "CMakeCache.txt"  # 当前构建目录的配置记录。
+            if cache.is_file():
+                # 兼容旧缓存中的 UNINITIALIZED 和 STRING 类型。
+                settings = cache.read_text(encoding="utf-8", errors="replace")
+                if re.search(
+                    r"^VERSION_FROM_CI:[^=]+=.+$", settings, re.M
+                ) and re.search(r"^CMAKE_INSTALL_PREFIX:[^=]+=/usr$", settings, re.M):
+                    cmake_cmd.append("-UCMAKE_INSTALL_PREFIX")
 
         for opt, val in self.cmake_options.items():
             cmake_cmd.append(f"-D{opt}={'ON' if val else 'OFF'}")
@@ -1095,15 +1106,22 @@ def main():
         "--package-version", help="在独立目录构建指定完整版本的 Linux 分发包"
     )
     args = parser.parse_args()
-    build_dir = Path(args.build_dir) if args.build_dir else None
+    build_dir = Path(args.build_dir).absolute() if args.build_dir else None
     qt_path = args.qt_path if args.qt_path else None
-    manager = BuildManager(verbose=args.verbose, build_dir=build_dir, qt_path=qt_path)
-
-    if args.package_version:
+    if args.package_version is not None:
         from versioning import parse
 
-        if not build_dir or parse(args.package_version).display != args.package_version:
+        # 解析符号链接，防止通过目录别名覆盖常规构建。
+        default_dir = Path(__file__).resolve().parents[2] / "build"
+        if (
+            not build_dir
+            or build_dir.resolve() == default_dir.resolve()
+            or parse(args.package_version).display != args.package_version
+        ):
             parser.error("打包需要独立构建目录和规范显示版本")
+
+    manager = BuildManager(verbose=args.verbose, build_dir=build_dir, qt_path=qt_path)
+    if args.package_version:
         manager.package_version = args.package_version
         manager.cmake_options["ENABLE_SYMBOL_FOOTPRINT_DEBUG_EXPORT"] = False
         manager.cmake_options["EASYKICONVERTER_BUILD_TESTS"] = False

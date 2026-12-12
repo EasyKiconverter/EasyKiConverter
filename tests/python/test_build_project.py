@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""验证 Python 构建工具的 Qt 版本检测边界。"""
+"""验证构建目录切换和 Qt 版本检测边界。"""
 
 import subprocess
 import sys
@@ -15,6 +15,55 @@ from build_project import BuildManager, MIN_QT_VERSION, QtInstallation
 
 # 清空 Qt 环境变量，让 PATH 用例独立于开发者本机配置。
 QT_ENV = dict.fromkeys(("Qt6_DIR", "QTDIR", "QT_PREFIX_PATH", "Qt6_ROOT", "QT_ROOT", "CMAKE_PREFIX_PATH"), "")
+
+
+class BuildDirectoryTest(unittest.TestCase):
+    """打包版本与安装路径不得污染普通构建。"""
+
+    @mock.patch("build_project.os.chdir")
+    @mock.patch.object(BuildManager, "_find_qt_installation", return_value=None)
+    @mock.patch(
+        "build_project.subprocess.run", return_value=subprocess.CompletedProcess([], 0)
+    )
+    def test_switch_from_package_to_normal_build(self, run, _qt, _chdir):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manager = BuildManager(build_dir=root)
+            cache = root / "CMakeCache.txt"
+            manager.package_version = "3.2-rc1"
+            self.assertTrue(manager.configure_cmake("Release"))
+            command = run.call_args.args[0]
+            self.assertIn("-DVERSION_FROM_CI=3.2-rc1", command)
+            self.assertIn("-DCMAKE_INSTALL_PREFIX=/usr", command)
+
+            manager.package_version = None
+            for version, prefix, reset in [
+                ("VERSION_FROM_CI:UNINITIALIZED=3.2-rc1", "/usr", True),
+                ("VERSION_FROM_CI:STRING=3.2-rc1", "/opt/local", False),
+                ("", "/usr", False),
+            ]:
+                with self.subTest(version=version, prefix=prefix):
+                    cache.write_text(f"{version}\nCMAKE_INSTALL_PREFIX:PATH={prefix}\n")
+                    self.assertTrue(manager.configure_cmake("Debug"))
+                    command = run.call_args.args[0]
+                    self.assertIn("-UVERSION_FROM_CI", command)
+                    self.assertEqual("-UCMAKE_INSTALL_PREFIX" in command, reset)
+
+    def test_package_rejects_default_directory(self):
+        from build_project import main
+
+        root = Path(__file__).resolve().parents[2]
+        args = [
+            "build_project.py",
+            "-b",
+            str(root / "build"),
+            "--package-version",
+            "3.2",
+        ]
+        with mock.patch.object(sys, "argv", args):
+            with self.assertRaises(SystemExit) as error:
+                main()
+            self.assertEqual(error.exception.code, 2)
 
 
 class BuildProjectQtDetectionTest(unittest.TestCase):

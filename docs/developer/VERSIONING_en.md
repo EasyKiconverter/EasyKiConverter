@@ -54,6 +54,8 @@ For example, `v3.2-rc10` can follow `v3.2-rc2`, while `v3.2` skips both RCs and 
 
 Synchronization preserves original LF and CRLF endings, permissions and historical entries. New AppStream lines follow the release list. Feature and maintenance releases update tags only in project screenshot elements and check local images, the latest release and the MSIX identity version. Dev and RC builds retain stable screenshots. Distribution preparation also compares image contents with the source archive.
 
+When using `--package-version`, pass a separate directory with `-b`. The default `build/` directory is reserved for regular builds. Regular configuration clears the cached package version and resets the accompanying `/usr` install prefix.
+
 The first `bash tools/linux/build-packages.sh all` uses a dedicated build directory. To check an existing AppDir, substitute the intended version below. The verifier checks the full version, commit, ELF architecture, configuration and binary digest in `easykiconverter-build.json`, plus local worktree contents for local builds. The program must print its exact version including any RC number and build metadata and exit successfully within 10 seconds. On missing or mismatched records, inspect and move the old AppDir aside before rebuilding. Never attest an unknown binary. CI records provenance before upload and verifies it after restoring execute permissions on download. This reuse guard does not replace signing.
 
 ```bash
