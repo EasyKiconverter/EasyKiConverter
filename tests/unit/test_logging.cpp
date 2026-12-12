@@ -113,6 +113,8 @@ private slots:
     void testIndependentErrorLevel();
     void testErrorLogRedaction();
     void testQtCredentialRedaction();
+    void testUrlQuoteBoundaries();
+    void testBasicAuthContext();
     void testBulkErrorLog();
     void testDeferredErrorLog();
     void testDeferredOverflow();
@@ -1714,6 +1716,42 @@ void TestLogging::testErrorLogRedaction() {
 }
 
 /**
+ * @brief 地址值内部引号不能暴露参数尾部，完整外层引号之后的诊断仍应保留。
+ */
+void TestLogging::testUrlQuoteBoundaries() {
+    // address：参数内部的原始引号、转义引号及未闭合片段。
+    for (const QString& address : QStringList{"https://host/path?token=abc'demo",
+                                              "https://host/path?token=abc\"demo",
+                                              "https://host/path?token=abc\\\"two demo",
+                                              "/api?token=abc\\'demo",
+                                              "'https://host/path?token=abc' demo'",
+                                              "'https://host/path?token=abc'demo'",
+                                              "\"https://host/path?token=abc' demo\""})
+        QCOMPARE(ErrorLogFormatter::sanitize(address), QStringLiteral("[地址已省略]"));
+    // quoted：边界明确的单引号和双引号包裹地址。
+    for (const QString& quoted : QStringList{"'https://host/path?token=abc'", "\"https://host/path?token=abc\""})
+        QCOMPARE(ErrorLogFormatter::sanitize(quoted + " HTTP 403 C123"), QStringLiteral("[地址已省略] HTTP 403 C123"));
+}
+
+/**
+ * @brief 区分普通 Basic 描述、独立 Base64 凭据和认证头。
+ */
+void TestLogging::testBasicAuthContext() {
+    // text：需要完整保留的普通诊断。
+    for (const QString& text : QStringList{"Basic validation failed for C123: invalid input",
+                                           "Basic configuration error",
+                                           "HTTP 401 Basic validation failed for C123",
+                                           "basic settings failed",
+                                           "Basic test failed for C123"})
+        QCOMPARE(ErrorLogFormatter::sanitize(text), text);
+    // auth：覆盖不同长度、填充方式及大小写。
+    for (const QString& auth :
+         QStringList{"Basic dXNlcjpwYXNz", "basic YTpiYw==", "BASIC YTpiY2Q=", "Basic dTpw HTTP 401"})
+        QVERIFY(ErrorLogFormatter::sanitize(auth).startsWith(QStringLiteral("[凭据已省略]")));
+    QVERIFY(!ErrorLogFormatter::sanitize("Authorization: Basic invalid-token").contains("invalid-token"));
+}
+
+/**
  * @brief 验证 Qt 流式引号转义和特殊字符不会使凭据后缀进入真实错误文件。
  */
 void TestLogging::testQtCredentialRedaction() {
@@ -1743,10 +1781,22 @@ void TestLogging::testQtCredentialRedaction() {
     for (const auto& sample : samples)
         qCritical() << "C123 HTTP 401" << sample;
     qCritical() << QStringLiteral("Failed to delete /tmp/file.step: permission denied");
+    qCritical() << QStringLiteral("GET /private/C123");
+    qCritical() << QStringLiteral("Failed to get /home/user/model.step");
+    qCritical() << QStringLiteral("\"DELETE /private/C456\"");
+    qCritical() << QStringLiteral("https://host/path?token=abc'demo");
+    qCritical() << QStringLiteral("https://host/path?token=abc\"demo");
+    qCritical() << QStringLiteral("Basic validation failed for C123: invalid input");
     QVERIFY(sink->flushWithTimeout(5000));
     QFile file(path);  ///< 检查最终落盘字节。
     QVERIFY(file.open(QIODevice::ReadOnly));
     const auto data = file.readAll();  ///< 实际经过 Qt 转义和日志脱敏的记录。
+    QVERIFY(data.contains("Failed to get /home/user/model.step"));
+    QVERIFY(!data.contains("/private/"));
+    QCOMPARE(data.count(QStringLiteral("[HTTP 请求已省略]").toUtf8()), 2);
+    QCOMPARE(data.count(QStringLiteral("[地址已省略]").toUtf8()), 2);
+    QVERIFY(!data.contains("demo"));
+    QVERIFY(data.contains("Basic validation failed for C123: invalid input"));
     QCOMPARE(data.count("C123 HTTP 401"), samples.size());
     QCOMPARE(data.count(QStringLiteral("[凭据已省略]").toUtf8()), samples.size());
     // fragment：凭据开头、内嵌引号内容和各类边界后的尾部都不得残留。
