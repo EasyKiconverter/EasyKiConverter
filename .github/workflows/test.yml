@@ -564,6 +564,11 @@ jobs:
               )
             }
             Write-Host "Initial failed tests: $($failedTestNames -join ', ')"
+            $cliTestLog = Join-Path $env:GITHUB_WORKSPACE "build\test_cli_converters.txt"
+            if (($failedTestNames -contains "test_cli_converters") -and (Test-Path $cliTestLog)) {
+              Write-Host "Initial test_cli_converters QtTest output:"
+              Get-Content $cliTestLog
+            }
             # 使用 CTest 记录的失败清单重跑实际失败项，避免硬编码无关测试掩盖真实断言。
             $rerunStdout = Join-Path $env:RUNNER_TEMP "ctest-rerun-failed.stdout.log"
             $rerunStderr = Join-Path $env:RUNNER_TEMP "ctest-rerun-failed.stderr.log"
