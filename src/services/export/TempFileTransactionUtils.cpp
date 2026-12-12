@@ -67,20 +67,29 @@ bool moveFileWithFallback(const QString& sourcePath, const QString& targetPath) 
     }
 
     constexpr int kMaxRetries = 3;  ///< 文件重命名移动的最大重试次数。
+    QFile sourceFile(sourcePath);  ///< 待移动文件及其系统错误信息。
     for (int attempt = 0; attempt < kMaxRetries; ++attempt) {  // 当前重试序号。
         if (attempt > 0) {
             std::this_thread::sleep_for(std::chrono::milliseconds(50 * attempt));
         }
-        if (QFile::rename(sourcePath, targetPath)) {
+        if (sourceFile.rename(targetPath)) {
             return true;
         }
     }
 
-    if (!QFile::copy(sourcePath, targetPath)) {
+    const QString renameError = sourceFile.errorString();  ///< 重命名失败时的系统诊断。
+    if (!sourceFile.copy(targetPath)) {
+        qWarning() << "TempFileManager: File rename and copy both failed:" << sourcePath << "to" << targetPath
+                   << "rename:" << renameError << "copy:" << sourceFile.errorString();
         return false;
     }
 
-    return QFile::remove(sourcePath);
+    if (!sourceFile.remove()) {
+        qWarning() << "TempFileManager: Could not remove the source after copying:" << sourcePath
+                   << sourceFile.errorString();
+        return false;
+    }
+    return true;
 }
 
 /**
