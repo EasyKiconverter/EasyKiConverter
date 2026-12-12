@@ -109,10 +109,13 @@ private slots:
                 selectedConfig = QDir(bin).filePath(QStringLiteral("easykiconverter_config.json"));
             }
             QVERIFY(QDir().mkpath(QFileInfo(selectedConfig).absolutePath()));
-            const QByteArray configBytes = QJsonDocument(QJsonObject{{
-                                               QStringLiteral("cacheDir"),
-                                               customCache
-                                           }}).toJson(QJsonDocument::Compact);  ///< 原始配置字节。
+            const QJsonObject configObject = scenario == 1 ? QJsonObject()
+                                                           : QJsonObject{
+                                                                 { QStringLiteral("cacheDir"),
+                                                                   customCache }};
+            ///< 默认缓存场景省略缓存字段，其余场景使用自定义缓存。
+            const QByteArray configBytes = QJsonDocument(configObject).toJson(QJsonDocument::Compact);
+            ///< 预检前配置文件的原始字节。
             QFile configFile(selectedConfig);  ///< 用于写入受保护配置的文件。
             QVERIFY(configFile.open(QIODevice::WriteOnly));
             QCOMPARE(configFile.write(configBytes), qint64(configBytes.size()));
