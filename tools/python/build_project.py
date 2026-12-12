@@ -1113,12 +1113,15 @@ def main():
 
         # 解析符号链接，防止通过目录别名覆盖常规构建。
         default_dir = Path(__file__).resolve().parents[2] / "build"
-        if (
-            not build_dir
-            or build_dir.resolve() == default_dir.resolve()
-            or parse(args.package_version).display != args.package_version
-        ):
-            parser.error("打包需要独立构建目录和规范显示版本")
+        try:
+            # 先验证版本语法，再拒绝带标签前缀等非规范写法。
+            display = parse(args.package_version).display
+        except ValueError as exc:
+            parser.error(f"--package-version: {exc}")
+        if display != args.package_version:
+            parser.error(f"--package-version 请使用规范显示版本 {display}")
+        if not build_dir or build_dir.resolve() == default_dir.resolve():
+            parser.error("--package-version 需要通过 -b 指定独立构建目录")
 
     manager = BuildManager(verbose=args.verbose, build_dir=build_dir, qt_path=qt_path)
     if args.package_version:

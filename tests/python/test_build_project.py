@@ -49,6 +49,32 @@ class BuildDirectoryTest(unittest.TestCase):
                     self.assertIn("-UVERSION_FROM_CI", command)
                     self.assertEqual("-UCMAKE_INSTALL_PREFIX" in command, reset)
 
+    def test_invalid_package_version_is_an_argument_error(self):
+        """非法版本应在创建构建目录前退出，不向调用方输出异常堆栈。"""
+        script = Path(__file__).resolve().parents[2] / "tools/python/build_project.py"
+        with tempfile.TemporaryDirectory() as directory:
+            build = Path(directory) / "package"
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(script),
+                    "-b",
+                    str(build),
+                    "--package-version",
+                    "3.2-rc0",
+                    "--config-only",
+                ],
+                capture_output=True,
+                text=True,
+                env={**environ, "PYTHONIOENCODING": "utf-8"},
+                encoding="utf-8",
+            )
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("--package-version", result.stderr)
+            self.assertIn("3.2-rc0", result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
+            self.assertFalse(build.exists())
+
     def test_package_rejects_default_directory(self):
         from build_project import main
 
