@@ -83,7 +83,10 @@ public:
      */
     bool terminate(int timeoutMs = 1000);
 
-    /** @brief 返回最近一次通信或设备错误。 */
+    /**
+     * @brief 返回最近一次通信或设备错误。
+     * @return 最近一次错误的诊断文本。
+     */
     QString lastError() const {
         return m_lastError;
     }

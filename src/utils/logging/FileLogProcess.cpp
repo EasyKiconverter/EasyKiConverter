@@ -36,6 +36,14 @@ FileLogProcess::~FileLogProcess() {
     }
 }
 
+/**
+ * @brief 在指定时限内启动文件日志进程并打开目标文件。
+ * @param path 日志文件路径。
+ * @param maxSize 单个文件的滚动大小。
+ * @param maxFiles 保留的日志文件数量。
+ * @param timeoutMs 初始化总时限（毫秒）。
+ * @return 子进程确认文件可用时返回 true。
+ */
 bool FileLogProcess::open(const QString& path, qint64 maxSize, int maxFiles, int timeoutMs) {
     if (timeoutMs < 0) {
         m_lastError = QStringLiteral("Invalid log worker startup timeout");
@@ -55,6 +63,12 @@ bool FileLogProcess::open(const QString& path, qint64 maxSize, int maxFiles, int
     return exchange(request, static_cast<int>(qMax<qint64>(0, deadline.remainingTime())));
 }
 
+/**
+ * @brief 启动继承目标标准流的控制台日志进程。
+ * @param isError 是否使用标准错误作为输出目标。
+ * @param timeoutMs 启动和初始化总时限（毫秒）。
+ * @return 子进程确认准备就绪时返回 true。
+ */
 bool FileLogProcess::openConsole(bool isError, int timeoutMs) {
     if (timeoutMs < 0) {
         m_lastError = QStringLiteral("Invalid console worker startup timeout");
@@ -103,12 +117,26 @@ bool FileLogProcess::openConsole(bool isError, int timeoutMs) {
                     static_cast<int>(qMax<qint64>(0, deadline.remainingTime())));
 }
 
+/**
+ * @brief 向控制台辅助进程发送原始日志字节。
+ * @param data 待输出的原始字节。
+ * @param timeoutMs 应答时限（毫秒），负数表示等待至取消。
+ * @return 子进程确认写入成功时返回 true。
+ */
 bool FileLogProcess::appendConsole(const QByteArray& data, int timeoutMs) {
     const QJsonObject request{{QStringLiteral("op"), QStringLiteral("append")},
                               {QStringLiteral("data"), QString::fromLatin1(data.toBase64())}};  ///< 原始字节请求。
     return exchange(request, timeoutMs);
 }
 
+/**
+ * @brief 将日志批次及滚动配置发送给文件辅助进程。
+ * @param messages 格式化后的日志消息。
+ * @param timeoutMs 应答时限（毫秒），负数表示等待至取消。
+ * @param maxSize 可选的滚动大小。
+ * @param maxFiles 可选的保留文件数量。
+ * @return 子进程确认批次写入成功时返回 true。
+ */
 bool FileLogProcess::append(const QJsonArray& messages, int timeoutMs, qint64 maxSize, int maxFiles) {
     QJsonObject request{{QStringLiteral("op"), QStringLiteral("append")},
                         {QStringLiteral("messages"), messages}};  ///< 批量写入及可选滚动配置。
@@ -119,10 +147,20 @@ bool FileLogProcess::append(const QJsonArray& messages, int timeoutMs, qint64 ma
     return exchange(request, timeoutMs);
 }
 
+/**
+ * @brief 请求辅助进程刷新输出并等待确认。
+ * @param timeoutMs 应答时限（毫秒），负数表示等待至取消。
+ * @return 子进程确认刷新成功时返回 true。
+ */
 bool FileLogProcess::flush(int timeoutMs) {
     return exchange({{QStringLiteral("op"), QStringLiteral("flush")}}, timeoutMs);
 }
 
+/**
+ * @brief 请求辅助进程关闭并等待其退出。
+ * @param timeoutMs 应答与退出共享的时限（毫秒），负数表示等待至取消。
+ * @return 子进程正常退出时返回 true。
+ */
 bool FileLogProcess::close(int timeoutMs) {
     const QDeadlineTimer deadline = timeoutMs < 0 ? QDeadlineTimer(QDeadlineTimer::Forever) : QDeadlineTimer(timeoutMs);
     ///< 关闭应答及子进程退出共用的截止时间。
@@ -148,6 +186,11 @@ bool FileLogProcess::close(int timeoutMs) {
     return true;
 }
 
+/**
+ * @brief 请求终止辅助进程并在时限内等待回收。
+ * @param timeoutMs 最长等待时间（毫秒）。
+ * @return 子进程已退出时返回 true。
+ */
 bool FileLogProcess::terminate(int timeoutMs) {
     if (timeoutMs < 0) {
         m_lastError = QStringLiteral("Invalid log worker termination timeout");
@@ -163,6 +206,12 @@ bool FileLogProcess::terminate(int timeoutMs) {
     return true;
 }
 
+/**
+ * @brief 发送协议请求并等待辅助进程确认。
+ * @param request 待发送的协议请求。
+ * @param timeoutMs 应答时限（毫秒），负数表示等待至取消。
+ * @return 收到成功应答时返回 true。
+ */
 bool FileLogProcess::exchange(const QJsonObject& request, int timeoutMs) {
     const QDeadlineTimer deadline = timeoutMs < 0 ? QDeadlineTimer(QDeadlineTimer::Forever) : QDeadlineTimer(timeoutMs);
     ///< 当前请求的最长等待时间。

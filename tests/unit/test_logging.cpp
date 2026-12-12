@@ -1556,6 +1556,9 @@ void TestLogging::testCustomAppenderWithoutTimedMethods() {
     public:
         bool legacyCalled = false;  ///< 限时接口是否意外调用了旧接口。
 
+        /**
+         * @brief 接受测试记录但不产生输出。
+         */
         void append(const LogRecord&, const QString&) override {}
 
         void flush() override {

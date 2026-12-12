@@ -466,10 +466,12 @@ bool FileAppender::cleanupOldFiles() {
     QString baseName = QFileInfo(m_filePath).baseName();  ///< 日志文件基础名称。
     QString suffix = QFileInfo(m_filePath).completeSuffix();  ///< 日志文件完整扩展名。
     const QString extension = suffix.isEmpty() ? QString() : QLatin1Char('.') + suffix;  ///< 历史文件扩展名。
+    /**
+     * @brief 匹配本日志器生成的历史文件名。
+     */
     const QRegularExpression pattern(
         QStringLiteral("\\A%1_\\d{8}_\\d{6}_\\d+%2\\z")
             .arg(QRegularExpression::escape(baseName), QRegularExpression::escape(extension)));
-    ///< 仅匹配本日志器生成的历史文件名。
     const QStringList directoryFiles = dir.entryList(QDir::Files | QDir::Hidden, QDir::Name);  ///< 目录中的文件。
     QStringList files;  ///< 按名称筛选的历史日志文件列表。
     // name：当前筛选的历史文件名。
