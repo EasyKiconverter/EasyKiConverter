@@ -375,6 +375,7 @@ bool setupLogging(bool debugMode,
         QTextStream(stderr) << QStringLiteral("无法确定默认错误日志目录") << Qt::endl;
     }
 
+    LOG_INFO(LogModule::Core, "EasyKiConverter {}", EasyKiConverter::APP_VERSION);
     LOG_DEBUG(LogModule::Core, "日志调试级别已启用");
 
     // 安装 Qt 日志适配器（将 qDebug/qWarning/qCritical 重定向到新系统）

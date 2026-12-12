@@ -2,7 +2,7 @@
 # 本地打包脚本 - 用于在本地测试 DEB 和 AppImage 打包流程
 # 用法: ./tools/linux/build-packages.sh [appimage|deb|all]
 
-set -e
+set -eo pipefail
 
 # ==================== 配置变量 ====================
 # 可执行文件名（小写，保持与 desktop 文件一致）
@@ -125,47 +125,6 @@ check_tools() {
     print_info "所有必要的工具已安装"
 }
 
-# 计算源码文件哈希（用于增量构建检测）
-calculate_source_hash() {
-    local hash_file="${PROJECT_ROOT}/build/.cache/source_hash"
-    local new_hash=""
-    
-    # 计算源码哈希
-    new_hash=$(find src tests CMakeLists.txt -type f \( -name "*.cpp" -o -name "*.h" -o -name "*.qml" -o -name "*.cmake" \) 2>/dev/null | \
-        xargs md5sum 2>/dev/null | \
-        sort | \
-        md5sum | \
-        awk '{print $1}')
-    
-    echo "$new_hash"
-}
-
-# 检查源码是否变更，返回 0 表示有变更，1 表示无变更
-check_source_changed() {
-    local hash_file="${PROJECT_ROOT}/build/.cache/source_hash"
-    local current_hash=$(calculate_source_hash)
-    
-    # 如果缓存文件不存在，认为有变更
-    if [ ! -f "$hash_file" ]; then
-        return 0
-    fi
-    
-    local saved_hash=$(cat "$hash_file" 2>/dev/null)
-    
-    if [ "$current_hash" != "$saved_hash" ]; then
-        return 0  # 有变更
-    else
-        return 1  # 无变更
-    fi
-}
-
-# 保存源码哈希
-save_source_hash() {
-    local hash_file="${PROJECT_ROOT}/build/.cache/source_hash"
-    mkdir -p "${PROJECT_ROOT}/build/.cache"
-    calculate_source_hash > "$hash_file"
-}
-
 # 自动安装缺失的工具
 install_tools() {
     print_info "开始安装缺失的工具..."
@@ -274,35 +233,22 @@ install_tools() {
 
 # 获取版本信息
 get_version() {
-    if [ -n "$VERSION" ]; then
-        # 去掉版本号中的 v 前缀（如果有）
-        echo "$VERSION" | sed 's/^v//'
-    else
-        # 从 git tag 获取版本号，去掉 v 前缀
-        git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' || echo "3.0.7"
-    fi
+    python3 "$PROJECT_ROOT/tools/python/versioning.py" ${VERSION:+"$VERSION"} | cut -d';' -f1
 }
 
 # 构建 AppDir
 build_appdir() {
-    local VERSION=$(get_version)
+    local resolved_version
+    resolved_version=$(get_version) || return 1
+    local VERSION="$resolved_version"
     local APP_DIR="${PROJECT_ROOT}/build/EasyKiConverter.AppDir"
-    local BUILD_DIR="${PROJECT_ROOT}/build/appimage-build"
-    
-    # 检查源码是否变更
-    if [ -d "$APP_DIR" ]; then
-        if check_source_changed; then
-            print_warn "源码已变更，需要重新构建..."
-            rm -rf "$APP_DIR" "$BUILD_DIR"
-            print_info "构建 AppDir..."
-        else
-            print_info "源码未变更，跳过构建，使用现有 AppDir..."
-            return 0
-        fi
-    else
-        print_info "构建 AppDir..."
-    fi
-    
+    # 缺少记录的历史目录由用户移走，不在原地清空或补写记录。
+    local before BUILD_DIR
+    before=$(python3 tools/python/verify_appdir.py snapshot "$APP_DIR" "$VERSION" "$APPIMAGE_ARCH")
+    mkdir -p "$PROJECT_ROOT/build"
+    mkdir "$APP_DIR"
+    BUILD_DIR=$(mktemp -d "$PROJECT_ROOT/build/appimage-build.XXXXXXXX")
+
     # 创建 AppDir 结构
     mkdir -p "$APP_DIR/usr/bin"
     mkdir -p "$APP_DIR/usr/share/applications"
@@ -310,26 +256,11 @@ build_appdir() {
     
     # 编译项目
     print_info "编译项目..."
-    mkdir -p "$BUILD_DIR"
-    cd "$BUILD_DIR"
-    cmake ../.. \
-        -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-        -DCMAKE_INSTALL_PREFIX=/usr \
-        -DENABLE_SYMBOL_FOOTPRINT_DEBUG_EXPORT=OFF \
-        -DVERSION_FROM_CI="$VERSION"
-    
-    cmake --build . --config RelWithDebInfo --parallel
-    
-    # 安装到 AppDir
-    print_info "安装到 AppDir..."
-    cmake --install . --prefix "$APP_DIR/usr"
+    python3 tools/python/build_project.py -b "$BUILD_DIR" -t RelWithDebInfo \
+        --package-version "$VERSION" -j "${BUILD_JOBS:-4}" -y
+    cmake --install "$BUILD_DIR" --prefix "$APP_DIR/usr"
     rm -rf "$APP_DIR/usr/include"
-    
-    # 保存源码哈希，用于增量构建检测
-    save_source_hash
-    
-    cd "$PROJECT_ROOT"
-    
+
     # 创建桌面文件
     print_info "创建桌面文件..."
     cat > "$APP_DIR/$APP_ID.desktop" <<EOF
@@ -417,10 +348,13 @@ EOF
         # 查找所有实际的插件文件（不是符号链接）
         find "$APP_DIR/usr/qml" -name "lib*.so" -type f 2>/dev/null | while read plugin; do
             # 使用 ldd 查找依赖的 Qt 库
-            ldd "$plugin" 2>/dev/null | grep "$QT_LIB_DIR" | awk '{print $3}' | sort -u | while read lib; do
+            # Qt 不一定有待补充的依赖，空集是合法结果，ldd 失败仍由 pipefail 传递。
+            LD_LIBRARY_PATH="$QT_LIB_DIR:${LD_LIBRARY_PATH:-}" ldd "$plugin" | \
+                awk -v dir="$QT_LIB_DIR/" 'index($3,dir)==1 {print $3}' | sort -u | while read -r lib; do
                 libname=$(basename "$lib")
                 if [ ! -f "$APP_DIR/usr/lib/$libname" ]; then
-                    cp "$lib" "$APP_DIR/usr/lib/" 2>/dev/null && echo "  复制: $libname" || true
+                    cp "$lib" "$APP_DIR/usr/lib/"
+                    echo "  复制: $libname"
                 fi
             done
         done
@@ -609,8 +543,10 @@ uninstall_desktop_file() {
     exit 0
 }
 
-# 后台安装 desktop 文件（不阻塞启动）
-install_desktop_file &
+# 版本探测不注册桌面文件，避免解包目录退出时仍在后台复制图标。
+if [ "${1:-}" != "--version" ]; then
+    install_desktop_file &
+fi
 
 # 检查是否需要卸载
 if [ "$1" = "--uninstall" ]; then
@@ -627,6 +563,7 @@ EOF
 
     chmod +x "$APP_DIR/AppRun"
 
+    python3 tools/python/verify_appdir.py record "$APP_DIR" "$VERSION" "$APPIMAGE_ARCH" --before "$before"
     print_info "AppDir 构建完成: $APP_DIR"
 }
 
@@ -634,38 +571,40 @@ EOF
 build_appimage() {
     print_info "构建 AppImage..."
     
-    local VERSION=$(get_version)
+    local resolved_version
+    resolved_version=$(get_version) || return 1
+    local VERSION="$resolved_version"
     local APP_DIR="${PROJECT_ROOT}/build/EasyKiConverter.AppDir"
     
-    if [ ! -d "$APP_DIR" ]; then
+    if [ ! -e "$APP_DIR" ] && [ ! -L "$APP_DIR" ]; then
         print_info "AppDir 不存在，先构建 AppDir..."
         build_appdir
     fi
+    python3 "$PROJECT_ROOT/tools/python/verify_appdir.py" verify "$APP_DIR" "$VERSION" "$APPIMAGE_ARCH"
     
-    # 生成 AppImage（使用已配置的 AppDir）
-    print_info "生成 AppImage..."
-    linuxdeploy --appdir "$APP_DIR" --output appimage
-    
-    # 修复：linuxdeploy 会覆盖 Exec 字段，需要再次修复
-    # 注意：修复必须在 linuxdeploy 运行后进行
-    print_info "修复 AppDir 中 desktop 文件的 Exec 字段..."
-    sed -i "s|^Exec=.*$BINARY_NAME|Exec=AppRun|" "$APP_DIR/$APP_ID.desktop"
-    sed -i "s|^Exec=.*$BINARY_NAME|Exec=AppRun|" "$APP_DIR/usr/share/applications/$APP_ID.desktop"
-    
-    # 重新打包（使用修复后的 AppDir）
-    print_info "使用修复后的 AppDir 重新生成 AppImage..."
-    linuxdeploy --appdir "$APP_DIR" --output appimage
-    
-    # 重命名
+    # 与 CI 一样直接封装已验证目录，避免二次部署改写程序和 AppRun。
     local output_dir="${PROJECT_ROOT}/build/packages"
+    local filename="EasyKiConverter-${VERSION}-linux-${APPIMAGE_ARCH}.AppImage"
+    local appimagetool deploy_root staging
+    deploy_root=$(dirname "$(readlink -f "$(command -v linuxdeploy)")")
+    # AppRun 可能是指向 usr/bin/linuxdeploy 的符号链接。
+    deploy_root="${deploy_root%/usr/bin}"
+    appimagetool="$deploy_root/plugins/linuxdeploy-plugin-appimage/usr/bin/appimagetool"
+    if [[ ! -x "$appimagetool" ]]; then
+        appimagetool=$(command -v appimagetool) || { print_error "找不到 appimagetool"; return 1; }
+    fi
     mkdir -p "$output_dir"
-    
-    mv EasyKiConverter-*.AppImage "$output_dir/EasyKiConverter-${VERSION}-linux-${APPIMAGE_ARCH}.AppImage"
-    
+    staging=$(mktemp -d "$output_dir/appimage.XXXXXXXX")
+    ARCH="$APPIMAGE_ARCH" "$appimagetool" "$APP_DIR" "$staging/$filename"
+    chmod +x "$staging/$filename"
+    mv "$staging/$filename" "$output_dir/$filename"
+    rmdir "$staging"
+
     # 生成校验和
     cd "$output_dir"
     sha256sum EasyKiConverter-${VERSION}-linux-${APPIMAGE_ARCH}.AppImage > EasyKiConverter-${VERSION}-linux-${APPIMAGE_ARCH}.AppImage.sha256sum
     
+    cd "$PROJECT_ROOT"
     print_info "AppImage 构建完成: $output_dir/EasyKiConverter-${VERSION}-linux-${APPIMAGE_ARCH}.AppImage"
 }
 
@@ -673,19 +612,24 @@ build_appimage() {
 build_deb() {
     print_info "构建 DEB 包..."
     
-    local VERSION=$(get_version)
+    local resolved_version
+    resolved_version=$(get_version) || return 1
+    local VERSION="$resolved_version"
     local APP_DIR="${PROJECT_ROOT}/build/EasyKiConverter.AppDir"
     
-    if [ ! -d "$APP_DIR" ]; then
+    if [ ! -e "$APP_DIR" ] && [ ! -L "$APP_DIR" ]; then
         print_info "AppDir 不存在，先构建 AppDir..."
         build_appdir
     fi
+    python3 "$PROJECT_ROOT/tools/python/verify_appdir.py" verify "$APP_DIR" "$VERSION" "$APPIMAGE_ARCH"
     
     local output_dir="${PROJECT_ROOT}/build/packages"
     mkdir -p "$output_dir"
     
     # 渲染 nfpm.yaml 中的环境变量和相对路径
-    local temp_nfpm_config="${output_dir}/nfpm_temp.yaml"
+    local staging temp_nfpm_config
+    staging=$(mktemp -d "$output_dir/deb.XXXXXXXX")
+    temp_nfpm_config="$staging/nfpm.yaml"
     python3 "$PROJECT_ROOT/tools/python/render_nfpm_config.py" \
         --template "$PROJECT_ROOT/deploy/nfpm.yaml" \
         --output "$temp_nfpm_config" \
@@ -696,30 +640,13 @@ build_deb() {
     
     # 运行 nfpm 构建（必须指定 --packager）
     export NFPM_ARCH
-    nfpm package --packager deb --config "$temp_nfpm_config" --target "$output_dir" || {
-        print_error "nfpm 构建失败，请检查 nfpm.yaml 配置"
-        print_info "临时配置文件保留在: $temp_nfpm_config"
-        cd "$PROJECT_ROOT"
-        return 1
-    }
-    
-    # 清理临时配置文件
+    local filename="EasyKiConverter-${VERSION}-linux-${NFPM_ARCH}.deb"
+    nfpm package --packager deb --config "$temp_nfpm_config" --target "$staging/$filename"
+    mv "$staging/$filename" "$output_dir/$filename"
     rm -f "$temp_nfpm_config"
-    
-    # 重命名
-    cd "$output_dir"
-    if [ -f "easykiconverter_${VERSION}-1_${NFPM_ARCH}.deb" ]; then
-        mv "easykiconverter_${VERSION}-1_${NFPM_ARCH}.deb" "EasyKiConverter-${VERSION}-linux-${NFPM_ARCH}.deb"
-        sha256sum "EasyKiConverter-${VERSION}-linux-${NFPM_ARCH}.deb" > "EasyKiConverter-${VERSION}-linux-${NFPM_ARCH}.deb.sha256sum"
-        print_info "DEB 包构建完成: $output_dir/EasyKiConverter-${VERSION}-linux-${NFPM_ARCH}.deb"
-    else
-        print_warn "DEB 包文件未找到，查看生成的文件："
-        ls -la *.deb 2>/dev/null || print_error "没有生成 DEB 文件"
-        cd "$PROJECT_ROOT"
-        return 1
-    fi
-    
-    cd "$PROJECT_ROOT"
+    rmdir "$staging"
+    (cd "$output_dir" && sha256sum "$filename" > "$filename.sha256sum")
+    print_info "DEB 包构建完成: $output_dir/$filename"
 }
 
 # 主函数
@@ -730,6 +657,11 @@ main() {
     print_info "项目根目录: $PROJECT_ROOT"
     print_info "版本: $(get_version)"
     
+    # 在安装工具或写入输出前拦截失效缓存。
+    local cached="$PROJECT_ROOT/build/EasyKiConverter.AppDir"
+    if [[ -e "$cached" || -L "$cached" ]]; then
+        python3 tools/python/verify_appdir.py verify "$cached" "$(get_version)" "$APPIMAGE_ARCH"
+    fi
     check_tools
     
     case "$build_type" in

@@ -109,3 +109,5 @@
 - [项目主页](https://github.com/EasyKiconverter/EasyKiConverter)
 - [GitHub Issues](https://github.com/EasyKiconverter/EasyKiConverter/issues)
 - [GitHub Discussions](https://github.com/EasyKiconverter/EasyKiConverter/discussions)
+
+从 3.2 起，X.Y 是功能正式版，X.Y.Z 是维护版。RC 冻结普通功能，Nightly 只供测试。应用默认仅提示稳定更新。 [版本管理与发布](developer/VERSIONING.md)

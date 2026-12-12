@@ -124,27 +124,32 @@ python tools/python/build_project.py -t Release --parallel
 python tools/python/build_project.py --check
 ```
 
-### [manage_version.py](../python/manage_version.py)
+### [manage_version.py](python/manage_version.py)
 
-Automates project version synchronization across `vcpkg.json`, `CMakeLists.txt`, and `src/main.cpp`.
+CMake configuration requires Python 3.8 or later. CI uses 3.12. The root VERSION.txt file is authoritative. The QML module has its own API version. [Versioning and releases](../docs/developer/VERSIONING_en.md)
 
-**Usage:**
 ```bash
-# Check current version
 python tools/python/manage_version.py --check
-
-# Update version to 3.0.8
-python tools/python/manage_version.py 3.0.8
+python tools/python/manage_version.py --show 3.2-rc10 --json
+python tools/python/manage_version.py --compare 3.2-rc2 3.2-rc10
+python tools/python/manage_version.py --next feature
+python tools/python/manage_version.py --next patch
+python tools/python/manage_version.py --next rc
+python tools/python/manage_version.py --nightly 20261212 --build 2 --sha abc1234
+python tools/python/manage_version.py 3.2 --dry-run --json
 ```
 
-**Requirements:**
-- Python 3.x
-- Recommended to run from the project root.
+Synchronization preserves original LF and CRLF endings, permissions and historical entries. New AppStream lines follow the release list. Feature and maintenance releases update tags only in project screenshot elements and check local images, the latest release and the MSIX identity version. Dev and RC builds retain stable screenshots. Distribution preparation also compares image contents with the source archive.
 
-**Updated Files:**
-- `vcpkg.json`: Updates the `"version-string"` field.
-- `CMakeLists.txt`: Updates the default `VERSION_FROM_CI` and `qt_add_qml_module` version.
-- `src/main.cpp`: Updates `app.setApplicationVersion`.
+The first `bash tools/linux/build-packages.sh all` uses a dedicated build directory. To check an existing AppDir, substitute the intended version below. The verifier checks the full version, commit, ELF architecture, configuration and binary digest in `easykiconverter-build.json`, plus local worktree contents for local builds. The program must print its exact version including any RC number and build metadata and exit successfully within 10 seconds. On missing or mismatched records, inspect and move the old AppDir aside before rebuilding. Never attest an unknown binary. CI records provenance before upload and verifies it after restoring execute permissions on download. This reuse guard does not replace signing.
+
+```bash
+python3 tools/python/manage_version.py --check --json
+python3 tools/python/manage_version.py 3.2 --dry-run --json
+python3 tools/python/verify_appdir.py verify build/EasyKiConverter.AppDir 3.1.15 "$(uname -m)"
+python3 -m unittest discover -s tests/python -p 'test_version*.py'
+```
+
 
 ### [manage_translations.py](../python/manage_translations.py)
 

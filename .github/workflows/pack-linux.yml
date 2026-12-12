@@ -9,6 +9,9 @@ on:
         type: string
   workflow_call:
     inputs:
+      nightly_version:
+        type: string
+        default: ''
       tag_name:
         description: 'Release tag to package'
         required: true
@@ -31,6 +34,7 @@ permissions:
   packages: read
 
 env:
+  NIGHTLY_VERSION: ${{ inputs.nightly_version }}
   PRODUCT: EasyKiConverter
   NFPM_VERSION: '2.47.0'
 
@@ -71,7 +75,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-          ref: ${{ inputs.target_sha || inputs.tag_name || github.ref }}
+          ref: ${{ inputs.target_sha || (inputs.tag_name && format('refs/tags/{0}', inputs.tag_name)) || github.sha }}
 
       - name: 'Record Start Time'
         run: echo "BUILD_START_TIME=$(date +%s)" >> "$GITHUB_ENV"
@@ -590,8 +594,10 @@ jobs:
               exit 0
           }
           
-          # 后台安装 desktop 文件（不阻塞启动）
-          install_desktop_file &
+          # 版本探测不注册桌面文件，避免解包目录退出时仍在后台复制图标。
+          if [ "${1:-}" != "--version" ]; then
+              install_desktop_file &
+          fi
           
           # 检查是否需要卸载
           if [ "$1" = "--uninstall" ]; then
@@ -704,6 +710,7 @@ jobs:
           fi
           echo "✓ hicolor icons verified ($ICON_COUNT icons found)"
 
+          python3 tools/python/verify_appdir.py record "$APPIMAGE_DST_PATH" "$VERSION" "${{ matrix.dist.appimage_arch }}" --ci
           echo "=== AppDir verification passed ==="
 
       - name: Upload AppDir Artifact
@@ -740,7 +747,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-          ref: ${{ inputs.target_sha || inputs.tag_name || github.ref }}
+          ref: ${{ inputs.target_sha || (inputs.tag_name && format('refs/tags/{0}', inputs.tag_name)) || github.sha }}
       - uses: ./.github/actions/get-version
         id: version
         with:
@@ -790,10 +797,10 @@ jobs:
 
       - name: Smoke test AppImage
         run: |
-          appimage="$(find . -maxdepth 1 -type f -name '*.AppImage' -print -quit)"
-          test -n "$appimage"
+          appimage="./EasyKiConverter-${{ steps.version.outputs.VERSION }}-linux-${{ matrix.dist.appimage_arch }}.AppImage"
+          test -s "$appimage"
           chmod +x "$appimage"
-          APPIMAGE_EXTRACT_AND_RUN=1 QT_QPA_PLATFORM=offscreen "$appimage" --version
+          APPIMAGE_EXTRACT_AND_RUN=1 QT_QPA_PLATFORM=offscreen timeout 30 "$appimage" --version | grep -Fx "EasyKiConverter ${{ steps.version.outputs.VERSION }}"
 
       - name: Upload Artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -801,10 +808,11 @@ jobs:
           name: ${{ inputs.artifact_prefix }}EasyKiConverter-${{ steps.version.outputs.VERSION }}-linux-${{ matrix.dist.appimage_arch }}.AppImage
           retention-days: ${{ inputs.artifact_retention_days || 0 }}
           path: |
-            *.AppImage
-            *.sha256sum
+            EasyKiConverter-*.AppImage
+            EasyKiConverter-*.AppImage.sha256sum
 
   pack-deb:
+    if: inputs.tag_name != '' && !contains(inputs.tag_name, '-') && inputs.nightly_version == ''
     name: 'Package: DEB (Debian/Ubuntu, ${{ matrix.dist.name }})'
     needs: build-core
     runs-on: ${{ matrix.dist.runner }}
@@ -822,7 +830,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-          ref: ${{ inputs.target_sha || inputs.tag_name || github.ref }}
+          ref: ${{ inputs.target_sha || (inputs.tag_name && format('refs/tags/{0}', inputs.tag_name)) || github.sha }}
       - uses: ./.github/actions/get-version
         id: version
         with:
@@ -873,6 +881,7 @@ jobs:
             *.sha256sum
 
   pack-rpm:
+    if: inputs.tag_name != '' && !contains(inputs.tag_name, '-') && inputs.nightly_version == ''
     name: 'Package: RPM (RedHat/Fedora, ${{ matrix.dist.name }})'
     needs: build-core
     runs-on: ${{ matrix.dist.runner }}
@@ -894,7 +903,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-          ref: ${{ inputs.target_sha || inputs.tag_name || github.ref }}
+          ref: ${{ inputs.target_sha || (inputs.tag_name && format('refs/tags/{0}', inputs.tag_name)) || github.sha }}
       - uses: ./.github/actions/get-version
         id: version
         with:
@@ -945,6 +954,7 @@ jobs:
             *.sha256sum
 
   pack-arch:
+    if: inputs.tag_name != '' && !contains(inputs.tag_name, '-') && inputs.nightly_version == ''
     name: 'Package: Arch Linux (${{ matrix.dist.name }})'
     needs: build-core
     runs-on: ${{ matrix.dist.runner }}
@@ -966,7 +976,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-          ref: ${{ inputs.target_sha || inputs.tag_name || github.ref }}
+          ref: ${{ inputs.target_sha || (inputs.tag_name && format('refs/tags/{0}', inputs.tag_name)) || github.sha }}
       - uses: ./.github/actions/get-version
         id: version
         with:

@@ -9,6 +9,9 @@ on:
         type: string
   workflow_call:
     inputs:
+      nightly_version:
+        type: string
+        default: ''
       tag_name:
         description: 'Release tag to package'
         required: true
@@ -30,6 +33,7 @@ permissions:
   contents: read
 
 env:
+  NIGHTLY_VERSION: ${{ inputs.nightly_version }}
   PRODUCT: EasyKiConverter
   QT_VERSION: '6.10.2'
   CMAKE_VERSION: '3.22'
@@ -66,13 +70,13 @@ jobs:
             setup_cmake: false
             package_arch: 'arm64'
             file_arch: 'arm64'
-        type: [portable, installer]
+        type: ${{ fromJSON(inputs.tag_name != '' && !contains(inputs.tag_name, '-') && inputs.nightly_version == '' && '["portable","installer"]' || '["portable"]') }}
     steps:
       - name: 'Checkout Source code'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-          ref: ${{ inputs.target_sha || inputs.tag_name || github.ref }}
+          ref: ${{ inputs.target_sha || (inputs.tag_name && format('refs/tags/{0}', inputs.tag_name)) || github.sha }}
 
       - name: 'Record Start Time'
         shell: pwsh
@@ -288,7 +292,7 @@ jobs:
             Write-Error "Portable executable could not be started: $($_.Exception.Message)"
             exit 1
           }
-          if ($exitCode -ne 0) {
+          if ($exitCode -ne 0 -or $output.Trim() -ne "EasyKiConverter $env:VERSION") {
             Write-Error "Portable executable smoke test failed with exit code: $exitCode"
             exit 1
           }
@@ -367,15 +371,8 @@ jobs:
         if: matrix.type == 'installer'
         shell: pwsh
         run: |
-          # 1. 解析版本号为四段数字 (MSIX 严格要求 Major.Minor.Build.Revision)
-          $rawVersion = "${{ env.VERSION }}"
-          # 移除可能的 'v' 前缀或非数字后缀
-          $cleanVersion = $rawVersion -replace '[^0-9.]', ''
-          $parts = $cleanVersion.Split('.')
-          while ($parts.Count -lt 4) { $parts += "0" }
-          $msixVersion = ($parts[0..3] -join '.')
-
-          Write-Host "Converted Version: $rawVersion -> $msixVersion"
+          $msixVersion = "${{ steps.version.outputs.WINDOWS }}"
+          if (!$msixVersion) { throw "Stable version required" }
 
           # 2. 更新 AppxManifest.xml 中的版本号
           $manifestPath = "$env:GITHUB_WORKSPACE\deploy\windows\AppxManifest.xml"

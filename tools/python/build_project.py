@@ -296,6 +296,7 @@ class BuildManager:
 
         # 初始 CMake 选项
         self.cmake_options = self.config.get("cmake_options", {})
+        self.package_version = None  # Linux 独立打包目录使用的完整显示版本。
 
     def _ensure_build_dirs(self) -> None:
         """确保构建相关目录存在"""
@@ -663,7 +664,7 @@ class BuildManager:
         # 3. Ninja (可选)
         ninja_path = shutil.which("ninja")
         if ninja_path:
-            self.logger.info(f"  ✓ Ninja: 已安装")
+            self.logger.info("  ✓ Ninja: 已安装")
         else:
             self.logger.warning("  ⚠ Ninja: 未找到 (可选，使用 Makefiles)")
 
@@ -847,6 +848,25 @@ class BuildManager:
             cmake_cmd.append(f"-DCMAKE_PREFIX_PATH={posix_qt}")
             cmake_cmd.append(f"-DQt6_DIR={qt.config_dir.as_posix()}")
             self.logger.info(f"  关联 Qt6: {qt.config_dir}")
+
+        if self.package_version:
+            cmake_cmd.extend(
+                [
+                    f"-DVERSION_FROM_CI={self.package_version}",
+                    "-DCMAKE_INSTALL_PREFIX=/usr",
+                ]
+            )
+        else:
+            # 普通构建重新读取版本文件，仅清除旧打包配置写入的 /usr 前缀。
+            cmake_cmd.append("-UVERSION_FROM_CI")
+            cache = self.build_dir / "CMakeCache.txt"  # 当前构建目录的配置记录。
+            if cache.is_file():
+                # 兼容旧缓存中的 UNINITIALIZED 和 STRING 类型。
+                settings = cache.read_text(encoding="utf-8", errors="replace")
+                if re.search(
+                    r"^VERSION_FROM_CI:[^=]+=.+$", settings, re.M
+                ) and re.search(r"^CMAKE_INSTALL_PREFIX:[^=]+=/usr$", settings, re.M):
+                    cmake_cmd.append("-UCMAKE_INSTALL_PREFIX")
 
         for opt, val in self.cmake_options.items():
             cmake_cmd.append(f"-D{opt}={'ON' if val else 'OFF'}")
@@ -1082,10 +1102,32 @@ def main():
     )
     parser.add_argument("-v", "--verbose", action="store_true", help="显示详细输出")
 
+    parser.add_argument(
+        "--package-version", help="在独立目录构建指定完整版本的 Linux 分发包"
+    )
     args = parser.parse_args()
-    build_dir = Path(args.build_dir) if args.build_dir else None
+    build_dir = Path(args.build_dir).absolute() if args.build_dir else None
     qt_path = args.qt_path if args.qt_path else None
+    if args.package_version is not None:
+        from versioning import parse
+
+        # 解析符号链接，防止通过目录别名覆盖常规构建。
+        default_dir = Path(__file__).resolve().parents[2] / "build"
+        try:
+            # 先验证版本语法，再拒绝带标签前缀等非规范写法。
+            display = parse(args.package_version).display
+        except ValueError as exc:
+            parser.error(f"--package-version: {exc}")
+        if display != args.package_version:
+            parser.error(f"--package-version 请使用规范显示版本 {display}")
+        if not build_dir or build_dir.resolve() == default_dir.resolve():
+            parser.error("--package-version 需要通过 -b 指定独立构建目录")
+
     manager = BuildManager(verbose=args.verbose, build_dir=build_dir, qt_path=qt_path)
+    if args.package_version:
+        manager.package_version = args.package_version
+        manager.cmake_options["ENABLE_SYMBOL_FOOTPRINT_DEBUG_EXPORT"] = False
+        manager.cmake_options["EASYKICONVERTER_BUILD_TESTS"] = False
 
     # Coverage 模式: 启用覆盖率编译选项并强制运行测试
     run_tests = args.test

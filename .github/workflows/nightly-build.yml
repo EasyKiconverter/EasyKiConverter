@@ -10,8 +10,19 @@ permissions:
   packages: read
 
 jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.id.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - id: id
+        run: python3 tools/python/release_policy.py nightly
+
   build:
     name: Build platform matrix
+    needs: version
     uses: ./.github/workflows/build.yml
     with:
+      nightly_version: ${{ needs.version.outputs.version }}
       platform: all

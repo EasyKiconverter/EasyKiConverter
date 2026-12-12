@@ -74,6 +74,8 @@ nav:
       - AI Agent 回归评测: developer/ai-development/AGENT_EVAL.md
       - Agent 适配层说明: developer/ai-development/ADAPTERS.md
       - Agent JSON 工具: developer/ai-development/AGENT_TOOLS.md
+    - 版本管理与发布: developer/VERSIONING.md
+    - Versioning and releases: developer/VERSIONING_en.md
     - 贡献指南: developer/CONTRIBUTING.md
     - v3.1.13 缓存安全验收: developer/CACHE_SAFETY_ACCEPTANCE_3.1.13.md
     - 架构设计: developer/ARCHITECTURE.md

@@ -22,7 +22,7 @@ git diff --stat
 git branch --show-current
 ```
 
-Preserve existing user changes. Do not use destructive reset or checkout commands to overwrite them. One reasonably complete issue or development theme maps to one topic branch; the branch may contain multiple related commits. Do not create a branch for every small edit, subtask, or individual commit. Create the topic branch from the version branch that owns the work, and open the Pull Request back to that same version branch instead of committing directly to it. No mandatory branch-name format was found in the repository; naming examples are only suggestions.
+Preserve existing user changes. Do not use destructive reset or checkout commands to overwrite them. One reasonably complete issue or development theme maps to one topic branch; the branch may contain multiple related commits. Do not create a branch for every small edit, subtask, or individual commit. Create the topic branch from the version branch that owns the work, and open the Pull Request back to that same version branch instead of committing directly to it.
 
 ## 3. Implement within the architecture
 
@@ -54,3 +54,7 @@ Record the baseline ref/commit, actual commands with exit status, and a reason f
 - Use Chinese Conventional Commits with a `-` bullet for each body item.
 - Before creating a PR, confirm source branch, target branch, active GitHub account, commit scope, and verification results.
 - Remote governance, branch protection, and organization settings are not implied authorization in a normal code task.
+
+## [Version policy](../VERSIONING_en.md)
+
+Inspect VERSION.txt on the target branch, release history and freeze notes. During v3.2 maintenance send features to v3.3. Start fixes on the oldest affected line. Check for duplicates before each cherry-pick -x, rerun tests and link PRs. Use fully qualified refs when names coincide.

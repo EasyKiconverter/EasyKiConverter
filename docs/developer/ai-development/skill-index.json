@@ -2,6 +2,7 @@
   "schema_version": 1,
   "source_of_truth": "docs/developer/ai-development/skill-index.json",
   "discovery": "读取 skills 目录下每个子目录的 SKILL.md front matter 和 SKILL.meta.json",
+  "versioning": {"guide": "docs/developer/VERSIONING.md", "skills": ["development", "testing", "code-review", "documentation", "release"]},
   "skills": [
     {"id": "code-review", "path": "docs/developer/ai-development/skills/code-review/SKILL.md", "metadata": "docs/developer/ai-development/skills/code-review/SKILL.meta.json"},
     {"id": "comment-maintenance", "path": "docs/developer/ai-development/skills/comment-maintenance/SKILL.md", "metadata": "docs/developer/ai-development/skills/comment-maintenance/SKILL.meta.json"},

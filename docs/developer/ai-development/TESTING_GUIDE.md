@@ -47,3 +47,7 @@ git diff --check
 - 不能把本地构建通过写成 Windows/macOS/ARM 或商业 EDA 实机已验证。
 - 网络相关测试不得访问真实服务；使用 `tests/common/MockNetworkClient.hpp` 或项目已有 fake。
 - 解析器和导出器新增功能必须带最小回归测试；如果只能人工验证，要记录原因和剩余风险。
+
+## [版本策略](../VERSIONING.md)
+
+执行 verification-policy.json 的 versioning 项和 test_update_checker_service。检查 tests/version-vectors.json、真实构建显示版本、非法输入、旧配置、失败回滚和 Latest。模拟仅写临时目录，网络使用 Mock。分开报告 Linux、其他平台模拟和实机结果。

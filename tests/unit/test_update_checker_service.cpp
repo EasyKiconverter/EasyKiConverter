@@ -1,10 +1,12 @@
 #include "../common/MockNetworkClient.hpp"
+#include "../common/TestPaths.hpp"
 #include "services/ConfigService.h"
 #include "services/UpdateCheckerService.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
+#include <QScopeGuard>
 #include <QSysInfo>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -98,6 +100,9 @@ private slots:
     void init();
     void cleanup();
     void semVerComparisonSupportsReleaseCandidates();
+    void sharedVersionVectors();
+    void displayVersion();
+    void legacyDismissal();
     void invalidVersionDoesNotReportUpdate();
     void invalidReleaseIsRejected();
     void draftAndPrereleaseAreRejected();
@@ -170,7 +175,70 @@ void TestUpdateCheckerService::semVerComparisonSupportsReleaseCandidates() {
              QStringLiteral("3.1.13+build.123"));
 }
 
-// 验证非法版本不会被误判为更新。
+/**
+ * @brief 使用构建工具的相同输入，验证比较、等价与非法版本。
+ */
+void TestUpdateCheckerService::sharedVersionVectors() {
+    // 跨语言共享的版本数据。
+    const auto data = QJsonDocument::fromJson(Test::TestPaths::readBytes(Test::TestPaths::testsRoot() +
+                                                                         QStringLiteral("/version-vectors.json")))
+                          .object();
+    const auto ordered = data["ordered"].toArray();  ///< 按优先级排列的版本。
+    QVERIFY(ordered.size() >= 14);
+    // 对每个版本同时检查正反向关系。
+    for (int i = 0; i < ordered.size(); ++i) {
+        // 与当前版本比较的目标索引。
+        for (int j = 0; j < ordered.size(); ++j)
+            QCOMPARE(UpdateCheckerService::isRemoteVersionNewer(ordered[i].toString(), ordered[j].toString()), i < j);
+    }
+    QVERIFY(!data["equal"].toArray().isEmpty());
+    // 等价版本包含历史标签和构建元数据。
+    for (const auto& item : data["equal"].toArray()) {
+        QVERIFY(!UpdateCheckerService::normalizeVersion(item.toString()).isEmpty());
+        QVERIFY(!UpdateCheckerService::isRemoteVersionNewer("3.2", item.toString()));
+        QVERIFY(!UpdateCheckerService::isRemoteVersionNewer(item.toString(), "3.2"));
+    }
+    QVERIFY(!data["invalid"].toArray().isEmpty());
+    // 非法版本不能参与更新判断。
+    for (const auto& item : data["invalid"].toArray())
+        QVERIFY2(UpdateCheckerService::normalizeVersion(item.toString()).isEmpty(), qPrintable(item.toString()));
+}
+
+/**
+ * @brief 验证标题栏和更新对话框读取完整应用版本。
+ */
+void TestUpdateCheckerService::displayVersion() {
+    const auto previous = QCoreApplication::applicationVersion();  ///< 进入测试前的应用版本。
+    const auto restore =
+        qScopeGuard([previous] { QCoreApplication::setApplicationVersion(previous); });  ///< 退出时恢复版本。
+    MockNetworkClient network;  ///< 离线服务依赖。
+    // 对比正式、候选和携带提交信息的开发版。
+    for (const auto& value : {"3.2", "3.2-rc10", "3.2-dev.20261212.2+git.abcdef0"}) {
+        QCoreApplication::setApplicationVersion(value);
+        UpdateCheckerService service(network);  ///< 标题栏绑定的数据源。
+        QCOMPARE(service.currentVersion(), QString::fromLatin1(value));
+    }
+}
+
+/**
+ * @brief 验证历史三段式版本升级和提醒配置等价性。
+ */
+void TestUpdateCheckerService::legacyDismissal() {
+    MockNetworkClient network;  ///< 隔离网络响应。
+    network.addJsonResponse(QString::fromLatin1(RELEASES_URL), release("v3.2"));
+    auto* config = ConfigService::instance();  ///< 测试配置。
+    config->setUpdateIgnoredVersion("3.2.0");
+    UpdateCheckerService service(network);  ///< 更新服务。
+    service.checkForUpdates();
+    QTRY_VERIFY(service.hasUpdate());
+    QCOMPARE(service.latestVersion(), QStringLiteral("3.2"));
+    QVERIFY(service.dismissed());
+    config->setUpdateIgnoredVersion({});
+    config->setUpdateRemindedVersion("v3.2.0+old");
+    UpdateCheckerService restored(network);  ///< 从缓存恢复提醒状态。
+    QVERIFY(restored.dismissed());
+}
+
 /**
  * @brief 验证 invalidVersionDoesNotReportUpdate 测试场景。
  */
@@ -210,8 +278,10 @@ void TestUpdateCheckerService::invalidReleaseIsRejected() {
  * @brief 验证 draftAndPrereleaseAreRejected 测试场景。
  */
 void TestUpdateCheckerService::draftAndPrereleaseAreRejected() {
-    for (const QJsonObject& candidate :
-         {release(QStringLiteral("3.1.13"), true), release(QStringLiteral("3.1.13-beta.1"), false, true)}) {
+    for (const QJsonObject& candidate : {release(QStringLiteral("3.2-rc1")),
+                                         release(QStringLiteral("3.3-dev.20261212")),
+                                         release(QStringLiteral("3.1.13"), true),
+                                         release(QStringLiteral("3.1.13-beta.1"), false, true)}) {
         // network：测试用网络客户端或网络状态。
         MockNetworkClient network;
         network.addJsonResponse(QString::fromLatin1(RELEASES_URL), candidate);

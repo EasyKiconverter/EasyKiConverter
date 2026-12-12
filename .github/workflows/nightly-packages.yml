@@ -14,10 +14,21 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.id.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - id: id
+        run: python3 tools/python/release_policy.py nightly
+
   package-linux:
     name: Package Linux
+    needs: version
     uses: ./.github/workflows/pack-linux.yml
     with:
+      nightly_version: ${{ needs.version.outputs.version }}
       tag_name: ''
       target_sha: ${{ github.sha }}
       artifact_prefix: nightly-${{ github.sha }}-
@@ -25,17 +36,10 @@ jobs:
 
   package-windows:
     name: Package Windows
+    needs: version
     uses: ./.github/workflows/pack-windows.yml
     with:
-      tag_name: ''
-      target_sha: ${{ github.sha }}
-      artifact_prefix: nightly-${{ github.sha }}-
-      artifact_retention_days: 7
-
-  package-macos:
-    name: Package macOS
-    uses: ./.github/workflows/pack-macos.yml
-    with:
+      nightly_version: ${{ needs.version.outputs.version }}
       tag_name: ''
       target_sha: ${{ github.sha }}
       artifact_prefix: nightly-${{ github.sha }}-
