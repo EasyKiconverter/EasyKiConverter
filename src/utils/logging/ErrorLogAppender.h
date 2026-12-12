@@ -74,17 +74,11 @@ public:
         const auto prefix =
             qBound<qsizetype>(0, record.contextLength, record.message.size());  ///< 业务层提供的前缀长度。
         const auto length = record.message.size() - prefix;  ///< 仅统计原始正文。
-        if (prefix > 0 && record.message.size() > ErrorLogFormatter::maxLength) {
-            // 临界长度的正文不应因为附加了任务信息而被丢弃。
-            const QString context = prefix <= ErrorLogFormatter::maxLength
-                                        ? ErrorLogFormatter::sanitize(record.message.left(prefix))
-                                        : QString();  ///< 有界的诊断前缀。
-            safe.message = context + (length > ErrorLogFormatter::maxLength
-                                          ? ErrorLogFormatter::omission(length)
-                                          : ErrorLogFormatter::sanitize(record.message.mid(prefix)));
-        } else {
-            safe.message = ErrorLogFormatter::sanitize(record.message);
-        }
+        // 请求行识别依赖正文起点，不能将任务前缀传入同一次匹配。
+        safe.message = length > ErrorLogFormatter::maxLength ? ErrorLogFormatter::omission(length)
+                                                             : ErrorLogFormatter::sanitize(record.message.mid(prefix));
+        if (prefix > 0 && prefix <= ErrorLogFormatter::maxLength)
+            safe.message.prepend(ErrorLogFormatter::sanitize(record.message.left(prefix)));
         FileAppender::append(safe, formatRecord(safe));
     }
 

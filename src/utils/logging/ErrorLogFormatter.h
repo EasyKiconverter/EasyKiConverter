@@ -141,27 +141,46 @@ private:
      * @param text 已去除认证头和地址的单行日志。
      */
     static void redactBasic(QString& text) {
-        static const QRegularExpression basic(QStringLiteral("(?i)\\bbasic\\s+(?=(\\S+))"));
-        ///< 保留非法填充和特殊字符，不假设认证失败时仍是合法 Base64。
-        static const QRegularExpression context(QStringLiteral(
-            "(?i)\\b(?:HTTP(?:/\\d(?:\\.\\d)?)?\\s+(?:401|407)|auth(?:entication|orization)?|credentials?)\\b"));
-        ///< 明确的认证上下文。
-        static const QRegularExpression prose(
-            QStringLiteral("(?i)^(?:validation|configuration|settings|test)\\s+(?:failed|error)\\b"));
-        ///< 已知的普通英文诊断，不能单凭 HTTP 状态码误删。
         if (!text.contains(QStringLiteral("basic"), Qt::CaseInsensitive))
             return;
-        const bool inAuth = context.match(text).hasMatch();  ///< 认证失败提示可出现在凭据任意一侧。
-        auto matches = basic.globalMatch(text);  ///< 普通描述之后仍可能出现真实凭据。
+        static const QRegularExpression basic(QStringLiteral("(?i)\\bbasic\\s+(?=(\\S+))"));
+        ///< 只消费认证方式，不跳过后续可能独立出现的 Basic 字段。
+        static const QString auth = QStringLiteral(
+            "\\b(?:HTTP(?:/\\d(?:\\.\\d)?)?\\s+(?:401|407)|auth(?:entication|orization)?|credentials?)\\b");
+        ///< 认证字段或失败状态码。
+        static const QRegularExpression before(QStringLiteral("(?i)") + auth +
+                                               QStringLiteral("(?:\\s+failed)?[:=\\s\"']*$"));
+        ///< 紧邻认证方式的前置提示，不能跨越无关的诊断语句。
+        static const QRegularExpression after(QStringLiteral("(?i)^[,;:\\s\"']*") + auth);
+        ///< 紧邻候选值的后置提示。
+        static const QRegularExpression failedAfter(QStringLiteral("(?i)^\\s+failed[:\\s]+") + auth);
+        ///< 非单词凭据与认证状态之间允许出现失败标记。
+        static const QRegularExpression encoded(QStringLiteral("^[\\\\\"']*([A-Za-z0-9+/]+)(=*)"));
+        ///< 无认证提示时检查可恢复的用户名密码和异常填充。
+        static const QRegularExpression word(QStringLiteral("^[A-Za-z]+[\"']?$"));
+        ///< 普通英文单词不具备特殊字符或数字等凭据特征。
+        static const QRegularExpression terminal(QStringLiteral("(?i)^\\s*(?:failed\\s*)?[\"']?$"));
+        ///< 认证状态后仅剩候选值或单独的失败标记。
+        constexpr qsizetype window = 64;  ///< 限制每次查看的相邻诊断长度。
+        const QStringView line(text);  ///< 匹配过程始终使用原文位置。
+        QString result;  ///< 按顺序保留各段非敏感诊断。
+        qsizetype copied = 0;  ///< 已处理到的原文位置。
+        auto matches = basic.globalMatchView(line);  ///< 同一条日志中可能包含多个候选字段。
         while (matches.hasNext()) {
-            const auto match = matches.next();  ///< 当前候选认证值。
-            if (inAuth) {
-                if (prose.matchView(QStringView(text).sliced(match.capturedStart(1))).hasMatch())
-                    continue;
-            } else {
-                static const QRegularExpression encoded(QStringLiteral("^[\\\\\"']*([A-Za-z0-9+/]+)(=*)"));
-                ///< 仅解码数据部分，忽略缺失或过量的尾部填充，防止可恢复凭据泄漏。
-                const auto candidate = encoded.matchView(match.capturedView(1));  ///< 分离数据与尾部填充。
+            const auto match = matches.next();  ///< 当前认证方式和候选值。
+            if (match.capturedStart() < copied)
+                continue;
+            const auto token = match.capturedView(1);  ///< 可能带有无效填充或特殊字符的凭据。
+            const auto left = line.left(match.capturedStart()).right(window);  ///< 只检查邻近的前文。
+            const auto right = line.sliced(match.capturedEnd(1));  ///< 候选值之后的诊断。
+            const bool plainWord = word.matchView(token).hasMatch();  ///< 纯英文词需要更明确的认证边界。
+            const bool adjacent = after.matchView(right.left(window)).hasMatch() ||
+                                  (!plainWord && failedAfter.matchView(right.left(window)).hasMatch()) ||
+                                  (before.matchView(left).hasMatch() &&
+                                   (!plainWord || (right.size() <= window && terminal.matchView(right).hasMatch())));
+            ///< 普通英文句子不能仅凭附近出现 HTTP 认证状态就判为凭据。
+            if (!adjacent) {
+                const auto candidate = encoded.matchView(token);  ///< 分离数据与尾部填充。
                 const auto value = candidate.capturedView(1).toLatin1();  ///< 编码候选值。
                 const auto padding = candidate.capturedLength(2);  ///< 原始填充数量。
                 const bool malformed = padding > 0 && (padding > 2 || (value.size() + padding) % 4 != 0);
@@ -169,9 +188,22 @@ private:
                 if (!malformed && !QByteArray::fromBase64(value, QByteArray::AbortOnBase64DecodingErrors).contains(':'))
                     continue;
             }
-            text.truncate(match.capturedStart());
-            text.append(QStringLiteral("[凭据已省略]"));
-            return;
+            result += line.sliced(copied, match.capturedStart() - copied);
+            result += QStringLiteral("[凭据已省略]");
+            copied = match.capturedEnd(1);
+            // 引号或转义可能跨越空格，边界不明时不能保留剩余片段。
+            if (token.contains('\\') || token.startsWith('"') || token.startsWith('\'') ||
+                token.left(token.size() - 1).contains('"') || token.left(token.size() - 1).contains('\'')) {
+                copied = line.size();
+                break;
+            }
+            // Qt 自动包裹整条消息时，保留闭合引号。
+            if (token.endsWith('"') || token.endsWith('\''))
+                --copied;
+        }
+        if (copied > 0) {
+            result += line.sliced(copied);
+            text = std::move(result);
         }
     }
 };

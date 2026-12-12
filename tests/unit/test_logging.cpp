@@ -1,3 +1,4 @@
+#include "services/export/ParallelExportService.h"
 #include "utils/logging/ErrorLogAppender.h"
 #include "utils/logging/ErrorLogFormatter.h"
 #include "utils/logging/FileLogProcess.h"
@@ -115,6 +116,8 @@ private slots:
     void testQtCredentialRedaction();
     void testUrlQuoteBoundaries();
     void testBasicAuthContext();
+    void testExportRequestRedaction();
+    void testBasicDiagnosticBoundaries();
     void testLongRedactionInputs();
     void testOversizedErrorMetadata();
     void testBulkErrorLog();
@@ -1808,6 +1811,58 @@ void TestLogging::testOversizedErrorMetadata() {
 }
 
 /**
+ * @brief 实际导出阶段产生的前缀不能遮蔽正文开头的请求行。
+ */
+void TestLogging::testExportRequestRedaction() {
+    QTemporaryDir temp;  ///< 隔离实际错误日志。
+    QVERIFY(temp.isValid());
+    const QString path = temp.filePath("error.log");  ///< 生产输出器的落盘路径。
+    auto* logger = Logger::instance();  ///< 分发真实导出服务的失败记录。
+    const auto sink = QSharedPointer<ErrorLogAppender>::create(path);  ///< 默认输出器。
+    logger->addAppender(sink);
+    const auto cleanup = qScopeGuard([&] { logger->removeAppender(sink); });  ///< 恢复输出器列表。
+    ParallelExportService service;  ///< 产生带器件、目标和阶段的诊断前缀。
+    ExportItemStatus failure;  ///< 模拟封装阶段返回未经处理的 HTTP 请求。
+    failure.status = ExportItemStatus::Status::Failed;
+    failure.errorMessage = "GET /private/C123";
+    QVERIFY(QMetaObject::invokeMethod(&service,
+                                      "onExportItemStatusChanged",
+                                      Qt::DirectConnection,
+                                      Q_ARG(QString, QStringLiteral("C123")),
+                                      Q_ARG(QString, QStringLiteral("Footprint")),
+                                      Q_ARG(ExportItemStatus, failure)));
+    QVERIFY(sink->flushWithTimeout(5000));
+    QFile file(path);  ///< 读取导出上下文和脱敏正文。
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const auto data = QString::fromUtf8(file.readAll());  ///< 持久化的诊断文本。
+    QVERIFY(!data.contains("/private/"));
+    QVERIFY(data.contains(QStringLiteral("阶段=Footprint 器件=C123 原因=[HTTP 请求已省略]")));
+}
+
+/**
+ * @brief 远处的认证诊断不改变普通英文描述，边界明确的凭据只隐藏自身。
+ */
+void TestLogging::testBasicDiagnosticBoundaries() {
+    // text：认证失败和正常英文描述可能出现在同一句中。
+    for (const auto& text : QStringList{"Basic export failed for C123: HTTP 401",
+                                        "Basic export failed: HTTP 401",
+                                        "Basic configuration missing: authentication failed",
+                                        "HTTP 401: Basic export failed for C123",
+                                        "authentication failed; Basic import unavailable for C123",
+                                        "Basic library check failed: HTTP 407"})
+        QCOMPARE(ErrorLogFormatter::sanitize(text), text);
+    QCOMPARE(ErrorLogFormatter::sanitize("Basic invalid-token failed: HTTP 401"),
+             QStringLiteral("[凭据已省略] failed: HTTP 401"));
+    QCOMPARE(ErrorLogFormatter::sanitize("Basic invalid-token HTTP 401"), QStringLiteral("[凭据已省略] HTTP 401"));
+    QCOMPARE(ErrorLogFormatter::sanitize("Basic dXNlcjpwYXNz=== HTTP 401 C123"),
+             QStringLiteral("[凭据已省略] HTTP 401 C123"));
+    QCOMPARE(ErrorLogFormatter::sanitize("Basic export failed for C123: HTTP 401 Basic abc_def-123 retry"),
+             QStringLiteral("Basic export failed for C123: HTTP 401 [凭据已省略] retry"));
+    QCOMPARE(ErrorLogFormatter::sanitize("Basic dTpw HTTP 401 Basic YTpi failed"),
+             QStringLiteral("[凭据已省略] HTTP 401 [凭据已省略] failed"));
+}
+
+/**
  * @brief 区分普通 Basic 描述、独立 Base64 凭据和认证头。
  */
 void TestLogging::testBasicAuthContext() {
@@ -1821,23 +1876,26 @@ void TestLogging::testBasicAuthContext() {
                                            "basic settings failed",
                                            "Basic test failed for C123"})
         QCOMPARE(ErrorLogFormatter::sanitize(text), text);
-    // candidate：认证失败时，即使不是合法 Base64 或后面还有诊断，也不得泄漏。
-    for (const QString& candidate : QStringList{"invalid-token",
-                                                "abc_def-123",
-                                                "dXNlcjpwYXNz===",
-                                                "YWxpY2U= failed",
-                                                "plain failed",
-                                                "bad+padding=== HTTP 403",
-                                                "\"bad token\" rejected",
-                                                "!invalid&value",
-                                                "validation-secret"}) {
-        QCOMPARE(ErrorLogFormatter::sanitize("HTTP 401 Basic " + candidate), QStringLiteral("HTTP 401 [凭据已省略]"));
-        QCOMPARE(ErrorLogFormatter::sanitize("HTTP 407 basic " + candidate), QStringLiteral("HTTP 407 [凭据已省略]"));
+    // candidate 为原始凭据和诊断，suffix 为应完整保留的非敏感后缀。
+    const QList<QPair<QString, QString>> cases{{"invalid-token", {}},
+                                               {"abc_def-123", {}},
+                                               {"dXNlcjpwYXNz===", {}},
+                                               {"YWxpY2U= failed", " failed"},
+                                               {"plain failed", " failed"},
+                                               {"bad+padding=== HTTP 403", " HTTP 403"},
+                                               {"\"bad token\" rejected", {}},
+                                               {"!invalid&value", {}},
+                                               {"validation-secret", {}}};  ///< 各种边界的预期结果。
+    for (const auto& [candidate, suffix] : cases) {
+        QCOMPARE(ErrorLogFormatter::sanitize("HTTP 401 Basic " + candidate),
+                 QStringLiteral("HTTP 401 [凭据已省略]") + suffix);
+        QCOMPARE(ErrorLogFormatter::sanitize("HTTP 407 basic " + candidate),
+                 QStringLiteral("HTTP 407 [凭据已省略]") + suffix);
     }
     QCOMPARE(ErrorLogFormatter::sanitize("HTTP/1.1 401 Basic bad-token failed"),
-             QStringLiteral("HTTP/1.1 401 [凭据已省略]"));
+             QStringLiteral("HTTP/1.1 401 [凭据已省略] failed"));
     QCOMPARE(ErrorLogFormatter::sanitize("authentication failed: Basic bad-token retry"),
-             QStringLiteral("authentication failed: [凭据已省略]"));
+             QStringLiteral("authentication failed: [凭据已省略] retry"));
     // auth：认证失败原因可能出现在凭据之后，独立凭据的填充也可能损坏。
     for (const QString& auth : QStringList{"Basic invalid-token HTTP 401",
                                            "Basic abc_def-123 HTTP/1.1 407",
@@ -1898,6 +1956,8 @@ void TestLogging::testQtCredentialRedaction() {
     qCritical() << QStringLiteral("\"DELETE /private/C456\"");
     qCritical() << QStringLiteral("https://host/path?token=abc'demo");
     qCritical() << QStringLiteral("https://host/path?token=abc\"demo");
+    qCritical() << QStringLiteral("Basic export failed for C123: HTTP 401");
+    qCritical() << QStringLiteral("Basic configuration missing: authentication failed");
     qCritical() << QStringLiteral("Basic validation failed for C123: invalid input");
     QVERIFY(sink->flushWithTimeout(5000));
     QFile file(path);  ///< 检查最终落盘字节。
@@ -1909,6 +1969,9 @@ void TestLogging::testQtCredentialRedaction() {
     QCOMPARE(data.count(QStringLiteral("[地址已省略]").toUtf8()), 2);
     QVERIFY(!data.contains("demo"));
     QVERIFY(!data.contains("invalid-token") && !data.contains("dXNlcjpwYXNz") && !data.contains("YWxpY2U"));
+    QVERIFY(data.contains("Basic export failed for C123: HTTP 401"));
+    QVERIFY(data.contains("Basic configuration missing: authentication failed"));
+    QVERIFY(data.contains(QStringLiteral("[凭据已省略] HTTP 401").toUtf8()));
     QVERIFY(data.contains("Basic validation failed for C123: invalid input"));
     QCOMPARE(data.count("C123 HTTP 401"), samples.size());
     QCOMPARE(data.count(QStringLiteral("[凭据已省略]").toUtf8()), samples.size() + 3);
