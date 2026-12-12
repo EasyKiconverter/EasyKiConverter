@@ -820,6 +820,14 @@ private slots:
         environment.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
         environment.insert(QStringLiteral("XDG_CONFIG_HOME"), temp.path() + QStringLiteral("/config"));
         environment.insert(QStringLiteral("XDG_DATA_HOME"), temp.path() + QStringLiteral("/data"));
+#ifdef Q_OS_LINUX
+        // 模拟 macOS 临时目录别名，日志使用已解析的真实路径。
+        QTemporaryDir links;  ///< 将临时目录链接与真实目录分开存放。
+        QVERIFY(links.isValid());
+        const QString tempAlias = links.filePath(QStringLiteral("temp-alias"));  ///< 子进程使用的临时目录链接。
+        QVERIFY(QFile::link(temp.path(), tempAlias));
+        environment.insert(QStringLiteral("TMPDIR"), tempAlias);
+#endif
         const QStringList baseArgs = {QStringLiteral("convert"),
                                       QStringLiteral("component"),
                                       QStringLiteral("-c"),

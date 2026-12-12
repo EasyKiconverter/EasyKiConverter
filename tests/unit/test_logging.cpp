@@ -457,9 +457,15 @@ void TestLogging::testConsoleColorsFollowDestination() {
         for (const bool errorTerminal : {false, true}) {
             const int master = posix_openpt(O_RDWR | O_NOCTTY | O_NONBLOCK);  ///< 伪终端主设备。
             QVERIFY(master >= 0);
+            const auto releaseMaster = qScopeGuard([master]() { close(master); });  ///< 退出本轮时关闭主设备。
             QCOMPARE(grantpt(master), 0);
             QCOMPARE(unlockpt(master), 0);
             const QString slave = QString::fromLocal8Bit(ptsname(master));  ///< 子进程使用的终端设备。
+            // macOS 关闭最后一个从设备时可能丢弃未读输出，保持从设备打开直到读取完成。
+            const int keeper = open(QFile::encodeName(slave).constData(), O_RDWR | O_NOCTTY | O_CLOEXEC);
+            ///< 维持伪终端连接的从设备句柄。
+            QVERIFY(keeper >= 0);
+            const auto releaseSlave = qScopeGuard([keeper]() { close(keeper); });  ///< 读取完成后释放从设备。
             QProcess process;  ///< 一路连接终端、另一路连接管道的测试进程。
             QProcessEnvironment env = QProcessEnvironment::systemEnvironment();  ///< 子进程终端环境。
             env.insert(QStringLiteral("TERM"), QStringLiteral("xterm"));
@@ -473,7 +479,6 @@ void TestLogging::testConsoleColorsFollowDestination() {
             QCOMPARE(process.exitCode(), 0);
             char buffer[4096];  ///< 从伪终端读取输出的缓冲区。
             const ssize_t size = read(master, buffer, sizeof(buffer));  ///< 伪终端返回的字节数。
-            close(master);
             QVERIFY(size > 0);
             const QByteArray terminalOutput(buffer, static_cast<int>(size));  ///< 连接终端的日志内容。
             const QByteArray redirectedOutput = errorTerminal ? process.readAllStandardOutput()

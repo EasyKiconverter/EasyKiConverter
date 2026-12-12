@@ -178,7 +178,9 @@ bool FileAppender::isPathInAllowedDir(const QString& path) const {
     // 用户数据目录
     allowedRoots << QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     allowedRoots << QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
-    allowedRoots << QStandardPaths::writableLocation(QStandardPaths::TempLocation);
+    const QDir temporaryDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation));  ///< 系统临时目录。
+    // macOS 上 /var 与 /private/var 可指向同一临时目录，调用方可能已解析链接。
+    allowedRoots << temporaryDir.absolutePath() << temporaryDir.canonicalPath();
 
     // 用户主目录
     allowedRoots << QDir::homePath();
@@ -188,7 +190,7 @@ bool FileAppender::isPathInAllowedDir(const QString& path) const {
 
     // 检查路径是否在允许的根目录下
     for (const QString& root : allowedRoots) {
-        if (path.startsWith(root)) {
+        if (!root.isEmpty() && path.startsWith(root.endsWith('/') ? root : root + '/')) {
             return true;
         }
     }
