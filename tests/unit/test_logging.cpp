@@ -1881,10 +1881,14 @@ void TestLogging::testEmbeddedStepDiagnostic() {
     const auto cleanup = qScopeGuard([&] { logger->removeAppender(sink); });  ///< 恢复输出器。
     auto* cache = ComponentCacheService::instance();  ///< 使用真实磁盘缓存预加载离线器件。
     const auto previous = cache->cacheDir();  ///< 保存原有缓存目录。
-    QVERIFY(cache->setCacheDir(temp.filePath("cache")));
+    const auto tempRoot = QFileInfo(temp.path()).canonicalFilePath();  ///< 解析 macOS /var 等临时目录别名。
+    QVERIFY(!tempRoot.isEmpty());
+    const auto cachePath = QDir(tempRoot).filePath("cache");  ///< 使用已解析的父目录拼接尚未创建的缓存路径。
+    QString cacheError;  ///< 缓存安全校验或目录创建失败的原因。
+    QVERIFY2(cache->setCacheDir(cachePath, false, &cacheError), qPrintable(cacheError));
     const auto restore = qScopeGuard([&] { cache->setCacheDir(previous); });  ///< 恢复全局目录。
     const QString id = QStringLiteral("C2040");  ///< 同时包含符号、封装和模型编号的离线样本。
-    const auto directory = temp.filePath("cache/" + id);  ///< 仅提供 CAD 和元数据，不预置 STEP。
+    const auto directory = QDir(cachePath).filePath(id);  ///< 仅提供 CAD 和元数据，不预置 STEP。
     QVERIFY(QDir().mkpath(directory));
     QVERIFY(QFile::copy(Test::TestPaths::fixturePath("easyeda/c2040_cache.json"), directory + "/component.json"));
     QVERIFY(QFile::copy(Test::TestPaths::fixturePath("easyeda/c2040_api.json"), directory + "/cad_data.json"));
