@@ -210,12 +210,18 @@ Preflight reads local inputs and checks known output paths without downloading o
 
 For actual exports, `--log-level` filters project and Qt logs, and `--log-file` also writes logs to the specified file.
 In JSON mode, human-readable status and progress use the same appenders without level filtering; `--quiet` suppresses them.
-`--sync-logging` uses synchronous console and file output. If an explicit log file cannot be opened, JSON returns
+`--sync-logging` uses synchronous console and explicit file output; the default error log keeps a bounded asynchronous queue, including when an explicit file shares its path. If an explicit log file cannot be opened, JSON returns
 `reason_code: log_file_error` with exit code 4; human-readable CLI reports the error on stderr and exits 1. A log flush
 or close failure returns `log_write_error` and exit code 4 in JSON mode, preserving the original result in `export_result`;
 cancellation and timeout still return 130 and 124. Capability queries reject logging options.
 on Unix, a named pipe cannot be used as a log file.
 `--dry-run` does not create log files even when logging options are supplied.
+
+Actual exports also append ERROR and FATAL to `logs/error.log` in the local application data directory, independently of `--log-level`; the file rotates by size. An unavailable default error log is reported to the console without changing the export result. When `--log-file` names the same path, one appender serves both purposes: configured messages are retained, ERROR and FATAL are always retained, and duplicate records are avoided. The combined file also uses error-log redaction. A hard-link alias to the default file is rejected because it would point to the old file after rotation. See the [FAQ](user/FAQ_en.md) for finding and sharing logs.
+
+To protect inputs and existing outputs, preflight rejects an explicit log path that resolves to the input, effective configuration file, or JSON report, overlaps the output, effective cache or default cache directory, or is an existing file with multiple hard links. It reads the configuration without writing it and resolves symbolic links before comparison. If the default error log overlaps a path used by the current task, it is disabled with a diagnostic instead of changing that file.
+
+An existing configuration path must point to a regular file. Preflight rejects directories, named pipes and other special files to avoid blocking while reading them.
 
 Use `--component` for a single component and `--input` for BOM or list mode. Mixing these input options is rejected so an input cannot be silently ignored.
 

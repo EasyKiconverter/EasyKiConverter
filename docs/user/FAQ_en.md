@@ -92,6 +92,16 @@ EasyEDA Standard, EasyEDA Professional, and EasyEDA Pro are supported.
 
 ## Conversion Issues
 
+### Where can I find and share error logs?
+
+Normal GUI and CLI exports append ERROR and FATAL records to `logs/error.log` under the application's local data directory. Records remain across restarts; files rotate at 10 MB and at most five files are retained. When available, entries include the time, version, task ID, target format, stage, component ID, and reason.
+
+On Linux, the usual location is `~/.local/share/EasyKiConverter/EasyKiConverter/logs/error.log`; when `XDG_DATA_HOME` is set, look under that directory instead. On Windows, look for the `EasyKiConverter` `logs` directory under `%LOCALAPPDATA%`; on macOS, look under `~/Library/Application Support`. Sandboxes and custom data directories can change the actual location.
+
+Open `error.log` in a text editor; older entries may be in `error_*.log` in the same directory. Review and remove local paths, component IDs, and other information you do not want to share. Common credentials, network addresses, and request bodies are omitted, but custom sensitive content cannot always be recognized.
+
+Error logs are written asynchronously and normally flushed at exit. Forced termination or a crash can lose records that have not yet been written. If the log directory is unavailable, the application reports a diagnostic and continues its original operation. Read-only capability queries and `--dry-run` do not create logs.
+
 ### Why did conversion fail?
 
 Possible reasons:

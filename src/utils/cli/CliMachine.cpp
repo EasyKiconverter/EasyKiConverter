@@ -4,10 +4,12 @@
 #include "core/ExporterFactory.h"
 #include "core/network/INetworkClient.h"
 #include "services/BomParser.h"
+#include "services/ConfigService.h"
 #include "utils/CommandLineParser.h"
 #include "utils/PathSecurity.h"
 #include "utils/TargetCapabilities.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -16,6 +18,8 @@
 #include <QRegularExpression>
 #include <QSet>
 #include <QTextStream>
+
+#include <filesystem>
 
 namespace EasyKiConverter {
 
@@ -132,9 +136,12 @@ QJsonObject CliMachine::retryPlan(const QString& path, const QString& version, Q
 /**
  * @brief 解析现有父目录的符号链接，保留尚未创建的路径部分。
  * @param path 待解析的路径。
- * @return 规范化的绝对路径。
+ * @param depth 当前符号链接解析层数。
+ * @return 规范化的绝对路径；链接循环或无法解析时为空。
  */
-static QString resolvedPath(const QString& path) {
+static QString resolvedPath(const QString& path, int depth = 0) {
+    if (depth >= 32)
+        return {};
     QFileInfo current(QFileInfo(path).absoluteFilePath());  ///< 当前待查找的路径。
     QStringList missing;  ///< 尚不存在的路径分量。
     while (!current.exists() && !current.isSymLink()) {
@@ -145,10 +152,42 @@ static QString resolvedPath(const QString& path) {
         current.setFile(parent);
     }
     const QString canonical = current.canonicalFilePath();  ///< 可解析的现有路径。
-    QString result = canonical.isEmpty() ? current.absoluteFilePath() : canonical;  ///< 解析后的路径。
+    QString result = canonical;  ///< 解析后的路径。
+    if (result.isEmpty() && current.isSymLink()) {
+        const QString target = current.symLinkTarget();  ///< 尚未存在的符号链接目标。
+        if (target.isEmpty())
+            return {};
+        result = resolvedPath(target, depth + 1);
+    } else if (result.isEmpty()) {
+        result = current.absoluteFilePath();
+    }
+    if (result.isEmpty())
+        return {};
     for (const QString& part : missing)
         result = QDir(result).filePath(part);
     return QDir::cleanPath(result);
+}
+
+/**
+ * @brief 解析已有符号链接并返回绝对路径。
+ * @param path 待解析的路径。
+ * @return 路径无法解析时返回空字符串。
+ */
+QString CliMachine::resolvePath(const QString& path) {
+    return resolvedPath(path);
+}
+
+/**
+ * @brief 只计算本次 CLI 使用的配置文件路径，不读取或创建文件。
+ * @param parser 已解析的命令行参数。
+ * @return 显式、便携或默认配置文件路径。
+ */
+static QString selectedConfigPath(const CommandLineParser& parser) {
+    if (!parser.configFile().isEmpty())
+        return parser.configFile();
+    if (parser.isPortableMode())
+        return QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("easykiconverter_config.json"));
+    return ConfigService::defaultConfigPath();
 }
 
 /**
@@ -300,6 +339,89 @@ QString CliMachine::reportPathError(const CommandLineParser& parser) {
 }
 
 /**
+ * @brief 在打开文件日志之前排除输入、报告和所有潜在导出路径。
+ * @param parser 已解析的命令行参数。
+ * @param logPath 待检查的日志文件路径。
+ * @return 存在冲突时返回诊断，否则返回空字符串。
+ */
+QString CliMachine::logPathError(const CommandLineParser& parser, const QString& logPath) {
+    if (logPath.isEmpty())
+        return {};
+    // 已存在的目录无法作为日志文件打开，交由日志初始化保留原有错误码。
+    if (QFileInfo(logPath).isDir())
+        return {};
+    const QString log = resolvedPath(logPath);  ///< 解析符号链接后的日志路径。
+    const QString output = resolvedPath(parser.outputDir());  ///< 解析后的导出目录。
+    if (log.isEmpty() || output.isEmpty())
+        return QStringLiteral("无法解析日志或导出路径: %1").arg(logPath);
+#ifdef Q_OS_WIN
+    constexpr Qt::CaseSensitivity pathCase = Qt::CaseInsensitive;  ///< Windows 路径比较规则。
+#else
+    constexpr Qt::CaseSensitivity pathCase = Qt::CaseSensitive;  ///< 当前平台路径比较规则。
+#endif
+    const QString prefix = output.endsWith(QLatin1Char('/')) ? output : output + QLatin1Char('/');
+    ///< 包含目录分隔符的导出目录前缀。
+    const QString logPrefix = log.endsWith(QLatin1Char('/')) ? log : log + QLatin1Char('/');
+    ///< 将日志路径视为目录时的边界前缀。
+    if (log.compare(output, pathCase) == 0 || log.startsWith(prefix, pathCase) ||
+        output.startsWith(logPrefix, pathCase))
+        return QStringLiteral("日志文件不能与导出目录重叠: %1").arg(logPath);
+    if (!parser.inputFile().isEmpty() && parser.inputFile() != QStringLiteral("-") &&
+        log.compare(resolvedPath(parser.inputFile()), pathCase) == 0)
+        return QStringLiteral("日志文件不能覆盖输入文件: %1").arg(logPath);
+    if (!parser.jsonReportPath().isEmpty() && log.compare(resolvedPath(parser.jsonReportPath()), pathCase) == 0)
+        return QStringLiteral("日志文件不能覆盖 JSON 报告: %1").arg(logPath);
+    const QString defaultConfig = ConfigService::defaultConfigPath();  ///< 配置服务使用的默认配置文件。
+    const QString configPath = selectedConfigPath(parser);  ///< 本次任务选择的配置文件。
+    if (log.compare(resolvedPath(configPath), pathCase) == 0 || log.compare(resolvedPath(defaultConfig), pathCase) == 0)
+        return QStringLiteral("日志文件不能覆盖配置文件: %1").arg(logPath);
+
+    QString configuredCache = ConfigService::defaultCacheDir();  ///< 配置文件或默认值指定的缓存目录。
+    if (parser.isCacheDirSet()) {
+        configuredCache = QDir::cleanPath(parser.cacheDir());
+    } else {
+        QFile configFile(configPath);  ///< 只读获取实际生效的缓存配置。
+        if (configFile.open(QIODevice::ReadOnly)) {
+            QJsonParseError parseError;  ///< 只读配置解析结果。
+            const QJsonDocument document = QJsonDocument::fromJson(configFile.readAll(), &parseError);
+            ///< 配置文件中已有的缓存设置。
+            if (parseError.error == QJsonParseError::NoError)
+                configuredCache = document.object().value(QStringLiteral("cacheDir")).toString(configuredCache);
+        }
+    }
+    // 服务初始化会先访问默认缓存；目标缓存设置失败时也可能继续使用默认缓存。
+    const QStringList cachePaths{ConfigService::defaultCacheDir(), configuredCache};  ///< 可能使用的缓存目录。
+    // cachePath：当前检查的缓存目录。
+    for (const QString& cachePath : cachePaths) {
+        if (cachePath.isEmpty())
+            continue;
+        const QString cache = resolvedPath(cachePath);  ///< 解析后的缓存目录。
+        if (cache.isEmpty())
+            return QStringLiteral("无法解析缓存目录: %1").arg(cachePath);
+        const QString cachePrefix = cache.endsWith(QLatin1Char('/')) ? cache : cache + QLatin1Char('/');
+        ///< 包含目录分隔符的缓存目录前缀。
+        if (log.compare(cache, pathCase) == 0 || log.startsWith(cachePrefix, pathCase) ||
+            cache.startsWith(logPrefix, pathCase))
+            return QStringLiteral("日志文件不能与缓存目录重叠: %1").arg(logPath);
+    }
+    if (QFileInfo(logPath).isFile()) {
+        std::error_code error;  ///< 检查现有文件硬链接数量时的错误。
+#ifdef Q_OS_WIN
+        const std::filesystem::path nativePath(logPath.toStdWString());  ///< Windows 原生 Unicode 路径。
+#else
+        const std::filesystem::path nativePath(QFile::encodeName(logPath).constData());  ///< 本地编码路径。
+#endif
+        const auto links = std::filesystem::hard_link_count(nativePath, error);  ///< 目标文件的硬链接数量。
+        if (error)
+            return QStringLiteral("无法检查日志文件硬链接: %1 (%2)")
+                .arg(logPath, QString::fromStdString(error.message()));
+        if (links > 1)
+            return QStringLiteral("日志文件不能是存在多个硬链接的文件: %1").arg(logPath);
+    }
+    return {};
+}
+
+/**
  * @brief 检查输入和目标路径而不创建配置、缓存或导出文件。
  * @param parser 已解析参数。
  * @param version 程序版本。
@@ -307,6 +429,15 @@ QString CliMachine::reportPathError(const CommandLineParser& parser) {
  * @return 预检计划；失败时返回版本化错误对象。
  */
 QJsonObject CliMachine::preflight(const CommandLineParser& parser, const QString& version, QString& error) {
+    const QString configPath = selectedConfigPath(parser);  ///< 本次启动将读取的配置路径。
+    const QFileInfo configInfo(configPath);  ///< 读取前检查配置目标的文件类型。
+    if (configInfo.exists() && !configInfo.isFile()) {
+        error = QStringLiteral("配置路径不是普通文件: %1").arg(configPath);
+        return CliMachine::error(version, QStringLiteral("preflight_failed"), error);
+    }
+    error = logPathError(parser, parser.logFile());
+    if (!error.isEmpty())
+        return CliMachine::error(version, QStringLiteral("preflight_failed"), error);
     QStringList ids;  ///< 待处理的规范化元器件编号。
     QJsonArray invalid;  ///< 无效输入及其行号。
     QJsonArray duplicates;  ///< 重复输入及其行号。

@@ -583,7 +583,12 @@ target_include_directories(test_cli_converters PRIVATE
     ${CMAKE_SOURCE_DIR}/src
     ${CMAKE_SOURCE_DIR}
 )
-add_test(NAME test_cli_converters COMMAND test_cli_converters)
+if(WIN32)
+    # CLI 测试会操作标准流，独立文件保留 Windows 首轮断言结果。
+    add_test(NAME test_cli_converters COMMAND test_cli_converters -o "${CMAKE_BINARY_DIR}/test_cli_converters.txt,txt")
+else()
+    add_test(NAME test_cli_converters COMMAND test_cli_converters)
+endif()
 
 add_executable(test_export_worker_helpers
     test_export_worker_helpers.cpp

@@ -270,7 +270,8 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
     };
 
     const auto abortExport = [&](const QString& errorMessage) {
-        qCritical() << "SymbolExportStage:" << errorMessage;
+        // 每个已收集器件的失败由导出服务集中记录，避免多层重复 ERROR。
+        qWarning() << "SymbolExportStage:" << errorMessage;
         failCollectedSymbols(errorMessage);
         finalizeProgress(false, errorMessage);
         {

@@ -456,6 +456,12 @@ public:
      */
     static QString defaultCacheDir();
 
+    /**
+     * @brief 只计算默认配置文件路径，不创建目录。
+     * @return 默认配置文件路径。
+     */
+    static QString defaultConfigPath();
+
 private:
     static constexpr int DEFAULT_WINDOW_WIDTH = -1;  ///< 默认窗口宽度，负值表示使用系统默认值。
     static constexpr int DEFAULT_WINDOW_HEIGHT = -1;  ///< 默认窗口高度，负值表示使用系统默认值。

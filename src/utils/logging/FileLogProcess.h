@@ -32,9 +32,10 @@ public:
      * @param maxSize 文件滚动大小。
      * @param maxFiles 保留的文件数量。
      * @param timeoutMs 初始化总时限（毫秒）。
+     * @param sharedFile 是否协调多个进程对同一文件的访问。
      * @return 成功初始化时返回 true。
      */
-    bool open(const QString& path, qint64 maxSize, int maxFiles, int timeoutMs);
+    bool open(const QString& path, qint64 maxSize, int maxFiles, int timeoutMs, bool sharedFile = false);
 
     /**
      * @brief 启动直接继承指定标准流的控制台输出进程。

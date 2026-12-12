@@ -1,3 +1,5 @@
+#include "utils/logging/ErrorLogAppender.h"
+#include "utils/logging/ErrorLogFormatter.h"
 #include "utils/logging/FileLogProcess.h"
 #include "utils/logging/FileLogWorker.h"
 #include "utils/logging/Log.h"
@@ -20,6 +22,7 @@
 #    include <fcntl.h>
 #    include <signal.h>
 #    include <stdlib.h>
+#    include <sys/resource.h>
 #    include <sys/stat.h>
 #    include <unistd.h>
 #endif
@@ -103,6 +106,12 @@ private slots:
     void testLoggerLogRecord();
     void testLoggerAppenderManagement();
     void testLoggerProgressIgnoresLevel();
+    void testIndependentErrorLevel();
+    void testErrorLogRedaction();
+    void testSharedExplicitProgressIsRedacted();
+    void testFatalErrorFlushedBeforeAbort();
+    void testSharedErrorLogConcurrentRotation();
+    void testSharedErrorLogRetention();
     void testCustomAppenderWithoutTimedMethods();
 
     // 日志宏测试
@@ -448,9 +457,15 @@ void TestLogging::testConsoleColorsFollowDestination() {
         for (const bool errorTerminal : {false, true}) {
             const int master = posix_openpt(O_RDWR | O_NOCTTY | O_NONBLOCK);  ///< 伪终端主设备。
             QVERIFY(master >= 0);
+            const auto releaseMaster = qScopeGuard([master]() { close(master); });  ///< 退出本轮时关闭主设备。
             QCOMPARE(grantpt(master), 0);
             QCOMPARE(unlockpt(master), 0);
             const QString slave = QString::fromLocal8Bit(ptsname(master));  ///< 子进程使用的终端设备。
+            // macOS 关闭最后一个从设备时可能丢弃未读输出，保持从设备打开直到读取完成。
+            const int keeper = open(QFile::encodeName(slave).constData(), O_RDWR | O_NOCTTY | O_CLOEXEC);
+            ///< 维持伪终端连接的从设备句柄。
+            QVERIFY(keeper >= 0);
+            const auto releaseSlave = qScopeGuard([keeper]() { close(keeper); });  ///< 读取完成后释放从设备。
             QProcess process;  ///< 一路连接终端、另一路连接管道的测试进程。
             QProcessEnvironment env = QProcessEnvironment::systemEnvironment();  ///< 子进程终端环境。
             env.insert(QStringLiteral("TERM"), QStringLiteral("xterm"));
@@ -464,7 +479,6 @@ void TestLogging::testConsoleColorsFollowDestination() {
             QCOMPARE(process.exitCode(), 0);
             char buffer[4096];  ///< 从伪终端读取输出的缓冲区。
             const ssize_t size = read(master, buffer, sizeof(buffer));  ///< 伪终端返回的字节数。
-            close(master);
             QVERIFY(size > 0);
             const QByteArray terminalOutput(buffer, static_cast<int>(size));  ///< 连接终端的日志内容。
             const QByteArray redirectedOutput = errorTerminal ? process.readAllStandardOutput()
@@ -1549,6 +1563,202 @@ void TestLogging::testLoggerProgressIgnoresLevel() {
 }
 
 /**
+ * @brief 独立错误输出器不受全局级别影响，也不接收普通日志或进度。
+ */
+void TestLogging::testIndependentErrorLevel() {
+    class CaptureAppender : public IAppender {
+    public:
+        /**
+         * @brief 创建模拟普通输出或独立错误输出的捕获器。
+         * @param independent 是否独立接收错误级别。
+         */
+        explicit CaptureAppender(bool independent) : independent(independent) {}
+
+        bool independent;  ///< 是否模拟独立错误输出器。
+        QStringList messages;  ///< 已收到的日志正文。
+
+        /** @brief 模拟错误输出器的级别过滤。 */
+        bool acceptsLevel(LogLevel level) const override {
+            return !independent || level >= LogLevel::Error;
+        }
+
+        /** @brief 指明是否绕过常规级别配置。 */
+        bool acceptsUnconfiguredLevel(LogLevel level) const override {
+            return independent && level >= LogLevel::Error;
+        }
+
+        /** @brief 独立错误输出器不接收用户进度。 */
+        bool acceptsProgress() const override {
+            return !independent;
+        }
+
+        /** @brief 保存接收到的日志正文。 */
+        void append(const LogRecord&, const QString& formatted) override {
+            messages.append(formatted);
+        }
+    };
+
+    auto* logger = Logger::instance();  ///< 测试使用的日志器。
+    logger->clearAppenders();
+    logger->clearAllModuleLevels();
+    logger->setGlobalLevel(LogLevel::Fatal);
+    const auto ordinary = QSharedPointer<CaptureAppender>::create(false);  ///< 遵循常规级别的输出器。
+    const auto errors = QSharedPointer<CaptureAppender>::create(true);  ///< 独立错误输出器。
+    logger->addAppender(ordinary);
+    logger->addAppender(errors);
+    LOG_WARN(LogModule::Core, "warning");
+    LOG_ERROR(LogModule::Core, "failure");
+    LOG_FATAL(LogModule::Core, "fatal");
+    logger->writeProgress(QStringLiteral("progress"));
+    QCOMPARE(errors->messages, QStringList({QStringLiteral("failure"), QStringLiteral("fatal")}));
+    QCOMPARE(ordinary->messages, QStringList({QStringLiteral("fatal"), QStringLiteral("progress")}));
+    logger->clearAppenders();
+    logger->setGlobalLevel(LogLevel::Info);
+}
+
+/**
+ * @brief 持久化错误记录应省略常见凭据、网络地址和请求内容。
+ */
+void TestLogging::testErrorLogRedaction() {
+    ErrorLogFormatter formatter;  ///< 默认错误日志格式化器。
+    LogRecord record;  ///< 包含模拟敏感数据的错误记录。
+    record.timestamp = QDateTime::currentMSecsSinceEpoch();
+    record.level = LogLevel::Error;
+    record.module = LogModule::Network;
+    record.message = QStringLiteral(
+        "download failed https://example.invalid/a?token=url-secret "
+        "Authorization: Bearer bearer-secret password=pass-secret "
+        "access_token=access-secret 密码：chinese-secret "
+        "request body: private-body\nprivate-second-line");
+    const QString output = formatter.format(record);  ///< 经过脱敏的持久化记录。
+    QVERIFY(output.contains(QStringLiteral("ERROR")));
+    QVERIFY(output.contains(QStringLiteral("download failed")));
+    QVERIFY(!output.contains(QStringLiteral("url-secret")));
+    QVERIFY(!output.contains(QStringLiteral("bearer-secret")));
+    QVERIFY(!output.contains(QStringLiteral("pass-secret")));
+    QVERIFY(!output.contains(QStringLiteral("access-secret")));
+    QVERIFY(!output.contains(QStringLiteral("chinese-secret")));
+    QVERIFY(!output.contains(QStringLiteral("private-body")));
+    QVERIFY(!output.contains(QStringLiteral("private-second-line")));
+    const QString request = ErrorLogFormatter::sanitize(
+        QStringLiteral("failed POST /api/private?key=secret HTTP/1.1"));  ///< 包含请求行的错误。
+    QVERIFY(!request.contains(QStringLiteral("/api/private")));
+    QVERIFY(!request.contains(QStringLiteral("secret")));
+}
+
+/**
+ * @brief 默认和显式日志共用路径时，直写进度也必须在入队前脱敏。
+ */
+void TestLogging::testSharedExplicitProgressIsRedacted() {
+    QTemporaryDir temp;  ///< 保存合并日志的临时目录。
+    QVERIFY(temp.isValid());
+    const QString path = temp.filePath(QStringLiteral("error.log"));  ///< 默认和显式日志共用的路径。
+    const auto sink = QSharedPointer<ErrorLogAppender>::create(path, 1048576, 5, true);  ///< 共用输出器。
+    QVERIFY(sink->isValidPath());
+    auto* logger = Logger::instance();  ///< 分发人读进度的日志器。
+    logger->clearAppenders();
+    logger->addAppender(sink);
+    logger->writeProgress(QStringLiteral("progress access_token=hidden-value"));
+    QVERIFY(sink->flushWithTimeout(5000));
+    logger->clearAppenders();
+    QVERIFY(sink->closeWithTimeout(5000));
+    QFile file(path);  ///< 用于检查脱敏结果的日志文件。
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const QByteArray contents = file.readAll();  ///< 持久化的人读进度。
+    QVERIFY(contents.contains("progress"));
+    QVERIFY(!contents.contains("hidden-value"));
+}
+
+/**
+ * @brief Qt 致命错误终止进程前应尽力刷新已接受的错误记录。
+ */
+void TestLogging::testFatalErrorFlushedBeforeAbort() {
+    QTemporaryDir temp;  ///< 隔离致命错误测试使用的日志。
+    QVERIFY(temp.isValid());
+    const QString path = temp.filePath(QStringLiteral("error.log"));  ///< 被测错误文件。
+    QProcess process;  ///< 会在发出 Qt 致命消息后终止的进程。
+    process.start(QCoreApplication::applicationFilePath(), {QStringLiteral("--fatal-error-probe"), path});
+    QVERIFY(process.waitForFinished(10000));
+    QVERIFY(process.exitStatus() == QProcess::CrashExit || process.exitCode() != 0);
+    QFile file(path);  ///< 子进程终止后读取的持久化记录。
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const QByteArray contents = file.readAll();  ///< 已刷新的致命错误正文。
+    QVERIFY(contents.contains("[FATAL]"));
+    QVERIFY(contents.contains("fatal-probe"));
+    QVERIFY(!contents.contains("sensitive-value"));
+}
+
+/**
+ * @brief 多个进程同时追加和滚动时，每条错误记录只能保留一次。
+ */
+void TestLogging::testSharedErrorLogConcurrentRotation() {
+    QTemporaryDir temp;  ///< 隔离并发输出和历史日志的目录。
+    QVERIFY(temp.isValid());
+    const QString path = temp.filePath(QStringLiteral("error.log"));  ///< 多个进程共享的日志文件。
+    QList<QSharedPointer<QProcess>> processes;  ///< 同时运行的日志写入进程。
+    // index：当前启动的并发实例编号。
+    for (int index = 0; index < 4; ++index) {
+        const auto process = QSharedPointer<QProcess>::create();  ///< 当前测试进程。
+        process->start(QCoreApplication::applicationFilePath(),
+                       {QStringLiteral("--shared-error-probe"), path, QString::number(index)});
+        QVERIFY(process->waitForStarted(5000));
+        processes.append(process);
+    }
+    // process：等待当前并发实例完成。
+    for (const auto& process : processes) {
+        QVERIFY(process->waitForFinished(20000));
+        QCOMPARE(process->exitStatus(), QProcess::NormalExit);
+        QCOMPARE(process->exitCode(), 0);
+    }
+    const QStringList files =
+        QDir(temp.path()).entryList({QStringLiteral("*.log")}, QDir::Files);  ///< 当前和历史日志。
+    QVERIFY(files.size() > 1);
+    QSet<QByteArray> lines;  ///< 已验证的唯一日志记录。
+    // name：当前读取的日志文件。
+    for (const QString& name : files) {
+        QFile file(temp.filePath(name));  ///< 当前或历史日志文件。
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        while (!file.atEnd()) {
+            const QByteArray line = file.readLine().trimmed();  ///< 当前日志记录。
+            QVERIFY(!line.isEmpty());
+            QVERIFY(!lines.contains(line));
+            lines.insert(line);
+        }
+    }
+    QCOMPARE(lines.size(), 400);
+    // producer：并发实例编号。
+    for (int producer = 0; producer < 4; ++producer) {
+        // index：该实例的消息序号。
+        for (int index = 0; index < 100; ++index)
+            QVERIFY(lines.contains(QStringLiteral("producer-%1-message-%2").arg(producer).arg(index).toUtf8()));
+    }
+}
+
+/**
+ * @brief 错误日志滚动后只保留约定数量的最新文件。
+ */
+void TestLogging::testSharedErrorLogRetention() {
+    QTemporaryDir temp;  ///< 隔离滚动输出的临时目录。
+    QVERIFY(temp.isValid());
+    const QString path = temp.filePath(QStringLiteral("error.log"));  ///< 被测错误日志路径。
+    QProcess process;  ///< 使用较小保留数量写入错误的独立进程。
+    process.start(QCoreApplication::applicationFilePath(),
+                  {QStringLiteral("--shared-error-retention-probe"), path, QStringLiteral("0")});
+    QVERIFY(process.waitForFinished(20000));
+    QCOMPARE(process.exitCode(), 0);
+    const QStringList files = QDir(temp.path()).entryList({QStringLiteral("*.log")}, QDir::Files);  ///< 日志文件集合。
+    QCOMPARE(files.size(), 3);
+    QByteArray contents;  ///< 当前文件与保留历史文件的内容。
+    // name：当前检查的日志文件名。
+    for (const QString& name : files) {
+        QFile file(temp.filePath(name));  ///< 当前或历史日志文件。
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        contents += file.readAll();
+    }
+    QVERIFY(contents.contains("producer-0-message-99"));
+}
+
+/**
  * @brief 未实现限时接口的自定义输出器不得被误报为刷新或关闭成功。
  */
 void TestLogging::testCustomAppenderWithoutTimedMethods() {
@@ -1639,6 +1849,33 @@ void TestLogging::testQtLogAdapter() {
 int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);  ///< 测试进程的 Qt 应用对象。
     const QStringList args = app.arguments();  ///< 当前测试进程的参数。
+    if (args.size() == 3 && args.at(1) == QStringLiteral("--fatal-error-probe")) {
+#ifdef Q_OS_UNIX
+        const rlimit noCore{0, 0};  ///< 避免致命消息测试产生崩溃转储。
+        (void)setrlimit(RLIMIT_CORE, &noCore);
+#endif
+        const auto sink = QSharedPointer<ErrorLogAppender>::create(args.at(2));  ///< 持久化致命日志的输出器。
+        if (!sink->isValidPath())
+            return 1;
+        sink->setFormatter(QSharedPointer<ErrorLogFormatter>::create());
+        Logger::instance()->clearAppenders();
+        Logger::instance()->addAppender(sink);
+        QtLogAdapter::install();
+        qFatal("fatal-probe access_token=sensitive-value");
+    }
+    if (args.size() == 4 && (args.at(1) == QStringLiteral("--shared-error-probe") ||
+                             args.at(1) == QStringLiteral("--shared-error-retention-probe"))) {
+        const int maxFiles = args.at(1) == QStringLiteral("--shared-error-probe") ? 100 : 3;  ///< 日志保留数量。
+        ErrorLogAppender appender(args.at(2), 512, maxFiles);  ///< 多个进程共同写入的错误日志。
+        if (!appender.isValidPath())
+            return 1;
+        LogRecord record;  ///< 此实例产生的错误记录。
+        record.level = LogLevel::Error;
+        // index：本实例产生的消息序号。
+        for (int index = 0; index < 100; ++index)
+            appender.append(record, QStringLiteral("producer-%1-message-%2").arg(args.at(3)).arg(index));
+        return appender.closeWithTimeout(15000) ? 0 : 2;
+    }
 #ifdef Q_OS_WIN
     if (args.size() == 2 && args.at(1) == QStringLiteral("--windows-console-probe")) {
         HANDLE output = CreateConsoleScreenBuffer(GENERIC_READ | GENERIC_WRITE,
@@ -1846,7 +2083,8 @@ int main(int argc, char** argv) {
         FileAppender appender(args.at(2), 1048576, 3, true);  ///< 运行时调整滚动配置的异步日志器。
         if (!appender.isValidPath())
             return 1;
-        appender.setMaxSize(16);
+        // 预留 Windows 的 CRLF 空间，确保第二条记录不会再次触发滚动。
+        appender.setMaxSize(20);
         appender.setMaxFiles(1);
         LogRecord record;  ///< 触发滚动及后续写入的日志记录。
         appender.append(record, QStringLiteral("this message triggers rollover"));

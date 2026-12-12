@@ -157,7 +157,8 @@ void Model3DExportStage::start(const QStringList& componentIds,
 
     // 输出目录创建失败时仍然交给基类建立逐项状态，避免主服务留下 Pending 项。
     if (!dir.exists(outputDir) && !dir.mkpath(outputDir)) {
-        qCritical() << "Model3DExportStage: Failed to create output directory:" << outputDir;
+        // 每个器件的目录创建失败将由导出服务统一记录。
+        qWarning() << "Model3DExportStage: Failed to create output directory:" << outputDir;
         const QString error = QStringLiteral("Failed to create 3D model output directory");  ///< 目录创建失败原因。
         for (const QString& componentId : componentIds)  // 当前需要标记失败的元器件编号。
             m_preflightErrors.insert(componentId, error);

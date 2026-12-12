@@ -24,6 +24,8 @@
 #include "utils/cli/CliConverter.h"
 #include "utils/cli/CliMachine.h"
 #include "utils/cli/CompletionGenerator.h"
+#include "utils/logging/ErrorLogAppender.h"
+#include "utils/logging/ErrorLogFormatter.h"
 #include "utils/logging/FileLogWorker.h"
 #include "utils/logging/Log.h"
 
@@ -54,6 +56,7 @@
 #include <QWindow>
 
 #include <cstdio>
+#include <filesystem>
 
 #ifdef _WIN32
 #    include <conio.h>
@@ -63,6 +66,52 @@
 #endif
 
 namespace {
+
+QSharedPointer<EasyKiConverter::ErrorLogAppender> g_errorLogAppender;  ///< 默认错误日志输出器。
+bool g_errorLogFailureReported = false;  ///< 是否已经报告默认错误日志失败。
+
+/**
+ * @brief 通过现有控制台诊断渠道报告默认错误文件故障。
+ * @param closingFailed 关闭或刷新是否已明确失败。
+ */
+void reportDefaultErrorLogFailure(bool closingFailed = false) {
+    if (!g_errorLogAppender || g_errorLogFailureReported)
+        return;
+    const QString detail = g_errorLogAppender->lastError();  ///< 最近一次异步文件错误。
+    if (detail.isEmpty() && !closingFailed)
+        return;
+    g_errorLogFailureReported = true;
+    const QString message = detail.isEmpty() ? QStringLiteral("刷新或关闭超时") : detail;  ///< 面向用户的诊断。
+    EasyKiConverter::Logger::instance()->writeProgress(QStringLiteral("默认错误日志不可用: %1").arg(message));
+}
+
+/**
+ * @brief 检查两个已存在路径是否指向同一个文件对象。
+ * @param first 第一个日志路径。
+ * @param second 第二个日志路径。
+ * @return 两个路径指向同一文件时返回 true。
+ */
+bool sameExistingLogFile(const QString& first, const QString& second) {
+    std::error_code error;  ///< 路径不存在或无法比较时的系统错误。
+#ifdef Q_OS_WIN
+    const std::filesystem::path firstPath(first.toStdWString());  ///< Windows 原生 Unicode 路径。
+    const std::filesystem::path secondPath(second.toStdWString());  ///< Windows 原生 Unicode 路径。
+#else
+    const std::filesystem::path firstPath(QFile::encodeName(first).constData());  ///< 本地编码的首个路径。
+    const std::filesystem::path secondPath(QFile::encodeName(second).constData());  ///< 本地编码的第二个路径。
+#endif
+    return std::filesystem::equivalent(firstPath, secondPath, error) && !error;
+}
+
+/**
+ * @brief 生成 GUI 和 CLI 共用的默认错误日志路径。
+ * @return 可用时返回绝对路径，否则返回空字符串。
+ */
+QString defaultErrorLogPath() {
+    const QString appData = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+    ///< 应用本地数据目录。
+    return appData.isEmpty() ? QString() : QDir(appData).filePath(QStringLiteral("logs/error.log"));
+}
 
 /**
  * @brief 根据命令行参数和环境变量判断是否启用调试模式。
@@ -155,6 +204,7 @@ bool reopenConsoleStream(FILE* stream, const char* device, const char* mode, con
  * @param syncLogging 是否启用同步日志。
  * @param stderrOnly 是否将控制台日志全部路由至标准错误流。
  * @param error 接收日志文件初始化错误。
+ * @param defaultConflict 默认错误日志与当前任务路径冲突时的诊断。
  * @return 指定的日志文件成功打开或无需文件输出时返回 true。
  */
 bool setupLogging(bool debugMode,
@@ -162,7 +212,8 @@ bool setupLogging(bool debugMode,
                   const QString& logFilePath,
                   bool syncLogging,
                   bool stderrOnly = false,
-                  QString* error = nullptr) {
+                  QString* error = nullptr,
+                  const QString& defaultConflict = {}) {
     using namespace EasyKiConverter;
 
 #ifdef _WIN32
@@ -233,9 +284,31 @@ bool setupLogging(bool debugMode,
 
     logger->addAppender(consoleAppender);
 
+    const QString errorPath = defaultErrorLogPath();  ///< GUI 和 CLI 共用的默认错误文件路径。
+    const Qt::CaseSensitivity pathCase =
+#ifdef Q_OS_WIN
+        Qt::CaseInsensitive;
+#else
+        Qt::CaseSensitive;
+#endif
+    ///< 当前平台的路径比较规则。
+    const bool sameFile = !errorPath.isEmpty() && !logFilePath.isEmpty() &&
+                          EasyKiConverter::CliMachine::resolvePath(errorPath).compare(
+                              EasyKiConverter::CliMachine::resolvePath(logFilePath), pathCase) == 0;
+    ///< 显式日志文件是否与默认错误文件相同。
+    if (!sameFile && !errorPath.isEmpty() && !logFilePath.isEmpty() && sameExistingLogFile(errorPath, logFilePath)) {
+        // 硬链接别名在滚动后会指向旧文件，不能作为两个输出器安全使用。
+        const QString message = QStringLiteral("显式日志路径与默认错误文件是硬链接，请使用默认路径: %1").arg(errorPath);
+        ///< 交给显式日志文件调用方的明确诊断。
+        if (error)
+            *error = message;
+        QtLogAdapter::install();
+        return false;
+    }
+
     // 文件输出（仅在调试模式或明确指定日志文件路径时启用）
 
-    if (debugMode || !logFilePath.isEmpty()) {
+    if ((debugMode || !logFilePath.isEmpty()) && !sameFile) {
         // 日志文件路径。
         QString logPath;
 
@@ -274,9 +347,32 @@ bool setupLogging(bool debugMode,
                  logPath);
 
     } else {
-        LOG_INFO(LogModule::Core,
-                 "日志系统已初始化 - 级别: {} (仅控制台输出)",
-                 logLevelStr.isEmpty() ? "default" : logLevelStr);
+        LOG_INFO(LogModule::Core, "日志系统已初始化 - 级别: {}", logLevelStr.isEmpty() ? "default" : logLevelStr);
+    }
+
+    if (!defaultConflict.isEmpty()) {
+        logger->writeProgress(QStringLiteral("默认错误日志已停用: %1").arg(defaultConflict));
+    } else if (!errorPath.isEmpty()) {
+        g_errorLogAppender = QSharedPointer<ErrorLogAppender>::create(errorPath, 10 * 1024 * 1024, 5, sameFile);
+        if (g_errorLogAppender->isValidPath()) {
+            g_errorLogAppender->setFormatter(QSharedPointer<ErrorLogFormatter>::create());
+            logger->addAppender(g_errorLogAppender);
+            auto* errorTimer = new QTimer(QCoreApplication::instance());  ///< 定期报告异步写入失败的定时器。
+            QObject::connect(errorTimer, &QTimer::timeout, []() { reportDefaultErrorLogFailure(); });
+            errorTimer->start(1000);
+        } else {
+            const QString message = g_errorLogAppender->lastError();  ///< 默认错误文件初始化失败的诊断。
+            g_errorLogAppender.clear();
+            if (sameFile) {
+                if (error)
+                    *error = message;
+                QtLogAdapter::install();
+                return false;
+            }
+            QTextStream(stderr) << QStringLiteral("无法初始化默认错误日志: ") << message << Qt::endl;
+        }
+    } else {
+        QTextStream(stderr) << QStringLiteral("无法确定默认错误日志目录") << Qt::endl;
     }
 
     LOG_DEBUG(LogModule::Core, "日志调试级别已启用");
@@ -730,12 +826,15 @@ int main(int argc, char* argv[]) {
             // 初始化日志系统（CLI 模式也需要日志）
             bool debugMode = isDebugMode(cmdParser);
             QString loggingError;  ///< 显式日志文件初始化失败的诊断。
+            const QString defaultConflict = EasyKiConverter::CliMachine::logPathError(cmdParser, defaultErrorLogPath());
+            ///< 默认错误文件不得与本次输入、报告或输出目录重叠。
             if (!setupLogging(debugMode,
                               cmdParser.logLevel(),
                               cmdParser.logFile(),
                               cmdParser.isSyncLogging(),
                               rawJson,
-                              &loggingError)) {
+                              &loggingError,
+                              defaultConflict)) {
                 if (rawJson)
                     QTextStream(stdout) << QJsonDocument(
                                                EasyKiConverter::CliMachine::error(app.applicationVersion(),
@@ -765,6 +864,8 @@ int main(int argc, char* argv[]) {
             bool loggingSuccess = true;  ///< 日志输出是否在时限内完成。
             if (logger) {
                 loggingSuccess = logger->flushWithTimeout(5000);
+                if (g_errorLogAppender && !g_errorLogAppender->flushWithTimeout(1000))
+                    reportDefaultErrorLogFailure(true);
                 if (!logger->closeWithTimeout(5000))
                     loggingSuccess = false;
             }
@@ -1187,6 +1288,8 @@ int main(int argc, char* argv[]) {
     auto* logger = EasyKiConverter::Logger::instance();
     if (logger) {
         logger->flush();
+        if (g_errorLogAppender && !g_errorLogAppender->flushWithTimeout(1000))
+            reportDefaultErrorLogFailure(true);
         logger->close();
     }
 

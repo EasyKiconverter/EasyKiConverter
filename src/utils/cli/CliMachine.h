@@ -45,6 +45,21 @@ public:
     static QString reportPathError(const CommandLineParser& parser);
 
     /**
+     * @brief 检查日志文件是否与输入、报告或导出目录冲突。
+     * @param parser 已解析的命令行参数。
+     * @param logPath 待检查的日志文件路径。
+     * @return 路径存在冲突时返回诊断，否则返回空字符串。
+     */
+    static QString logPathError(const CommandLineParser& parser, const QString& logPath);
+
+    /**
+     * @brief 解析已存在的符号链接并保留尚未创建的路径分量。
+     * @param path 待解析的路径。
+     * @return 绝对路径；链接循环或无法解析时返回空字符串。
+     */
+    static QString resolvePath(const QString& path);
+
+    /**
      * @brief 创建机器可读的错误结果。
      * @param version 程序版本。
      * @param code 稳定错误码。

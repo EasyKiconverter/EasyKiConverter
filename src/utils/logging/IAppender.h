@@ -19,6 +19,42 @@ public:
     virtual ~IAppender() = default;
 
     /**
+     * @brief 判断输出器是否接受指定日志级别。
+     * @param level 待检查的日志级别。
+     * @return 允许交给该输出器时返回 true。
+     */
+    virtual bool acceptsLevel(LogLevel level) const {
+        Q_UNUSED(level);
+        return true;
+    }
+
+    /**
+     * @brief 判断输出器是否独立接收被常规配置过滤的级别。
+     * @param level 待检查的日志级别。
+     * @return 独立接收该级别时返回 true。
+     */
+    virtual bool acceptsUnconfiguredLevel(LogLevel level) const {
+        Q_UNUSED(level);
+        return false;
+    }
+
+    /**
+     * @brief 判断输出器是否接收不受级别过滤的用户进度。
+     * @return 允许输出进度时返回 true。
+     */
+    virtual bool acceptsProgress() const {
+        return true;
+    }
+
+    /**
+     * @brief 判断输出失败是否改变调用方的整体成功状态。
+     * @return 输出失败需要向调用方传播时返回 true。
+     */
+    virtual bool affectsOutcome() const {
+        return true;
+    }
+
+    /**
      * @brief 输出日志记录
      * @param record 原始日志记录
      * @param formatted 格式化后的字符串

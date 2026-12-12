@@ -17,6 +17,14 @@ QString ConfigService::defaultCacheDir() {
     return QDir::cleanPath(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/cache");
 }
 
+/**
+ * @brief 计算默认配置文件路径，不进行文件系统写入。
+ * @return 默认配置文件路径。
+ */
+QString ConfigService::defaultConfigPath() {
+    return QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + QStringLiteral("/config.json");
+}
+
 // 静态成员初始化
 ConfigService* ConfigService::s_instance = nullptr;
 QMutex ConfigService::s_mutex;
@@ -647,7 +655,7 @@ QString ConfigService::getDefaultConfigPath() const {
         dir.mkpath(".");
     }
 
-    return configDir + "/config.json";
+    return defaultConfigPath();
 }
 
 /**

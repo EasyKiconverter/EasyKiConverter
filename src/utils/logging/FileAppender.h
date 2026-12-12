@@ -34,11 +34,13 @@ public:
      * @param maxSize 最大文件大小（字节），超过此大小会滚动
      * @param maxFiles 最大保留文件数（包含当前文件）
      * @param async 是否启用异步写入
+     * @param sharedFile 是否跨进程协调文件写入和滚动。
      */
     explicit FileAppender(const QString& filePath,
                           qint64 maxSize = 10 * 1024 * 1024,  // 10MB
                           int maxFiles = 5,
-                          bool async = true);
+                          bool async = true,
+                          bool sharedFile = false);
 
     /**
      * @brief 析构函数
@@ -165,6 +167,7 @@ private:
 
     QString m_filePath;  ///< 当前日志文件路径。
     QString m_workerInputPath;  ///< 子进程验证前的原始日志路径。
+    bool m_sharedFile = false;  ///< 是否由辅助进程协调同一文件的跨进程写入。
     QString m_canonicalPath;  ///< 解析后的规范化日志路径。
     QString m_baseDir;  ///< 日志文件所在基础目录。
     std::atomic<qint64> m_maxSize;  ///< 单个日志文件的最大字节数。
