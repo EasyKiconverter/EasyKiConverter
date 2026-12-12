@@ -165,6 +165,7 @@ void PreviewImagesExportStage::startWorker(QObject* worker,
                 return;
             }
 
+            const bool workerSucceeded = success;  ///< 区分工作线程失败与后续事务提交失败。
             if (success && !stagePtr->m_cancelled.load()) {
                 QString outputDir = stagePtr->m_outputDirs.value(componentId);  ///< 当前元器件的最终输出目录。
                 const QMap<QString, QString> tempPaths =
@@ -207,7 +208,12 @@ void PreviewImagesExportStage::startWorker(QObject* worker,
             // 保留预览图事务提交失败的诊断。
             const QString finalError = !success && error.isEmpty() ? QStringLiteral("Failed to commit preview images")
                                                                    : error;  ///< 事务提交失败的诊断。
-            stagePtr->completeItemProgress(exportWorker, componentId, success, finalError);
+            stagePtr->completeItemProgress(
+                exportWorker,
+                componentId,
+                success,
+                finalError,
+                workerSucceeded ? ExportItemStatus::Failure::Commit : ExportItemStatus::Failure::Write);
             exportWorker->deleteLater();
         },
         Qt::QueuedConnection);

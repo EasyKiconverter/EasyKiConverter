@@ -15,6 +15,7 @@
 #include "core/easyeda/EasyedaApi.h"
 #include "core/network/NetworkClient.h"
 #include "core/utils/UrlUtils.h"
+#include "utils/logging/Logger.h"
 
 #include <QDebug>
 #include <QDir>
@@ -55,10 +56,15 @@ ComponentService::ComponentService(QObject* parent)
         m_imageService = new LcscImageService(this);
         initializeQueueManager();
     } catch (const std::bad_alloc& e) {
-        qCritical() << "ComponentService: Memory allocation failed:" << e.what();
+        Logger::instance()->logError(
+            LogModule::Core,
+            ErrorDiagnostic::Event::ServiceInit,
+            QStringLiteral("ComponentService: Memory allocation failed: ") + QString::fromUtf8(e.what()));
         std::terminate();
     } catch (...) {
-        qCritical() << "ComponentService: Failed to initialize sub-services!";
+        Logger::instance()->logError(LogModule::Core,
+                                     ErrorDiagnostic::Event::ServiceInit,
+                                     QStringLiteral("ComponentService: Failed to initialize sub-services!"));
         std::terminate();
     }
 

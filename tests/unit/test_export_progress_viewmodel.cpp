@@ -5,6 +5,7 @@
 #include "services/export/ParallelExportService.h"
 #include "tests/common/TestPaths.hpp"
 #include "ui/viewmodels/ExportProgressViewModel.h"
+#include "utils/logging/ErrorDiagnostic.h"
 #include "utils/logging/Log.h"
 
 #include <QJsonDocument>
@@ -35,7 +36,7 @@ private slots:
         QString context;  ///< 业务层传给错误输出器的独立任务前缀。
         QObject::connect(logger, &Logger::logRecord, &service, [&messages, &context](const LogRecord& record) {
             if (record.level == LogLevel::Error && record.module == LogModule::Export) {
-                context = record.message.left(record.contextLength);
+                context = record.diagnostic ? record.diagnostic->summary() : QString();
                 messages.append(record.message);
             }
         });
@@ -52,11 +53,12 @@ private slots:
                                               Q_ARG(ExportItemStatus, failure)));
         }
         QCOMPARE(messages.size(), 1);
-        QVERIFY(messages.first().contains(QStringLiteral("目标=altium")));
-        QVERIFY(messages.first().contains(QStringLiteral("阶段=Footprint")));
-        QVERIFY(messages.first().contains(QStringLiteral("器件=C2040")));
+        QVERIFY(context.contains(QStringLiteral("目标=altium")));
+        QVERIFY(context.contains(QStringLiteral("阶段=Footprint")));
+        QVERIFY(context.contains(QStringLiteral("器件=C2040")));
         QVERIFY(messages.first().contains(QStringLiteral("write failed")));
-        QCOMPARE(context + failure.errorMessage, messages.first());
+        QCOMPARE(failure.errorMessage, messages.first());
+        QVERIFY(!context.contains(failure.errorMessage));
         QVERIFY(context.contains(QStringLiteral("阶段=Footprint 器件=C2040")));
         logger->setGlobalLevel(oldLevel);
     }
@@ -96,7 +98,7 @@ private slots:
             // record：服务分发的日志记录。
             connect(logger, &Logger::logRecord, &service, [&](const LogRecord& record) {
                 if (record.level == LogLevel::Error && record.module == LogModule::Export)
-                    messages.append(record.message);
+                    messages.append(record.diagnostic ? record.diagnostic->summary() : QString());
             });
             ExportItemStatus item;  ///< 模拟封装和模型的连续状态回调。
             item.status = ExportItemStatus::Status::Failed;
@@ -135,7 +137,8 @@ private slots:
             item.errorMessage = "STEP parse failed";
             QVERIFY(publish("C123", "Model3D"));
             QCOMPARE(messages.size(), 5);
-            QVERIFY(messages.last().contains(item.errorMessage));
+            QVERIFY(!messages.last().contains(item.errorMessage));
+            QVERIFY(messages.last().contains(QStringLiteral("重试=1")));
         }
     }
 

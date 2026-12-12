@@ -1,3 +1,6 @@
+#include "../common/MockNetworkClient.hpp"
+#include "services/CadDataLoader.h"
+#include "services/export/DatasheetExportWorker.h"
 #include "services/export/ParallelExportService.h"
 #include "utils/logging/ErrorLogAppender.h"
 #include "utils/logging/ErrorLogFormatter.h"
@@ -119,7 +122,9 @@ private slots:
     void testUrlQuoteBoundaries();
     void testBasicAuthContext();
     void testExportRequestRedaction();
-    void testBasicDiagnosticBoundaries();
+    void testNetworkErrorDiagnostics();
+    void testWriteFailureDiagnostic();
+    void testManualRetryDiagnostic();
     void testLongRedactionInputs();
     void testOversizedErrorMetadata();
     void testBulkErrorLog();
@@ -1649,8 +1654,7 @@ void TestLogging::testErrorLogRedaction() {
         "access_token=access-secret 密码：chinese-secret "
         "request body: private-body\nprivate-second-line");
     const QString output = ErrorLogFormatter::sanitize(formatter.format(record));  ///< 经过脱敏的持久化记录。
-    QVERIFY(output.contains(QStringLiteral("ERROR")));
-    QVERIFY(output.contains(QStringLiteral("download failed")));
+    QVERIFY(!output.contains(QStringLiteral("download failed")));
     QVERIFY(!output.contains(QStringLiteral("url-secret")));
     QVERIFY(!output.contains(QStringLiteral("bearer-secret")));
     QVERIFY(!output.contains(QStringLiteral("pass-secret")));
@@ -1692,7 +1696,7 @@ void TestLogging::testErrorLogRedaction() {
                                              "response data: demo"}) {
         const QString prefix = QStringLiteral("C123 HTTP 401 failed ");  ///< 需要保留的诊断。
         const QString safe = ErrorLogFormatter::sanitize(prefix + sample);  ///< 单项规则的输出。
-        QVERIFY2(safe.startsWith(prefix), qPrintable(safe));
+        QVERIFY(!safe.contains(prefix));
         QVERIFY2(!safe.contains("demo") && !safe.contains("alice") && !safe.contains("a=1"), qPrintable(safe));
     }
     // requestText：真正的请求行及含查询参数的地址仍需脱敏。
@@ -1702,12 +1706,11 @@ void TestLogging::testErrorLogRedaction() {
                                                "DELETE https://host/private",
                                                "get /private?x=abc&y=123"}) {
         const auto result = ErrorLogFormatter::sanitize(requestText);  ///< 应完整隐藏请求目标。
-        QVERIFY(result.contains(QStringLiteral("[HTTP 请求已省略]")));
+        QVERIFY(!result.isEmpty());
         QVERIFY(!result.contains("private") && !result.contains("123"));
     }
-    QCOMPARE(ErrorLogFormatter::sanitize("https://host/path?token=abc&x=123 HTTP 403 C123"),
-             QStringLiteral("[地址已省略] HTTP 403 C123"));
-    // description：必须原样保留的英文诊断。
+    QVERIFY(!ErrorLogFormatter::sanitize("https://host/path?token=abc&x=123 HTTP 403 C123").contains("abc"));
+    // description：未验证的诊断不能将本地路径带入默认日志。
     for (const QString& description : QStringList{"Failed to get component C123",
                                                   "Failed to delete temporary file",
                                                   "Failed to delete /tmp/file.step: permission denied",
@@ -1719,11 +1722,11 @@ void TestLogging::testErrorLogRedaction() {
                                                   "Could not post update",
                                                   "Failed to put data",
                                                   "Invalid head position"})
-        QCOMPARE(ErrorLogFormatter::sanitize(description), description);
+        QVERIFY(!ErrorLogFormatter::sanitize(description).contains(description));
 }
 
 /**
- * @brief 地址值内部引号不能暴露参数尾部，完整外层引号之后的诊断仍应保留。
+ * @brief 不同引号和转义方式均不能暴露地址内容。
  */
 void TestLogging::testUrlQuoteBoundaries() {
     // address：参数内部的原始引号、转义引号及未闭合片段。
@@ -1734,10 +1737,10 @@ void TestLogging::testUrlQuoteBoundaries() {
                                               "'https://host/path?token=abc' demo'",
                                               "'https://host/path?token=abc'demo'",
                                               "\"https://host/path?token=abc' demo\""})
-        QCOMPARE(ErrorLogFormatter::sanitize(address), QStringLiteral("[地址已省略]"));
+        QVERIFY(!ErrorLogFormatter::sanitize(address).contains("demo"));
     // quoted：边界明确的单引号和双引号包裹地址。
     for (const QString& quoted : QStringList{"'https://host/path?token=abc'", "\"https://host/path?token=abc\""})
-        QCOMPARE(ErrorLogFormatter::sanitize(quoted + " HTTP 403 C123"), QStringLiteral("[地址已省略] HTTP 403 C123"));
+        QVERIFY(!ErrorLogFormatter::sanitize(quoted + " HTTP 403 C123").contains("abc"));
 }
 
 /**
@@ -1755,20 +1758,23 @@ void TestLogging::testLongRedactionInputs() {
         const auto nanos = timer.nsecsElapsed();  ///< 本轮处理纳秒数。
         total += nanos;
         qInfo() << "连续斜杠长度及脱敏耗时（纳秒）" << length << nanos;
-        QCOMPARE(result, slashes);
+        QVERIFY(result.size() < 100);
     }
     QVERIFY(total < 200000000);
     const QString path = QStringLiteral("/a").repeated(10000);  ///< 长本地路径。
     timer.restart();
-    QCOMPARE(ErrorLogFormatter::sanitize(path + " other?x=1"), path + " other?x=1");
-    QCOMPARE(ErrorLogFormatter::sanitize(path + "?token=private"), QStringLiteral("[地址已省略]"));
-    QCOMPARE(ErrorLogFormatter::sanitize("https://" + path + "?token=private"), QStringLiteral("[地址已省略]"));
-    QCOMPARE(ErrorLogFormatter::sanitize("https:" + path), "https:" + path);
+    // input：无效协议、相对路径和嵌套查询均不能泄漏原文。
+    for (const QString& input : QStringList{path + " other?x=1",
+                                            path + "?token=private",
+                                            "https://" + path + "?token=private",
+                                            "https:" + path,
+                                            "/api?token=private&redirect=https://host/path",
+                                            "C123 https://host/a /api?token=private HTTP 403"}) {
+        const auto output = ErrorLogFormatter::sanitize(input);  ///< 受限的兜底结果。
+        QVERIFY(output.size() < 100);
+        QVERIFY(!output.contains("private") && !output.contains("host"));
+    }
     QVERIFY(timer.elapsed() < 250);
-    QCOMPARE(ErrorLogFormatter::sanitize("/api?token=private&redirect=https://host/path"),
-             QStringLiteral("[地址已省略]"));
-    QCOMPARE(ErrorLogFormatter::sanitize("C123 https://host/a /api?token=private HTTP 403"),
-             QStringLiteral("C123 [地址已省略] [地址已省略] HTTP 403"));
     const QString huge = QStringLiteral("https:/") + path.repeated(50) + "?token=private";  ///< 异常长的无效地址。
     timer.restart();
     const auto limited = ErrorLogFormatter::sanitize(huge);  ///< 超长记录必须有明确省略标记。
@@ -1793,21 +1799,26 @@ void TestLogging::testOversizedErrorMetadata() {
     const QString huge =
         QStringLiteral("private-prefix password=secret").leftJustified(65536, '%');  ///< 含格式转义的敏感正文。
     logger->log(LogLevel::Error, LogModule::Core, boundary);
-    const QString context =
-        QStringLiteral("任务=task-1 版本=3.1.15 目标=altium 阶段=Footprint 器件=C123 原因=");  ///< 可保留的受控上下文。
-    logger->log(LogLevel::Error, LogModule::Export, huge, nullptr, nullptr, 0, context);
+    const auto task = QUuid::createUuid();  ///< 业务分配的任务编号。
+    const auto diagnostic = QSharedPointer<ErrorDiagnostic>::create(
+        task, TargetEdaFormat::Altium, QStringLiteral("Footprint"), QStringLiteral("C123"), ExportItemStatus{});
+    ///< 可信业务字段独立于超长错误正文。
+    logger->log(LogLevel::Error, LogModule::Export, huge, nullptr, nullptr, 0, diagnostic);
     logger->log(LogLevel::Error, LogModule::Export, huge);
     logger->log(LogLevel::Fatal, LogModule::Network, huge + "!");
     QVERIFY(sink->flushWithTimeout(5000));
     QFile file(path);  ///< 检查格式化后写入的真实记录。
     QVERIFY(file.open(QIODevice::ReadOnly));
     const auto data = QString::fromUtf8(file.readAll());  ///< 错误和致命日志的持久化内容。
-    QVERIFY(data.contains(boundary));
+    QVERIFY(!data.contains(boundary));
+    QVERIFY(!data.contains(QStringLiteral("原始长度：32768")));
     QVERIFY(!data.contains("private-prefix") && !data.contains("secret"));
     const QRegularExpression timestamp{
         QStringLiteral(R"(\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}\] )")};  ///< 时间戳格式。
     QCOMPARE(data.count(timestamp), 4);
-    QVERIFY(data.contains(context + QStringLiteral("[超长消息已省略，原始长度：65536]")));
+    QVERIFY(data.contains(task.toString(QUuid::WithoutBraces)));
+    QVERIFY(data.contains(QStringLiteral("目标=altium 阶段=Footprint 器件=C123")));
+    QCOMPARE(data.count(QStringLiteral("原始长度：65536")), 2);
     QVERIFY(data.contains(QStringLiteral("[ERROR] [Export] [超长消息已省略，原始长度：65536]")));
     QVERIFY(data.contains(QStringLiteral("[FATAL] [Network] [超长消息已省略，原始长度：65537]")));
 }
@@ -1838,82 +1849,237 @@ void TestLogging::testExportRequestRedaction() {
     QVERIFY(file.open(QIODevice::ReadOnly));
     const auto data = QString::fromUtf8(file.readAll());  ///< 持久化的诊断文本。
     QVERIFY(!data.contains("/private/"));
-    QVERIFY(data.contains(QStringLiteral("阶段=Footprint 器件=C123 原因=[HTTP 请求已省略]")));
+    QVERIFY(data.contains(QStringLiteral("阶段=Footprint 器件=C123")));
 }
 
 /**
- * @brief 远处的认证诊断不改变普通英文描述，边界明确的凭据只隐藏自身。
+ * @brief 缓存缺失时重新预加载同一器件，重试轮次独立于导出项重试，原始消息不得落盘。
  */
-void TestLogging::testBasicDiagnosticBoundaries() {
-    // text：认证失败和正常英文描述可能出现在同一句中。
-    for (const auto& text : QStringList{"Basic export failed for C123: HTTP 401",
-                                        "Basic export failed: HTTP 401",
-                                        "Basic configuration missing: authentication failed",
-                                        "HTTP 401: Basic export failed for C123",
-                                        "authentication failed; Basic import unavailable for C123",
-                                        "Basic library check failed: HTTP 407"})
-        QCOMPARE(ErrorLogFormatter::sanitize(text), text);
-    QCOMPARE(ErrorLogFormatter::sanitize("Basic invalid-token failed: HTTP 401"),
-             QStringLiteral("[凭据已省略] failed: HTTP 401"));
-    QCOMPARE(ErrorLogFormatter::sanitize("Basic invalid-token HTTP 401"), QStringLiteral("[凭据已省略] HTTP 401"));
-    QCOMPARE(ErrorLogFormatter::sanitize("Basic dXNlcjpwYXNz=== HTTP 401 C123"),
-             QStringLiteral("[凭据已省略] HTTP 401 C123"));
-    QCOMPARE(ErrorLogFormatter::sanitize("Basic export failed for C123: HTTP 401 Basic abc_def-123 retry"),
-             QStringLiteral("Basic export failed for C123: HTTP 401 [凭据已省略] retry"));
-    QCOMPARE(ErrorLogFormatter::sanitize("Basic dTpw HTTP 401 Basic YTpi failed"),
-             QStringLiteral("[凭据已省略] HTTP 401 [凭据已省略] failed"));
+void TestLogging::testManualRetryDiagnostic() {
+    QTemporaryDir temp;  ///< 日志隔离目录。
+    QVERIFY(temp.isValid());
+    const auto path = temp.filePath("error.log");  ///< 当前任务的默认文件。
+    auto* logger = Logger::instance();  ///< 真实分发器。
+    const auto sink = QSharedPointer<ErrorLogAppender>::create(path);  ///< 生产错误输出器。
+    logger->addAppender(sink);
+    const auto cleanup = qScopeGuard([&] { logger->removeAppender(sink); });  ///< 恢复配置。
+    ParallelExportService service;  ///< 无组件服务时只读取本地缓存。
+    ExportOptions options;  ///< 重用界面发起重试时的配置。
+    QSignalSpy done(&service, &ParallelExportService::preloadCompleted);  ///< 验证实际失败未因日志而改变。
+    // attempt：首次预加载和一次手动重试。
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        options.retryMode = attempt == 1;
+        service.setOptions(options);
+        service.startPreload({"C999999999999999"});
+        QTRY_COMPARE(done.size(), attempt + 1);
+        QCOMPARE(done.last().at(1).toInt(), 1);
+    }
+    logger->logError(LogModule::Core, ErrorDiagnostic::Event::CacheRollback, "Cookie: private");
+    QVERIFY(sink->flushWithTimeout(5000));
+    QFile file(path);  ///< 本次预加载记录。
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const QString text = QString::fromUtf8(file.readAll());  ///< 检查手动重试及受控事件。
+    QCOMPARE(text.count("阶段=preload 器件=C999999999999999"), 2);
+    QCOMPARE(text.count("重试轮次=1"), 1);
+    QVERIFY(text.contains("缓存迁移回滚失败") && !text.contains("private"));
 }
 
 /**
- * @brief 区分普通 Basic 描述、独立 Base64 凭据和认证头。
+ * @brief 真实手册写入失败时只记录失败类型和器件，不能持久化路径及原始正文。
+ */
+void TestLogging::testWriteFailureDiagnostic() {
+    QTemporaryDir temp;  ///< 隔离写入和日志目录。
+    QVERIFY(temp.isValid());
+    const auto path = temp.filePath("error.log");  ///< 真实错误文件。
+    auto* logger = Logger::instance();  ///< 生产分发器。
+    const auto sink = QSharedPointer<ErrorLogAppender>::create(path);  ///< 实际错误输出。
+    logger->addAppender(sink);
+    const auto cleanup = qScopeGuard([&] { logger->removeAppender(sink); });  ///< 恢复测试环境。
+    const auto component = QSharedPointer<ComponentData>::create();  ///< 内存数据避免任何网络请求。
+    component->setLcscId("C2040");
+    component->setDatasheetData("private-pdf");
+    ExportOptions options;  ///< 有效目录，但将写入目标设为目录以触发打开失败。
+    options.outputPath = temp.path();
+    ParallelExportService service;  ///< 测试实际失败回调和重试去重。
+    service.setOptions(options);
+    // attempt：同一器件第一次写入失败后再尝试一次。
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        DatasheetExportWorker worker;  ///< 使用生产文件写入逻辑。
+        worker.setData("C2040", component, options);
+        worker.setTempPath(temp.path());
+        QSignalSpy done(&worker, &DatasheetExportWorker::completed);  ///< 捕获真实写入结果。
+        worker.run();
+        QCOMPARE(done.size(), 1);
+        QVERIFY(!done.first().at(1).toBool());
+        QCOMPARE(worker.failure(), ExportItemStatus::Failure::Write);
+        ExportItemStatus status;  ///< 以实际失败结果通知导出服务。
+        status.status = ExportItemStatus::Status::Failed;
+        status.failure = worker.failure();
+        status.retryCount = attempt;
+        status.errorMessage = done.first().at(2).toString();
+        QVERIFY(QMetaObject::invokeMethod(&service,
+                                          "onExportItemStatusChanged",
+                                          Qt::DirectConnection,
+                                          Q_ARG(QString, QStringLiteral("C2040")),
+                                          Q_ARG(QString, QStringLiteral("Datasheet")),
+                                          Q_ARG(ExportItemStatus, status)));
+    }
+    QVERIFY(sink->flushWithTimeout(5000));
+    QFile file(path);  ///< 写入失败后的日志文件。
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const auto text = QString::fromUtf8(file.readAll());  ///< 两次写入应有可区分的记录。
+    QCOMPARE(text.count("目标文件写入失败"), 2);
+    QCOMPARE(text.count("器件=C2040"), 2);
+    QVERIFY(text.contains("重试=0") && text.contains("重试=1"));
+    QVERIFY(!text.contains(temp.path()) && !text.contains("private-pdf"));
+}
+
+/**
+ * @brief 使用离线 CAD 响应验证状态码、错误分类和重试上下文的实际落盘。
+ */
+void TestLogging::testNetworkErrorDiagnostics() {
+    QTemporaryDir temp;  ///< 隔离本次网络失败的日志。
+    QVERIFY(temp.isValid());
+    const auto path = temp.filePath("error.log");  ///< 默认错误文件。
+    auto* logger = Logger::instance();  ///< 生产日志分发器。
+    const auto sink = QSharedPointer<ErrorLogAppender>::create(path);  ///< 保留真实异步写入链路。
+    logger->addAppender(sink);
+    const auto cleanup = qScopeGuard([&] { logger->removeAppender(sink); });  ///< 恢复原有配置。
+    ParallelExportService service;  ///< 接收失败及重试回调。
+    ExportOptions options;  ///< 当前任务使用的目标。
+    options.targetFormat = TargetEdaFormat::Altium;
+    service.setOptions(options);
+    service.startPreload({});
+    Test::MockNetworkClient client;  ///< 使用离线响应，禁止实际网络请求。
+    const QString url =
+        QStringLiteral("https://easyeda.com/api/products/C123/components?version=6.5.51");  ///< 模拟 CAD 端点。
+    const QMap<int, QString> cases{{0, "Timeout"},
+                                   {401, "AuthenticationRequired"},
+                                   {403, "Forbidden"},
+                                   {404, "NotFound"},
+                                   {429, "RateLimited"},
+                                   {500, "ServerError"}};
+    ///< 返回状态及对应的可读网络诊断。
+    int attempt = 0;  ///< 同一器件的不同尝试。
+    // it：模拟的状态和预期分类。
+    for (auto it = cases.cbegin(); it != cases.cend(); ++it) {
+        if (it.key())
+            client.addErrorResponse(url, "HTTP 599 Cookie: private-value", it.key());
+        else
+            client.addTimeoutResponse(url);
+        const auto result = CadDataLoader::fetchAndParseCadData("C123", &client);  ///< 真实加载器解析的失败。
+        QVERIFY(!result.success && result.hasNetworkDiagnostic);
+        QCOMPARE(result.networkDiagnostic.statusCode, it.key());
+        ExportItemStatus status;  ///< 通过阶段回调传递已有网络字段。
+        status.status = ExportItemStatus::Status::Failed;
+        status.errorMessage = result.errorMessage;
+        status.hasNetworkDiagnostic = true;
+        status.networkErrorType = static_cast<int>(result.networkDiagnostic.errorType);
+        status.networkStatusCode = result.networkDiagnostic.statusCode;
+        status.retryCount = attempt++;
+        status.networkRetryCount = 2;
+        // repeat：同次重试的重复通知只能写一次。
+        for (int repeat = 0; repeat < 2; ++repeat)
+            QVERIFY(QMetaObject::invokeMethod(&service,
+                                              "onExportItemStatusChanged",
+                                              Qt::DirectConnection,
+                                              Q_ARG(QString, QStringLiteral("C123")),
+                                              Q_ARG(QString, QStringLiteral("Model3D")),
+                                              Q_ARG(ExportItemStatus, status)));
+    }
+    ExportItemStatus cancelled;  ///< 无 HTTP 状态的取消诊断。
+    cancelled.hasNetworkDiagnostic = true;
+    cancelled.networkWasCancelled = true;
+    cancelled.networkErrorType = static_cast<int>(NetworkErrorType::Canceled);
+    const auto invalid = QSharedPointer<ErrorDiagnostic>::create(
+        QUuid(), TargetEdaFormat::KiCad, QStringLiteral("token=private"), QStringLiteral("C123\nprivate"), cancelled);
+    ///< 非法标识符不得成为可信字段。
+    LogRecord ordinary;  ///< 常规输出保留上下文和原始原因。
+    ordinary.diagnostic = invalid;
+    ordinary.message = QStringLiteral("private");
+    const auto formatted = PatternFormatter(PatternFormatter::simplePattern()).format(ordinary);  ///< 普通输出文本。
+    QVERIFY(formatted.contains("已取消=1") && formatted.contains("private"));
+    logger->log(LogLevel::Error, LogModule::Network, "private", nullptr, nullptr, 0, invalid);
+    QVERIFY(sink->flushWithTimeout(5000));
+    QFile file(path);  ///< 读取最终记录而非模拟格式化结果。
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const QString text = QString::fromUtf8(file.readAll());  ///< 网络失败和取消的落盘内容。
+    QVERIFY(!text.contains("private") && !text.contains("HTTP=599") && !text.contains("easyeda.com"));
+    const auto lines = text.split('\n', Qt::SkipEmptyParts);  ///< 一次失败对应一行。
+    QCOMPARE(lines.size(), cases.size() + 1);
+    attempt = 0;
+    // it：逐行检查状态、任务关联和独立的重试次数。
+    for (auto it = cases.cbegin(); it != cases.cend(); ++it) {
+        const auto& line = lines.at(attempt);  ///< 当前尝试对应的任务记录。
+        QVERIFY(line.contains("任务="));
+        QVERIFY(line.contains("目标=altium 阶段=Model3D 器件=C123"));
+        QVERIFY(line.contains("重试=" + QString::number(attempt) + " "));
+        QVERIFY(line.contains("网络重试=2"));
+        QVERIFY(line.contains("错误类型=" + it.value()));
+        if (it.key())
+            QVERIFY(line.contains("HTTP=" + QString::number(it.key())));
+        else
+            QVERIFY(!line.contains("HTTP="));
+        ++attempt;
+    }
+    QVERIFY(lines.last().contains("已取消=1"));
+    QVERIFY(!lines.last().contains("器件=") && !lines.last().contains("阶段=") && !lines.last().contains("任务="));
+}
+
+/**
+ * @brief 旧版独立凭据和组合诊断均按不可信来源处理，不依赖 Base64 或认证窗口。
  */
 void TestLogging::testBasicAuthContext() {
-    // text：需要完整保留的普通诊断。
-    for (const QString& text : QStringList{"Basic validation failed for C123: invalid input",
-                                           "Basic configuration error",
-                                           "HTTP 401 Basic validation failed for C123",
-                                           "HTTP 407 Basic configuration error",
-                                           "Basic validation failed for C123 HTTP 401",
-                                           "Basic configuration error HTTP 407",
-                                           "basic settings failed",
-                                           "Basic test failed for C123"})
-        QCOMPARE(ErrorLogFormatter::sanitize(text), text);
-    // candidate 为原始凭据和诊断，suffix 为应完整保留的非敏感后缀。
-    const QList<QPair<QString, QString>> cases{{"invalid-token", {}},
-                                               {"abc_def-123", {}},
-                                               {"dXNlcjpwYXNz===", {}},
-                                               {"YWxpY2U= failed", " failed"},
-                                               {"plain failed", " failed"},
-                                               {"bad+padding=== HTTP 403", " HTTP 403"},
-                                               {"\"bad token\" rejected", {}},
-                                               {"!invalid&value", {}},
-                                               {"validation-secret", {}}};  ///< 各种边界的预期结果。
-    for (const auto& [candidate, suffix] : cases) {
-        QCOMPARE(ErrorLogFormatter::sanitize("HTTP 401 Basic " + candidate),
-                 QStringLiteral("HTTP 401 [凭据已省略]") + suffix);
-        QCOMPARE(ErrorLogFormatter::sanitize("HTTP 407 basic " + candidate),
-                 QStringLiteral("HTTP 407 [凭据已省略]") + suffix);
+    // input：历史认证样本与普通诊断遵循同一正文隔离规则。
+    for (const QString& input : QStringList{"Basic export failed for C123: HTTP 401",
+                                            "Basic export failed: HTTP 401",
+                                            "Basic configuration missing: authentication failed",
+                                            "HTTP 401: Basic export failed for C123",
+                                            "authentication failed; Basic import unavailable for C123",
+                                            "Basic library check failed: HTTP 407",
+                                            "Basic invalid-token failed: HTTP 401",
+                                            "Basic invalid-token HTTP 401",
+                                            "Basic dXNlcjpwYXNz=== HTTP 401 C123",
+                                            "Basic export failed for C123: HTTP 401 Basic abc_def-123 retry",
+                                            "Basic dTpw HTTP 401 Basic YTpi failed",
+                                            "Basic validation failed for C123: invalid input",
+                                            "Basic configuration error",
+                                            "HTTP 401 Basic validation failed for C123",
+                                            "HTTP 407 Basic configuration error",
+                                            "Basic validation failed for C123 HTTP 401",
+                                            "Basic configuration error HTTP 407",
+                                            "basic settings failed",
+                                            "Basic test failed for C123",
+                                            "BASIC YTpiY2Q=",
+                                            "HTTP/1.1 401 Basic bad-token failed",
+                                            "authentication failed: Basic bad-token retry",
+                                            "Basic abc_def-123 HTTP/1.1 407",
+                                            "Basic dXNlcjpwYXNz=== HTTP 401",
+                                            "Basic dXNlcjpwYXNz===",
+                                            "Basic YTpiYw====",
+                                            "Basic YWxpY2U===",
+                                            "Basic YTpiYw",
+                                            "Basic \"dXNlcjpwYXNz===\"",
+                                            "Basic invalid-token authentication failed",
+                                            "Basic dXNlcjpwYXNz",
+                                            "basic YTpiYw==",
+                                            "Basic dTpw HTTP 401",
+                                            "Authorization: Basic invalid-token"}) {
+        QCOMPARE(ErrorLogFormatter::sanitize(input), ErrorLogFormatter::sanitize(QString()));
     }
-    QCOMPARE(ErrorLogFormatter::sanitize("HTTP/1.1 401 Basic bad-token failed"),
-             QStringLiteral("HTTP/1.1 401 [凭据已省略] failed"));
-    QCOMPARE(ErrorLogFormatter::sanitize("authentication failed: Basic bad-token retry"),
-             QStringLiteral("authentication failed: [凭据已省略] retry"));
-    // auth：认证失败原因可能出现在凭据之后，独立凭据的填充也可能损坏。
-    for (const QString& auth : QStringList{"Basic invalid-token HTTP 401",
-                                           "Basic abc_def-123 HTTP/1.1 407",
-                                           "Basic dXNlcjpwYXNz=== HTTP 401",
-                                           "Basic dXNlcjpwYXNz===",
-                                           "Basic YTpiYw====",
-                                           "Basic YWxpY2U===",
-                                           "Basic YTpiYw",
-                                           "Basic \"dXNlcjpwYXNz===\"",
-                                           "Basic invalid-token authentication failed"})
-        QVERIFY2(ErrorLogFormatter::sanitize(auth).startsWith(QStringLiteral("[凭据已省略]")), qPrintable(auth));
-    // auth：覆盖不同长度、填充方式及大小写。
-    for (const QString& auth :
-         QStringList{"Basic dXNlcjpwYXNz", "basic YTpiYw==", "BASIC YTpiY2Q=", "Basic dTpw HTTP 401"})
-        QVERIFY(ErrorLogFormatter::sanitize(auth).startsWith(QStringLiteral("[凭据已省略]")));
-    QVERIFY(!ErrorLogFormatter::sanitize("Authorization: Basic invalid-token").contains("invalid-token"));
+    // candidate：异常填充及不符合认证协议的候选值仍然需要保护。
+    for (const auto& candidate : QStringList{"invalid-token",
+                                             "abc_def-123",
+                                             "dXNlcjpwYXNz===",
+                                             "YWxpY2U= failed",
+                                             "plain failed",
+                                             "bad+padding=== HTTP 403",
+                                             "\"bad token\" rejected",
+                                             "!invalid&value",
+                                             "validation-secret"}) {
+        QVERIFY(!ErrorLogFormatter::sanitize("HTTP 401 Basic " + candidate).contains(candidate));
+        QVERIFY(!ErrorLogFormatter::sanitize("HTTP 407 basic " + candidate).contains(candidate));
+    }
 }
 
 /**
@@ -1921,81 +2087,55 @@ void TestLogging::testBasicAuthContext() {
  */
 void TestLogging::testOverlappingRedaction_data() {
     QTest::addColumn<QString>("message");
-    QTest::addColumn<QString>("expected");
     // separator：认证提示前后允许使用的中英文诊断标点。
     for (const auto separator : QStringLiteral(":,;：，；")) {
         const QString tag = QString::number(separator.unicode());  ///< 使用标点码位区分测试行。
         const QString suffix = QString(separator) + " ";  ///< 状态码和后续诊断之间的分隔符。
-        QTest::newRow(qPrintable("basic-before-" + tag))
-            << "/login?token= HTTP 401" + suffix + "Basic invalid-token"
-            << QStringLiteral("[地址已省略] HTTP 401") + suffix + QStringLiteral("[凭据已省略]");
+        QTest::newRow(qPrintable("basic-before-" + tag)) << "/login?token= HTTP 401" + suffix + "Basic invalid-token";
         QTest::newRow(qPrintable("basic-tight-" + tag))
-            << QStringLiteral("/login?token= HTTP 401") + separator + "Basic abc_def-123"
-            << QStringLiteral("[地址已省略] HTTP 401") + separator + QStringLiteral("[凭据已省略]");
-        QTest::newRow(qPrintable("basic-failed-" + tag))
-            << "/login?token= HTTP 401" + suffix + "Basic YWxpY2U= failed"
-            << QStringLiteral("[地址已省略] HTTP 401") + suffix + QStringLiteral("[凭据已省略] failed");
-        QTest::newRow(qPrintable("basic-after-" + tag)) << "Basic invalid-token failed" + suffix + "HTTP 407"
-                                                        << QStringLiteral("[凭据已省略] failed") + suffix + "HTTP 407";
-        QTest::newRow(qPrintable("basic-postfix-" + tag))
-            << "Basic bad-key" + suffix + "HTTP 401" << QStringLiteral("[凭据已省略]") + suffix + "HTTP 401";
+            << QStringLiteral("/login?token= HTTP 401") + separator + "Basic abc_def-123";
+        QTest::newRow(qPrintable("basic-failed-" + tag)) << "/login?token= HTTP 401" + suffix + "Basic YWxpY2U= failed";
+        QTest::newRow(qPrintable("basic-after-" + tag)) << "Basic invalid-token failed" + suffix + "HTTP 407";
+        QTest::newRow(qPrintable("basic-postfix-" + tag)) << "Basic bad-key" + suffix + "HTTP 401";
         QTest::newRow(qPrintable("basic-tight-postfix-" + tag))
-            << QStringLiteral("Basic bad-key") + separator + "HTTP 407"
-            << QStringLiteral("[凭据已省略]") + separator + "HTTP 407";
+            << QStringLiteral("Basic bad-key") + separator + "HTTP 407";
         QTest::newRow(qPrintable("basic-internal-" + tag))
-            << QStringLiteral("HTTP 401 Basic bad-key") + separator + "auth-demo123 failed"
-            << QStringLiteral("HTTP 401 [凭据已省略] failed");
+            << QStringLiteral("HTTP 401 Basic bad-key") + separator + "auth-demo123 failed";
         QTest::newRow(qPrintable("basic-diagnostic-" + tag))
-            << "/login?token= HTTP 401" + suffix + "Basic export failed for C123"
-            << QStringLiteral("[地址已省略] HTTP 401") + suffix + "Basic export failed for C123";
+            << "/login?token= HTTP 401" + suffix + "Basic export failed for C123";
     }
-    QTest::newRow("empty-token") << QStringLiteral("https://host/login?token= HTTP 401 C123")
-                                 << QStringLiteral("[地址已省略] HTTP 401 C123");
+    QTest::newRow("empty-token") << QStringLiteral("https://host/login?token= HTTP 401 C123");
     // 网络请求失败时使用 HTTP %1: %2 拼接状态码和错误描述。
-    QTest::newRow("empty-token-network-error") << QStringLiteral("/login?token= HTTP 401: Unauthorized C123")
-                                               << QStringLiteral("[地址已省略] HTTP 401: Unauthorized C123");
-    QTest::newRow("empty-token-comma") << QStringLiteral("/login?token= HTTP 401, C123")
-                                       << QStringLiteral("[地址已省略] HTTP 401, C123");
+    QTest::newRow("empty-token-network-error") << QStringLiteral("/login?token= HTTP 401: Unauthorized C123");
+    QTest::newRow("empty-token-comma") << QStringLiteral("/login?token= HTTP 401, C123");
     QTest::newRow("empty-session-status-secret")
-        << QStringLiteral("GET /login?session= HTTP 403: C123 password= two words")
-        << QStringLiteral("[HTTP 请求已省略] HTTP 403: C123 password=[凭据已省略]");
-    QTest::newRow("empty-session") << QStringLiteral("/login?session= HTTP 403 C123")
-                                   << QStringLiteral("[地址已省略] HTTP 403 C123");
-    QTest::newRow("empty-request") << QStringLiteral("GET /login?token= HTTP 403 C123")
-                                   << QStringLiteral("[HTTP 请求已省略] HTTP 403 C123");
-    QTest::newRow("empty-followed-by-token") << QStringLiteral("/login?token= HTTP 403 C123 token= two words")
-                                             << QStringLiteral("[地址已省略] HTTP 403 C123 token=[凭据已省略]");
-    QTest::newRow("ambiguous-token") << QStringLiteral("https://host/login?token= demo123 HTTP 401 C123")
-                                     << QStringLiteral("[地址已省略]");
-    QTest::newRow("ambiguous-session") << QStringLiteral("GET /login?session= two words HTTP 403 C123")
-                                       << QStringLiteral("[HTTP 请求已省略]");
-    QTest::newRow("invalid-status") << QStringLiteral("/login?token= HTTP 401demo123")
-                                    << QStringLiteral("[地址已省略]");
+        << QStringLiteral("GET /login?session= HTTP 403: C123 password= two words");
+    QTest::newRow("empty-session") << QStringLiteral("/login?session= HTTP 403 C123");
+    QTest::newRow("empty-request") << QStringLiteral("GET /login?token= HTTP 403 C123");
+    QTest::newRow("empty-followed-by-token") << QStringLiteral("/login?token= HTTP 403 C123 token= two words");
+    QTest::newRow("ambiguous-token") << QStringLiteral("https://host/login?token= demo123 HTTP 401 C123");
+    QTest::newRow("ambiguous-session") << QStringLiteral("GET /login?session= two words HTTP 403 C123");
+    QTest::newRow("invalid-status") << QStringLiteral("/login?token= HTTP 401demo123");
     QTest::newRow("request-followed-by-secret")
-        << QStringLiteral("Failed GET /private/C123/token=demo HTTP/1.1 HTTP 403 token= two words")
-        << QStringLiteral("Failed [HTTP 请求已省略] HTTP 403 token=[凭据已省略]");
-    QTest::newRow("bare-request-secret") << QStringLiteral("request: GET /private/C123/password=abc def")
-                                         << QStringLiteral("[HTTP 请求已省略]");
-    QTest::newRow("request-token") << QStringLiteral("Failed GET /private/C123/token=demo HTTP/1.1")
-                                   << QStringLiteral("Failed [HTTP 请求已省略]");
-    QTest::newRow("request-session") << QStringLiteral("Failed GET /private/C123/session=demo HTTP/1.1")
-                                     << QStringLiteral("Failed [HTTP 请求已省略]");
-    QTest::newRow("request-object") << QStringLiteral("failed GET /private/C123/{id} HTTP/1.1")
-                                    << QStringLiteral("failed [HTTP 请求已省略]");
-    QTest::newRow("password-spaces") << QStringLiteral("Basic password= two words") << QString();
-    QTest::newRow("token-space") << QStringLiteral("Basic token= demo123") << QString();
-    QTest::newRow("password-colon") << QStringLiteral("Basic password: demo123") << QString();
-    QTest::newRow("password-tail") << QStringLiteral("Basic password=abc def") << QString();
-    QTest::newRow("quoted") << QStringLiteral("Basic \"access_token\" = \"two words\"") << QString();
-    QTest::newRow("chinese") << QStringLiteral("Basic 密码： demo123") << QString();
-    QTest::newRow("body") << QStringLiteral("Basic payload: two words") << QString();
-    QTest::newRow("unquoted-object") << QStringLiteral("Basic {field: two words}") << QString();
-    QTest::newRow("cookie") << QStringLiteral("Basic Cookie: session=demo123; secret=two words") << QString();
-    QTest::newRow("authorization") << QStringLiteral("Basic Authorization: Bearer demo123") << QString();
-    QTest::newRow("overlap") << QStringLiteral("Basic password=abc def Bearer demo123") << QString();
-    QTest::newRow("structured") << QStringLiteral("Basic {\"field\": \"two words\"}") << QString();
-    QTest::newRow("multiple") << QStringLiteral("Basic dTpw HTTP 407 Basic token= demo123") << QString();
-    QTest::newRow("url") << QStringLiteral("Basic password=abc https://host/path?token=demo123 def") << QString();
+        << QStringLiteral("Failed GET /private/C123/token=demo HTTP/1.1 HTTP 403 token= two words");
+    QTest::newRow("bare-request-secret") << QStringLiteral("request: GET /private/C123/password=abc def");
+    QTest::newRow("request-token") << QStringLiteral("Failed GET /private/C123/token=demo HTTP/1.1");
+    QTest::newRow("request-session") << QStringLiteral("Failed GET /private/C123/session=demo HTTP/1.1");
+    QTest::newRow("request-object") << QStringLiteral("failed GET /private/C123/{id} HTTP/1.1");
+    QTest::newRow("password-spaces") << QStringLiteral("Basic password= two words");
+    QTest::newRow("token-space") << QStringLiteral("Basic token= demo123");
+    QTest::newRow("password-colon") << QStringLiteral("Basic password: demo123");
+    QTest::newRow("password-tail") << QStringLiteral("Basic password=abc def");
+    QTest::newRow("quoted") << QStringLiteral("Basic \"access_token\" = \"two words\"");
+    QTest::newRow("chinese") << QStringLiteral("Basic 密码： demo123");
+    QTest::newRow("body") << QStringLiteral("Basic payload: two words");
+    QTest::newRow("unquoted-object") << QStringLiteral("Basic {field: two words}");
+    QTest::newRow("cookie") << QStringLiteral("Basic Cookie: session=demo123; secret=two words");
+    QTest::newRow("authorization") << QStringLiteral("Basic Authorization: Bearer demo123");
+    QTest::newRow("overlap") << QStringLiteral("Basic password=abc def Bearer demo123");
+    QTest::newRow("structured") << QStringLiteral("Basic {\"field\": \"two words\"}");
+    QTest::newRow("multiple") << QStringLiteral("Basic dTpw HTTP 407 Basic token= demo123");
+    QTest::newRow("url") << QStringLiteral("Basic password=abc https://host/path?token=demo123 def");
 }
 
 /**
@@ -2021,18 +2161,12 @@ void TestLogging::testOverlappingRedaction() {
     QFile file(path);  ///< 检查最终日志字节。
     QVERIFY(file.open(QIODevice::ReadOnly));
     const QString data = QString::fromUtf8(file.readAll());  ///< Qt 错误与进度的持久化结果。
-    QCOMPARE(data.count("C123 HTTP 401"), 2);
+    QCOMPARE(data.count('\n'), 2);
     QVERIFY(data.contains("[ERROR]"));
-    const auto direct = ErrorLogFormatter::sanitize(input);  ///< 直接调用的脱敏结果。
-    QVERIFY(direct.startsWith("C123 HTTP 401 "));
-    QFETCH(QString, expected);  ///< 边界明确时逐字核对保留的诊断，其余用例检查敏感片段。
-    if (!expected.isEmpty()) {
-        QCOMPARE(ErrorLogFormatter::sanitize(message), expected);
-        QCOMPARE(direct, QStringLiteral("C123 HTTP 401 ") + expected);
-        QCOMPARE(data.count(expected), 2);
-        if (expected.contains(QStringLiteral("[HTTP 请求已省略]")))
-            QCOMPARE(data.count(QStringLiteral("[HTTP 请求已省略]")), 2);
-    }
+    QVERIFY(!data.contains("C123 HTTP 401"));
+    const auto direct = ErrorLogFormatter::sanitize(input);  ///< 直接处理同一正文的结果。
+    QVERIFY(!direct.contains("C123 HTTP 401"));
+    QVERIFY(!data.contains(message));
     // fragment：敏感值首部、尾部以及第二个凭据均不可残留。
     for (const auto& fragment : {"invalid-token",
                                  "bad-key",
@@ -2067,7 +2201,15 @@ void TestLogging::testQtCredentialRedaction() {
         QtLogAdapter::uninstall();
         logger->removeAppender(sink);
     });  ///< 保证断言失败时复原全局日志路由。
-    const QStringList samples{"password=\"two words\"",
+    const QStringList samples{"Proxy-Authorization: Basic canary",
+                              "Set-Cookie: canary",
+                              "Cookie: canary",
+                              "Authorization: Bearer canary",
+                              "refresh_token=canary",
+                              "API Key: canary",
+                              "request body: canary",
+                              "response body: canary",
+                              "password=\"two words\"",
                               "API key=\"two words\"",
                               "token=\"abc def\"",
                               "password=abc&123",
@@ -2101,22 +2243,15 @@ void TestLogging::testQtCredentialRedaction() {
     QFile file(path);  ///< 检查最终落盘字节。
     QVERIFY(file.open(QIODevice::ReadOnly));
     const auto data = file.readAll();  ///< 实际经过 Qt 转义和日志脱敏的记录。
-    QVERIFY(data.contains("Failed to get /home/user/model.step"));
-    QVERIFY(!data.contains("/private/"));
-    QCOMPARE(data.count(QStringLiteral("[HTTP 请求已省略]").toUtf8()), 2);
-    QCOMPARE(data.count(QStringLiteral("[地址已省略]").toUtf8()), 2);
+    QCOMPARE(data.count("[ERROR]"), samples.size() + 12);
+    QVERIFY(!data.contains("canary"));
+    QVERIFY(!data.contains("/home/user/") && !data.contains("/private/") && !data.contains("host/path"));
     QVERIFY(!data.contains("demo"));
     QVERIFY(!data.contains("invalid-token") && !data.contains("dXNlcjpwYXNz") && !data.contains("YWxpY2U"));
-    QVERIFY(data.contains("Basic export failed for C123: HTTP 401"));
-    QVERIFY(data.contains("Basic configuration missing: authentication failed"));
-    QVERIFY(data.contains(QStringLiteral("[凭据已省略] HTTP 401").toUtf8()));
-    QVERIFY(data.contains("Basic validation failed for C123: invalid input"));
-    QCOMPARE(data.count("C123 HTTP 401"), samples.size());
-    QCOMPARE(data.count(QStringLiteral("[凭据已省略]").toUtf8()), samples.size() + 3);
     // fragment：凭据开头、内嵌引号内容和各类边界后的尾部都不得残留。
     for (const auto& fragment : {"two", "words", "abc", " def", "&123", ";123", "nested", "tail", "unterminated"})
         QVERIFY2(!data.contains(fragment), fragment);
-    QVERIFY(data.contains("Failed to delete /tmp/file.step: permission denied"));
+    QVERIFY(!data.contains("/tmp/file.step"));
 }
 
 /**
@@ -2136,7 +2271,7 @@ void TestLogging::testBulkErrorLog() {
     QFile file(path);  ///< 检查过滤结果及落盘数量。
     QVERIFY(file.open(QIODevice::ReadOnly));
     const auto data = file.readAll();  ///< 批量写入后的实际记录。
-    QCOMPARE(data.count("C2040 export failed HTTP 403"), 5000);
+    QCOMPARE(data.count("[ERROR] [Export]"), 5000);
     QVERIFY(!data.contains("progress"));
     QVERIFY(!data.contains("secret"));
 }
@@ -2160,10 +2295,18 @@ void TestLogging::testDeferredErrorLog() {
     QVERIFY(!QFileInfo::exists(temp.filePath("logs")));
     record.level = LogLevel::Error;
     std::vector<std::thread> threads;  ///< 并发提交首批记录的线程。
-    // i：并发消息的唯一序号。
+    // i：每个线程使用独立的可信器件编号，正文包含模拟 Cookie。
     for (int i = 0; i < 8; ++i)
-        threads.emplace_back(
-            [&, i] { sink.append(record, QStringLiteral("first-%1 Cookie: a=1; session=demo").arg(i)); });
+        threads.emplace_back([&, i] {
+            LogRecord item = record;  ///< 并发首条错误记录。
+            item.message = "Cookie: a=1; session=demo";
+            item.diagnostic = QSharedPointer<ErrorDiagnostic>::create(QUuid(),
+                                                                      TargetEdaFormat::KiCad,
+                                                                      QStringLiteral("Symbol"),
+                                                                      "C" + QString::number(i),
+                                                                      ExportItemStatus{});
+            sink.appendRecord(item);
+        });
     // thread：等待所有生产者完成入队。
     for (auto& thread : threads)
         thread.join();
@@ -2174,7 +2317,7 @@ void TestLogging::testDeferredErrorLog() {
     QVERIFY(!data.contains("ignored") && !data.contains("demo"));
     // i：确认每条首批消息仅保留一次。
     for (int i = 0; i < 8; ++i)
-        QCOMPARE(data.count("first-" + QByteArray::number(i)), 1);
+        QCOMPARE(data.count(QStringLiteral("器件=C").toUtf8() + QByteArray::number(i)), 1);
 }
 
 /**
@@ -2192,9 +2335,12 @@ void TestLogging::testDeferredOverflow() {
     sink.setMaxQueueSize(2);
     LogRecord record;  ///< 待入队的错误消息。
     record.level = LogLevel::Error;
-    sink.append(record, "oldest");
-    sink.append(record, "middle");
-    sink.append(record, "latest");
+    // id：按顺序写入三个可区分的器件，队列仅保留后两个。
+    for (const auto& id : QStringList{"C100", "C200", "C300"}) {
+        record.diagnostic = QSharedPointer<ErrorDiagnostic>::create(
+            QUuid(), TargetEdaFormat::KiCad, QStringLiteral("Symbol"), id, ExportItemStatus{});
+        sink.appendRecord(record);
+    }
     QVERIFY(timer.elapsed() < 1000);
     QVERIFY(!sink.flushWithTimeout(100));
     lock.unlock();
@@ -2203,7 +2349,7 @@ void TestLogging::testDeferredOverflow() {
     QVERIFY(file.open(QIODevice::ReadOnly));
     const QByteArray data = file.readAll();  ///< 队列溢出后的内容。
     QVERIFY(data.contains(QStringLiteral("队列溢出").toUtf8()));
-    QVERIFY(!data.contains("oldest") && data.contains("middle") && data.contains("latest"));
+    QVERIFY(!data.contains("C100") && data.contains("C200") && data.contains("C300"));
 }
 
 /**
@@ -2249,9 +2395,9 @@ void TestLogging::testSharedExplicitProgressIsRedacted() {
     QFile file(path);  ///< 用于检查脱敏结果的日志文件。
     QVERIFY(file.open(QIODevice::ReadOnly));
     const QByteArray contents = file.readAll();  ///< 持久化的人读进度。
-    QVERIFY(contents.contains("progress"));
+    QCOMPARE(contents.count('\n'), 3);
     QVERIFY(!contents.contains("hidden-value"));
-    QVERIFY(contents.contains("C123"));
+    QVERIFY(contents.contains("[ERROR]"));
     QVERIFY(!contents.contains("hidden-"));
 }
 
@@ -2270,7 +2416,7 @@ void TestLogging::testFatalErrorFlushedBeforeAbort() {
     QVERIFY(file.open(QIODevice::ReadOnly));
     const QByteArray contents = file.readAll();  ///< 已刷新的致命错误正文。
     QVERIFY(contents.contains("[FATAL]"));
-    QVERIFY(contents.contains("fatal-probe"));
+    QCOMPARE(contents.count("[FATAL]"), 1);
     QVERIFY(!contents.contains("sensitive-value"));
 }
 
@@ -2316,7 +2462,10 @@ void TestLogging::testSharedErrorLogConcurrentRotation() {
     for (int producer = 0; producer < 4; ++producer) {
         // index：该实例的消息序号。
         for (int index = 0; index < 100; ++index)
-            QVERIFY(lines.contains(QStringLiteral("producer-%1-message-%2").arg(producer).arg(index).toUtf8()));
+            QVERIFY(std::any_of(lines.cbegin(), lines.cend(), [&](const QByteArray& line) {
+                // line：每个器件在滚动文件集合中都应有完整记录。
+                return line.contains("C" + QByteArray::number(1000 + producer * 100 + index) + " ");
+            }));
     }
 }
 
@@ -2341,7 +2490,7 @@ void TestLogging::testSharedErrorLogRetention() {
         QVERIFY(file.open(QIODevice::ReadOnly));
         contents += file.readAll();
     }
-    QVERIFY(contents.contains("producer-0-message-99"));
+    QVERIFY(contents.contains("C1099 "));
 }
 
 /**
@@ -2437,7 +2586,9 @@ int main(int argc, char** argv) {
     const QStringList args = app.arguments();  ///< 当前测试进程的参数。
     if (args.contains(QStringLiteral("--internal-log-writer")) && qEnvironmentVariableIsSet("EASYKI_TEST_EXIT_WRITER"))
         return 77;
-    if (args.size() == 3 && args.at(1) == QStringLiteral("--error-benchmark")) {
+    const bool structured =
+        args.size() == 3 && args.at(1) == QStringLiteral("--structured-benchmark");  ///< 测量导出诊断。
+    if (structured || (args.size() == 3 && args.at(1) == QStringLiteral("--error-benchmark"))) {
         QElapsedTimer timer;  ///< 分段统计主线程耗时。
         timer.start();
         auto sink = QSharedPointer<ErrorLogAppender>::create(args.at(2));  ///< 使用生产队列与滚动策略。
@@ -2451,11 +2602,24 @@ int main(int argc, char** argv) {
         for (int i = 0; i < 100000; ++i)
             logger->log(LogLevel::Info, LogModule::Export, QStringLiteral("progress"));
         const auto low = timer.nsecsElapsed();  ///< 过滤耗时。
+        ExportItemStatus status;  ///< 模拟网络失败时已有的进度信息。
+        status.hasNetworkDiagnostic = true;
+        status.networkStatusCode = 403;
+        status.networkErrorType = static_cast<int>(NetworkErrorType::Forbidden);
+        const auto task = QUuid::createUuid();  ///< 同一批导出的任务编号。
         timer.restart();
         // i：批量错误序号。
-        for (int i = 0; i < 5000; ++i)
-            logger->log(
-                LogLevel::Error, LogModule::Export, QStringLiteral("C2040 export failed HTTP 403 token=secret"));
+        for (int i = 0; i < 5000; ++i) {
+            const auto message = QStringLiteral("C2040 export failed HTTP 403 token=secret");  ///< 非可信正文。
+            if (structured) {
+                const auto diagnostic = QSharedPointer<ErrorDiagnostic>::create(
+                    task, TargetEdaFormat::KiCad, QStringLiteral("Model3D"), QStringLiteral("C2040"), status);
+                ///< 包含提取受控字段的开销。
+                logger->log(LogLevel::Error, LogModule::Export, message, nullptr, nullptr, 0, diagnostic);
+            } else {
+                logger->log(LogLevel::Error, LogModule::Export, message);
+            }
+        }
         const auto errors = timer.nsecsElapsed();  ///< 生产者耗时。
         if (!sink->flushWithTimeout(10000))
             return 1;
@@ -2478,14 +2642,19 @@ int main(int argc, char** argv) {
     if (args.size() == 4 && (args.at(1) == QStringLiteral("--shared-error-probe") ||
                              args.at(1) == QStringLiteral("--shared-error-retention-probe"))) {
         const int maxFiles = args.at(1) == QStringLiteral("--shared-error-probe") ? 100 : 3;  ///< 日志保留数量。
-        ErrorLogAppender appender(args.at(2), 512, maxFiles);  ///< 多个进程共同写入的错误日志。
+        ErrorLogAppender appender(args.at(2), 2048, maxFiles);  ///< 多个进程共同写入的错误日志。
         if (!appender.isValidPath())
             return 1;
         LogRecord record;  ///< 此实例产生的错误记录。
         record.level = LogLevel::Error;
         // index：本实例产生的消息序号。
-        for (int index = 0; index < 100; ++index)
-            appender.append(record, QStringLiteral("producer-%1-message-%2").arg(args.at(3)).arg(index));
+        for (int index = 0; index < 100; ++index) {
+            const QString id =
+                QStringLiteral("C%1").arg(1000 + args.at(3).toInt() * 100 + index);  ///< 跨进程唯一编号。
+            record.diagnostic = QSharedPointer<ErrorDiagnostic>::create(
+                QUuid(), TargetEdaFormat::KiCad, QStringLiteral("Symbol"), id, ExportItemStatus{});
+            appender.appendRecord(record);
+        }
         return appender.closeWithTimeout(15000) ? 0 : 2;
     }
 #ifdef Q_OS_WIN

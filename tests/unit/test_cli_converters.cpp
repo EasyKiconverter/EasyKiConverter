@@ -662,6 +662,59 @@ private slots:
     }
 
     /**
+     * @brief 阻断实际事务备份目录，两次独立导出失败均保留分类和任务编号。
+     */
+    void defaultErrorLogRecordsCommitRetry() {
+#ifdef Q_OS_LINUX
+        QTemporaryDir temp(canonicalTempTemplate());  ///< 独立事务和应用数据目录。
+        QVERIFY(temp.isValid());
+        const QString data = temp.filePath("data/EasyKiConverter/EasyKiConverter");  ///< 测试应用的事务根目录。
+        const QString cache = temp.filePath("cache/C2994781");  ///< 离线符号缓存。
+        QVERIFY(QDir().mkpath(data) && QDir().mkpath(cache));
+        QVERIFY(QFile::copy(Test::TestPaths::fixturePath("easyeda/c2994781_api.json"), cache + "/cad_data.json"));
+        QVERIFY(QFile::copy(Test::TestPaths::fixturePath("easyeda/c2994781_cache.json"), cache + "/component.json"));
+        QFile blocker(data + "/backups");  ///< 普通文件使提交事务不能创建备份目录。
+        QVERIFY(blocker.open(QIODevice::WriteOnly));
+        QCOMPARE(blocker.write("keep"), 4);
+        blocker.close();
+        auto env = QProcessEnvironment::systemEnvironment();  ///< 子进程仅访问本次测试数据。
+        env.insert("XDG_DATA_HOME", temp.filePath("data"));
+        env.insert("XDG_CONFIG_HOME", temp.filePath("config"));
+        env.insert("QT_QPA_PLATFORM", "offscreen");
+        // attempt：第一次失败后按同一选项再次执行真实导出。
+        for (int attempt = 0; attempt < 2; ++attempt) {
+            QProcess process;  ///< 独立的导出进程。
+            process.setProcessEnvironment(env);
+            process.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE),
+                          {"convert",
+                           "component",
+                           "-c",
+                           "C2994781",
+                           "--offline",
+                           "--json",
+                           "--cache-dir",
+                           temp.filePath("cache"),
+                           "-o",
+                           temp.filePath("out"),
+                           "--no-footprint"});
+            QVERIFY(process.waitForFinished(30000));
+            const auto json = process.readAllStandardOutput();  ///< 原始 CLI 错误应继续写入 JSON。
+            QVERIFY2(QJsonDocument::fromJson(json).isObject(), json.constData());
+            QVERIFY2(json.contains("Failed to commit symbol library files"), json.constData());
+            QCOMPARE(process.exitCode(), 4);
+        }
+        const auto records = Test::TestPaths::readBytes(data + "/logs/error.log");  ///< 实际事务失败记录。
+        QCOMPARE(records.count(QStringLiteral("原因=导出事务提交失败").toUtf8()), 2);
+        QCOMPARE(records.count("C2994781"), 2);
+        QVERIFY(!records.contains(temp.path().toUtf8()));
+        QCOMPARE(Test::TestPaths::readBytes(blocker.fileName()), QByteArray("keep"));
+        QVERIFY(!QFileInfo::exists(temp.filePath("out/EasyKiConverter.kicad_sym")));
+#else
+        QSKIP("隔离事务目录需要 Linux 的 XDG 路径");
+#endif
+    }
+
+    /**
      * @brief 离线预加载失败应写入默认错误日志，重启后继续追加。
      */
     void defaultErrorLogRecordsOfflineFailure() {
@@ -706,6 +759,9 @@ private slots:
         QVERIFY(contents.contains("preload"));
         QVERIFY(contents.contains("kicad"));
         QVERIFY(contents.contains("Network disabled by offline mode"));
+        QCOMPARE(contents.count(QStringLiteral("错误类型=Offline").toUtf8()), 2);
+        QCOMPARE(contents.count(QStringLiteral("版本=").toUtf8()), 2);
+        QVERIFY(!contents.contains("https://"));
         QVERIFY(!contents.contains("[INFO]"));
         QVERIFY(!contents.contains("[WARN]"));
 #else

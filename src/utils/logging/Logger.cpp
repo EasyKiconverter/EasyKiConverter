@@ -125,7 +125,7 @@ QList<QSharedPointer<IAppender>> Logger::appenders() const {
  * @param file 源文件名。
  * @param function 函数名。
  * @param line 源代码行号。
- * @param context 由业务层提供的诊断前缀。
+ * @param diagnostic 供默认错误文件使用的独立诊断。
  */
 void Logger::log(LogLevel level,
                  LogModule module,
@@ -133,7 +133,7 @@ void Logger::log(LogLevel level,
                  const char* file,
                  const char* function,
                  int line,
-                 const QString& context) {
+                 const QSharedPointer<const ErrorDiagnostic>& diagnostic) {
     // 独立输出器可接收被常规配置过滤的错误。
     const bool configured = passesConfiguredLevel(level, module);  ///< 普通输出器是否接受该级别。
     if (!configured && !shouldLog(level, module)) {
@@ -144,8 +144,8 @@ void Logger::log(LogLevel level,
     LogRecord record;  ///< 当前待分发的日志记录。
     record.level = level;
     record.module = module;
-    record.contextLength = context.size();
-    record.message = context.isEmpty() ? message : context + message;
+    record.diagnostic = diagnostic;
+    record.message = message;
     record.timestamp = QDateTime::currentMSecsSinceEpoch();
     record.threadId = QThread::currentThreadId();
 
@@ -180,6 +180,23 @@ void Logger::log(LogLevel level,
                 (void)appender->flushWithTimeout(2000);
         }
     }
+}
+
+/**
+ * @brief 在错误事件发生时创建不可变诊断，不影响普通日志分配。
+ * @param module 日志模块。
+ * @param event 固定事件。
+ * @param message 仅供常规输出的消息。
+ * @param stage 写入阶段。
+ * @param component 器件编号。
+ */
+void Logger::logError(LogModule module,
+                      ErrorDiagnostic::Event event,
+                      const QString& message,
+                      const QString& stage,
+                      const QString& component) {
+    const auto diagnostic = QSharedPointer<ErrorDiagnostic>::create(event, stage, component);  ///< 已验证的事件快照。
+    log(LogLevel::Error, module, message, nullptr, nullptr, 0, diagnostic);
 }
 
 /**

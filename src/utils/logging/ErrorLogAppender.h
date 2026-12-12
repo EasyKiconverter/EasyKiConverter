@@ -71,14 +71,8 @@ public:
         if (!acceptsLevel(record.level))
             return;
         LogRecord safe = record;  ///< 仅用于错误文件的记录副本。
-        const auto prefix =
-            qBound<qsizetype>(0, record.contextLength, record.message.size());  ///< 业务层提供的前缀长度。
-        const auto length = record.message.size() - prefix;  ///< 仅统计原始正文。
-        // 请求行识别依赖正文起点，不能将任务前缀传入同一次匹配。
-        safe.message = length > ErrorLogFormatter::maxLength ? ErrorLogFormatter::omission(length)
-                                                             : ErrorLogFormatter::sanitize(record.message.mid(prefix));
-        if (prefix > 0 && prefix <= ErrorLogFormatter::maxLength)
-            safe.message.prepend(ErrorLogFormatter::sanitize(record.message.left(prefix)));
+        safe.message = ErrorLogFormatter::persistentMessage(record);
+        safe.diagnostic.clear();  // 已生成安全正文，常规格式化器无需再次添加上下文。
         FileAppender::append(safe, formatRecord(safe));
     }
 

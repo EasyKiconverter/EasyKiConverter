@@ -257,17 +257,20 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
         return;
     }
 
-    const auto failCollectedSymbols = [this, &collectedIds, &failedIds, &successCount](const QString& errorMessage) {
-        for (const QString& componentId : collectedIds) {  // 当前已收集元器件编号。
-            failedIds.append(componentId);
-            ExportItemStatus status;  ///< 当前元器件的最终失败状态。
-            status.status = ExportItemStatus::Status::Failed;
-            status.errorMessage = errorMessage;
-            status.endTime = QDateTime::currentDateTime();
-            emit itemStatusChanged(componentId, status);
-        }
-        successCount = 0;
-    };
+    auto failure = ExportItemStatus::Failure::Export;  ///< 在具体失败分支指定分类，不分析原始错误。
+    const auto failCollectedSymbols =
+        [this, &failure, &collectedIds, &failedIds, &successCount](const QString& errorMessage) {
+            for (const QString& componentId : collectedIds) {  // 当前已收集元器件编号。
+                failedIds.append(componentId);
+                ExportItemStatus status;  ///< 当前元器件的最终失败状态。
+                status.status = ExportItemStatus::Status::Failed;
+                status.errorMessage = errorMessage;
+                status.failure = failure;
+                status.endTime = QDateTime::currentDateTime();
+                emit itemStatusChanged(componentId, status);
+            }
+            successCount = 0;
+        };
 
     const auto abortExport = [&](const QString& errorMessage) {
         // 每个已收集器件的失败由导出服务集中记录，避免多层重复 ERROR。
@@ -309,6 +312,7 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
 
     QDir dir;  ///< 用于创建输出目录的目录对象。
     if (!dir.mkpath(outputDir)) {
+        failure = ExportItemStatus::Failure::Directory;
         abortExport(QStringLiteral("Failed to create output directory: %1").arg(outputDir));
         return;
     }
@@ -384,6 +388,7 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
                     break;
                 }
                 if (tempFile.write(buf, bytesRead) != bytesRead) {
+                    failure = ExportItemStatus::Failure::Write;
                     abortExport(QStringLiteral("Failed to write temp symbol library copy: %1").arg(tempPath));
                     copyError = true;
                     break;
@@ -436,6 +441,7 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
     }
 
     if (!exportSuccess) {
+        failure = ExportItemStatus::Failure::Write;
         abortExport(QStringLiteral("Failed to export symbol library"));
         return;
     }
@@ -473,6 +479,7 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
         QFile companionFile(companionTempPath);  ///< 伴随文件临时写入对象。
         if (!companionFile.open(QIODevice::WriteOnly | QIODevice::Truncate) ||
             companionFile.write(it.value()) != it.value().size()) {
+            failure = ExportItemStatus::Failure::Write;
             abortExport(QStringLiteral("Failed to write symbol companion file: %1").arg(companionName));
             return;
         }
@@ -484,6 +491,7 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
     const bool commitSuccess = isDirOutput ? m_tempManager.commitDirectoryWithBackup(tempPath, finalPath)
                                            : m_tempManager.commitBatch(commitItems);  ///< 库文件是否已提交成功。
     if (!commitSuccess) {
+        failure = ExportItemStatus::Failure::Commit;
         abortExport(QStringLiteral("Failed to commit symbol library files"));
         return;
     }

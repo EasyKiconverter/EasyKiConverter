@@ -463,13 +463,15 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
     }
 
     // 标记所有已收集的封装为失败（参照 SymbolExportStage 的 failCollectedSymbols 模式）
-    const auto failCollectedFootprints = [this, &collectedIds, &failedIds, &successCount, &publishItemStatus](
+    auto failure = ExportItemStatus::Failure::Export;  ///< 在具体失败分支指定分类，不分析原始错误。
+    const auto failCollectedFootprints = [this, &failure, &collectedIds, &failedIds, &successCount, &publishItemStatus](
                                              const QString& errorMessage) {
         for (const QString& componentId : collectedIds) {  // 当前已收集元器件编号。
             failedIds.append(componentId);
             ExportItemStatus status;  ///< 当前元器件的最终失败状态。
             status.status = ExportItemStatus::Status::Failed;
             status.errorMessage = errorMessage;
+            status.failure = failure;
             status.endTime = QDateTime::currentDateTime();
             publishItemStatus(componentId, status);
 
@@ -501,7 +503,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
     const auto abortExport = [&](const QString& errorMessage) {
         // 有器件时由导出服务记录逐项失败；无器件时保留阶段级错误。
         if (collectedIds.isEmpty())
-            qCritical() << "FootprintExportStage:" << errorMessage;
+            emit startFailed({}, errorMessage);
         else
             qWarning() << "FootprintExportStage:" << errorMessage;
         failCollectedFootprints(errorMessage);
@@ -542,6 +544,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
 
     QDir dir;  ///< 用于创建输出目录的目录对象。
     if (!dir.mkpath(effectiveOutputDir)) {
+        failure = ExportItemStatus::Failure::Directory;
         abortExport(QStringLiteral("Failed to create output directory: %1").arg(outputDir));
         return;
     }
@@ -770,6 +773,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         QString errorMessage = QStringLiteral("Failed to export footprint library");  ///< 面向用户的导出失败摘要。
         if (!exporterDiagnostics.isEmpty())
             errorMessage += QStringLiteral(": ") + exporterDiagnostics.join(QStringLiteral("; "));
+        failure = ExportItemStatus::Failure::Write;
         abortExport(errorMessage);
         return;
     }
@@ -824,6 +828,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         if (!librePcbWorkspaceLibrary.isEmpty())
             qDebug() << "FootprintExportStage: Installed LibrePCB workspace library to:" << librePcbWorkspaceLibrary;
     } else {
+        failure = ExportItemStatus::Failure::Commit;
         abortExport(QStringLiteral("Failed to commit temp path"));
         return;
     }

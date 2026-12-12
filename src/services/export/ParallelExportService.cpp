@@ -13,10 +13,9 @@
 #include "core/network/NetworkClient.h"
 #include "services/ComponentCacheService.h"
 #include "services/export/ExportReportGenerator.h"
-#include "utils/TargetCapabilities.h"
+#include "utils/logging/ErrorDiagnostic.h"
 #include "utils/logging/Log.h"
 
-#include <QCoreApplication>
 #include <QDebug>
 #include <QMutexLocker>
 #include <QPointer>
@@ -200,7 +199,8 @@ void ParallelExportService::startPreload(const QStringList& componentIds) {
     m_runningExportStages = 0;
     ++m_activeRunGeneration;
     m_cancelRequested = false;
-    m_errorTaskId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    m_errorRetryRun = m_options.retryMode ? m_errorRetryRun + 1 : 0;
+    m_errorTaskId = QUuid::createUuid();
     /**
      * @brief 新一轮验证/导出开始，解除全局 tombstone
      * @brief 旧回调靠 generation token 被拒绝，新请求携带新 token 可正常写入
@@ -309,9 +309,11 @@ void ParallelExportService::registerStageAndStart(ExportTypeStage* stage,
                     logTaskFailure(typeName, reason);
                     return;
                 }
+                ExportItemStatus start;  ///< 预览图和数据手册仅在输出目录创建失败时发出启动失败信号。
+                start.failure = ExportItemStatus::Failure::Directory;
                 // id：启动失败影响的器件编号。
                 for (const QString& id : ids)
-                    logComponentFailure(typeName, id, reason);
+                    logComponentFailure(typeName, id, reason, start);
             });
 
     connect(stage,
@@ -366,8 +368,8 @@ void ParallelExportService::registerStageAndStart(ExportTypeStage* stage,
  * @brief 根据预加载结果启动各导出阶段。
  */
 void ParallelExportService::startExport() {
-    if (m_errorTaskId.isEmpty())
-        m_errorTaskId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    if (m_errorTaskId.isNull())
+        m_errorTaskId = QUuid::createUuid();
     ExportStageLaunchCoordinator::start(*this);
 }
 
@@ -484,14 +486,17 @@ void ParallelExportService::onPreloadItemCompleted(const QString& componentId, b
  * @brief 仅在预加载收敛时记录每个失败器件，避免重复记录回调。
  */
 void ParallelExportService::logPreloadFailures() const {
-    QMap<QString, QString> failures;  ///< 本次预加载失败器件及原因的快照。
+    PreloadProgress snapshot;  ///< 同一批次中的失败和网络诊断快照。
     {
         QMutexLocker locker(&m_progressMutex);  ///< 保护进度快照。
-        failures = m_progress.preloadProgress.failedComponents;
+        snapshot = m_progress.preloadProgress;
     }
     // it：当前失败器件及其预加载原因。
-    for (auto it = failures.cbegin(); it != failures.cend(); ++it)
-        logComponentFailure(QStringLiteral("preload"), it.key(), it.value());
+    for (auto it = snapshot.failedComponents.cbegin(); it != snapshot.failedComponents.cend(); ++it) {
+        auto status = snapshot.networkDiagnostics.value(it.key().toUpper());  ///< 仅关联当前器件的请求。
+        status.failure = ExportItemStatus::Failure::Preload;
+        logComponentFailure(QStringLiteral("preload"), it.key(), it.value(), status);
+    }
 }
 
 /**
@@ -500,35 +505,27 @@ void ParallelExportService::logPreloadFailures() const {
  * @param reason 失败原因。
  */
 void ParallelExportService::logTaskFailure(const QString& stage, const QString& reason) const {
-    logComponentFailure(stage, {}, reason);
+    ExportItemStatus start;  ///< 任务启动失败，没有器件或重试信息。
+    start.failure =
+        stage == QStringLiteral("export-start") ? ExportItemStatus::Failure::Start : ExportItemStatus::Failure::Export;
+    logComponentFailure(stage, {}, reason, start);
 }
 
 /**
- * @brief 记录器件失败及任务和目标格式上下文。
+ * @brief 原始原因仅供常规日志使用，错误文件独立读取受控快照。
  * @param stage 失败阶段。
  * @param componentId 受影响的器件编号。
- * @param reason 失败原因。
+ * @param reason 原始原因。
+ * @param status 失败分类及可选网络诊断。
  */
 void ParallelExportService::logComponentFailure(const QString& stage,
                                                 const QString& componentId,
-                                                const QString& reason) const {
-    QString target = QStringLiteral("unknown");  ///< 当前任务的目标格式。
-    // capability：当前检查的目标格式能力描述。
-    for (const auto& capability : targetCapabilities()) {
-        if (capability.format == m_options.targetFormat) {
-            target = capability.id;
-            break;
-        }
-    }
-    QString context = LogUtils::format("任务={} 版本={} 目标={} 阶段={}",
-                                       m_errorTaskId,
-                                       QCoreApplication::applicationVersion(),
-                                       target,
-                                       stage);  ///< 与原始失败原因分离的任务信息。
-    if (!componentId.isEmpty())
-        context += QStringLiteral(" 器件=") + componentId;
-    context += QStringLiteral(" 原因=");
-    Logger::instance()->log(LogLevel::Error, LogModule::Export, reason, __FILE__, __FUNCTION__, __LINE__, context);
+                                                const QString& reason,
+                                                const ExportItemStatus& status) const {
+    const auto diagnostic = QSharedPointer<ErrorDiagnostic>::create(
+        m_errorTaskId, m_options.targetFormat, stage, componentId, status, m_errorRetryRun);
+    ///< 与原始原因分离的不可变快照。
+    Logger::instance()->log(LogLevel::Error, LogModule::Export, reason, __FILE__, __FUNCTION__, __LINE__, diagnostic);
 }
 
 /**
@@ -668,7 +665,7 @@ void ParallelExportService::onExportItemStatusChanged(const QString& componentId
         const QString reason =
             enrichedStatus.errorMessage.isEmpty() ? QStringLiteral("未知错误") : enrichedStatus.errorMessage;
         ///< 当前器件导出失败的原因。
-        logComponentFailure(typeName, componentId, reason);
+        logComponentFailure(typeName, componentId, reason, enrichedStatus);
     }
     emit itemStatusChanged(componentId, typeName, enrichedStatus);
 

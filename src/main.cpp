@@ -1121,7 +1121,9 @@ int main(int argc, char* argv[]) {
         &QQmlApplicationEngine::objectCreationFailed,
         &app,
         [](const QUrl& url) {
-            qCritical() << "创建QML对象失败：" << url;
+            EasyKiConverter::Logger::instance()->logError(EasyKiConverter::LogModule::UI,
+                                                          EasyKiConverter::ErrorDiagnostic::Event::QmlCreation,
+                                                          QStringLiteral("创建QML对象失败：") + url.toString());
             QCoreApplication::exit(-1);
         },
         Qt::QueuedConnection);
@@ -1131,7 +1133,9 @@ int main(int argc, char* argv[]) {
     engine->load(url);
 
     if (engine->rootObjects().isEmpty()) {
-        qCritical() << "严重错误：QML引擎根对象加载后为空！";
+        EasyKiConverter::Logger::instance()->logError(EasyKiConverter::LogModule::UI,
+                                                      EasyKiConverter::ErrorDiagnostic::Event::QmlRoot,
+                                                      QStringLiteral("严重错误：QML引擎根对象加载后为空！"));
         delete engine;
         finishOptionalErrorLog();
         EasyKiConverter::Logger::instance()->flushWithTimeout(2000);

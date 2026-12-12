@@ -10,6 +10,7 @@
 #include <QSharedPointer>
 #include <QString>
 #include <QStringList>
+#include <QUuid>
 
 #include <atomic>
 
@@ -288,9 +289,13 @@ private:
      * @brief 记录具体器件在指定阶段的失败。
      * @param stage 失败阶段。
      * @param componentId 受影响的器件编号。
-     * @param reason 失败原因。
+     * @param reason 仅供常规输出的原始原因。
+     * @param status 失败来源和可用网络字段。
      */
-    void logComponentFailure(const QString& stage, const QString& componentId, const QString& reason) const;
+    void logComponentFailure(const QString& stage,
+                             const QString& componentId,
+                             const QString& reason,
+                             const ExportItemStatus& status) const;
 
     /**
      * @brief 清理已结束的Stage对象
@@ -315,7 +320,8 @@ private:
     int m_nextPreloadIndex{0};  ///< 下一批预加载索引
     quint64 m_activeRunGeneration{0};  ///< 当前导出会话代数，用于屏蔽取消后的迟到回调
     QHash<QString, QHash<QString, int>> m_reportedFailures;  ///< 当前任务各阶段、器件已记录的失败重试序号。
-    QString m_errorTaskId;  ///< 用于关联本次导出错误的唯一任务编号。
+    int m_errorRetryRun = 0;  ///< 同一次导出中用户手动触发的重试轮次，仅用于诊断。
+    QUuid m_errorTaskId;  ///< 用于关联本次导出错误的唯一任务编号。
 };
 
 }  // namespace EasyKiConverter

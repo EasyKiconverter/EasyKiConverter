@@ -474,6 +474,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_dependencies(test_logging test_log_write_intercept)
 endif()
 target_link_libraries(test_logging PRIVATE
+    Qt6::Network
     Qt6::Test
     EasyKiConverterLogging
     EasyKiConverterLib

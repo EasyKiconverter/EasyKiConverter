@@ -82,6 +82,7 @@ void DatasheetExportWorker::run() {
 
     QDir dir;  ///< 用于创建输出目录的目录对象。
     if (!dir.mkpath(outputDir)) {
+        m_failure = ExportItemStatus::Failure::Directory;
         emit completed(m_componentId, false, QStringLiteral("Failed to create output directory"));
         return;
     }
@@ -114,6 +115,7 @@ void DatasheetExportWorker::run() {
 
         if (!datasheetData.isEmpty()) {
             // 使用内存中的数据写入文件
+            m_failure = ExportItemStatus::Failure::Write;
             QFile file(filePath);  ///< 内存数据写入文件对象。
             if (!file.open(QIODevice::WriteOnly)) {
                 qWarning() << "DatasheetExportWorker: Failed to open file for writing:" << filePath
@@ -133,20 +135,28 @@ void DatasheetExportWorker::run() {
             }
         } else if (!datasheetUrl.isEmpty()) {
             QString format = m_data->datasheetFormat();  ///< 下载后使用的数据手册格式。
+            ComponentExportStatus::NetworkDiagnostics network;  ///< 仅在下载失败时读取数值诊断。
             QByteArray downloadedData =
                 ComponentCacheService::instance()->downloadDatasheet(m_componentId,
                                                                      datasheetUrl,
                                                                      &format,
-                                                                     nullptr,
+                                                                     &network,
                                                                      nullptr,
                                                                      m_options.weakNetworkSupport,
                                                                      m_cacheGeneration);
 
             if (downloadedData.isEmpty()) {
+                if (network.errorType || network.statusCode >= 400 || network.wasCancelled) {
+                    m_downloadFailure.networkStatusCode = network.statusCode;
+                    m_downloadFailure.networkErrorType = network.errorType;
+                    m_downloadFailure.networkWasCancelled = network.wasCancelled;
+                    m_downloadFailure.networkRetryCount = network.retryCount;
+                }
                 emit completed(m_componentId, false, QStringLiteral("Failed to download datasheet from cached URL"));
                 return;
             }
 
+            m_failure = ExportItemStatus::Failure::Write;
             QFile file(filePath);  ///< 下载数据写入文件对象。
             if (!file.open(QIODevice::WriteOnly)) {
                 emit completed(m_componentId, false, QStringLiteral("Failed to open file for writing"));

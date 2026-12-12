@@ -1,6 +1,7 @@
 #ifndef LOGGER_H
 #define LOGGER_H
 
+#include "ErrorDiagnostic.h"
 #include "IAppender.h"
 #include "IFormatter.h"
 #include "LogLevel.h"
@@ -107,7 +108,7 @@ public:
      * @param file 源文件名（可选）
      * @param function 函数名（可选）
      * @param line 行号（可选）
-     * @param context 可保留的诊断前缀，仅传入受控任务信息，禁止包含原始错误正文。
+     * @param diagnostic 与原始消息分离的受控诊断。
      */
     void log(LogLevel level,
              LogModule module,
@@ -115,7 +116,21 @@ public:
              const char* file = nullptr,
              const char* function = nullptr,
              int line = 0,
-             const QString& context = {});
+             const QSharedPointer<const ErrorDiagnostic>& diagnostic = {});
+
+    /**
+     * @brief 记录内部错误事件，常规输出可保留细节，默认文件只接收受控快照。
+     * @param module 所属模块。
+     * @param event 内部错误事件。
+     * @param message 常规日志使用的消息。
+     * @param stage 写入阶段。
+     * @param component 器件编号。
+     */
+    void logError(LogModule module,
+                  ErrorDiagnostic::Event event,
+                  const QString& message,
+                  const QString& stage = {},
+                  const QString& component = {});
 
     /**
      * @brief 将 CLI 人读进度原样发送到已配置的输出器，不受日志级别过滤。
