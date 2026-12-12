@@ -1,6 +1,8 @@
 #include "../common/MockNetworkClient.hpp"
+#include "models/ComponentData.h"
 #include "services/CadDataLoader.h"
 #include "services/export/DatasheetExportWorker.h"
+#include "services/export/FootprintExportStage.h"
 #include "services/export/ParallelExportService.h"
 #include "utils/logging/ErrorLogAppender.h"
 #include "utils/logging/ErrorLogFormatter.h"
@@ -23,6 +25,7 @@
 #include <QTest>
 #include <QTextStream>
 
+#include <exception>
 #include <thread>
 #include <vector>
 
@@ -125,6 +128,9 @@ private slots:
     void testNetworkErrorDiagnostics();
     void testWriteFailureDiagnostic();
     void testManualRetryDiagnostic();
+    void testEmbeddedStepDiagnostic();
+    void testDisplayVersion();
+    void testServiceInitFatal();
     void testLongRedactionInputs();
     void testOversizedErrorMetadata();
     void testBulkErrorLog();
@@ -1853,6 +1859,113 @@ void TestLogging::testExportRequestRedaction() {
 }
 
 /**
+ * @brief 嵌入式目标在封装阶段补下载 STEP 失败时，模型状态和默认文件保留网络诊断。
+ */
+void TestLogging::testEmbeddedStepDiagnostic() {
+    QTemporaryDir temp;  ///< 隔离输出库和错误日志。
+    QVERIFY(temp.isValid());
+    const auto path = temp.filePath("error.log");  ///< 默认错误文件。
+    auto* logger = Logger::instance();  ///< 使用生产日志分发器。
+    const auto sink = QSharedPointer<ErrorLogAppender>::create(path);  ///< 捕获阶段失败。
+    logger->addAppender(sink);
+    const auto cleanup = qScopeGuard([&] { logger->removeAppender(sink); });  ///< 恢复输出器。
+    const QString id = QStringLiteral("C2040");  ///< 测试器件编号。
+    // target：在封装阶段补下载 STEP 的目标。
+    for (const auto target :
+         {TargetEdaFormat::Altium, TargetEdaFormat::Allegro, TargetEdaFormat::LibrePcb, TargetEdaFormat::Horizon}) {
+        QTemporaryDir output;  ///< 不同目标使用独立输出目录。
+        QVERIFY(output.isValid());
+        ExportOptions options;  ///< 启用嵌入式模型。
+        options.outputPath = output.path();
+        options.libName = QStringLiteral("Embedded");
+        options.exportSymbol = false;
+        options.targetFormat = target;
+        options.exportFootprint = true;
+        options.exportModel3D = true;
+        ParallelExportService service;  ///< 通过实际阶段回调记录诊断。
+        service.setOptions(options);
+        service.startPreload({});
+        const auto component = QSharedPointer<ComponentData>::create();  ///< 最小封装夹具。
+        component->setLcscId(id);
+        const auto footprint = QSharedPointer<FootprintData>::create();  ///< 缺少 STEP 的封装。
+        FootprintInfo info;  ///< 各目标共用的封装信息。
+        info.name = QStringLiteral("PKG");
+        info.type = QStringLiteral("smd");
+        footprint->setInfo(info);
+        Model3DData model;  ///< 每次使用未缓存的模型。
+        model.setUuid(QUuid::createUuid().toString(QUuid::WithoutBraces));
+        model.setName(QStringLiteral("MODEL"));
+        footprint->setModel3D(model);
+        component->setFootprintData(footprint);
+        Test::MockNetworkClient client;  ///< 所有模型请求仅访问模拟响应。
+        const auto url =
+            QStringLiteral("https://modules.easyeda.com/qAxj6KHrDKw4blvCG8QJPs7Y/") + model.uuid();  ///< STEP 端点。
+        client.addErrorResponse(url, "Cookie: private-value", 429, 1);
+        FootprintExportStage stage(nullptr, &client);  ///< 使用真实嵌入模型入口。
+        stage.setOptions(options);
+        QSignalSpy done(&stage, &FootprintExportStage::completed);  ///< 等待工作线程结束。
+        QSignalSpy models(&stage, &FootprintExportStage::embeddedModel3DStatusChanged);  ///< 采集独立模型失败。
+        stage.start({id}, {{id, component}});
+        QTRY_COMPARE_WITH_TIMEOUT(done.count(), 1, 10000);
+        QCOMPARE(client.lastUrl(), url);
+        QVERIFY(!models.isEmpty());
+        const auto status = qvariant_cast<ExportItemStatus>(models.first().at(1));  ///< 实际补下载失败。
+        QCOMPARE(status.status, ExportItemStatus::Status::Failed);
+        QVERIFY(!status.propagatedFromFootprint);
+        QCOMPARE(status.networkStatusCode, 429);
+        QCOMPARE(status.networkRetryCount, 1);
+        QVERIFY(QMetaObject::invokeMethod(&service,
+                                          "onExportItemStatusChanged",
+                                          Qt::DirectConnection,
+                                          Q_ARG(QString, id),
+                                          Q_ARG(QString, QStringLiteral("Model3D")),
+                                          Q_ARG(ExportItemStatus, status)));
+    }
+    QVERIFY(sink->flushWithTimeout(5000));
+    QFile file(path);  ///< 检查四条实际错误记录。
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const auto text = QString::fromUtf8(file.readAll());  ///< 受控的网络诊断。
+    QCOMPARE(text.count("阶段=Model3D 器件=C2040"), 4);
+    QCOMPARE(text.count("HTTP=429 错误类型=RateLimited 已取消=0 网络重试=1"), 4);
+    QVERIFY(!text.contains("private-value") && !text.contains("modules.easyeda.com"));
+}
+
+/**
+ * @brief 保留显示版本，拒绝将任意文本作为构建元数据。
+ */
+void TestLogging::testDisplayVersion() {
+    const auto original = QCoreApplication::applicationVersion();  ///< 测试前的版本。
+    const auto restore = qScopeGuard([&] { QCoreApplication::setApplicationVersion(original); });  ///< 恢复版本。
+    // version：稳定、候选、夜间和带构建信息的展示版本。
+    for (const auto& version :
+         QStringList{"3.3", "3.3-rc1", "3.3-dev.20261212.1", "3.3.1-rc.2+ci.123", "3.3+linux-amd64"}) {
+        QCoreApplication::setApplicationVersion(version);
+        const ErrorDiagnostic diagnostic(ErrorDiagnostic::Event::CacheRestore);  ///< 模拟已验证的构建版本。
+        QVERIFY(diagnostic.summary().contains("版本=" + version + " "));
+    }
+    QCoreApplication::setApplicationVersion("3.3+ci\ntoken=private");
+    QVERIFY(!ErrorDiagnostic(ErrorDiagnostic::Event::CacheRestore).summary().contains("版本="));
+}
+
+/**
+ * @brief 首条服务初始化失败必须在立即终止前限时刷新。
+ */
+void TestLogging::testServiceInitFatal() {
+    QTemporaryDir temp;  ///< 隔离子进程日志。
+    QVERIFY(temp.isValid());
+    const auto path = temp.filePath("error.log");  ///< 子进程首次创建的文件。
+    QProcess process;  ///< 用真实终止路径验证延迟启动。
+    process.start(QCoreApplication::applicationFilePath(), {"--service-fatal-probe", path});
+    QVERIFY(process.waitForFinished(10000));
+    QVERIFY(process.exitStatus() == QProcess::CrashExit || process.exitCode() != 0);
+    QFile file(path);  ///< 子进程终止后立即检查。
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const auto text = QString::fromUtf8(file.readAll());  ///< 已写入的致命诊断。
+    QCOMPARE(text.count("[FATAL] [Core]"), 1);
+    QVERIFY(text.contains("原因=元件服务初始化失败") && !text.contains("sensitive-value"));
+}
+
+/**
  * @brief 缓存缺失时重新预加载同一器件，重试轮次独立于导出项重试，原始消息不得落盘。
  */
 void TestLogging::testManualRetryDiagnostic() {
@@ -1866,9 +1979,9 @@ void TestLogging::testManualRetryDiagnostic() {
     ParallelExportService service;  ///< 无组件服务时只读取本地缓存。
     ExportOptions options;  ///< 重用界面发起重试时的配置。
     QSignalSpy done(&service, &ParallelExportService::preloadCompleted);  ///< 验证实际失败未因日志而改变。
-    // attempt：首次预加载和一次手动重试。
-    for (int attempt = 0; attempt < 2; ++attempt) {
-        options.retryMode = attempt == 1;
+    // attempt：首次预加载、两次手动重试和一次新任务。
+    for (int attempt = 0; attempt < 4; ++attempt) {
+        options.retryMode = attempt == 1 || attempt == 2;
         service.setOptions(options);
         service.startPreload({"C999999999999999"});
         QTRY_COMPARE(done.size(), attempt + 1);
@@ -1879,7 +1992,14 @@ void TestLogging::testManualRetryDiagnostic() {
     QFile file(path);  ///< 本次预加载记录。
     QVERIFY(file.open(QIODevice::ReadOnly));
     const QString text = QString::fromUtf8(file.readAll());  ///< 检查手动重试及受控事件。
-    QCOMPARE(text.count("阶段=preload 器件=C999999999999999"), 2);
+    QCOMPARE(text.count("阶段=preload 器件=C999999999999999"), 4);
+    const auto lines = text.split('\n', Qt::SkipEmptyParts);  ///< 按实际落盘顺序核对任务。
+    QCOMPARE(lines.size(), 5);
+    const auto task = lines.first().section("任务=", 1).section(' ', 0, 0);  ///< 首次失败对应的 UUID。
+    QVERIFY(!QUuid(task).isNull());
+    QVERIFY(lines.at(1).contains(task) && lines.at(1).contains("重试轮次=1"));
+    QVERIFY(lines.at(2).contains(task) && lines.at(2).contains("重试轮次=2"));
+    QVERIFY(lines.at(3).contains("任务=") && !lines.at(3).contains(task) && !lines.at(3).contains("重试轮次="));
     QCOMPARE(text.count("重试轮次=1"), 1);
     QVERIFY(text.contains("缓存迁移回滚失败") && !text.contains("private"));
 }
@@ -2626,7 +2746,8 @@ int main(int argc, char** argv) {
         QTextStream(stdout) << init << " " << low << " " << errors << " " << timer.nsecsElapsed() << Qt::endl;
         return 0;
     }
-    if (args.size() == 3 && args.at(1) == QStringLiteral("--fatal-error-probe")) {
+    if (args.size() == 3 && (args.at(1) == QStringLiteral("--fatal-error-probe") ||
+                             args.at(1) == QStringLiteral("--service-fatal-probe"))) {
 #ifdef Q_OS_UNIX
         const rlimit noCore{0, 0};  ///< 避免致命消息测试产生崩溃转储。
         (void)setrlimit(RLIMIT_CORE, &noCore);
@@ -2636,6 +2757,10 @@ int main(int argc, char** argv) {
             return 1;
         Logger::instance()->clearAppenders();
         Logger::instance()->addAppender(sink);
+        if (args.at(1) == QStringLiteral("--service-fatal-probe")) {
+            Logger::instance()->logError(LogModule::Core, ErrorDiagnostic::Event::ServiceInit, "sensitive-value");
+            std::terminate();
+        }
         QtLogAdapter::install();
         qFatal("fatal-probe access_token=sensitive-value");
     }

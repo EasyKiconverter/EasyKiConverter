@@ -19,7 +19,9 @@ public:
         NetworkResult result;
     };
 
-    // 注册一个可按 URL 查询的 JSON 响应。
+    /**
+     * @brief 注册一个可按 URL 查询的 JSON 响应。
+     */
     void addJsonResponse(const QString& url, const QJsonObject& object, int statusCode = 200) {
         NetworkResult result;
         result.success = true;
@@ -29,7 +31,9 @@ public:
         m_getResponses.insert(url, result);
     }
 
-    // 注册一个可按 URL 查询的原始响应。
+    /**
+     * @brief 注册一个可按 URL 查询的原始响应。
+     */
     void addResponse(const QString& url, const QByteArray& data, int statusCode = 200) {
         NetworkResult result;
         result.success = true;
@@ -39,9 +43,16 @@ public:
         m_getResponses.insert(url, result);
     }
 
-    // 注册一个失败响应并同步设置可识别的 HTTP 错误分类。
-    void addErrorResponse(const QString& url, const QString& error, int statusCode = 0) {
-        NetworkResult result;
+    /**
+     * @brief 注册失败响应并同步设置可识别的 HTTP 错误分类。
+     * @param url 模拟请求地址。
+     * @param error 底层错误文本。
+     * @param statusCode 响应状态码。
+     * @param retryCount 请求实际重试次数。
+     */
+    void addErrorResponse(const QString& url, const QString& error, int statusCode = 0, int retryCount = 0) {
+        NetworkResult result;  ///< 本次请求的离线结果。
+        result.retryCount = retryCount;
         result.success = false;
         result.statusCode = statusCode;
         result.error = error;
@@ -58,7 +69,9 @@ public:
         m_getResponses.insert(url, result);
     }
 
-    // 注册网络层确认的超时结果。
+    /**
+     * @brief 注册网络层确认的超时结果。
+     */
     void addTimeoutResponse(const QString& url) {
         NetworkResult result;
         result.success = false;
@@ -68,7 +81,9 @@ public:
         m_getResponses.insert(url, result);
     }
 
-    // 返回最近一次被 Mock 客户端访问的 URL。
+    /**
+     * @brief 返回最近一次被 Mock 客户端访问的 URL。
+     */
     QString lastUrl() const {
         return m_lastUrl;
     }
@@ -92,6 +107,9 @@ public:
         return post(url, body, ResourceType::Unknown, policy);
     }
 
+    /**
+     * @brief 按资源类型返回预置的 POST 结果。
+     */
     NetworkResult post(const QUrl& url,
                        const QByteArray& body,
                        ResourceType resourceType,
@@ -164,6 +182,9 @@ public:
         request->completeWithResult(result);
     }
 
+    /**
+     * @brief 用模拟的同步结果创建已完成的 POST 请求。
+     */
     AsyncNetworkRequest* postAsync(const QUrl& url,
                                    const QByteArray& body,
                                    ResourceType resourceType,
@@ -172,6 +193,9 @@ public:
         return AsyncNetworkRequest::createFinished(post(url, body, resourceType, policy));
     }
 
+    /**
+     * @brief 模拟客户端不收集运行时统计。
+     */
     NetworkRuntimeStats runtimeStats() const override {
         return {};
     }

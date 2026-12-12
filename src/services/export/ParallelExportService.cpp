@@ -199,8 +199,12 @@ void ParallelExportService::startPreload(const QStringList& componentIds) {
     m_runningExportStages = 0;
     ++m_activeRunGeneration;
     m_cancelRequested = false;
-    m_errorRetryRun = m_options.retryMode ? m_errorRetryRun + 1 : 0;
-    m_errorTaskId = QUuid::createUuid();
+    if (m_options.retryMode && !m_errorTaskId.isNull()) {
+        ++m_errorRetryRun;
+    } else {
+        m_errorRetryRun = 0;
+        m_errorTaskId = QUuid::createUuid();
+    }
     /**
      * @brief 新一轮验证/导出开始，解除全局 tombstone
      * @brief 旧回调靠 generation token 被拒绝，新请求携带新 token 可正常写入

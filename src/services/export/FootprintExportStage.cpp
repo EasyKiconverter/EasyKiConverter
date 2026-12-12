@@ -144,10 +144,11 @@ bool mergeLibrePcbLibrary(const QString& generatedPath, const QString& projectLi
 /**
  * @brief 初始化封装导出阶段，限制并发以保证库级写入顺序稳定。
  * @param parent QObject 父对象。
+ * @param networkClient 可选的模型下载客户端。
  */
-FootprintExportStage::FootprintExportStage(QObject* parent)
+FootprintExportStage::FootprintExportStage(QObject* parent, INetworkClient* networkClient)
     // 使用单并发写入，避免同一库文件的并发修改。
-    : ExportTypeStage("Footprint", 1, parent) {  // maxConcurrent=1 因为是库级别导出
+    : ExportTypeStage("Footprint", 1, parent), m_networkClient(networkClient) {  // maxConcurrent=1 因为是库级别导出
 }
 
 FootprintExportStage::~FootprintExportStage() {
@@ -363,9 +364,11 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         if (data->footprintData()) {
             footprint = *data->footprintData();
         }
+        ExportItemStatus modelStatus;  ///< 仅关联当前器件的嵌入式模型诊断和最终结果。
         bool modelUsedCache = false;  ///< 模型准备是否使用了有效缓存。
         if (needsFootprint && m_options.needsEmbeddedModel3DStep()) {
-            FootprintModel3DPreparation::prepare(footprint, data, componentId, gen, &modelUsedCache);
+            FootprintModel3DPreparation::prepare(
+                footprint, data, componentId, gen, &modelUsedCache, &modelStatus, m_networkClient);
         }
 
         if (data->footprintData()) {
@@ -419,7 +422,6 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
              m_options.targetFormat == TargetEdaFormat::LibrePcb ||
              m_options.targetFormat == TargetEdaFormat::Horizon) &&
             m_options.exportModel3D && data->footprintData()) {
-            ExportItemStatus modelStatus;  ///< 当前元器件的嵌入式模型状态。
             if (!footprint.model3D().step().isEmpty()) {
                 modelStatus.status = ExportItemStatus::Status::Success;
                 modelStatus.usedCachedSource = modelUsedCache;

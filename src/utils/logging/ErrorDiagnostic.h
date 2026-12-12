@@ -22,7 +22,7 @@ struct ErrorDiagnostic {
         WriteException,  ///< 写入时发生异常。
         Allocation,  ///< 写入时内存分配失败。
         DeleteLimit,  ///< 安全删除数量超限。
-        ServiceInit  ///< 元件服务初始化失败。
+        ServiceInit  ///< 元件服务初始化失败，即将终止进程，按 FATAL 刷新。
     };
 
     /**

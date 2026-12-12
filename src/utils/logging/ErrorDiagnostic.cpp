@@ -13,9 +13,12 @@ namespace EasyKiConverter {
  */
 void ErrorDiagnostic::setContext(const QString& stage, const QString& component) {
     static const QRegularExpression idPattern{QStringLiteral("\\AC[0-9]{1,16}\\z")};  ///< LCSC 数字编号。
-    static const QRegularExpression versionPattern(QStringLiteral("\\A[0-9]+(?:\\.[0-9]+){1,3}\\z"));  ///< 数字版本。
+    // versionPattern：构建系统已验证日期，日志仅接受发行、候选、夜间版本及其构建元数据。
+    static const QRegularExpression versionPattern{
+        QStringLiteral(R"(\A[0-9]+\.[0-9]+(?:\.[0-9]+(?:-(?:beta|rc)\.[1-9][0-9]*)?|-rc[1-9][0-9]*)"
+                       R"(|-dev\.[0-9]{8}(?:\.[1-9][0-9]*)?)?(?:\+[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)?\z)")};
     const QString version = QCoreApplication::applicationVersion();  ///< GUI 或 CLI 启动时设置的版本。
-    if (version.size() <= 32 && versionPattern.match(version).hasMatch())
+    if (version.size() <= 128 && versionPattern.match(version).hasMatch())
         m_version = version;
     if (component.size() <= 17 && idPattern.match(component).hasMatch())
         m_component = component;

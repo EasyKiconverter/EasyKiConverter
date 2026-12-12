@@ -196,7 +196,10 @@ void Logger::logError(LogModule module,
                       const QString& stage,
                       const QString& component) {
     const auto diagnostic = QSharedPointer<ErrorDiagnostic>::create(event, stage, component);  ///< 已验证的事件快照。
-    log(LogLevel::Error, module, message, nullptr, nullptr, 0, diagnostic);
+    // 元件服务初始化失败后将立即终止，必须在返回前限时刷新首条记录。
+    const auto level =
+        event == ErrorDiagnostic::Event::ServiceInit ? LogLevel::Fatal : LogLevel::Error;  ///< 事件级别。
+    log(level, module, message, nullptr, nullptr, 0, diagnostic);
 }
 
 /**
