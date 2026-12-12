@@ -6,6 +6,7 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
+#include <QScopeGuard>
 #include <QSysInfo>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -100,6 +101,7 @@ private slots:
     void cleanup();
     void semVerComparisonSupportsReleaseCandidates();
     void sharedVersionVectors();
+    void displayVersion();
     void legacyDismissal();
     void invalidVersionDoesNotReportUpdate();
     void invalidReleaseIsRejected();
@@ -173,7 +175,6 @@ void TestUpdateCheckerService::semVerComparisonSupportsReleaseCandidates() {
              QStringLiteral("3.1.13+build.123"));
 }
 
-// 验证非法版本不会被误判为更新。
 /**
  * @brief 使用构建工具的相同输入，验证比较、等价与非法版本。
  */
@@ -201,6 +202,22 @@ void TestUpdateCheckerService::sharedVersionVectors() {
     // 非法版本不能参与更新判断。
     for (const auto& item : data["invalid"].toArray())
         QVERIFY2(UpdateCheckerService::normalizeVersion(item.toString()).isEmpty(), qPrintable(item.toString()));
+}
+
+/**
+ * @brief 验证标题栏和更新对话框读取完整应用版本。
+ */
+void TestUpdateCheckerService::displayVersion() {
+    const auto previous = QCoreApplication::applicationVersion();  ///< 进入测试前的应用版本。
+    const auto restore =
+        qScopeGuard([previous] { QCoreApplication::setApplicationVersion(previous); });  ///< 退出时恢复版本。
+    MockNetworkClient network;  ///< 离线服务依赖。
+    // 对比正式、候选和携带提交信息的开发版。
+    for (const auto& value : {"3.2", "3.2-rc10", "3.2-dev.20261212.2+git.abcdef0"}) {
+        QCoreApplication::setApplicationVersion(value);
+        UpdateCheckerService service(network);  ///< 标题栏绑定的数据源。
+        QCOMPARE(service.currentVersion(), QString::fromLatin1(value));
+    }
 }
 
 /**

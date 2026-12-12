@@ -43,8 +43,8 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.tag_name || github.ref_name }}
-          EXPECTED_SHA: ${{ inputs.target_sha || github.sha }}
+          RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag_name }}
+          EXPECTED_SHA: ${{ github.event_name == 'push' && github.sha || inputs.target_sha }}
         run: |
           set -euo pipefail
           python3 tools/python/manage_version.py --check
@@ -152,6 +152,7 @@ jobs:
           require_asset '*-linux-x86_64.AppImage'
           require_asset '*-linux-aarch64.AppImage'
           if [[ "${{ needs.resolve-target.outputs.prerelease }}" == false ]]; then
+            test "$(find release_assets -type f ! -name '*.sha256sum' | wc -l)" -eq 16
             require_asset '*-windows-x86_64-installer.exe'
             require_asset '*-windows-arm64-installer.exe'
             require_asset '*-linux-amd64.deb'
@@ -390,7 +391,7 @@ jobs:
       cancel-in-progress: false
     name: Publish approved release
     needs: [resolve-target, stage-release]
-    if: needs.stage-release.result == 'success'
+    if: "${{ !cancelled() && needs.stage-release.result == 'success' }}"
     runs-on: ubuntu-24.04
     environment:
       name: release-approval

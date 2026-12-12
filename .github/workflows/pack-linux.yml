@@ -794,8 +794,8 @@ jobs:
 
       - name: Smoke test AppImage
         run: |
-          appimage="$(find . -maxdepth 1 -type f -name '*.AppImage' -print -quit)"
-          test -n "$appimage"
+          appimage="./EasyKiConverter-${{ steps.version.outputs.VERSION }}-linux-${{ matrix.dist.appimage_arch }}.AppImage"
+          test -s "$appimage"
           chmod +x "$appimage"
           APPIMAGE_EXTRACT_AND_RUN=1 QT_QPA_PLATFORM=offscreen "$appimage" --version | grep -Fx "EasyKiConverter ${{ steps.version.outputs.VERSION }}"
 
@@ -805,8 +805,8 @@ jobs:
           name: ${{ inputs.artifact_prefix }}EasyKiConverter-${{ steps.version.outputs.VERSION }}-linux-${{ matrix.dist.appimage_arch }}.AppImage
           retention-days: ${{ inputs.artifact_retention_days || 0 }}
           path: |
-            *.AppImage
-            *.sha256sum
+            EasyKiConverter-*.AppImage
+            EasyKiConverter-*.AppImage.sha256sum
 
   pack-deb:
     if: inputs.tag_name != '' && !contains(inputs.tag_name, '-') && inputs.nightly_version == ''

@@ -39,6 +39,23 @@ def replace(text, pattern, replacement):
 
 def plan(root, target, notes=False):
     """先校验全部输入及生成结果，再把修改交给事务写入。"""
+    # 构建模板消费动态字段，不能再把硬编码版本当作一致。
+    for name, fields in {
+        "CMakeLists.txt": (
+            "tools/python/versioning.py",
+            "APP_DISPLAY_VERSION",
+            "PROJECT_VERSION_SANITIZED",
+        ),
+        "src/core/Version.h.in": ('APP_VERSION = "@APP_DISPLAY_VERSION@"',),
+        "resources/windows_meta.rc.in": (
+            '"ProductVersion", "${APP_DISPLAY_VERSION}"',
+            '"FileVersion", "${APP_DISPLAY_VERSION}"',
+        ),
+        "deploy/nfpm.yaml": ('version: "${VERSION}"', "version_schema: none"),
+    }.items():
+        template = (root / name).read_text(encoding="utf-8")
+        if not all(field in template for field in fields):
+            raise ValueError(f"版本模板已偏离构建映射 {name}")
     old = current(root)
     display = target.display
     values = target.mapping()
@@ -55,6 +72,15 @@ def plan(root, target, notes=False):
         )
     json.loads(files["vcpkg.json"])
     # 预发布不修改商店模板或稳定版历史。
+    if not values["linux"]:
+        # 预发布不写商店字段，也不允许它们指向候选版本。
+        identity = ElementTree.parse(root / APPX).find("{*}Identity")
+        latest = ElementTree.parse(root / META).find("releases/release")
+        if identity is None or latest is None:
+            raise ValueError("缺少稳定版商店元数据")
+        stable = parse(latest.get("version", "")).mapping()
+        if not stable["windows"] or identity.get("Version") != stable["windows"]:
+            raise ValueError("预发布必须保留一致的稳定版商店版本")
     if values["linux"]:
         if not values["windows"]:
             raise ValueError("MSIX 主版本必须大于零")
@@ -67,6 +93,8 @@ def plan(root, target, notes=False):
         xml = (root / META).read_text(encoding="utf-8")
         releases = ElementTree.fromstring(xml).findall("releases/release")
         versions = [entry.get("version") for entry in releases]
+        if not versions or not versions[0]:
+            raise ValueError("缺少 AppStream 基线")
         if display not in versions:
             commits = []
             if notes:
@@ -142,7 +170,10 @@ def distribution(root, version, archive, sha, pkgrel):
         cwd=root,
         text=True,
     ).strip()
-    if actual != sha or plan(root, version):
+    checkout = subprocess.check_output(
+        ["git", "rev-parse", "HEAD"], cwd=root, text=True
+    ).strip()
+    if actual != sha or checkout != sha or plan(root, version):
         raise ValueError("标签或版本文件与目标不一致")
     display = version.display
     with tarfile.open(archive, "r:gz") as source:
@@ -198,11 +229,11 @@ def run(args):
     if args.compare:
         left, right = [parse(v).key for v in args.compare]
         return {"comparison": (left > right) - (left < right)}
-    if args.show:
+    if args.show is not None:
         return parse(args.show).mapping()
     if args.next:
         return version.next_version(args.next).mapping()
-    if args.nightly:
+    if args.nightly is not None:
         return version.nightly(args.nightly, args.build, args.sha).mapping()
     if args.distribution:
         if not args.archive:
@@ -217,7 +248,7 @@ def run(args):
                     (Path(temp) / name).write_bytes(body.encode())
                 Path(temp).rename(args.distribution)
         return {"files": list(files), "tag": version.tag, "sha": args.sha}
-    target = parse(args.version) if args.version else version
+    target = parse(args.version) if args.version is not None else version
     result = target.mapping()
     if args.check and args.metainfo_only:
         raise ValueError("--check 不能缩小到单个文件")
@@ -254,6 +285,12 @@ def main():
     for flag in ("dry-run", "json", "metainfo-only", "generate-release-notes", "force"):
         parser.add_argument("--" + flag, action="store_true")
     args = parser.parse_args()
+    if args.distribution is None and (args.archive or args.pkgrel != 1):
+        parser.error("--archive 和 --pkgrel 仅用于 --distribution")
+    if args.nightly is None and (
+        args.build != 1 or (args.sha and args.distribution is None)
+    ):
+        parser.error("构建号仅用于 --nightly，提交 SHA 需指定夜间构建或分发")
     try:
         result = run(args)
     except (

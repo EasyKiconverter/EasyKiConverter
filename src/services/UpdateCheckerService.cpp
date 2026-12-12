@@ -21,6 +21,13 @@ namespace {
 constexpr auto RELEASES_URL =
     "https://api.github.com/repos/EasyKiconverter/EasyKiConverter/releases/latest";  ///< GitHub 最新 Release 接口地址。
 
+enum VersionStage {
+    Development = 0,  ///< 夜间构建。
+    LegacyBeta,  ///< 历史测试版。
+    Candidate,  ///< 候选版。
+    Stable  ///< 正式版或维护版。
+};
+
 struct SemanticVersion {
     std::array<int, 6> key{};  ///< 主版本、功能版本、补丁、阶段、日期和序号。
     bool valid = false;  ///< 是否通过语法和范围检查。
@@ -53,7 +60,12 @@ SemanticVersion parseVersion(const QString& value) {
     }
     if (!match.captured(7).isEmpty() && !QDate::fromString(match.captured(7), "yyyyMMdd").isValid())
         return {};
-    result.key[3] = result.key[4] ? 0 : match.captured(4) == "beta" ? 1 : result.key[5] ? 2 : 3;
+    if (!match.captured(7).isEmpty())
+        result.key[3] = Development;
+    else if (match.captured(4) == "beta")
+        result.key[3] = LegacyBeta;
+    else
+        result.key[3] = result.key[5] ? Candidate : Stable;
     result.valid = true;
     return result;
 }
@@ -332,7 +344,7 @@ void UpdateCheckerService::loadCachedRelease() {
 }
 
 /**
- * @brief 将带 v 前缀的版本规范化为统一的 SemVer 表示。
+ * @brief 校验项目版本并仅去掉标签前缀，保留展示精度和构建信息。
  * @param version 版本号。
  */
 QString UpdateCheckerService::normalizeVersion(const QString& version) {
@@ -368,7 +380,9 @@ bool UpdateCheckerService::validateRelease(const QJsonObject& release, QString* 
             *reason = QStringLiteral("Release is not a stable published release");
         return false;
     }
-    if (parseVersion(tag).key[3] != 3 || name.isEmpty() || !url.isValid() || url.scheme() != QStringLiteral("https")) {
+    const auto parsed = parseVersion(tag);  ///< 同时验证标签，避免上游漏标候选版本。
+    if (!parsed.valid || parsed.key[3] != Stable || name.isEmpty() || !url.isValid() ||
+        url.scheme() != QStringLiteral("https")) {
         if (reason)
             *reason = QStringLiteral("Incomplete release metadata");
         return false;

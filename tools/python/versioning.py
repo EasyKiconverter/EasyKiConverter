@@ -86,6 +86,8 @@ class Version:
 
     def nightly(self, day, build=1, sha=""):
         """从当前候选系列或下一功能窗口生成可追溯版本。"""
+        if not re.fullmatch("[0-9]{8}", day) or not isinstance(build, int) or build < 1:
+            raise ValueError("非法夜间日期或构建序号")
         if sha and not re.fullmatch("[0-9a-f]{7,40}", sha):
             raise ValueError("非法 Git SHA")
         suffix = f"+git.{sha}" if sha else ""

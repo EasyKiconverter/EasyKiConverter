@@ -42,6 +42,10 @@ class VersionTools(unittest.TestCase):
         self.root = Path(self.temp.name)
         for name in [
             "VERSION",
+            "CMakeLists.txt",
+            "resources/windows_meta.rc.in",
+            "src/core/Version.h.in",
+            "deploy/nfpm.yaml",
             "Doxyfile",
             "mkdocs.yml",
             "vcpkg.json",
@@ -118,6 +122,25 @@ class VersionTools(unittest.TestCase):
                         ElementTree.parse(path).find("releases/release").get("version"),
                         value,
                     )
+
+    def test_bad_arguments_and_template_drift(self):
+        for options in [
+            ("--show", ""),
+            ("--nightly", "20261212.2"),
+            ("--nightly", "20261212", "--build", "0"),
+            ("3.2.0",),
+        ]:
+            result = subprocess.run(
+                [sys.executable, "tools/python/manage_version.py", *options, "--json"],
+                cwd=self.root,
+                capture_output=True,
+                check=False,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("error", json.loads(result.stderr))
+        (self.root / "src/core/Version.h.in").write_text("old-version")
+        with self.assertRaisesRegex(ValueError, "Version.h.in"):
+            manager.plan(self.root, parse("3.2"))
 
     def test_next(self):
         self.assertEqual(parse("3.1.15").next_version("feature").display, "3.2")
@@ -316,3 +339,44 @@ class Publication(unittest.TestCase):
                 (ai / "skills" / name / "SKILL.meta.json").read_text(encoding="utf-8")
             )
             self.assertIn(index["versioning"]["guide"], meta["required_sources"])
+
+    def test_release_jobs(self):
+        # 用完整的工作流接口验证手动执行、草稿复用及审批复查，全程模拟 Git 和 GitHub。
+        sha = "c" * 40
+        assets = [{"name": "SHA256SUMS", "digest": "sha256:" + "a" * 64}]
+        draft = {"tag_name": "v3.2-rc10", "draft": True, "assets": assets}
+        responses = [sha, sha, "origin/v3.2", json.dumps([[draft]])]
+        env = {
+            "RELEASE_TAG": "v3.2-rc10",
+            "GITHUB_REF": "refs/tags/v3.2-rc10",
+            "GITHUB_SHA": sha,
+            "EXPECTED_SHA": sha,
+            "EXPECTED_ASSETS": policy.asset_fingerprint(
+                [(assets[0]["name"], assets[0]["digest"])]
+            ),
+        }
+        for mode in ("resolve", "stage", "publish"):
+            with (
+                mock.patch.dict(os.environ, env),
+                mock.patch.object(policy, "current", return_value=parse("3.2-rc10")),
+                mock.patch.object(policy, "command", side_effect=responses),
+                mock.patch.object(policy, "outputs") as emit,
+            ):
+                policy.main(mode)
+                self.assertEqual(emit.call_args.kwargs["prerelease"], "true")
+                self.assertEqual(emit.call_args.kwargs["latest"], "false")
+                self.assertEqual(emit.call_args.kwargs["draft"], "true")
+        for key in (
+            "EXPECTED_ASSETS",
+            "GITHUB_SHA",
+            "EXPECTED_SHA",
+            "RELEASE_TAG",
+            "GITHUB_REF",
+        ):
+            with (
+                mock.patch.dict(os.environ, {**env, key: ""}),
+                mock.patch.object(policy, "current", return_value=parse("3.2-rc10")),
+                mock.patch.object(policy, "command", side_effect=responses),
+                self.assertRaises(ValueError),
+            ):
+                policy.main("publish")
