@@ -8,7 +8,11 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: '已有的语义版本标签，例如 v3.1.15'
+        description: '已有发布标签，例如 v3.2、v3.2.1 或 v3.3-rc1'
+        required: true
+        type: string
+      target_sha:
+        description: '标签指向的完整提交 SHA'
         required: true
         type: string
 
@@ -24,6 +28,7 @@ jobs:
     name: Validate release target
     runs-on: ubuntu-24.04
     outputs:
+      prerelease: ${{ steps.target.outputs.prerelease }}
       tag_name: ${{ steps.target.outputs.tag_name }}
       version: ${{ steps.target.outputs.version }}
       target_sha: ${{ steps.target.outputs.target_sha }}
@@ -37,59 +42,13 @@ jobs:
         id: target
         shell: bash
         env:
+          GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.tag_name || github.ref_name }}
+          EXPECTED_SHA: ${{ inputs.target_sha || github.sha }}
         run: |
           set -euo pipefail
-          tag_name="$RELEASE_TAG"
-          if [[ ! "$tag_name" =~ ^[vV][0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Invalid release tag: $tag_name"
-            echo "Expected vMAJOR.MINOR.PATCH"
-            exit 1
-          fi
-          if ! git rev-parse -q --verify "refs/tags/$tag_name" >/dev/null; then
-            echo "Tag not found: $tag_name"
-            exit 1
-          fi
-          tag_type="$(git cat-file -t "refs/tags/$tag_name")"
-          case "$tag_type" in
-            tag)
-              echo "Release tag is annotated: $tag_name"
-              ;;
-            commit)
-              echo "::warning::Release tag is lightweight rather than annotated: $tag_name"
-              ;;
-            *)
-              echo "Invalid release tag object type '$tag_type': $tag_name"
-              exit 1
-              ;;
-          esac
-
-          target_sha="$(git rev-parse "refs/tags/$tag_name^{commit}")"
-          version="${tag_name#[vV]}"
-          if ! grep -Eq "set\(VERSION_FROM_CI \"$version\"\)" CMakeLists.txt; then
-            echo "CMakeLists.txt default version does not match $version"
-            exit 1
-          fi
-
-          release_branch_found=false
-          while read -r branch; do
-            # 允许当前 AppImage 修复分支承载待验证的版本标签；修复完成后应合并回 master。
-            if [[ "$branch" =~ origin/(master|v[0-9]+\.[0-9]+\.[0-9]+|fix/appimage-runtime-dependencies)$ ]]; then
-              release_branch_found=true
-              break
-            fi
-          done < <(git branch -r --contains "$target_sha")
-          if [[ "$release_branch_found" != true ]]; then
-            echo "Tag target is not contained in an allowed release branch"
-            git branch -r --contains "$target_sha" || true
-            exit 1
-          fi
-
-          {
-            echo "tag_name=$tag_name"
-            echo "version=$version"
-            echo "target_sha=$target_sha"
-          } >> "$GITHUB_OUTPUT"
+          python3 tools/python/manage_version.py --check
+          python3 tools/python/release_policy.py resolve
 
   package-linux:
     name: Package Linux
@@ -113,6 +72,7 @@ jobs:
       contents: read
 
   package-macos:
+    if: needs.resolve-target.outputs.prerelease == 'false'
     name: Package macOS
     needs: resolve-target
     uses: ./.github/workflows/pack-macos.yml
@@ -123,6 +83,13 @@ jobs:
       contents: read
 
   stage-release:
+    outputs:
+      fingerprint: ${{ steps.assets.outputs.fingerprint }}
+    if: >-
+      !cancelled() && needs.resolve-target.result == 'success' &&
+      needs.package-linux.result == 'success' && needs.package-windows.result == 'success' &&
+      ((needs.resolve-target.outputs.prerelease == 'true' && needs.package-macos.result == 'skipped') ||
+       (needs.resolve-target.outputs.prerelease == 'false' && needs.package-macos.result == 'success'))
     name: Validate and stage draft release
     needs: [resolve-target, package-linux, package-windows, package-macos]
     runs-on: ubuntu-24.04
@@ -182,20 +149,24 @@ jobs:
 
           require_asset '*-windows-x86_64-portable.zip'
           require_asset '*-windows-arm64-portable.zip'
-          require_asset '*-windows-x86_64-installer.exe'
-          require_asset '*-windows-arm64-installer.exe'
           require_asset '*-linux-x86_64.AppImage'
           require_asset '*-linux-aarch64.AppImage'
-          require_asset '*-linux-amd64.deb'
-          require_asset '*-linux-arm64.deb'
-          require_asset '*-linux-x86_64.rpm'
-          require_asset '*-linux-aarch64.rpm'
-          require_asset '*-linux-x86_64.pkg.tar.zst'
-          require_asset '*-linux-aarch64.pkg.tar.zst'
-          require_asset '*-macos-x86_64.dmg'
-          require_asset '*-macos-arm64.dmg'
-          require_asset '*-windows-x86_64.msix'
-          require_asset '*-windows-arm64.msix'
+          if [[ "${{ needs.resolve-target.outputs.prerelease }}" == false ]]; then
+            require_asset '*-windows-x86_64-installer.exe'
+            require_asset '*-windows-arm64-installer.exe'
+            require_asset '*-linux-amd64.deb'
+            require_asset '*-linux-arm64.deb'
+            require_asset '*-linux-x86_64.rpm'
+            require_asset '*-linux-aarch64.rpm'
+            require_asset '*-linux-x86_64.pkg.tar.zst'
+            require_asset '*-linux-aarch64.pkg.tar.zst'
+            require_asset '*-macos-x86_64.dmg'
+            require_asset '*-macos-arm64.dmg'
+            require_asset '*-windows-x86_64.msix'
+            require_asset '*-windows-arm64.msix'
+          else
+            test "$(find release_assets -type f ! -name '*.sha256sum' | wc -l)" -eq 4
+          fi
 
           while IFS= read -r asset; do
             filename="$(basename "$asset")"
@@ -249,9 +220,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          previous_tag="$(git describe --tags --abbrev=0 "$TAG_NAME^" 2>/dev/null || true)"
-          range="$TAG_NAME"
-          [[ -n "$previous_tag" ]] && range="$previous_tag..$TAG_NAME"
+          previous_tag="$(git describe --tags --abbrev=0 "refs/tags/$TAG_NAME^" 2>/dev/null || true)"
+          range="refs/tags/$TAG_NAME"
+          [[ -n "$previous_tag" ]] && range="refs/tags/$previous_tag..refs/tags/$TAG_NAME"
 
           download_rows="$(mktemp)"
           trap 'rm -f "$download_rows"' EXIT
@@ -325,7 +296,9 @@ jobs:
           {
             echo "# EasyKiConverter $VERSION"
             echo
-            echo "EasyKiConverter $VERSION 改善了 EasyEDA 到 KiCad/Altium 的库转换质量，并完善了跨平台发布流程。"
+            if [[ "${{ needs.resolve-target.outputs.prerelease }}" == true ]]; then
+              echo "候选版本仅提供便携测试包，请勿用于稳定分发。"
+            fi
             echo
             echo "## 下载"
             echo
@@ -334,12 +307,6 @@ jobs:
             LC_ALL=C sort -t $'\t' -k1,1n -k2,2n -k3,3n -k4,4 "$download_rows" | cut -f4-
             echo
             echo "> 下载表按 Windows、Linux、macOS 的系统顺序排列。Windows 文件名使用 x86_64 或 arm64；x86_64 适用于 Intel/AMD 64 位设备，arm64 适用于 Windows on Arm 设备。"
-            echo
-            echo "## 重要变化"
-            echo
-            echo "- 改进符号原点归一化、Pin Name/Pin Number 原始坐标及网格对齐。"
-            echo "- 改进 EasyEDA SVG 圆弧、曲线和连续参数解析。"
-            echo "- 修复 KiCad 封装弧线格式兼容性问题。"
             echo
             echo "## 变更分类"
             echo
@@ -357,12 +324,6 @@ jobs:
               [[ "$found" == true ]] || echo "- 无"
               echo
             done
-            echo "## 转换格式"
-            echo
-            echo "- KiCad 符号库和封装库"
-            echo "- Altium SchLib 和 PcbLib"
-            echo "- STEP 三维模型"
-            echo
             echo "## 构建与验证"
             echo
             for platform_status in \
@@ -379,17 +340,24 @@ jobs:
             echo
             echo "每个制品附带同名的 .sha256sum 文件；也可以下载 SHA256SUMS 统一校验清单验证本次发布的全部制品。"
             echo
-            echo "## 已知问题"
-            echo
-            echo "- 部分 EasyEDA 非标准 SVG 路径仍可能需要人工复核。"
-            echo "- Altium 对极少数特殊引脚装饰的表达能力有限。"
-            echo
             echo "## 贡献者"
             echo
             git shortlog -sne "$range" | sed -E 's/^ *[0-9]+[[:space:]]+/- /' || echo "- 无"
             echo
             echo "构建提交：$TARGET_SHA"
           } > release_notes.md
+
+      - name: Bind validated files to approval
+        id: assets
+        run: python3 tools/python/release_policy.py fingerprint
+
+      - name: Check for existing draft with staging permissions
+        id: stage
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.resolve-target.outputs.tag_name }}
+          EXPECTED_SHA: ${{ needs.resolve-target.outputs.target_sha }}
+        run: python3 tools/python/release_policy.py stage
 
       - name: Create or update draft release
         env:
@@ -398,14 +366,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if gh release view "$TAG_NAME" --json isDraft --jq '.isDraft' >/tmp/release_is_draft 2>/dev/null; then
-            if [[ "$(cat /tmp/release_is_draft)" != true ]]; then
-              echo "A published release already exists for $TAG_NAME"
-              exit 1
-            fi
-            gh release edit "$TAG_NAME" --title "EasyKiConverter ${TAG_NAME#[vV]}" --notes-file release_notes.md
+          if [[ "${{ steps.stage.outputs.draft }}" == true ]]; then
+            test "$(gh release view "$TAG_NAME" --json isDraft --jq '.isDraft')" = true
+            gh release edit "$TAG_NAME" --prerelease=${{ needs.resolve-target.outputs.prerelease }} --title "EasyKiConverter ${TAG_NAME#[vV]}" --notes-file release_notes.md
           else
-            gh release create "$TAG_NAME" --draft --title "EasyKiConverter ${TAG_NAME#[vV]}" --notes-file release_notes.md
+            gh release create "$TAG_NAME" --verify-tag --draft --prerelease=${{ needs.resolve-target.outputs.prerelease }} --title "EasyKiConverter ${TAG_NAME#[vV]}" --notes-file release_notes.md
           fi
 
       - name: Upload release assets
@@ -420,6 +385,9 @@ jobs:
           done
 
   publish:
+    concurrency:
+      group: easyki-publish-latest
+      cancel-in-progress: false
     name: Publish approved release
     needs: [resolve-target, stage-release]
     if: needs.stage-release.result == 'success'
@@ -430,9 +398,22 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Publish release after approval
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.resolve-target.outputs.target_sha }}
+          persist-credentials: false
+      - name: Revalidate tag and Latest after approval
+        id: decision
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.resolve-target.outputs.tag_name }}
+          EXPECTED_SHA: ${{ needs.resolve-target.outputs.target_sha }}
+          EXPECTED_ASSETS: ${{ needs.stage-release.outputs.fingerprint }}
+        run: python3 tools/python/release_policy.py publish
+      - name: Publish approved draft
+        env:
+          GH_TOKEN: ${{ github.token }}
           TAG_NAME: ${{ needs.resolve-target.outputs.tag_name }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-        run: gh release edit "$TAG_NAME" --repo "$GITHUB_REPOSITORY" --draft=false
+        run: |
+          gh release edit "$TAG_NAME" --verify-tag --draft=false --prerelease=${{ steps.decision.outputs.prerelease }} --latest=${{ steps.decision.outputs.latest }}

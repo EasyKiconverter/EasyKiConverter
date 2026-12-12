@@ -26,6 +26,9 @@ on:
         default: all
   workflow_call:
     inputs:
+      nightly_version:
+        type: string
+        default: ''
       platform:
         description: Platform to build
         type: string
@@ -40,6 +43,7 @@ permissions:
   packages: read
 
 env:
+  NIGHTLY_VERSION: ${{ inputs.nightly_version }}
   BUILD_TYPE: RelWithDebInfo
   QT_VERSION: '6.10.2'
   CMAKE_VERSION: '3.22'
@@ -279,6 +283,11 @@ jobs:
         with:
           fetch-depth: 0
 
+      - id: version
+        uses: ./.github/actions/get-version
+      - shell: bash
+        run: echo "VERSION=${{ steps.version.outputs.VERSION }}" >> "$GITHUB_ENV"
+
       - name: 'Record Start Time'
         shell: pwsh
         run: echo "BUILD_START_TIME=$(Get-Date -Format o)" >> $env:GITHUB_ENV
@@ -372,6 +381,7 @@ jobs:
             '-DENABLE_SYMBOL_FOOTPRINT_DEBUG_EXPORT=OFF',
             '-DEASYKICONVERTER_BUILD_TESTS=OFF',
             "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake",
+            "-DVERSION_FROM_CI=$env:VERSION",
             '-DCI=ON'
           )
           if ("${{ matrix.enable_ccache }}" -eq "true") {
@@ -528,6 +538,11 @@ jobs:
         with:
           fetch-depth: 0
 
+      - id: version
+        uses: ./.github/actions/get-version
+      - shell: bash
+        run: echo "VERSION=${{ steps.version.outputs.VERSION }}" >> "$GITHUB_ENV"
+
       - name: 'Record Start Time'
         run: echo "BUILD_START_TIME=$(date +%s)" >> "$GITHUB_ENV"
 
@@ -548,6 +563,7 @@ jobs:
             -DCMAKE_BUILD_TYPE="$BUILD_TYPE" \
             -DENABLE_SYMBOL_FOOTPRINT_DEBUG_EXPORT=OFF \
             -DEASYKICONVERTER_BUILD_TESTS=OFF \
+            -DVERSION_FROM_CI="$VERSION" \
             -DCI=ON
 
       - name: 'Build'

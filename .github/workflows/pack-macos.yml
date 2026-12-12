@@ -36,6 +36,7 @@ env:
 
 jobs:
   pack:
+    if: inputs.tag_name != '' && !contains(inputs.tag_name, '-')
     name: 'Build DMG on ${{ matrix.dist.os }} ${{ matrix.dist.arch }}'
     runs-on: ${{ matrix.dist.os }}
     timeout-minutes: 120
@@ -61,7 +62,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-          ref: ${{ inputs.target_sha || inputs.tag_name || github.ref }}
+          ref: ${{ inputs.target_sha || (inputs.tag_name && format('refs/tags/{0}', inputs.tag_name)) || github.sha }}
 
       - name: 'Record Start Time'
         run: echo "BUILD_START_TIME=$(date +%s)" >> "$GITHUB_ENV"
@@ -174,8 +175,8 @@ jobs:
           plist_set_or_add CFBundleIdentifier string com.tangsangsimida.EasyKiConverter
           plist_set_or_add CFBundleName string EasyKiConverter
           plist_set_or_add CFBundleDisplayName string EasyKiConverter
-          plist_set_or_add CFBundleVersion string "${VERSION}"
-          plist_set_or_add CFBundleShortVersionString string "${VERSION}"
+          plist_set_or_add CFBundleVersion string "${{ steps.version.outputs.MACOS }}"
+          plist_set_or_add CFBundleShortVersionString string "${{ steps.version.outputs.MACOS }}"
           plist_set_or_add CFBundleIconFile string AppIcon
           plist_set_or_add NSPrincipalClass string NSApplication
           if ! /usr/libexec/PlistBuddy -c "Print :NSHighResolutionCapable" "${APP_NAME}.app/Contents/Info.plist" >/dev/null 2>&1; then
@@ -222,7 +223,7 @@ jobs:
           EXECUTABLE_NAME="$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "${APP_NAME}.app/Contents/Info.plist")"
           EXECUTABLE_PATH="${APP_NAME}.app/Contents/MacOS/${EXECUTABLE_NAME}"
           test -x "$EXECUTABLE_PATH"
-          "$EXECUTABLE_PATH" --version
+          "$EXECUTABLE_PATH" --version | grep -Fx "EasyKiConverter $VERSION"
 
       - name: 'Create DMG'
         run: |

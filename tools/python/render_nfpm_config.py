@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Render nfpm config with repository-local absolute paths."""
 
 from __future__ import annotations

@@ -13,7 +13,7 @@
 
 ### 夜间验证
 - `nightly-build.yml` - 复用 Build 的六平台应用编译矩阵
-- `nightly-packages.yml` - 复用三平台家族的打包流程，上传测试包与校验和
+- `nightly-packages.yml` - 复用 Linux 和 Windows 便携包流程，上传测试包与校验和
 
 ### 持续部署 (CD)
 - `pack-linux.yml` - Linux 打包
@@ -143,7 +143,7 @@ gh workflow run test.yml --ref v3.1.15 -f platform=linux -f test_name=test_text_
 ## 夜间构建与测试包
 
 - Nightly Build 每天北京时间 02:17 调用 Build，对事件对应的提交编译 Linux amd64/arm64、Windows x64/arm64 和 macOS ARM64/Intel。没有 PR 差异时运行完整编译矩阵。CTest 仍由 Test 工作流负责。
-- Nightly Packages 每天北京时间 03:43 将同一个事件提交 SHA 传给 Linux、Windows 和 macOS 打包工作流。Linux 产出 AppImage、DEB、RPM 和 Arch 包，Windows 产出便携包、安装程序和 MSIX，macOS 产出 DMG。
+- Nightly Packages 每天北京时间 03:43 在分支提交上统一计算 UTC 日期、运行序号、重跑序号和 Git 短 SHA，只生成 Linux AppImage 和 Windows 便携 ZIP。macOS 保留编译验证。
 - 两个任务独立调度，各自使用当次事件的提交。调试同一提交时，可指定同一分支并确认两次运行的 SHA。打包产物从对应 GitHub Actions 运行的 Artifacts 下载，名称以 `nightly-<提交 SHA>-` 开头，保留 7 天。包内版本和校验和继续由各平台现有流程生成。
 - 定时任务只有合入默认分支后才会自动执行。当前默认分支为 `master`，所以仅合入 `v3.1.15` 时不会登记新入口。工作流进入默认分支后，可手动选择包含对应工作流文件的版本分支进行验证。夜间包不会创建版本标签或 GitHub Release，也不会提交 Flathub 或 AUR。
 
@@ -161,3 +161,10 @@ gh workflow run nightly-packages.yml --ref v3.1.15
 | build.yml (macOS) | 75 分钟 |
 | release.yml | 180 分钟 |
 | pack-windows.yml | 120 分钟 |
+
+## 版本与发布边界
+
+- [版本管理](../../docs/developer/VERSIONING.md)规定分支与标签。VERSION 触发完整验证。Docs Check 在每个 PR 上检查派生文件和版本测试，纯文档仍跳过平台编译。
+- release.yml 只接受标签 push 或明确的手动执行。手动执行的 refs/tags/ 引用、tag_name、target_sha 和检出提交必须一致。工作流按标签互斥，公开阶段跨版本串行。默认 pending 可能被替换，重试前先核对运行状态。
+- 稳定标签 v3.2、v3.2.1 和历史三段式标签要求全部平台制品。v3.3-rc1 只要求两个架构各一份 AppImage 与 ZIP，发布为 Pre-release。每份文件都必须有 SHA256 校验和。
+- release-approval 后再次校验提交与草稿文件摘要，按已公开稳定版本判断 Latest。Nightly 不进入发布流程。Flathub 和 AUR 需单独授权。

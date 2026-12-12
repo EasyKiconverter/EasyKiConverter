@@ -14,6 +14,8 @@ from unittest import mock
 from xml.etree import ElementTree
 
 from tools.python import manage_version as manager
+from tools.python import release_policy as policy
+from tools.python.classify_ci_changes import classify_paths
 from tools.python.versioning import parse
 
 
@@ -174,3 +176,93 @@ class VersionTools(unittest.TestCase):
                     manager.distribution(self.root, parse(value), archive, sha, 1)
             with self.assertRaises(ValueError):
                 manager.distribution(self.root, target, archive, "b" * 40, 1)
+
+
+class Publication(unittest.TestCase):
+    def test_branch_and_tag(self):
+        sha = "d" * 40
+        for tag, branch in [
+            ("v3.1.15", "v3.1.15"),
+            ("v3.2", "v3.2"),
+            ("v3.2.1", "v3.2"),
+            ("v3.2.10", "v3.2"),
+            ("v3.3-rc1", "v3.3"),
+            ("v3.3-rc10", "v3.3"),
+        ]:
+            version = parse(tag)
+            self.assertEqual(version.tag, tag)
+            self.assertEqual(version.branch, branch)
+            args = [
+                tag,
+                "refs/tags/" + tag,
+                sha,
+                sha,
+                sha,
+                ["origin/" + branch],
+                version,
+            ]
+            self.assertEqual(policy.validate_target(*args), version)
+            for index, value in [
+                (1, "refs/heads/" + tag),
+                (2, "c" * 40),
+                (3, "f" * 40),
+                (4, "b" * 40),
+                (5, ["origin/feat/" + branch]),
+                (6, parse("9.7")),
+            ]:
+                wrong = args.copy()
+                wrong[index] = value
+                with self.assertRaises(ValueError):
+                    policy.validate_target(*wrong)
+        for invalid in [
+            "3.2",
+            "v3.2.0",
+            "v3.3-dev.20261212",
+            "v3.2+foo",
+            "v3.2-rc0",
+            "v3.2.0-beta.1",
+        ]:
+            with self.assertRaises(ValueError):
+                policy.release_version(invalid)
+
+    def test_latest(self):
+        published = [{"tag_name": "v3.3", "draft": False, "prerelease": False}]
+        self.assertFalse(policy.publication(parse("3.2.10"), published))
+        self.assertFalse(policy.publication(parse("4.0-rc10"), published))
+        self.assertTrue(policy.publication(parse("3.3.1"), published))
+        with self.assertRaises(ValueError):
+            policy.publication(parse("3.3"), published)
+        self.assertTrue(
+            policy.publication(parse("3.3"), [dict(published[0], draft=True)])
+        )
+
+    def test_nightly(self):
+        env = {
+            "GITHUB_REF_TYPE": "branch",
+            "GITHUB_SHA": "a" * 40,
+            "GITHUB_RUN_NUMBER": "20",
+            "GITHUB_RUN_ATTEMPT": "1",
+        }
+        first = policy.nightly(env, parse("3.1.15"), env["GITHUB_SHA"])
+        second = policy.nightly(
+            dict(env, GITHUB_RUN_ATTEMPT="2"), parse("3.1.15"), env["GITHUB_SHA"]
+        )
+        self.assertLess(first.key, second.key)
+        self.assertIsNone(first.tag)
+        self.assertTrue(first.display.endswith("+git." + "a" * 12))
+        with self.assertRaises(ValueError):
+            policy.nightly(
+                dict(env, GITHUB_REF_TYPE="tag"), parse("3.1.15"), env["GITHUB_SHA"]
+            )
+
+    def test_approval_binding(self):
+        pairs = [("asset", "sha256:" + "e" * 64), ("SHA256SUMS", "sha256:" + "a" * 64)]
+        key = policy.asset_fingerprint(pairs)
+        self.assertEqual(key, policy.asset_fingerprint(reversed(pairs)))
+        self.assertNotEqual(key, policy.asset_fingerprint(pairs[:1]))
+        with self.assertRaises(ValueError):
+            policy.asset_fingerprint([("asset", None)])
+
+    def test_scope(self):
+        self.assertTrue(classify_paths(["VERSION"])["run_full"])
+        self.assertFalse(classify_paths(["docs/developer/VERSIONING.md"])["run_full"])
