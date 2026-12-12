@@ -85,7 +85,8 @@ public:
          * @brief 仅将独立 HTTP 状态码视为诊断起点，避免误认凭据中的数字前缀。
          */
         static const QRegularExpression statusSuffix(
-            QStringLiteral("(?i)^\\s+HTTP(?:/\\d(?:\\.\\d)?)?\\s+[1-5][0-9]{2}(?=\\s|[:,;：，；]|$|[\"']$)"));
+            QStringLiteral("(?i)^\\s+HTTP(?:/\\d(?:\\.\\d)?)?\\s+[1-5][0-9]{2}(?=[\\s%1]|$|[\"']$)")
+                .arg(diagnosticPunctuation));
         // pattern 为字段起始规则，marker 为该类型的省略提示。
         const auto protectTail = [&](const QRegularExpression& pattern, const QString& marker) {
             qsizetype index = 0;  ///< 按原文顺序检查字段是否已被请求或地址覆盖。
@@ -131,6 +132,8 @@ public:
     }
 
 private:
+    inline static const QString diagnosticPunctuation = QStringLiteral(":,;：，；");  ///< 状态码和认证共用的标点。
+
     /** @brief 原文中左闭右开的敏感区间。 */
     struct Range {
         qsizetype start;  ///< 首个敏感字符的位置。
@@ -222,17 +225,22 @@ private:
     static void collectBasic(const QString& text, QList<Range>& ranges) {
         if (!text.contains(QStringLiteral("basic"), Qt::CaseInsensitive))
             return;
-        static const QRegularExpression basic(QStringLiteral("(?i)\\bbasic\\s+(?=(\\S+))"));
-        ///< 只消费认证方式，不跳过后续可能独立出现的 Basic 字段。
-        static const QString auth = QStringLiteral(
-            "\\b(?:HTTP(?:/\\d(?:\\.\\d)?)?\\s+(?:401|407)|auth(?:entication|orization)?|credentials?)\\b");
+        static const QString authStatus = QStringLiteral("HTTP(?:/\\d(?:\\.\\d)?)?\\s+(?:401|407)");
+        ///< 表示需要身份验证的 HTTP 状态码。
+        static const QString auth =
+            QStringLiteral("\\b(?:%1|auth(?:entication|orization)?|credentials?)\\b").arg(authStatus);
         ///< 认证字段或失败状态码。
-        static const QRegularExpression before(QStringLiteral("(?i)") + auth +
-                                               QStringLiteral("(?:\\s+failed)?[:=\\s\"']*$"));
+        static const QRegularExpression basic(
+            QStringLiteral("(?i)\\bbasic\\s+(?=(\\S+?)(?=\\s|$|[%1]\\s*%2(?=[%1\\s\"']|$)))")
+                .arg(diagnosticPunctuation, authStatus));
+        ///< 仅当标点后紧跟独立认证状态码时提前结束候选值，避免截断凭据内部的特殊字符。
+        static const QRegularExpression before(
+            QStringLiteral("(?i)%1(?:\\s+failed)?[%2=\\s\"']*$").arg(auth, diagnosticPunctuation));
         ///< 紧邻认证方式的前置提示，不能跨越无关的诊断语句。
-        static const QRegularExpression after(QStringLiteral("(?i)^[,;:\\s\"']*") + auth);
+        static const QRegularExpression after(QStringLiteral("(?i)^[%1\\s\"']*%2").arg(diagnosticPunctuation, auth));
         ///< 紧邻候选值的后置提示。
-        static const QRegularExpression failedAfter(QStringLiteral("(?i)^\\s+failed[:\\s]+") + auth);
+        static const QRegularExpression failedAfter(
+            QStringLiteral("(?i)^\\s+failed[%1\\s]+%2").arg(diagnosticPunctuation, auth));
         ///< 非单词凭据与认证状态之间允许出现失败标记。
         static const QRegularExpression encoded(QStringLiteral("^[\\\\\"']*([A-Za-z0-9+/]+)(=*)"));
         ///< 无认证提示时检查可恢复的用户名密码和异常填充。

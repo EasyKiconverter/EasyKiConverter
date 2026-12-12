@@ -1922,6 +1922,33 @@ void TestLogging::testBasicAuthContext() {
 void TestLogging::testOverlappingRedaction_data() {
     QTest::addColumn<QString>("message");
     QTest::addColumn<QString>("expected");
+    // separator：认证提示前后允许使用的中英文诊断标点。
+    for (const auto separator : QStringLiteral(":,;：，；")) {
+        const QString tag = QString::number(separator.unicode());  ///< 使用标点码位区分测试行。
+        const QString suffix = QString(separator) + " ";  ///< 状态码和后续诊断之间的分隔符。
+        QTest::newRow(qPrintable("basic-before-" + tag))
+            << "/login?token= HTTP 401" + suffix + "Basic invalid-token"
+            << QStringLiteral("[地址已省略] HTTP 401") + suffix + QStringLiteral("[凭据已省略]");
+        QTest::newRow(qPrintable("basic-tight-" + tag))
+            << QStringLiteral("/login?token= HTTP 401") + separator + "Basic abc_def-123"
+            << QStringLiteral("[地址已省略] HTTP 401") + separator + QStringLiteral("[凭据已省略]");
+        QTest::newRow(qPrintable("basic-failed-" + tag))
+            << "/login?token= HTTP 401" + suffix + "Basic YWxpY2U= failed"
+            << QStringLiteral("[地址已省略] HTTP 401") + suffix + QStringLiteral("[凭据已省略] failed");
+        QTest::newRow(qPrintable("basic-after-" + tag)) << "Basic invalid-token failed" + suffix + "HTTP 407"
+                                                        << QStringLiteral("[凭据已省略] failed") + suffix + "HTTP 407";
+        QTest::newRow(qPrintable("basic-postfix-" + tag))
+            << "Basic bad-key" + suffix + "HTTP 401" << QStringLiteral("[凭据已省略]") + suffix + "HTTP 401";
+        QTest::newRow(qPrintable("basic-tight-postfix-" + tag))
+            << QStringLiteral("Basic bad-key") + separator + "HTTP 407"
+            << QStringLiteral("[凭据已省略]") + separator + "HTTP 407";
+        QTest::newRow(qPrintable("basic-internal-" + tag))
+            << QStringLiteral("HTTP 401 Basic bad-key") + separator + "auth-demo123 failed"
+            << QStringLiteral("HTTP 401 [凭据已省略] failed");
+        QTest::newRow(qPrintable("basic-diagnostic-" + tag))
+            << "/login?token= HTTP 401" + suffix + "Basic export failed for C123"
+            << QStringLiteral("[地址已省略] HTTP 401") + suffix + "Basic export failed for C123";
+    }
     QTest::newRow("empty-token") << QStringLiteral("https://host/login?token= HTTP 401 C123")
                                  << QStringLiteral("[地址已省略] HTTP 401 C123");
     // 网络请求失败时使用 HTTP %1: %2 拼接状态码和错误描述。
@@ -2007,8 +2034,19 @@ void TestLogging::testOverlappingRedaction() {
             QCOMPARE(data.count(QStringLiteral("[HTTP 请求已省略]")), 2);
     }
     // fragment：敏感值首部、尾部以及第二个凭据均不可残留。
-    for (const auto& fragment :
-         {"two", "words", "demo123", "abc", " def", "dTpw", "host/path", "/private/", "{id}", "demo"}) {
+    for (const auto& fragment : {"invalid-token",
+                                 "bad-key",
+                                 "YWxpY2U=",
+                                 "two",
+                                 "words",
+                                 "demo123",
+                                 "abc",
+                                 " def",
+                                 "dTpw",
+                                 "host/path",
+                                 "/private/",
+                                 "{id}",
+                                 "demo"}) {
         QVERIFY2(!data.contains(fragment), fragment);
         QVERIFY2(!direct.contains(fragment), fragment);
     }
