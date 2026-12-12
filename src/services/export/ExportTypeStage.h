@@ -120,6 +120,13 @@ public:
 
 signals:
     /**
+     * @brief 报告阶段启动时无法处理器件的原因，供统一诊断使用。
+     * @param componentIds 受影响的器件编号。
+     * @param reason 启动失败原因。
+     */
+    void startFailed(const QStringList& componentIds, const QString& reason);
+
+    /**
      * @brief 进度更新信号
      * @param progress 更新后的进度信息
      */

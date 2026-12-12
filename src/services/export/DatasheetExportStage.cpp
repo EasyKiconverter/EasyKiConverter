@@ -40,7 +40,7 @@ void DatasheetExportStage::start(const QStringList& componentIds,
 
     QDir dir;  ///< 用于创建输出目录的目录对象。
     if (!dir.mkpath(outputDir)) {
-        qCritical() << "DatasheetExportStage: Failed to create output directory:" << outputDir;
+        emit startFailed(componentIds, QStringLiteral("Failed to create output directory: %1").arg(outputDir));
         m_isExporting.store(false);
         ExportTypeStage::start(QStringList(), cachedData);
         return;

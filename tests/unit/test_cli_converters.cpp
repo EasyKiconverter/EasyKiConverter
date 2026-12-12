@@ -83,6 +83,71 @@ private:
 private slots:
 
     /**
+     * @brief 预览图和数据手册阶段无法创建目录时保留完整诊断上下文。
+     */
+    void defaultErrorLogRecordsStageStartFailure() {
+#ifdef Q_OS_LINUX
+        // item：分别检查预览图与数据手册的阶段启动失败。
+        for (const auto& item : {qMakePair(QStringLiteral("preview"), QStringLiteral("PreviewImages")),
+                                 qMakePair(QStringLiteral("datasheet"), QStringLiteral("Datasheet"))}) {
+            QTemporaryDir temp(canonicalTempTemplate());  ///< 隔离本轮任务的数据和日志。
+            QVERIFY(temp.isValid());
+            const QString cache = temp.filePath(QStringLiteral("cache/C2994781"));  ///< 离线器件缓存。
+            QVERIFY(QDir().mkpath(cache));
+            // file：需要复制到离线缓存的器件数据文件。
+            for (const auto& file :
+                 {qMakePair(QStringLiteral("c2994781_api.json"), QStringLiteral("cad_data.json")),
+                  qMakePair(QStringLiteral("c2994781_cache.json"), QStringLiteral("component.json"))})
+                QVERIFY(QFile::copy(Test::TestPaths::fixturePath(QStringLiteral("easyeda/") + file.first),
+                                    QDir(cache).filePath(file.second)));
+            const QString output = temp.filePath(QStringLiteral("out"));  ///< 导出根目录。
+            QVERIFY(QDir().mkpath(output));
+            const QString blocked = QDir(output).filePath(QStringLiteral("EasyKiConverter.") + item.first);
+            ///< 阻止目标目录创建的原有文件。
+            QFile file(blocked);  ///< 保存不可覆盖的原始内容。
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write("preserve"), qint64(8));
+            file.close();
+            QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();  ///< 隔离的 CLI 环境。
+            environment.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+            environment.insert(QStringLiteral("XDG_DATA_HOME"), temp.filePath(QStringLiteral("data")));
+            environment.insert(QStringLiteral("XDG_CONFIG_HOME"), temp.filePath(QStringLiteral("config")));
+            QProcess process;  ///< 执行真实的离线导出。
+            process.setProcessEnvironment(environment);
+            process.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE),
+                          {QStringLiteral("convert"),
+                           QStringLiteral("component"),
+                           QStringLiteral("-c"),
+                           QStringLiteral("C2994781"),
+                           QStringLiteral("--offline"),
+                           QStringLiteral("--json"),
+                           QStringLiteral("--cache-dir"),
+                           temp.filePath(QStringLiteral("cache")),
+                           QStringLiteral("-o"),
+                           output,
+                           QStringLiteral("--") + item.first,
+                           QStringLiteral("--no-symbol"),
+                           QStringLiteral("--no-footprint")});
+            QVERIFY(process.waitForFinished(30000));
+            const QString path = temp.filePath(QStringLiteral("data/EasyKiConverter/EasyKiConverter/logs/error.log"));
+            ///< 默认错误日志路径。
+            QFile log(path);  ///< 读取持久化的失败记录。
+            QVERIFY(log.open(QIODevice::ReadOnly));
+            const QByteArray contents = log.readAll();  ///< 当前阶段的错误日志。
+            QCOMPARE(contents.count("[ERROR]"), 1);
+            QVERIFY(contents.contains(QStringLiteral("任务=").toUtf8()));
+            QVERIFY(contents.contains(QStringLiteral("目标=kicad").toUtf8()));
+            QVERIFY(contents.contains((QStringLiteral("阶段=") + item.second).toUtf8()));
+            QVERIFY(contents.contains(QStringLiteral("器件=C2994781").toUtf8()));
+            QVERIFY(contents.contains("Failed to create output directory"));
+            QCOMPARE(Test::TestPaths::readBytes(blocked), QByteArray("preserve"));
+        }
+#else
+        QSKIP("该测试使用 Linux 的 XDG 应用数据路径");
+#endif
+    }
+
+    /**
      * @brief 实际模型导出失败应记录一次含任务、阶段和器件的错误。
      */
     void defaultErrorLogRecordsExportStageFailure() {

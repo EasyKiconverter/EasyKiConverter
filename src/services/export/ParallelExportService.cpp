@@ -300,6 +300,21 @@ void ParallelExportService::registerStageAndStart(ExportTypeStage* stage,
     m_exportStages[typeName] = stage;
 
     connect(stage,
+            &ExportTypeStage::startFailed,
+            this,
+            [this, typeName, runGeneration](const QStringList& ids, const QString& reason) {
+                if (runGeneration != m_activeRunGeneration)
+                    return;
+                if (ids.isEmpty()) {
+                    logTaskFailure(typeName, reason);
+                    return;
+                }
+                // id：启动失败影响的器件编号。
+                for (const QString& id : ids)
+                    logComponentFailure(typeName, id, reason);
+            });
+
+    connect(stage,
             &ExportTypeStage::itemStatusChanged,
             this,
             [this, typeName, runGeneration](const QString& componentId, const ExportItemStatus& status) {
@@ -518,6 +533,33 @@ void ParallelExportService::logTaskFailure(const QString& stage, const QString& 
 }
 
 /**
+ * @brief 记录器件失败及任务和目标格式上下文。
+ * @param stage 失败阶段。
+ * @param componentId 受影响的器件编号。
+ * @param reason 失败原因。
+ */
+void ParallelExportService::logComponentFailure(const QString& stage,
+                                                const QString& componentId,
+                                                const QString& reason) const {
+    QString target = QStringLiteral("unknown");  ///< 当前任务的目标格式。
+    // capability：当前检查的目标格式能力描述。
+    for (const auto& capability : targetCapabilities()) {
+        if (capability.format == m_options.targetFormat) {
+            target = capability.id;
+            break;
+        }
+    }
+    LOG_ERROR(LogModule::Export,
+              "任务={} 版本={} 目标={} 阶段={} 器件={} 原因={}",
+              m_errorTaskId,
+              QCoreApplication::applicationVersion(),
+              target,
+              stage,
+              componentId,
+              reason);
+}
+
+/**
  * @brief 接收单个导出阶段的进度快照。
  * @param typeName 类型名称。
  * @param progress 导出进度。
@@ -659,25 +701,10 @@ void ParallelExportService::onExportItemStatusChanged(const QString& componentId
 
     locker.unlock();
     if (reportFailure) {
-        QString target = QStringLiteral("unknown");  ///< 本次导出的目标格式标识。
-        // capability：当前检查的目标格式能力描述。
-        for (const auto& capability : targetCapabilities()) {
-            if (capability.format == m_options.targetFormat) {
-                target = capability.id;
-                break;
-            }
-        }
         const QString reason =
             enrichedStatus.errorMessage.isEmpty() ? QStringLiteral("未知错误") : enrichedStatus.errorMessage;
         ///< 当前器件导出失败的原因。
-        LOG_ERROR(LogModule::Export,
-                  "任务={} 版本={} 目标={} 阶段={} 器件={} 原因={}",
-                  m_errorTaskId,
-                  QCoreApplication::applicationVersion(),
-                  target,
-                  typeName,
-                  componentId,
-                  reason);
+        logComponentFailure(typeName, componentId, reason);
     }
     emit itemStatusChanged(componentId, typeName, enrichedStatus);
 

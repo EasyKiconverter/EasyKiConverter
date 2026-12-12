@@ -285,6 +285,14 @@ private:
     void logTaskFailure(const QString& stage, const QString& reason) const;
 
     /**
+     * @brief 记录具体器件在指定阶段的失败。
+     * @param stage 失败阶段。
+     * @param componentId 受影响的器件编号。
+     * @param reason 失败原因。
+     */
+    void logComponentFailure(const QString& stage, const QString& componentId, const QString& reason) const;
+
+    /**
      * @brief 清理已结束的Stage对象
      */
     void cleanupExportStages();
