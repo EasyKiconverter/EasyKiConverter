@@ -87,15 +87,12 @@ class VersionTools(unittest.TestCase):
         # 不依赖开发分支当前处于哪一阶段。
         (self.root / "VERSION.txt").write_text("3.1.15\n")
         path = self.root / manager.META
-        # 保持真实模板中的格式，去掉后续正式记录。
+        # 仅替换临时副本的发布列表，仓库将来裁剪旧记录也能重放测试。
         xml = path.read_text(encoding="utf-8")
-        path.write_bytes(
-            (
-                xml[: xml.index("  <releases>") + len("  <releases>")]
-                + "\n"
-                + xml[xml.index('    <release version="3.1.15"') :]
-            ).encode()
-        )
+        header, releases = xml.split("<releases>", 1)
+        footer = releases.split("</releases>", 1)[1]
+        baseline = '<releases>\n    <release version="3.1.15" date="2026-11-25"/>\n  </releases>'
+        path.write_bytes((header + baseline + footer).encode())
         # 同步临时副本中的截图链接与派生文件，生产环境仍禁止改写历史。
         manager.apply(manager.plan(self.root, parse("3.1.15")))
 
