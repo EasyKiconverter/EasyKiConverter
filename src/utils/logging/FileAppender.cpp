@@ -34,10 +34,11 @@ static const QStringList s_allowedDirs = {
  * @param maxSize 单个日志文件允许的最大字节数。
  * @param maxFiles 保留的日志文件数量上限。
  * @param async 是否启用异步日志写入。
+ * @param sharedFile 是否启用跨进程协调。
  */
-FileAppender::FileAppender(const QString& filePath, qint64 maxSize, int maxFiles, bool async)
+FileAppender::FileAppender(const QString& filePath, qint64 maxSize, int maxFiles, bool async, bool sharedFile)
     // 初始化日志滚动、异步写入和路径状态。
-    : m_maxSize(maxSize), m_maxFiles(qMax(1, maxFiles)), m_async(async) {
+    : m_sharedFile(sharedFile), m_maxSize(maxSize), m_maxFiles(qMax(1, maxFiles)), m_async(async) {
     if (m_async) {
         m_workerInputPath = filePath;
         m_filePath = filePath.isEmpty() ? QString() : QFileInfo(filePath).absoluteFilePath();
@@ -516,7 +517,7 @@ bool FileAppender::cleanupOldFiles() {
  */
 void FileAppender::writerThreadFunc() {
     FileLogProcess process(&m_abortWrite);  ///< 当前写线程管理的文件日志子进程。
-    const bool initialized = process.open(m_workerInputPath, m_maxSize.load(), m_maxFiles.load(), 5000);
+    const bool initialized = process.open(m_workerInputPath, m_maxSize.load(), m_maxFiles.load(), 5000, m_sharedFile);
     ///< 文件初始化结果。
     if (!initialized) {
         QMutexLocker locker(&m_fileMutex);  ///< 保存子进程初始化诊断。
@@ -545,8 +546,16 @@ void FileAppender::writerThreadFunc() {
                 m_queueCondition.wait(&m_queueMutex, 100);
             if (m_abortWrite.load())
                 break;
-            if (m_queueOverflow.fetchAndStoreRelaxed(0))
-                messages.append(QStringLiteral("[WARNING] Log queue overflow occurred, some messages were dropped"));
+            if (m_queueOverflow.fetchAndStoreRelaxed(0)) {
+                // 默认错误文件仅保存错误级别；溢出意味着错误记录已经丢失。
+                if (m_sharedFile)
+                    messages.append(
+                        QStringLiteral("[%1] [ERROR] [Core] 错误日志队列溢出，部分记录已丢失")
+                            .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss.zzz"))));
+                else
+                    messages.append(
+                        QStringLiteral("[WARNING] Log queue overflow occurred, some messages were dropped"));
+            }
             qsizetype batchSize = 0;  ///< 当前批次的近似 UTF-16 字符数。
             while (!m_writeQueue.isEmpty() && messages.size() < 128 && batchSize < 131072) {
                 if (m_writeQueue.head().flush) {

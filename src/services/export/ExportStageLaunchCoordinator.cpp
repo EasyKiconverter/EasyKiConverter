@@ -28,12 +28,14 @@ void ExportStageLaunchCoordinator::start(ParallelExportService& owner) {
 
     if (!owner.m_preloadCompleted) {
         qWarning() << "ParallelExportService: startExport called before preload completed";
+        owner.logTaskFailure(QStringLiteral("export-start"), QStringLiteral("Preload has not completed"));
         emit owner.failed(QStringLiteral("Preload has not completed"));
         return;
     }
 
     if (owner.m_componentIds.isEmpty()) {
         qWarning() << "ParallelExportService: No components to export";
+        owner.logTaskFailure(QStringLiteral("export-start"), QStringLiteral("No components to export"));
         emit owner.failed(QStringLiteral("No components to export"));
         return;
     }
@@ -118,6 +120,9 @@ void ExportStageLaunchCoordinator::start(ParallelExportService& owner) {
         owner.m_progress.currentStage = ExportOverallProgress::Stage::Failed;
         owner.m_progress.endTime = QDateTime::currentDateTime();
         owner.writeExportDetailedReport(QStringLiteral("export-failed-no-exportable-components"));
+        if (owner.m_progress.preloadProgress.failedComponents.isEmpty())
+            owner.logTaskFailure(QStringLiteral("export-start"),
+                                 QStringLiteral("No exportable components after preload"));
         emit owner.failed(QStringLiteral("No exportable components after preload"));
         owner.cleanupExportStages();
         return;

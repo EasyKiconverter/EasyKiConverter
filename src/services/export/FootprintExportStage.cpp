@@ -497,7 +497,11 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
 
     // 统一的中止导出 lambda
     const auto abortExport = [&](const QString& errorMessage) {
-        qCritical() << "FootprintExportStage:" << errorMessage;
+        // 有器件时由导出服务记录逐项失败；无器件时保留阶段级错误。
+        if (collectedIds.isEmpty())
+            qCritical() << "FootprintExportStage:" << errorMessage;
+        else
+            qWarning() << "FootprintExportStage:" << errorMessage;
         failCollectedFootprints(errorMessage);
         {
             QMutexLocker locker(&m_progressMutex);

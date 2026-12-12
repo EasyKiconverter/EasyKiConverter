@@ -273,6 +273,18 @@ private:
     void checkAllExportCompleted();
 
     /**
+     * @brief 汇总并记录本次预加载中每个失败器件的诊断。
+     */
+    void logPreloadFailures() const;
+
+    /**
+     * @brief 记录没有具体器件时的任务级失败。
+     * @param stage 失败阶段。
+     * @param reason 失败原因。
+     */
+    void logTaskFailure(const QString& stage, const QString& reason) const;
+
+    /**
      * @brief 清理已结束的Stage对象
      */
     void cleanupExportStages();
@@ -294,6 +306,7 @@ private:
     std::atomic<bool> m_cancelRequested{false};  ///< 当前导出是否已请求取消
     int m_nextPreloadIndex{0};  ///< 下一批预加载索引
     quint64 m_activeRunGeneration{0};  ///< 当前导出会话代数，用于屏蔽取消后的迟到回调
+    QString m_errorTaskId;  ///< 用于关联本次导出错误的唯一任务编号。
 };
 
 }  // namespace EasyKiConverter

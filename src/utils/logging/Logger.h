@@ -178,6 +178,13 @@ signals:
     void logRecord(const LogRecord& record);
 
 private:
+    /**
+     * @brief 按全局和模块配置检查日志级别，不考虑独立输出器。
+     * @param level 待检查的日志级别。
+     * @param module 待检查的日志模块。
+     * @return 配置允许输出时返回 true。
+     */
+    bool passesConfiguredLevel(LogLevel level, LogModule module) const;
     Logger();
     ~Logger();
 

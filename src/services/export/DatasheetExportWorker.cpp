@@ -169,10 +169,11 @@ void DatasheetExportWorker::run() {
         }
 
     } catch (const std::exception& e) {
-        qCritical() << "DatasheetExportWorker: Exception during export:" << e.what();
+        // 失败状态由导出服务统一记录为包含任务上下文的 ERROR。
+        qWarning() << "DatasheetExportWorker: Exception during export:" << e.what();
         emit completed(m_componentId, false, QString::fromUtf8(e.what()));
     } catch (...) {
-        qCritical() << "DatasheetExportWorker: Unknown exception during export";
+        qWarning() << "DatasheetExportWorker: Unknown exception during export";
         emit completed(m_componentId, false, QStringLiteral("Unknown error"));
     }
 }

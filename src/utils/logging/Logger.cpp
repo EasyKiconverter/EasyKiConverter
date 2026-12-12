@@ -132,8 +132,9 @@ void Logger::log(LogLevel level,
                  const char* file,
                  const char* function,
                  int line) {
-    // 快速检查是否应该记录（无锁快速路径）
-    if (!shouldLog(level, module)) {
+    // 独立输出器可接收被常规配置过滤的错误。
+    const bool configured = passesConfiguredLevel(level, module);  ///< 普通输出器是否接受该级别。
+    if (!configured && !shouldLog(level, module)) {
         return;
     }
 
@@ -165,6 +166,8 @@ void Logger::log(LogLevel level,
     const auto sinks = appenders();  ///< 持有引用的输出器快照，避免 I/O 阻塞列表锁。
     // appender：当前接收日志的输出器。
     for (const auto& appender : sinks) {
+        if (!appender->acceptsLevel(level) || (!configured && !appender->acceptsUnconfiguredLevel(level)))
+            continue;
         QString formatted;  ///< 当前输出器使用的格式化文本。
         if (appender->formatter()) {
             formatted = appender->formatter()->format(record);
@@ -172,6 +175,13 @@ void Logger::log(LogLevel level,
             formatted = record.message;
         }
         appender->append(record, formatted);
+    }
+    if (level == LogLevel::Fatal) {
+        // Qt 致命消息处理器返回后可能立即终止进程，尽力刷新独立致命日志。
+        for (const auto& appender : sinks) {
+            if (appender->acceptsUnconfiguredLevel(level))
+                (void)appender->flushWithTimeout(2000);
+        }
     }
 }
 
@@ -186,8 +196,10 @@ void Logger::writeProgress(const QString& message) {
     record.message = message;
     const auto sinks = appenders();  ///< 保持输出器生命周期的快照。
     // sink：当前接收进度的输出器。
-    for (const auto& sink : sinks)
-        sink->append(record, message);
+    for (const auto& sink : sinks) {
+        if (sink->acceptsProgress() && sink->acceptsLevel(record.level))
+            sink->append(record, message);
+    }
 }
 
 /**
@@ -196,6 +208,24 @@ void Logger::writeProgress(const QString& message) {
  * @param module 日志模块。
  */
 bool Logger::shouldLog(LogLevel level, LogModule module) const {
+    if (passesConfiguredLevel(level, module))
+        return true;
+    const auto sinks = appenders();  ///< 检查可独立接收日志的输出器快照。
+    // sink：当前检查的日志输出器。
+    for (const auto& sink : sinks) {
+        if (sink->acceptsUnconfiguredLevel(level) && sink->acceptsLevel(level))
+            return true;
+    }
+    return false;
+}
+
+/**
+ * @brief 按全局和模块配置检查日志级别。
+ * @param level 待检查的日志级别。
+ * @param module 待检查的日志模块。
+ * @return 配置允许输出时返回 true。
+ */
+bool Logger::passesConfiguredLevel(LogLevel level, LogModule module) const {
     // 快速路径：先检查全局级别（使用原子变量，无锁）
     int globalLvl = m_globalLevel.loadRelaxed();  ///< 当前全局日志级别数值。
     if (static_cast<int>(level) < globalLvl) {
@@ -253,7 +283,7 @@ bool Logger::flushWithTimeout(int timeoutMs) {
     // sink：当前需要限时刷新的输出器。
     for (const auto& sink : sinks) {
         const int remaining = static_cast<int>(qMax<qint64>(0, deadline.remainingTime()));  ///< 剩余等待时间。
-        if (!sink->flushWithTimeout(remaining))
+        if (!sink->flushWithTimeout(remaining) && sink->affectsOutcome())
             success = false;
     }
     return success;
@@ -284,7 +314,7 @@ bool Logger::closeWithTimeout(int timeoutMs) {
     // sink：当前需要限时关闭的输出器。
     for (const auto& sink : sinks) {
         const int remaining = static_cast<int>(qMax<qint64>(0, deadline.remainingTime()));  ///< 剩余等待时间。
-        if (!sink->closeWithTimeout(remaining))
+        if (!sink->closeWithTimeout(remaining) && sink->affectsOutcome())
             success = false;
     }
     return success;

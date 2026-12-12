@@ -374,7 +374,8 @@ void Model3DExportWorker::run() {
         return;
     }
 
-    qCritical() << "Model3DExportWorker: Export failed for" << m_componentId << "uuid" << uuid << "error:" << error;
+    // 导出服务收到失败状态后记录包含任务上下文的 ERROR。
+    qWarning() << "Model3DExportWorker: Export failed for" << m_componentId << "uuid" << uuid << "error:" << error;
     emit completed(m_componentId, false, error);
 }
 
@@ -383,7 +384,7 @@ void Model3DExportWorker::run() {
  * @param error 错误信息。
  */
 void Model3DExportWorker::onDownloadError(const QString& error) {
-    qCritical("%s", qPrintable(QString("Model3DExportWorker: Download error: %1").arg(error)));
+    qWarning("%s", qPrintable(QString("Model3DExportWorker: Download error: %1").arg(error)));
     emit completed(m_componentId, false, error);
 }
 

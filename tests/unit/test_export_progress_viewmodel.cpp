@@ -4,6 +4,7 @@
 #include "services/export/ParallelExportService.h"
 #include "tests/common/TestPaths.hpp"
 #include "ui/viewmodels/ExportProgressViewModel.h"
+#include "utils/logging/Log.h"
 
 #include <QJsonDocument>
 #include <QMetaType>
@@ -15,6 +16,43 @@ class TestExportProgressViewModel : public QObject {
     Q_OBJECT
 
 private slots:
+
+    /**
+     * @brief 同一器件的重复失败和嵌入式模型镜像只生成一条错误记录。
+     */
+    void exportFailureContextIsRecordedOnce() {
+        ParallelExportService service;  ///< 接收逐项失败状态的导出服务。
+        ExportOptions options;  ///< 启用嵌入式模型镜像的导出选项。
+        options.targetFormat = TargetEdaFormat::Altium;
+        options.exportModel3D = true;
+        service.setOptions(options);
+        auto* logger = Logger::instance();  ///< 捕获导出服务错误的全局日志器。
+        const LogLevel oldLevel = logger->globalLevel();  ///< 测试前的全局级别。
+        logger->setGlobalLevel(LogLevel::Info);
+        QStringList messages;  ///< 已发出的错误记录正文。
+        QObject::connect(logger, &Logger::logRecord, &service, [&messages](const LogRecord& record) {
+            if (record.level == LogLevel::Error && record.module == LogModule::Export)
+                messages.append(record.message);
+        });
+        ExportItemStatus failure;  ///< 重复上报的同一封装失败。
+        failure.status = ExportItemStatus::Status::Failed;
+        failure.errorMessage = QStringLiteral("write failed");
+        // attempt：两次上报相同的器件失败。
+        for (int attempt = 0; attempt < 2; ++attempt) {
+            QVERIFY(QMetaObject::invokeMethod(&service,
+                                              "onExportItemStatusChanged",
+                                              Qt::DirectConnection,
+                                              Q_ARG(QString, QStringLiteral("C2040")),
+                                              Q_ARG(QString, QStringLiteral("Footprint")),
+                                              Q_ARG(ExportItemStatus, failure)));
+        }
+        QCOMPARE(messages.size(), 1);
+        QVERIFY(messages.first().contains(QStringLiteral("目标=altium")));
+        QVERIFY(messages.first().contains(QStringLiteral("阶段=Footprint")));
+        QVERIFY(messages.first().contains(QStringLiteral("器件=C2040")));
+        QVERIFY(messages.first().contains(QStringLiteral("write failed")));
+        logger->setGlobalLevel(oldLevel);
+    }
 
     /**
      * @brief 验证无模型的跳过项不计为失败或进入批量失败重试。

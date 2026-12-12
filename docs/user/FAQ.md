@@ -92,6 +92,17 @@ EasyKiConverter 支持：
 
 ## 转换问题
 
+### 如何查找和分享错误日志？
+
+普通 GUI 和 CLI 导出会将 ERROR、FATAL 记录追加到应用本地数据目录的 `logs/error.log`，重启后继续使用；文件达到 10 MB 时滚动，最多保留 5 个文件。日志可能包含时间、版本、任务编号、目标格式、失败阶段、器件编号和原因。
+
+Linux 默认位置为 `~/.local/share/EasyKiConverter/EasyKiConverter/logs/error.log`；如果设置了 `XDG_DATA_HOME`，请从该目录下查找相同的应用目录。Windows 可在 `%LOCALAPPDATA%` 下查找 `EasyKiConverter` 的 `logs` 目录；macOS 可从 `~/Library/Application Support` 下查找。沙盒或自定义数据目录可能改变实际位置。
+
+使用文本编辑器打开 `error.log`；较早记录可能在同目录的 `error_*.log` 文件中。分享前请检查并删除不希望公开的本地路径、器件编号和其他敏感信息。程序会省略常见凭据、网络地址和请求正文，但无法保证识别所有自定义敏感内容。
+
+错误日志异步写入；正常退出时会等待刷新，强制终止或崩溃时尚未写出的记录可能丢失。若日志目录不可用，程序会报告诊断并继续原有业务。只读的能力查询和 `--dry-run` 不创建日志。
+
+
 ### 为什么转换失败？
 
 可能的原因：

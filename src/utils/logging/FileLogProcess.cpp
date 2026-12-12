@@ -42,9 +42,10 @@ FileLogProcess::~FileLogProcess() {
  * @param maxSize 单个文件的滚动大小。
  * @param maxFiles 保留的日志文件数量。
  * @param timeoutMs 初始化总时限（毫秒）。
+ * @param sharedFile 是否协调多个进程对同一文件的访问。
  * @return 子进程确认文件可用时返回 true。
  */
-bool FileLogProcess::open(const QString& path, qint64 maxSize, int maxFiles, int timeoutMs) {
+bool FileLogProcess::open(const QString& path, qint64 maxSize, int maxFiles, int timeoutMs, bool sharedFile) {
     if (timeoutMs < 0) {
         m_lastError = QStringLiteral("Invalid log worker startup timeout");
         return false;
@@ -59,7 +60,8 @@ bool FileLogProcess::open(const QString& path, qint64 maxSize, int maxFiles, int
     const QJsonObject request{{QStringLiteral("op"), QStringLiteral("open")},
                               {QStringLiteral("path"), path},
                               {QStringLiteral("max_size"), maxSize},
-                              {QStringLiteral("max_files"), maxFiles}};  ///< 日志文件初始化请求。
+                              {QStringLiteral("max_files"), maxFiles},
+                              {QStringLiteral("shared"), sharedFile}};  ///< 日志文件初始化请求。
     return exchange(request, static_cast<int>(qMax<qint64>(0, deadline.remainingTime())));
 }
 

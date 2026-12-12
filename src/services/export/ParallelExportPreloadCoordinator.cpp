@@ -87,6 +87,7 @@ void ParallelExportPreloadCoordinator::processNextBatch(ParallelExportService& s
     service.updateOverallProgress();
 
     if (finished) {
+        service.logPreloadFailures();
         emit service.preloadCompleted(service.m_progress.preloadProgress.successCount,
                                       service.m_progress.preloadProgress.failedCount);
         return;
@@ -169,6 +170,7 @@ void ParallelExportPreloadCoordinator::handleCollectedData(ParallelExportService
     service.logNetworkRuntimeStats(QStringLiteral("preload-completed"));
     service.writeExportDetailedReport(QStringLiteral("preload-completed"));
     service.m_preloadCompleted = true;
+    service.logPreloadFailures();
     emit service.preloadProgressChanged(service.m_progress.preloadProgress);
     emit service.preloadCompleted(successCount, failedCount);
 }
