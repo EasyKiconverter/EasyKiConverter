@@ -18,8 +18,10 @@ from xml.etree import ElementTree
 from xml.sax.saxutils import escape
 
 if __package__:
+    from .release_policy import release_range
     from .versioning import ROOT, current, parse
 else:
+    from release_policy import release_range
     from versioning import ROOT, current, parse
 
 META = "deploy/metainfo/io.github.tangsangsimida.easykiconverter.metainfo.xml"
@@ -56,7 +58,7 @@ def plan(root, target, notes=False):
         template = (root / name).read_text(encoding="utf-8")
         if not all(field in template for field in fields):
             raise ValueError(f"版本模板已偏离构建映射 {name}")
-    old = current(root)
+    current(root)  # 验证当前版本定义。
     display = target.display
     values = target.mapping()
     if not target.tag and target.kind != "dev":
@@ -97,15 +99,18 @@ def plan(root, target, notes=False):
             raise ValueError("缺少 AppStream 基线")
         if display not in versions:
             commits = []
+            previous = versions[0]
             if notes:
-                # 仅从最近稳定版收集提交，候选版本可能尚未推送。
+                # 版本准备时标签尚不存在，按当前 HEAD 的祖先计算。
+                history_range, tag = release_range(target, root)
+                previous = tag[1:] if tag else None
                 history = subprocess.check_output(
                     [
                         "git",
                         "log",
                         "--no-merges",
                         "--format=%h %s",
-                        f"refs/tags/v{versions[0]}..HEAD",
+                        history_range,
                     ],
                     cwd=root,
                     text=True,
@@ -113,9 +118,7 @@ def plan(root, target, notes=False):
                 commits = [
                     line.split(" ", 1) for line in history.splitlines() if " " in line
                 ]
-            entry = generate_release_description(
-                versions[0] if versions else old.display, display, commits
-            )
+            entry = generate_release_description(previous, display, commits)
             xml = replace(xml, r"(^  <releases>)", "\n" + entry)
         elif versions[0] != display or versions.count(display) != 1:
             raise ValueError("不能重写历史 AppStream 记录")

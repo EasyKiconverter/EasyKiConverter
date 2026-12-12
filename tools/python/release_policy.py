@@ -12,9 +12,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 if __package__:
-    from .versioning import current, parse
+    from .versioning import ROOT, current, parse
 else:
-    from versioning import current, parse
+    from versioning import ROOT, current, parse
 
 
 def release_version(tag):
@@ -23,6 +23,42 @@ def release_version(tag):
     if not version.tag or tag not in (version.tag, "V" + version.display):
         raise ValueError(f"非法发布标签 {tag}")
     return version
+
+
+def previous_release(version, root=ROOT, target="HEAD"):
+    """在目标提交可达的标签中按阶段和数字优先级选择基线，首次发布返回空值。"""
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=root, text=True).strip()
+
+    if git("rev-parse", "--is-shallow-repository") != "false":
+        raise ValueError("发布说明需要完整 Git 历史")
+    # 显式剥离附注标签，避免同名分支参与解析。
+    commit = git("rev-parse", "--verify", f"{target}^{{commit}}")
+    tags = git(
+        "for-each-ref", f"--merged={commit}", "--format=%(refname:strip=2)", "refs/tags"
+    )
+    candidates = []
+    for tag in tags.splitlines():
+        try:
+            prior = release_version(tag)
+        except ValueError:
+            continue
+        if prior.key >= version.key:
+            continue
+        same_series = version.base == prior.base
+        if prior.kind == "rc" and not (version.kind == "rc" and same_series):
+            continue
+        # 同系列 RC 优先于稳定版回退，维护版优先同系列稳定标签。
+        priority = same_series and (prior.kind == "rc" or version.kind == "maintenance")
+        candidates.append((priority, prior.key, tag == prior.tag, tag))
+    return max(candidates)[-1] if candidates else None
+
+
+def release_range(version, root=ROOT, target="HEAD"):
+    """返回统一日志范围及上个标签，缺少历史标签时包含全部可达提交。"""
+    previous = previous_release(version, root, target)
+    return (f"refs/tags/{previous}..{target}" if previous else target), previous
 
 
 def validate_target(tag, ref, expected, head, peeled, branches, project):
@@ -117,6 +153,10 @@ def local_assets(directory):
 
 
 def main(mode):
+    if mode == "range":
+        tag = os.environ["TAG_NAME"]
+        print(release_range(release_version(tag), target=f"refs/tags/{tag}")[0])
+        return
     if mode == "fingerprint":
         outputs(fingerprint=asset_fingerprint(local_assets(Path("release_assets"))))
         return

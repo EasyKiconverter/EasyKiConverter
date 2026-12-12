@@ -221,9 +221,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          previous_tag="$(git describe --tags --abbrev=0 "refs/tags/$TAG_NAME^" 2>/dev/null || true)"
-          range="refs/tags/$TAG_NAME"
-          [[ -n "$previous_tag" ]] && range="refs/tags/$previous_tag..refs/tags/$TAG_NAME"
+          range="$(python3 tools/python/release_policy.py range)"
+          git log "$range" --no-merges --format='%s%x09%h' > release_commits.tsv
 
           download_rows="$(mktemp)"
           trap 'rm -f "$download_rows"' EXIT
@@ -311,17 +310,22 @@ jobs:
             echo
             echo "## 变更分类"
             echo
-            for category in '新功能|feat' '问题修复|fix' '重构与性能|refactor' '测试|test' '构建与 CI|ci' '文档|docs'; do
+            for category in '新功能|feat' '问题修复|fix' '重构|refactor' '性能|perf' '测试|test' '构建与 CI|ci' '文档|docs' '其他|other'; do
               title="${category%%|*}"
               prefix="${category##*|}"
               echo "### $title"
               found=false
               while IFS=$'\t' read -r subject hash; do
-                if [[ "$subject" == "$prefix:"* || "$subject" == "$prefix("* ]]; then
+                case "$subject" in
+                  feat:*|feat\(*|fix:*|fix\(*|refactor:*|refactor\(*|perf:*|perf\(*|test:*|test\(*|ci:*|ci\(*|docs:*|docs\(*)
+                    kind="${subject%%[:(]*}" ;;
+                  *) kind=other ;;
+                esac
+                if [[ "$kind" == "$prefix" ]]; then
                   echo "- $subject ([${hash}](https://github.com/${GITHUB_REPOSITORY}/commit/${hash}))"
                   found=true
                 fi
-              done < <(git log "$range" --no-merges --format='%s%x09%h')
+              done < release_commits.tsv
               [[ "$found" == true ]] || echo "- 无"
               echo
             done
@@ -343,7 +347,7 @@ jobs:
             echo
             echo "## 贡献者"
             echo
-            git shortlog -sne "$range" | sed -E 's/^ *[0-9]+[[:space:]]+/- /' || echo "- 无"
+            git shortlog -sne --no-merges "$range" | sed -E 's/^ *[0-9]+[[:space:]]+/- /'
             echo
             echo "构建提交：$TARGET_SHA"
           } > release_notes.md

@@ -52,6 +52,7 @@ class VersionTools(unittest.TestCase):
             manager.APPX,
             manager.META,
             "tools/python/manage_version.py",
+            "tools/python/release_policy.py",
             "tools/python/versioning.py",
         ]:
             path = self.root / name
