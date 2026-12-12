@@ -58,6 +58,11 @@ class VersionTools(unittest.TestCase):
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(manager.ROOT / name, path)
+        # 复用仓库图片，测试在独立副本内删除或扩充截图。
+        for image in (manager.ROOT / "resources/imgs").glob("screenshot*.png"):
+            dest = self.root / image.relative_to(manager.ROOT)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(image, dest)
         shutil.copytree(
             manager.ROOT / "deploy/archlinux", self.root / "deploy/archlinux"
         )
@@ -243,6 +248,66 @@ class VersionTools(unittest.TestCase):
         self.assertEqual(original, {path: path.read_bytes() for path in changes})
         self.assertEqual(entries, set(self.root.rglob("*")))
 
+    def test_stable_screenshot_lifecycle(self):
+        path = self.root / manager.META
+        xml = path.read_text(encoding="utf-8")
+        old = ElementTree.fromstring(xml).findtext("screenshots/screenshot/image")
+        other = old.replace("EasyKiconverter/", "third-party/")
+        extra = "resources/imgs/extra.png"
+        shutil.copyfile(self.root / "resources/imgs/screenshot1.png", self.root / extra)
+        added = old.rsplit("/resources/", 1)[0] + "/" + extra
+        xml = xml.replace(
+            "</screenshots>",
+            f"<screenshot><image>{other}</image><image>{added}</image></screenshot></screenshots>",
+        )
+        xml = xml.replace("<releases>", f"<url>{old}</url>\n  <releases>")
+        path.write_bytes(xml.encode())
+        history = xml.split("<releases>")[1]
+        for version in ("3.2", "3.2.1", "3.3-rc1", "3.3-dev.20261212"):
+            before = path.read_bytes()
+            manager.apply(manager.plan(self.root, parse(version)))
+            actual = path.read_text(encoding="utf-8")
+            stable = "3.2.1" if "-" in version else version
+            if "-" in version:
+                self.assertEqual(path.read_bytes(), before)
+            self.assertIn(history, actual)
+            self.assertIn(f"<url>{old}</url>", actual)
+            links = [
+                e.text
+                for e in ElementTree.fromstring(actual).findall(
+                    "screenshots/screenshot/image"
+                )
+            ]
+            self.assertIn(other, links)
+            self.assertTrue(any(link.endswith(extra) for link in links))
+            self.assertTrue(
+                all(f"/v{stable}/" in link for link in links if link != other)
+            )
+            self.assertFalse(manager.plan(self.root, parse(version)))
+
+    def test_invalid_screenshot(self):
+        path = self.root / manager.META
+        original = path.read_bytes()
+        # 即使开发分支处于候选阶段，也按上一稳定版校验。
+        version = parse(
+            ElementTree.fromstring(original).find("releases/release").get("version")
+        )
+        path.write_bytes(
+            original.replace(
+                b"/v" + version.display.encode() + b"/resources/",
+                b"/v0.1/resources/",
+                1,
+            )
+        )
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.invoke("--check")
+        with self.assertRaises(ValueError):
+            manager.plan(self.root, parse("3.3-rc1"))
+        self.assertEqual(manager.plan(self.root, version)[path], original)
+        (self.root / "resources/imgs/screenshot1.png").unlink()
+        with self.assertRaisesRegex(ValueError, "截图"):
+            manager.plan(self.root, version)
+
     def test_distribution(self):
         # 构造离线归档，不创建标签或访问外部仓库。
         target = parse("9.8.1")
@@ -252,7 +317,14 @@ class VersionTools(unittest.TestCase):
         with tarfile.open(
             archive, "w:gz", format=tarfile.PAX_FORMAT, pax_headers={"comment": sha}
         ) as tar:
-            for name in ["VERSION", manager.META]:
+            for name in [
+                "VERSION",
+                manager.META,
+                *(
+                    p.relative_to(self.root).as_posix()
+                    for p in (self.root / "resources/imgs").glob("*.png")
+                ),
+            ]:
                 tar.add(
                     self.root / name, arcname=f"EasyKiConverter-{target.display}/{name}"
                 )
@@ -266,6 +338,12 @@ class VersionTools(unittest.TestCase):
                 self.assertIn("v9.8.1.tar.gz", files[name])
             self.assertIn("pkgrel=2", files["PKGBUILD"])
             self.assertEqual(json.loads(files["flathub-source.json"])["commit"], sha)
+            self.assertIn("/v9.8.1/resources/imgs/", files[Path(manager.META).name])
+            screenshot = self.root / "resources/imgs/screenshot1.png"
+            with screenshot.open("ab") as stream:
+                stream.write(b"changed")
+            with self.assertRaisesRegex(ValueError, "归档截图"):
+                manager.distribution(self.root, target, archive, sha, 2)
             for value in ["9.8-rc1", "9.8-dev.20261212"]:
                 with self.assertRaises(ValueError):
                     manager.distribution(self.root, parse(value), archive, sha, 1)

@@ -15,6 +15,7 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from xml.etree import ElementTree
+from xml.parsers import expat
 from xml.sax.saxutils import escape
 
 if __package__:
@@ -46,6 +47,82 @@ def version_text(path):
     if text.startswith("\ufeff"):
         raise ValueError(f"版本文件不能包含 BOM {path}")
     return text
+
+
+def validate_release_metadata(root, xml, appx, target, *, archive=None):
+    """校验稳定版字段和截图来源，仅对正式版返回已同步的 XML。"""
+    latest = ElementTree.fromstring(xml).find("releases/release")
+    identity = ElementTree.fromstring(appx).find("{*}Identity")
+    if latest is None or identity is None:
+        raise ValueError("缺少稳定版商店元数据")
+    stable = parse(latest.get("version", ""))
+    mapping = stable.mapping()
+    publish = target.mapping()["linux"] is not None
+    if (
+        latest.get("version") != stable.display
+        or not mapping["windows"]
+        or identity.get("Version") != mapping["windows"]
+        or (publish and target != stable)
+    ):
+        raise ValueError("AppStream、MSIX 与稳定版本不一致")
+
+    # 用解析器定位截图元素的字节范围，不序列化整份 XML 或替换历史记录。
+    raw = xml.encode("utf-8")
+    parser = expat.ParserCreate()
+    stack = []
+    edits = []
+    project = re.compile(
+        rb"https://raw\.githubusercontent\.com/EasyKiconverter/EasyKiConverter/(?:refs/tags/)?",
+        re.IGNORECASE,
+    )
+
+    def start(name, _attributes):
+        stack.append((name, parser.CurrentByteIndex))
+
+    def end(_name):
+        names = [name for name, _ in stack]
+        _, offset = stack.pop()
+        if names != ["component", "screenshots", "screenshot", "image"]:
+            return
+        stop = parser.CurrentByteIndex
+        begin = raw.find(b">", offset, stop) + 1
+        content = raw[begin:stop]
+        link = project.match(content.lstrip())
+        if not link:
+            return
+        ref_start = begin + len(content) - len(content.lstrip()) + link.end()
+        ref, separator, relative = raw[ref_start:stop].strip().partition(b"/")
+        path = relative.decode("utf-8")
+        image = root / path
+        if (
+            not separator
+            or not ref
+            or not path
+            or any(part in ("", ".", "..") for part in path.split("/"))
+            or "\\" in path
+            or not image.is_file()
+            or root.resolve() not in image.resolve().parents
+        ):
+            raise ValueError(f"AppStream 截图不存在或路径非法 {path}")
+        if archive is not None:
+            member = archive.getmember(f"EasyKiConverter-{stable.display}/{path}")
+            if (
+                not member.isfile()
+                or archive.extractfile(member).read() != image.read_bytes()
+            ):
+                raise ValueError(f"归档截图不一致 {path}")
+        if ref != stable.tag.encode():
+            if not publish or archive is not None:
+                raise ValueError("稳定版截图与 AppStream 发布版本不一致")
+            edits.append((ref_start, ref_start + len(ref)))
+
+    parser.StartElementHandler = start
+    parser.EndElementHandler = end
+    parser.Parse(raw, True)
+    for begin, stop in reversed(edits):
+        raw = raw[:begin] + stable.tag.encode() + raw[stop:]
+    ElementTree.fromstring(raw)
+    return raw.decode("utf-8")
 
 
 def plan(root, target, notes=False):
@@ -80,26 +157,17 @@ def plan(root, target, notes=False):
     ]:
         files[name] = replace(version_text(root / name), pattern, display)
     json.loads(files["vcpkg.json"])
-    # 预发布不修改商店模板或稳定版历史。
-    if not values["linux"]:
-        # 预发布不写商店字段，也不允许它们指向候选版本。
-        identity = ElementTree.parse(root / APPX).find("{*}Identity")
-        latest = ElementTree.parse(root / META).find("releases/release")
-        if identity is None or latest is None:
-            raise ValueError("缺少稳定版商店元数据")
-        stable = parse(latest.get("version", "")).mapping()
-        if not stable["windows"] or identity.get("Version") != stable["windows"]:
-            raise ValueError("预发布必须保留一致的稳定版商店版本")
+    xml = version_text(root / META)
+    appx = version_text(root / APPX)
     if values["linux"]:
         if not values["windows"]:
             raise ValueError("MSIX 主版本必须大于零")
         files[APPX] = replace(
-            version_text(root / APPX),
+            appx,
             r'(\sVersion=")[^"]+',
             values["windows"],
         )
-        ElementTree.fromstring(files[APPX])
-        xml = version_text(root / META)
+        appx = files[APPX]
         releases = ElementTree.fromstring(xml).findall("releases/release")
         versions = [entry.get("version") for entry in releases]
         if not versions or not versions[0]:
@@ -133,8 +201,7 @@ def plan(root, target, notes=False):
             )
         elif versions[0] != display or versions.count(display) != 1:
             raise ValueError("不能重写历史 AppStream 记录")
-        ElementTree.fromstring(xml)
-        files[META] = xml
+    files[META] = validate_release_metadata(root, xml, appx, target)
     return {
         root / name: body.encode()
         for name, body in files.items()
@@ -193,6 +260,13 @@ def distribution(root, version, archive, sha, pkgrel):
     with tarfile.open(archive, "r:gz") as source:
         if source.pax_headers.get("comment") != sha:
             raise ValueError("源码归档缺少匹配的 Git 提交")
+        validate_release_metadata(
+            root,
+            version_text(root / META),
+            version_text(root / APPX),
+            version,
+            archive=source,
+        )
         for file in ("VERSION", META):
             member = source.getmember(f"EasyKiConverter-{display}/{file}")
             if not member.isfile() or source.extractfile(member).read().replace(
