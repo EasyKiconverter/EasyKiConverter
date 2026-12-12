@@ -13,7 +13,8 @@
 
 ### 夜间验证
 - `nightly-build.yml` - 复用 Build 的六平台应用编译矩阵
-- `nightly-packages.yml` - 复用 Linux 和 Windows 便携包流程，上传测试包与校验和
+- `nightly-packages.yml` - 生成 Linux AppImage、Windows 便携 ZIP 和 macOS DMG，上传测试包与校验和
+- `nightly-version.yml` - 解析版本分支的源码提交，为同一运行的重跑保留完整 SHA
 
 ### 持续部署 (CD)
 - `pack-linux.yml` - Linux 打包
@@ -99,6 +100,7 @@ flowchart TD
 | security.yml | ✗ | ✓ | ✗ | ✗ | ✗ |
 | nightly-build.yml | ✗ | ✗ | ✗ | ✓ | ✓ |
 | nightly-packages.yml | ✗ | ✗ | ✗ | ✓ | ✓ |
+| nightly-version.yml | ✗ | ✗ | ✗ | ✗ | ✗ |
 | label.yml | ✗ | ✓ | ✗ | ✗ | ✗ |
 | pack-linux.yml | ✗ | ✗ | ✗ | ✗ | ✓ |
 | pack-macos.yml | ✗ | ✗ | ✗ | ✗ | ✓ |
@@ -142,14 +144,14 @@ gh workflow run test.yml --ref v3.1.15 -f platform=linux -f test_name=test_text_
 
 ## 夜间构建与测试包
 
-- Nightly Build 每天北京时间 02:17 调用 Build，对事件对应的提交编译 Linux amd64/arm64、Windows x64/arm64 和 macOS ARM64/Intel。没有 PR 差异时运行完整编译矩阵。CTest 仍由 Test 工作流负责。
-- Nightly Packages 每天北京时间 03:43 在分支提交上统一计算 UTC 日期、运行序号、重跑序号和 Git 短 SHA，只生成 Linux AppImage 和 Windows 便携 ZIP。macOS 保留编译验证。
-- 两个任务独立调度，各自使用当次事件的提交。调试同一提交时，可指定同一分支并确认两次运行的 SHA。打包产物从对应 GitHub Actions 运行的 Artifacts 下载，名称以 `nightly-<提交 SHA>-` 开头，保留 7 天。包内版本和校验和继续由各平台现有流程生成。
-- 定时任务只有合入默认分支后才会自动执行。当前默认分支为 `master`，所以仅合入 `v3.1.15` 时不会登记新入口。工作流进入默认分支后，可手动选择包含对应工作流文件的版本分支进行验证。夜间包不会创建版本标签或 GitHub Release，也不会提交 Flathub 或 AUR。
+- Nightly Build 每天北京时间 02:17 编译 Linux amd64/arm64、Windows x64/arm64 和 macOS ARM64/Intel。CTest 由 Test 工作流执行。
+- Nightly Packages 每天北京时间 03:43 生成 Linux AppImage、Windows 便携 ZIP 和 macOS ARM64/Intel DMG。测试包及其校验和保留 7 天。夜间包不会创建版本标签或 GitHub Release，也不会提交 Flathub 或 AUR。
+- 两个入口独立运行，首轮均由 `nightly-version.yml` 解析 `v3.1.15` 并固定完整 SHA。工作流摘要记录分支和提交。全量重跑从同一运行的 `nightly-source` 制品恢复原 SHA。若源码记录已过期或首轮未能保存，请发起一次新运行。Linux AppDir 保存 7 天，若中间制品过期但源码记录仍可用，请重跑全部任务。
+- 将两个入口、`nightly-version.yml` 和兼容的构建及打包工作流同步到默认分支后，定时任务才会生效。选用以下命令手动启动，入口来自 `master`，源码来自配置的版本分支。
 
 ```bash
-gh workflow run nightly-build.yml --ref v3.1.15
-gh workflow run nightly-packages.yml --ref v3.1.15
+gh workflow run nightly-build.yml --ref master
+gh workflow run nightly-packages.yml --ref master
 ```
 
 ## 超时配置

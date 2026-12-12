@@ -445,12 +445,59 @@ class Publication(unittest.TestCase):
             dict(env, GITHUB_RUN_ATTEMPT="2"), parse("3.1.15"), env["GITHUB_SHA"]
         )
         self.assertLess(first.key, second.key)
+        self.assertTrue(first.display.startswith("3.1.15-dev."))
+        self.assertLess(first.key, parse("3.1.15").key)
+        self.assertEqual(first.branch, "v3.1.15")
+        self.assertEqual(parse("3.1.0").branch, "v3.1.0")
         self.assertIsNone(first.tag)
         self.assertTrue(first.display.endswith("+git." + "a" * 12))
         with self.assertRaises(ValueError):
             policy.nightly(
                 dict(env, GITHUB_REF_TYPE="tag"), parse("3.1.15"), env["GITHUB_SHA"]
             )
+
+    def test_nightly_explicit_target(self):
+        env = {
+            "GITHUB_REF_TYPE": "branch",
+            "GITHUB_SHA": "a" * 40,
+            "NIGHTLY_TARGET_SHA": "b" * 40,
+            "NIGHTLY_SOURCE_REF": "refs/heads/v3.1.15",
+            "GITHUB_RUN_NUMBER": "20",
+            "GITHUB_RUN_ATTEMPT": "1",
+        }
+        result = policy.nightly(env, parse("3.1.15"), "b" * 40)
+        self.assertTrue(result.display.endswith("+git." + "b" * 12))
+        with self.assertRaises(ValueError):
+            policy.nightly(env, parse("3.1.15"), "a" * 40)
+        with self.assertRaisesRegex(ValueError, "夜间源码分支"):
+            policy.nightly(env, parse("3.2"), "b" * 40)
+
+    def test_nightly_package_requires_matching_source_and_version(self):
+        head = "a" * 40
+        project = parse("3.1.15")
+        nightly = project.nightly("20261212", 101, head[:12])
+        env = {"NIGHTLY_VERSION": nightly.display, "RELEASE_TAG": ""}
+        with (
+            mock.patch.object(policy, "current", return_value=project),
+            mock.patch.object(policy, "command", return_value=head),
+            mock.patch.object(policy, "outputs") as emit,
+        ):
+            with mock.patch.dict(os.environ, env):
+                policy.main("build")
+            self.assertEqual(emit.call_args.kwargs["VERSION"], nightly.display)
+            self.assertEqual(emit.call_args.kwargs["GIT_HASH"], head[:12])
+            self.assertEqual(emit.call_args.kwargs["WINDOWS"], "")
+            for invalid in (
+                {"NIGHTLY_VERSION": "3.1.15-dev.20261212.101+git." + "b" * 12},
+                {"NIGHTLY_VERSION": "3.1.14-dev.20261212.101+git." + head[:12]},
+                {"RELEASE_TAG": "v3.1.15"},
+            ):
+                with (
+                    self.subTest(invalid=invalid),
+                    mock.patch.dict(os.environ, env | invalid),
+                    self.assertRaisesRegex(ValueError, "夜间构建目标不一致"),
+                ):
+                    policy.main("build")
 
     def test_approval_binding(self):
         pairs = [("asset", "sha256:" + "e" * 64), ("SHA256SUMS", "sha256:" + "a" * 64)]

@@ -26,6 +26,9 @@ on:
         default: all
   workflow_call:
     inputs:
+      target_sha:
+        type: string
+        default: ''
       nightly_version:
         type: string
         default: ''
@@ -63,6 +66,7 @@ jobs:
       - name: 'Checkout source code'
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          ref: ${{ inputs.target_sha || github.sha }}
           fetch-depth: 0
 
       - name: 'Set up Python'
@@ -95,6 +99,7 @@ jobs:
       - name: 'Checkout source code'
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          ref: ${{ inputs.target_sha || github.sha }}
           fetch-depth: 1
 
       - name: 'Set up Python'
@@ -147,6 +152,7 @@ jobs:
       - name: 'Checkout Source code'
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          ref: ${{ inputs.target_sha || github.sha }}
           fetch-depth: 0
 
       - name: 'Record Start Time'
@@ -281,6 +287,7 @@ jobs:
       - name: 'Checkout Source code'
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          ref: ${{ inputs.target_sha || github.sha }}
           fetch-depth: 0
 
       - id: version
@@ -444,6 +451,7 @@ jobs:
       - name: 'Checkout source code'
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          ref: ${{ inputs.target_sha || github.sha }}
           fetch-depth: 0
 
       - name: 'Setup build environment'
@@ -502,6 +510,7 @@ jobs:
       - name: 'Checkout source code'
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          ref: ${{ inputs.target_sha || github.sha }}
           fetch-depth: 0
 
       - name: 'Set up Python'
@@ -536,6 +545,7 @@ jobs:
       - name: 'Checkout Source code'
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          ref: ${{ inputs.target_sha || github.sha }}
           fetch-depth: 0
 
       - id: version

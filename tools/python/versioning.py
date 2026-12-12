@@ -12,8 +12,8 @@ ROOT = Path(__file__).resolve().parents[2]  # 源码根目录
 NUMBER = r"(0|[1-9][0-9]*)"  # 不允许前导零
 PATTERN = re.compile(
     rf"[vV]?{NUMBER}\.{NUMBER}"
-    rf"(?:\.{NUMBER}(?:-(beta|rc)\.([1-9][0-9]*))?|-rc([1-9][0-9]*)"
-    r"|-dev\.([0-9]{8})(?:\.([1-9][0-9]*))?)?"
+    rf"(?:\.{NUMBER}(?:-(beta|rc)\.([1-9][0-9]*))?|-rc([1-9][0-9]*))?"
+    r"(?:-dev\.([0-9]{8})(?:\.([1-9][0-9]*))?)?"
     r"(?:\+[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)?"
 )
 STABLE = ("feature", "maintenance")  # 可进入稳定分发渠道的类型
@@ -51,7 +51,9 @@ class Version:
     @property
     def branch(self):
         # 旧维护分支按完整版本命名。
-        if (self.major, self.minor) < (3, 2) and self.kind == "maintenance":
+        if (self.major, self.minor) < (3, 2) and (
+            self.kind == "maintenance" or (self.kind == "dev" and self.patch)
+        ):
             return f"v{self.base}.{self.patch}"
         return "v" + self.base
 
@@ -91,7 +93,13 @@ class Version:
         if sha and not re.fullmatch("[0-9a-f]{7,40}", sha):
             raise ValueError("非法 Git SHA")
         suffix = f"+git.{sha}" if sha else ""
-        return parse(f"{self.next_version('feature').base}-dev.{day}.{build}{suffix}")
+        # 旧版本维护分支沿用完整版本号，避免标成下一功能版本。
+        target = (
+            self.display.split("+")[0]
+            if (self.major, self.minor) < (3, 2) and self.kind == "maintenance"
+            else self.next_version("feature").base
+        )
+        return parse(f"{target}-dev.{day}.{build}{suffix}")
 
     def mapping(self):
         """预发布只提供便携包，禁止生成与正式版相同的安装标识。"""
@@ -127,7 +135,7 @@ def parse(value):
     major, minor, patch, legacy, old, rc, day, build = match.groups()
     numbers = int(major), int(minor), int(patch or 0)
     serial = int(old or rc or build or 0)
-    if max(numbers) > 65535 or serial > 2147483647:
+    if (day and (legacy or rc)) or max(numbers) > 65535 or serial > 2147483647:
         raise ValueError("版本字段越界")
     if day:
         date(int(day[:4]), int(day[4:6]), int(day[6:]))

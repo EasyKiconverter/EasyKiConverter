@@ -43,9 +43,10 @@ SemanticVersion parseVersion(const QString& value) {
     // 捕获组与工具 versioning.py 的字段顺序一致。
     static const auto expression = QRegularExpression(QStringLiteral(
         R"(\A[vV]?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:\.(0|[1-9][0-9]*)(?:-(beta|rc)\.([1-9][0-9]*))?)"
-        R"(|-rc([1-9][0-9]*)|-dev\.([0-9]{8})(?:\.([1-9][0-9]*))?)?(?:\+[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)?\z)"));
+        R"(|-rc([1-9][0-9]*))?(?:-dev\.([0-9]{8})(?:\.([1-9][0-9]*))?)?(?:\+[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)?\z)"));
     const auto match = expression.match(value);  ///< 版本组成。
-    if (!match.hasMatch())
+    if (!match.hasMatch() ||
+        (!match.captured(7).isEmpty() && (!match.captured(4).isEmpty() || !match.captured(6).isEmpty())))
         return {};
     SemanticVersion result;  ///< 解析结果。
     // 校验每个数字字段，避免转换失败时隐式使用零。

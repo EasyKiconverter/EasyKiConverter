@@ -120,8 +120,12 @@ def outputs(**values):
 
 def nightly(env, project, head):
     """每次运行只计算一次，跨日的矩阵任务仍共享同一标识。"""
-    if env["GITHUB_REF_TYPE"] != "branch" or head != env["GITHUB_SHA"]:
+    target = env.get("NIGHTLY_TARGET_SHA") or env["GITHUB_SHA"]
+    source_ref = env.get("NIGHTLY_SOURCE_REF")
+    if env["GITHUB_REF_TYPE"] != "branch" or head != target:
         raise ValueError("夜间构建仅允许指定分支提交")
+    if source_ref is not None and source_ref != f"refs/heads/{project.branch}":
+        raise ValueError("夜间源码分支与 VERSION.txt 不一致")
     attempt = int(env["GITHUB_RUN_ATTEMPT"])
     if not 1 <= attempt <= 99:
         raise ValueError("重跑次数超出序号范围")
@@ -174,11 +178,16 @@ def main(mode):
         version = project
         if override:
             version = parse(override)
+            expected = project.nightly("20260101")  # 同一发布线的夜间版本。
             if (
                 tag
                 or version.kind != "dev"
                 or not override.endswith("+git." + head[:12])
-                or version.base != project.next_version("feature").base
+                or (version.major, version.minor, version.patch) != (
+                    expected.major,
+                    expected.minor,
+                    expected.patch,
+                )
             ):
                 raise ValueError("夜间构建目标不一致")
         elif tag:

@@ -279,10 +279,25 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $executable = "$env:GITHUB_WORKSPACE\build\Package\portable\easykiconverter.exe"
-          if (-not (Test-Path $executable)) {
-            Write-Error "Portable executable not found: $executable"
-            exit 1
+          $archive = "$env:GITHUB_WORKSPACE\build\Package\portable\${env:PRODUCT}-${env:VERSION}-windows-${{ matrix.config.file_arch }}-portable.zip"
+          $unpacked = Join-Path $env:RUNNER_TEMP 'portable-smoke'
+          Expand-Archive -LiteralPath $archive -DestinationPath $unpacked
+          foreach ($relativePath in @('easykiconverter.exe', 'easyki-log-worker.exe', 'Qt6Core.dll', 'platforms\qwindows.dll')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $unpacked $relativePath) -PathType Leaf)) {
+              throw "Portable ZIP is missing $relativePath"
+            }
+          }
+          $executable = Join-Path $unpacked 'easykiconverter.exe'
+          $expectedMachine = @{ x64 = 0x8664; arm64 = 0xaa64 }['${{ matrix.config.package_arch }}']
+          $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($executable))
+          try {
+            $reader.BaseStream.Position = 0x3c
+            $reader.BaseStream.Position = $reader.ReadUInt32()
+            if ($reader.ReadUInt32() -ne 0x4550 -or $reader.ReadUInt16() -ne $expectedMachine) {
+              throw "Portable executable has the wrong PE architecture"
+            }
+          } finally {
+            $reader.Dispose()
           }
           try {
             $output = & $executable --version 2>&1 | Out-String
@@ -480,6 +495,7 @@ jobs:
         with:
           name: ${{ inputs.artifact_prefix }}EasyKiConverter-${{ env.VERSION }}-windows-${{ matrix.config.file_arch }}-portable
           retention-days: ${{ inputs.artifact_retention_days || 0 }}
+          if-no-files-found: error
           path: |
             ${{ github.workspace }}/build/Package/portable/${{ env.PRODUCT }}-${{ env.VERSION }}-windows-${{ matrix.config.file_arch }}-portable.zip
             ${{ github.workspace }}/build/Package/portable/${{ env.PRODUCT }}-${{ env.VERSION }}-windows-${{ matrix.config.file_arch }}-portable.zip.sha256sum
