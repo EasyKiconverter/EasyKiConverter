@@ -115,6 +115,7 @@ private slots:
     void testQtCredentialRedaction();
     void testUrlQuoteBoundaries();
     void testBasicAuthContext();
+    void testLongRedactionInputs();
     void testBulkErrorLog();
     void testDeferredErrorLog();
     void testDeferredOverflow();
@@ -1734,6 +1735,44 @@ void TestLogging::testUrlQuoteBoundaries() {
 }
 
 /**
+ * @brief 连续斜杠、无查询路径和无效地址不能让业务线程长时间等待。
+ */
+void TestLogging::testLongRedactionInputs() {
+    QElapsedTimer timer;  ///< 单轮脱敏耗时。
+    ErrorLogFormatter::sanitize("warmup");
+    qint64 total = 0;  ///< 累计连续斜杠耗时，避免依赖单次调度精度。
+    // length：逐步增大输入，覆盖容易重复回溯的长度。
+    for (int length : {1000, 5000, 10000, 20000}) {
+        const QString slashes(length, '/');  ///< 不包含查询参数的连续分隔符。
+        timer.start();
+        const auto result = ErrorLogFormatter::sanitize(slashes);  ///< 业务线程同步执行的脱敏结果。
+        const auto nanos = timer.nsecsElapsed();  ///< 本轮处理纳秒数。
+        total += nanos;
+        qInfo() << "连续斜杠长度及脱敏耗时（纳秒）" << length << nanos;
+        QCOMPARE(result, slashes);
+    }
+    QVERIFY(total < 200000000);
+    const QString path = QStringLiteral("/a").repeated(10000);  ///< 长本地路径。
+    timer.restart();
+    QCOMPARE(ErrorLogFormatter::sanitize(path + " other?x=1"), path + " other?x=1");
+    QCOMPARE(ErrorLogFormatter::sanitize(path + "?token=private"), QStringLiteral("[地址已省略]"));
+    QCOMPARE(ErrorLogFormatter::sanitize("https://" + path + "?token=private"), QStringLiteral("[地址已省略]"));
+    QCOMPARE(ErrorLogFormatter::sanitize("https:" + path), "https:" + path);
+    QVERIFY(timer.elapsed() < 250);
+    QCOMPARE(ErrorLogFormatter::sanitize("/api?token=private&redirect=https://host/path"),
+             QStringLiteral("[地址已省略]"));
+    QCOMPARE(ErrorLogFormatter::sanitize("C123 https://host/a /api?token=private HTTP 403"),
+             QStringLiteral("C123 [地址已省略] [地址已省略] HTTP 403"));
+    const QString huge = QStringLiteral("https:/") + path.repeated(50) + "?token=private";  ///< 异常长的无效地址。
+    timer.restart();
+    const auto limited = ErrorLogFormatter::sanitize(huge);  ///< 超长记录必须有明确省略标记。
+    QVERIFY(limited.contains(QStringLiteral("超长")));
+    QVERIFY(!limited.contains("private"));
+    QVERIFY(limited.size() < 1024);
+    QVERIFY(timer.elapsed() < 250);
+}
+
+/**
  * @brief 区分普通 Basic 描述、独立 Base64 凭据和认证头。
  */
 void TestLogging::testBasicAuthContext() {
@@ -1741,9 +1780,27 @@ void TestLogging::testBasicAuthContext() {
     for (const QString& text : QStringList{"Basic validation failed for C123: invalid input",
                                            "Basic configuration error",
                                            "HTTP 401 Basic validation failed for C123",
+                                           "HTTP 407 Basic configuration error",
                                            "basic settings failed",
                                            "Basic test failed for C123"})
         QCOMPARE(ErrorLogFormatter::sanitize(text), text);
+    // candidate：认证失败时，即使不是合法 Base64 或后面还有诊断，也不得泄漏。
+    for (const QString& candidate : QStringList{"invalid-token",
+                                                "abc_def-123",
+                                                "dXNlcjpwYXNz===",
+                                                "YWxpY2U= failed",
+                                                "plain failed",
+                                                "bad+padding=== HTTP 403",
+                                                "\"bad token\" rejected",
+                                                "!invalid&value",
+                                                "validation-secret"}) {
+        QCOMPARE(ErrorLogFormatter::sanitize("HTTP 401 Basic " + candidate), QStringLiteral("HTTP 401 [凭据已省略]"));
+        QCOMPARE(ErrorLogFormatter::sanitize("HTTP 407 basic " + candidate), QStringLiteral("HTTP 407 [凭据已省略]"));
+    }
+    QCOMPARE(ErrorLogFormatter::sanitize("HTTP/1.1 401 Basic bad-token failed"),
+             QStringLiteral("HTTP/1.1 401 [凭据已省略]"));
+    QCOMPARE(ErrorLogFormatter::sanitize("authentication failed: Basic bad-token retry"),
+             QStringLiteral("authentication failed: [凭据已省略]"));
     // auth：覆盖不同长度、填充方式及大小写。
     for (const QString& auth :
          QStringList{"Basic dXNlcjpwYXNz", "basic YTpiYw==", "BASIC YTpiY2Q=", "Basic dTpw HTTP 401"})
@@ -1775,6 +1832,10 @@ void TestLogging::testQtCredentialRedaction() {
                               "password=\"unterminated tail",
                               "密码：\"abc def\"",
                               "Bearer \"abc def\"",
+                              "Basic invalid-token",
+                              "Basic abc_def-123",
+                              "Basic dXNlcjpwYXNz===",
+                              "Basic YWxpY2U= failed",
                               "token=abc;123,tail",
                               "password=abc def"};  ///< 独立经过 Qt 转义的敏感字段。
     // sample：每次只写入一个字段，确保各条规则单独生效。
@@ -1796,6 +1857,7 @@ void TestLogging::testQtCredentialRedaction() {
     QCOMPARE(data.count(QStringLiteral("[HTTP 请求已省略]").toUtf8()), 2);
     QCOMPARE(data.count(QStringLiteral("[地址已省略]").toUtf8()), 2);
     QVERIFY(!data.contains("demo"));
+    QVERIFY(!data.contains("invalid-token") && !data.contains("dXNlcjpwYXNz") && !data.contains("YWxpY2U"));
     QVERIFY(data.contains("Basic validation failed for C123: invalid input"));
     QCOMPARE(data.count("C123 HTTP 401"), samples.size());
     QCOMPARE(data.count(QStringLiteral("[凭据已省略]").toUtf8()), samples.size());

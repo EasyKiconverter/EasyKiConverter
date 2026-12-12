@@ -4,6 +4,8 @@
 #include <QByteArray>
 #include <QRegularExpression>
 
+#include <utility>
+
 namespace EasyKiConverter {
 
 /**
@@ -17,6 +19,10 @@ public:
      * @return 删除常见敏感内容后的单行文本。
      */
     static QString sanitize(const QString& message) {
+        constexpr qsizetype maxLength = 32768;  ///< 限制调用线程逐条扫描的 UTF-16 代码单元数。
+        // 不能在凭据或查询串中间截断再匹配，否则敏感前缀可能逃过识别。
+        if (message.size() > maxLength)
+            return QStringLiteral("[超长日志已省略]");
         QString safe = message;  ///< 待脱敏的单行日志文本。
         // 仅保留第一行，防止续行凭据或正文被当成独立诊断。
         const auto end = safe.indexOf(QLatin1Char('\n'));  ///< 第一处换行位置。
@@ -29,10 +35,6 @@ public:
             QStringLiteral("(?i)\\b(?:(?:set[-_ ]?)?cookie2?|(?:proxy[-_ ]?)?authorization|"
                            "x[-_]api[-_]key|x[-_]auth[-_]token)[\\\\\"']*\\s*[:：=].*|\\bdigest\\s+\\w+\\s*=.*"));
         ///< 多字段认证头和 Cookie 不能按逗号或分号截断。
-        static const QRegularExpression url(
-            QStringLiteral("(?i)([\"'])?(?:\\b(?:https?|ftp)://|/[^\\s\"'<>?]*\\?)[^\\s\"'<>]++"
-                           "(?:(?<![=\\\\])\\1(?=\\s|$)(?!.*\\1)|[\"'].*)?"));
-        ///< 仅在外层引号成对且边界明确时保留后文；参数内部或转义引号之后的内容全部省略。
         // Qt 流式输出可能多次转义引号。普通凭据允许空格和 &，不能套用 URL 参数分隔规则。
         static const QRegularExpression secret(QStringLiteral(
             "(?i)(\\b(?:password|passwd|token|access[ _-]?token|refresh[_-]?token|access[_-]?key|api[ _-]?key|"
@@ -56,7 +58,7 @@ public:
         static const QRegularExpression structured(QStringLiteral("\\{.*$"));  ///< 内嵌结构化正文。
         safe.replace(header, QStringLiteral("[认证信息已省略]"));
         // 先处理完整地址，避免请求行按空格截断引号内的查询值。
-        safe.replace(url, QStringLiteral("[地址已省略]"));
+        redactAddresses(safe);
         safe.replace(requestLine, QStringLiteral("[HTTP 请求已省略]"));
         safe.replace(bareRequest, QStringLiteral("[HTTP 请求已省略]"));
         safe.replace(bearer, QStringLiteral("[凭据已省略]"));
@@ -69,29 +71,91 @@ public:
 
 private:
     /**
+     * @brief 按连续非空白片段扫描地址，每个片段只检查一次相对路径及查询串。
+     * @param text 待隐藏地址的单行日志。
+     */
+    static void redactAddresses(QString& text) {
+        if (!text.contains('/'))
+            return;
+        const bool hasQuery = text.contains('?');  ///< 无查询符时跳过全部相对路径检查。
+        if (!hasQuery && !text.contains("://"))
+            return;
+        static const QRegularExpression token(QStringLiteral("[^\\s\"'<>]+"));  ///< 地址候选片段。
+        static const QRegularExpression scheme(QStringLiteral("(?i)\\b(?:https?|ftp)://"));  ///< 支持的网络协议。
+        const QStringView line(text);  ///< 扫描期间只读原文，避免反复移动剩余内容。
+        const auto lastSingle = line.lastIndexOf('\'');  ///< 单引号的最后位置。
+        const auto lastDouble = line.lastIndexOf('"');  ///< 双引号的最后位置。
+        QString result;  ///< 需要替换时按顺序拼接保留的诊断。
+        qsizetype copied = 0;  ///< 已处理到的原文位置。
+        auto tokens = token.globalMatchView(line);  ///< 跳过已扫描的片段，不从每个斜杠重新匹配。
+        while (tokens.hasNext()) {
+            const auto part = tokens.next();  ///< 当前非空白片段。
+            const auto value = part.capturedView();  ///< 不复制候选地址。
+            const auto slash = value.indexOf('/');  ///< 当前片段中首个路径分隔符。
+            if (slash < 0)
+                continue;
+            const auto absolute = scheme.matchView(value).capturedStart();  ///< 绝对地址起点，未匹配时为负。
+            const bool relative = hasQuery && value.indexOf('?', slash + 1) >= 0;  ///< 查询符属于当前路径。
+            if (absolute < 0 && !relative)
+                continue;
+            qsizetype begin =
+                part.capturedStart() +
+                (relative && (absolute < 0 || slash < absolute) ? slash : absolute);  ///< 需要隐藏的地址起点。
+            qsizetype end = part.capturedEnd();  ///< 地址后第一个分隔符。
+            const auto quote = begin > copied ? line.at(begin - 1) : QChar();  ///< 可能包裹地址的起始引号。
+            const bool wrapped = quote == '\'' || quote == '"';  ///< 是否存在外层引号。
+            if (wrapped)
+                --begin;
+            result += line.sliced(copied, begin - copied);
+            result += QStringLiteral("[地址已省略]");
+            if (end < line.size() && (line.at(end) == '\'' || line.at(end) == '"')) {
+                // 仅成对且边界明确的外层引号可以结束地址，参数内部引号后的文本可能仍是凭据。
+                if (!wrapped || line.at(end) != quote || line.at(end - 1) == '=' || line.at(end - 1) == '\\' ||
+                    end != (quote == '\'' ? lastSingle : lastDouble) ||
+                    (end + 1 < line.size() && !line.at(end + 1).isSpace())) {
+                    copied = line.size();
+                    break;
+                }
+                ++end;
+            }
+            copied = end;
+        }
+        if (copied > 0) {
+            result += line.sliced(copied);
+            text = std::move(result);
+        }
+    }
+
+    /**
      * @brief 单独识别 Basic 认证，保留普通英文验证和配置错误。
      * @param text 已去除认证头和地址的单行日志。
      */
     static void redactBasic(QString& text) {
-        static const QRegularExpression basic(
-            QStringLiteral("(?i)\\bbasic\\s+[\\\\\"']*([a-z0-9+/]+={0,2})(?![a-z0-9+/=])"));
-        ///< 提取独立 Basic 后可能的 Base64 字段。
-        static const QRegularExpression context(
-            QStringLiteral("(?i)\\b(?:HTTP\\s+(?:401|407)|auth(?:entication)?|credentials?)\\b"));
-        ///< 已知认证失败上下文也保护不规范的凭据。
-        auto matches = basic.globalMatch(text);  ///< 顺序检查，避免普通描述遮蔽后续凭据。
+        static const QRegularExpression basic(QStringLiteral("(?i)\\bbasic\\s+(?=(\\S+))"));
+        ///< 保留非法填充和特殊字符，不假设认证失败时仍是合法 Base64。
+        static const QRegularExpression context(QStringLiteral(
+            "(?i)\\b(?:HTTP(?:/\\d(?:\\.\\d)?)?\\s+(?:401|407)|auth(?:entication|orization)?|credentials?)\\b"));
+        ///< 明确的认证上下文。
+        static const QRegularExpression prose(
+            QStringLiteral("(?i)^(?:validation|configuration|settings|test)\\s+(?:failed|error)\\b"));
+        ///< 已知的普通英文诊断，不能单凭 HTTP 状态码误删。
+        if (!text.contains(QStringLiteral("basic"), Qt::CaseInsensitive))
+            return;
+        const auto authStart = context.match(text).capturedStart();  ///< 首个认证上下文的位置。
+        auto matches = basic.globalMatch(text);  ///< 普通描述之后仍可能出现真实凭据。
         while (matches.hasNext()) {
             const auto match = matches.next();  ///< 当前候选认证值。
-            const auto value = match.captured(1).toLatin1();  ///< 仅检查候选字段，不解码整条日志。
-            const auto decoded = QByteArray::fromBase64(value, QByteArray::AbortOnBase64DecodingErrors);
-            ///< Basic 的用户和密码之间必须有冒号。
-            // 认证失败的最后一个独立字段可能是无效凭据，不能将整句普通说明当成认证值。
-            const bool trailingValue =
-                match.capturedEnd() == text.size() || (match.capturedEnd() + 1 == text.size() && text.endsWith('"'));
-            ///< 候选字段是否位于行尾或 Qt 结束引号之前。
-            if (!decoded.contains(':') &&
-                !(trailingValue && context.match(text.left(match.capturedStart())).hasMatch()))
-                continue;
+            const bool inAuth = authStart >= 0 && authStart < match.capturedStart();  ///< 认证失败后优先保护非规范值。
+            if (inAuth) {
+                if (prose.matchView(QStringView(text).sliced(match.capturedStart(1))).hasMatch())
+                    continue;
+            } else {
+                static const QRegularExpression encoded(QStringLiteral("^[\\\\\"']*([A-Za-z0-9+/]+={0,2})"));
+                ///< 无认证上下文时仅检查独立 Base64 凭据。
+                const auto value = encoded.matchView(match.capturedView(1)).captured(1).toLatin1();  ///< 编码候选值。
+                if (!QByteArray::fromBase64(value, QByteArray::AbortOnBase64DecodingErrors).contains(':'))
+                    continue;
+            }
             text.truncate(match.capturedStart());
             text.append(QStringLiteral("[凭据已省略]"));
             return;

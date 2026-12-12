@@ -102,6 +102,8 @@ Open `error.log` in a text editor; older entries may be in `error_*.log` in the 
 
 The default writer starts in the background on the first ERROR or FATAL. A run without errors may leave no log file. Explicitly selecting the same file opens it at startup. The log omits cookies, authentication headers, network URLs with query parameters, and labeled request or response bodies. A footprint failure propagated to its embedded model is logged once. Independent model failures are recorded separately.
 
+If a formatted entry exceeds 32,768 UTF-16 code units, the error file records only an omission marker. This bounds processing time and avoids exposing partially truncated credentials.
+
 Error logs are written asynchronously and normally flushed at exit. Forced termination or a crash can lose records that have not yet been written. If the log directory is unavailable, the application reports a diagnostic and continues its original operation. Read-only capability queries and `--dry-run` do not create logs.
 
 ### Why did conversion fail?
