@@ -178,6 +178,19 @@ QString CliMachine::resolvePath(const QString& path) {
 }
 
 /**
+ * @brief 只计算本次 CLI 使用的配置文件路径，不读取或创建文件。
+ * @param parser 已解析的命令行参数。
+ * @return 显式、便携或默认配置文件路径。
+ */
+static QString selectedConfigPath(const CommandLineParser& parser) {
+    if (!parser.configFile().isEmpty())
+        return parser.configFile();
+    if (parser.isPortableMode())
+        return QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("easykiconverter_config.json"));
+    return ConfigService::defaultConfigPath();
+}
+
+/**
  * @brief 生成可机器读取的已接入目标格式列表。
  * @param version 程序版本。
  * @return 版本化能力对象。
@@ -359,13 +372,7 @@ QString CliMachine::logPathError(const CommandLineParser& parser, const QString&
     if (!parser.jsonReportPath().isEmpty() && log.compare(resolvedPath(parser.jsonReportPath()), pathCase) == 0)
         return QStringLiteral("日志文件不能覆盖 JSON 报告: %1").arg(logPath);
     const QString defaultConfig = ConfigService::defaultConfigPath();  ///< 配置服务使用的默认配置文件。
-    const QString configPath =
-        !parser.configFile().isEmpty()
-            ? parser.configFile()
-            : (parser.isPortableMode() ? QDir(QCoreApplication::applicationDirPath())
-                                             .filePath(QStringLiteral("easykiconverter_config.json"))
-                                       : defaultConfig);
-    ///< 本次任务选择的配置文件。
+    const QString configPath = selectedConfigPath(parser);  ///< 本次任务选择的配置文件。
     if (log.compare(resolvedPath(configPath), pathCase) == 0 || log.compare(resolvedPath(defaultConfig), pathCase) == 0)
         return QStringLiteral("日志文件不能覆盖配置文件: %1").arg(logPath);
 
@@ -422,6 +429,12 @@ QString CliMachine::logPathError(const CommandLineParser& parser, const QString&
  * @return 预检计划；失败时返回版本化错误对象。
  */
 QJsonObject CliMachine::preflight(const CommandLineParser& parser, const QString& version, QString& error) {
+    const QString configPath = selectedConfigPath(parser);  ///< 本次启动将读取的配置路径。
+    const QFileInfo configInfo(configPath);  ///< 读取前检查配置目标的文件类型。
+    if (configInfo.exists() && !configInfo.isFile()) {
+        error = QStringLiteral("配置路径不是普通文件: %1").arg(configPath);
+        return CliMachine::error(version, QStringLiteral("preflight_failed"), error);
+    }
     error = logPathError(parser, parser.logFile());
     if (!error.isEmpty())
         return CliMachine::error(version, QStringLiteral("preflight_failed"), error);

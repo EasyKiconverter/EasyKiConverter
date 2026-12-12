@@ -83,6 +83,70 @@ private:
 private slots:
 
     /**
+     * @brief 非普通配置文件不得阻塞预检或实际导出。
+     */
+    void specialConfigFilesAreRejectedWithoutBlocking() {
+#ifdef Q_OS_LINUX
+        QTemporaryDir temp(canonicalTempTemplate());  ///< 隔离命名管道、日志和输出路径。
+        QVERIFY(temp.isValid());
+        const QString pipePath = temp.filePath(QStringLiteral("config.fifo"));  ///< 没有写入端的命名管道。
+        const QByteArray nativePath = QFile::encodeName(pipePath);  ///< 创建管道所需的本地路径。
+        QCOMPARE(::mkfifo(nativePath.constData(), 0600), 0);
+        const QString alias = temp.filePath(QStringLiteral("config-link"));  ///< 指向管道的符号链接。
+        QVERIFY(QFile::link(pipePath, alias));
+        QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();  ///< 隔离应用数据的环境。
+        environment.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+        environment.insert(QStringLiteral("XDG_DATA_HOME"), temp.filePath(QStringLiteral("data")));
+        environment.insert(QStringLiteral("XDG_CONFIG_HOME"), temp.filePath(QStringLiteral("config")));
+        // configPath：分别检查管道、指向管道的链接以及目录。
+        for (const QString& configPath : {pipePath, alias, temp.path()}) {
+            // dryRun：预检和实际执行都必须有界返回。
+            for (bool dryRun : {true, false}) {
+                // explicitCache：显式缓存不应绕过配置文件类型检查。
+                for (bool explicitCache : {false, true}) {
+                    const QString logPath = temp.filePath(QStringLiteral("explicit.log"));  ///< 独立日志路径。
+                    QStringList args{QStringLiteral("convert"),
+                                     QStringLiteral("component"),
+                                     QStringLiteral("-c"),
+                                     QStringLiteral("C2994781"),
+                                     QStringLiteral("-o"),
+                                     temp.filePath(QStringLiteral("out")),
+                                     QStringLiteral("--config"),
+                                     configPath,
+                                     QStringLiteral("--log-file"),
+                                     logPath,
+                                     QStringLiteral("--offline"),
+                                     QStringLiteral("--json")};  ///< 当前 CLI 请求。
+                    if (dryRun)
+                        args << QStringLiteral("--dry-run");
+                    if (explicitCache)
+                        args << QStringLiteral("--cache-dir") << temp.filePath(QStringLiteral("cache"));
+                    QProcess process;  ///< 验证未连接写入端时的真实 CLI 进程。
+                    process.setProcessEnvironment(environment);
+                    process.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE), args);
+                    const bool finished = process.waitForFinished(3000);  ///< 程序是否在限定时间内结束。
+                    if (!finished) {
+                        process.kill();
+                        process.waitForFinished();
+                    }
+                    QVERIFY2(finished, "配置管道导致 CLI 阻塞");
+                    QCOMPARE(process.exitCode(), 2);
+                    const QJsonObject result = QJsonDocument::fromJson(process.readAllStandardOutput()).object();
+                    ///< 包含明确失败原因的 JSON 结果。
+                    QCOMPARE(result.value(QStringLiteral("reason_code")).toString(),
+                             QStringLiteral("preflight_failed"));
+                    QVERIFY(result.value(QStringLiteral("message")).toString().contains(configPath));
+                    QVERIFY(!QFileInfo::exists(logPath));
+                    QVERIFY(!QFileInfo::exists(temp.filePath(QStringLiteral("out"))));
+                }
+            }
+        }
+#else
+        QSKIP("命名管道回归测试仅支持 Linux");
+#endif
+    }
+
+    /**
      * @brief 默认、便携及配置指定的路径不得被显式日志改写，预检保持只读。
      */
     void effectiveConfigAndCacheLogConflictsAreRejected() {
@@ -783,9 +847,18 @@ private slots:
                 process.setProcessEnvironment(environment);
                 process.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE), arguments);
                 QVERIFY(process.waitForFinished(30000));
-                QCOMPARE(process.exitCode(), 0);
+                const QByteArray standardOutput = process.readAllStandardOutput();  ///< 导出进程的机器可读结果。
+                const QByteArray standardError = process.readAllStandardError();  ///< 导出进程的诊断输出。
+                const QString diagnostic =
+                    QStringLiteral("exit=%1 level=%2 sync=%3 stdout=%4 stderr=%5")
+                        .arg(process.exitCode())
+                        .arg(level)
+                        .arg(sync)
+                        .arg(QString::fromUtf8(standardOutput), QString::fromUtf8(standardError));
+                ///< 首轮失败时保留日志选项和实际错误原因。
+                QVERIFY2(process.exitCode() == 0, qPrintable(diagnostic));
                 QJsonParseError parseError;  ///< 标准输出的 JSON 解析状态。
-                QVERIFY(QJsonDocument::fromJson(process.readAllStandardOutput(), &parseError).isObject());
+                QVERIFY(QJsonDocument::fromJson(standardOutput, &parseError).isObject());
                 QCOMPARE(parseError.error, QJsonParseError::NoError);
                 QFile file(logPath);  ///< 待核验的日志文件。
                 QVERIFY(file.open(QIODevice::ReadOnly));

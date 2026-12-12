@@ -221,6 +221,8 @@ Actual exports also append ERROR and FATAL to `logs/error.log` in the local appl
 
 To protect inputs and existing outputs, preflight rejects an explicit log path that resolves to the input, effective configuration file, or JSON report, overlaps the output, effective cache or default cache directory, or is an existing file with multiple hard links. It reads the configuration without writing it and resolves symbolic links before comparison. If the default error log overlaps a path used by the current task, it is disabled with a diagnostic instead of changing that file.
 
+An existing configuration path must point to a regular file. Preflight rejects directories, named pipes and other special files to avoid blocking while reading them.
+
 Use `--component` for a single component and `--input` for BOM or list mode. Mixing these input options is rejected so an input cannot be silently ignored.
 
 Batch lists can be read as UTF-8 from standard input with `-i -`, one ID per non-empty line. `input_diagnostics` reports received, accepted, invalid, and duplicate counts, including line numbers for invalid list entries. `--strict-input` rejects invalid IDs before export. BOM counts use candidate cells; invalid values are recognized only when the first row identifies an LCSC or “立创编号” column. `counts_complete: false` means not all invalid entries can be identified.
