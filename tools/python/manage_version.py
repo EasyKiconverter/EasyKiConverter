@@ -21,6 +21,7 @@ if __package__:
     from .release_policy import release_range
     from .versioning import ROOT, current, parse
 else:
+    sys.dont_write_bytecode = True  # 查询命令不在源码目录中创建字节码。
     from release_policy import release_range
     from versioning import ROOT, current, parse
 
@@ -37,6 +38,14 @@ def replace(text, pattern, replacement):
     if count != 1:
         raise ValueError(f"模板字段应唯一匹配 {pattern}，实际 {count}")
     return result
+
+
+def version_text(path):
+    """按 UTF-8 原样读取版本文件，保留每一处原始换行。"""
+    text = path.read_bytes().decode("utf-8")
+    if text.startswith("\ufeff"):
+        raise ValueError(f"版本文件不能包含 BOM {path}")
+    return text
 
 
 def plan(root, target, notes=False):
@@ -63,15 +72,13 @@ def plan(root, target, notes=False):
     values = target.mapping()
     if not target.tag and target.kind != "dev":
         raise ValueError("不能用历史别名或构建元数据定义发布版本")
-    files = {"VERSION": display + "\n"}
+    files = {"VERSION": re.sub(r"^[^\r\n]+", display, version_text(root / "VERSION"))}
     for name, pattern in [
         ("vcpkg.json", r'("version-string"\s*:\s*")[^"]+'),
-        ("mkdocs.yml", r"^(  version: ).+$"),
-        ("Doxyfile", r"^(PROJECT_NUMBER\s*=\s*).+$"),
+        ("mkdocs.yml", r"^(  version: )[^\r\n]+"),
+        ("Doxyfile", r"^(PROJECT_NUMBER[ \t]*=[ \t]*)[^\r\n]+"),
     ]:
-        files[name] = replace(
-            (root / name).read_text(encoding="utf-8"), pattern, display
-        )
+        files[name] = replace(version_text(root / name), pattern, display)
     json.loads(files["vcpkg.json"])
     # 预发布不修改商店模板或稳定版历史。
     if not values["linux"]:
@@ -87,12 +94,12 @@ def plan(root, target, notes=False):
         if not values["windows"]:
             raise ValueError("MSIX 主版本必须大于零")
         files[APPX] = replace(
-            (root / APPX).read_text(encoding="utf-8"),
+            version_text(root / APPX),
             r'(\sVersion=")[^"]+',
             values["windows"],
         )
         ElementTree.fromstring(files[APPX])
-        xml = (root / META).read_text(encoding="utf-8")
+        xml = version_text(root / META)
         releases = ElementTree.fromstring(xml).findall("releases/release")
         versions = [entry.get("version") for entry in releases]
         if not versions or not versions[0]:
@@ -119,7 +126,11 @@ def plan(root, target, notes=False):
                     line.split(" ", 1) for line in history.splitlines() if " " in line
                 ]
             entry = generate_release_description(previous, display, commits)
-            xml = replace(xml, r"(^  <releases>)", "\n" + entry)
+            # 新增行沿用发布列表自身的换行，历史内容逐字保留。
+            newline = "\r\n" if "<releases>\r\n" in xml else "\n"
+            xml = replace(
+                xml, r"(^  <releases>)", newline + entry.replace("\n", newline)
+            )
         elif versions[0] != display or versions.count(display) != 1:
             raise ValueError("不能重写历史 AppStream 记录")
         ElementTree.fromstring(xml)
@@ -184,10 +195,9 @@ def distribution(root, version, archive, sha, pkgrel):
             raise ValueError("源码归档缺少匹配的 Git 提交")
         for file in ("VERSION", META):
             member = source.getmember(f"EasyKiConverter-{display}/{file}")
-            if (
-                not member.isfile()
-                or source.extractfile(member).read() != (root / file).read_bytes()
-            ):
+            if not member.isfile() or source.extractfile(member).read().replace(
+                b"\r\n", b"\n"
+            ) != (root / file).read_bytes().replace(b"\r\n", b"\n"):
                 raise ValueError(f"归档内容不一致 {file}")
     digest = hashlib.sha256()
     with archive.open("rb") as stream:
@@ -222,7 +232,7 @@ def distribution(root, version, archive, sha, pkgrel):
             encoding="utf-8"
         ),
         "flathub-source.json": json.dumps(manifest, indent=2) + "\n",
-        Path(META).name: (root / META).read_text(encoding="utf-8"),
+        Path(META).name: version_text(root / META),
     }
 
 

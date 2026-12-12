@@ -155,7 +155,77 @@ class VersionTools(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse("3.2-rc1").next_version("patch")
 
+    def test_original_line_endings(self):
+        paths = [
+            self.root / name
+            for name in (
+                "VERSION",
+                "vcpkg.json",
+                "mkdocs.yml",
+                "Doxyfile",
+                manager.APPX,
+                manager.META,
+            )
+        ]
+        for style in ("lf", "crlf", "mixed"):
+            with self.subTest(style=style):
+                for index, path in enumerate(paths):
+                    newline = (
+                        b"\r\n"
+                        if style == "crlf" or (style == "mixed" and index % 2)
+                        else b"\n"
+                    )
+                    path.write_bytes(
+                        (manager.ROOT / path.relative_to(self.root))
+                        .read_bytes()
+                        .replace(b"\r\n", b"\n")
+                        .replace(b"\n", newline)
+                    )
+                    path.chmod(0o640)
+
+                def snapshot():
+                    return {
+                        p: (p.read_bytes(), p.stat().st_mode, p.stat().st_mtime_ns)
+                        for p in self.root.rglob("*")
+                        if p.is_file()
+                    }
+
+                original = snapshot()
+                self.assertEqual(self.invoke("--check")["changes"], [])
+                self.invoke("9.9", "--dry-run")
+                self.assertEqual(original, snapshot())
+                self.invoke("9.9")
+                for path in paths:
+                    data = path.read_bytes()
+                    self.assertNotEqual(data, original[path][0])
+                    self.assertFalse(data.startswith(b"\xef\xbb\xbf"))
+                    self.assertEqual(path.stat().st_mode, original[path][1])
+                    self.assertEqual(b"\r\n" in data, b"\r\n" in original[path][0])
+                    if b"\r\n" in data:
+                        self.assertNotIn(b"\n", data.replace(b"\r\n", b""))
+                updated = snapshot()
+                self.assertEqual(self.invoke("9.9")["changes"], [])
+                self.assertEqual(snapshot(), updated)
+                paths[1].write_bytes(paths[1].read_bytes().replace(b'"9.9"', b'"9.8"'))
+                with self.assertRaises(subprocess.CalledProcessError):
+                    self.invoke("--check")
+
+    def test_mixed_lines_preserve_unrelated_bytes(self):
+        path = self.root / "mkdocs.yml"
+        data = path.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n", 3)
+        path.write_bytes(data)
+        target = manager.plan(self.root, parse("9.9"))
+        self.assertEqual(
+            target[path],
+            data.replace(
+                b"  version: " + manager.current(self.root).display.encode(),
+                b"  version: 9.9",
+            ),
+        )
+
     def test_rollback(self):
+        (self.root / "VERSION").write_bytes(b"3.1.15\r\n")
+        entries = set(self.root.rglob("*"))
         changes = manager.plan(self.root, parse("9.8-dev.20261212"))
         original = {path: path.read_bytes() for path in changes}
         replace_file = os.replace
@@ -171,6 +241,7 @@ class VersionTools(unittest.TestCase):
         ):
             manager.apply(changes)
         self.assertEqual(original, {path: path.read_bytes() for path in changes})
+        self.assertEqual(entries, set(self.root.rglob("*")))
 
     def test_distribution(self):
         # 构造离线归档，不创建标签或访问外部仓库。
