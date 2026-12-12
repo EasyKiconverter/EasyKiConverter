@@ -1921,6 +1921,12 @@ void TestLogging::testBasicAuthContext() {
  */
 void TestLogging::testOverlappingRedaction_data() {
     QTest::addColumn<QString>("message");
+    QTest::newRow("request-followed-by-secret")
+        << QStringLiteral("Failed GET /private/C123/token=demo HTTP/1.1 HTTP 403 token= two words");
+    QTest::newRow("bare-request-secret") << QStringLiteral("request: GET /private/C123/password=abc def");
+    QTest::newRow("request-token") << QStringLiteral("Failed GET /private/C123/token=demo HTTP/1.1");
+    QTest::newRow("request-session") << QStringLiteral("Failed GET /private/C123/session=demo HTTP/1.1");
+    QTest::newRow("request-object") << QStringLiteral("failed GET /private/C123/{id} HTTP/1.1");
     QTest::newRow("password-spaces") << QStringLiteral("Basic password= two words");
     QTest::newRow("token-space") << QStringLiteral("Basic token= demo123");
     QTest::newRow("password-colon") << QStringLiteral("Basic password: demo123");
@@ -1964,8 +1970,20 @@ void TestLogging::testOverlappingRedaction() {
     QVERIFY(data.contains("[ERROR]"));
     const auto direct = ErrorLogFormatter::sanitize(input);  ///< 直接调用的脱敏结果。
     QVERIFY(direct.startsWith("C123 HTTP 401 "));
+    if (message.contains("GET /private/")) {
+        QCOMPARE(data.count(QStringLiteral("[HTTP 请求已省略]")), 2);
+        const QString expected =
+            (message.startsWith("request:") ? QString() : message.section(' ', 0, 0) + " ") +
+            QStringLiteral("[HTTP 请求已省略]") +
+            (message.contains("HTTP 403") ? QStringLiteral(" HTTP 403 token=[凭据已省略]") : QString());
+        ///< 只保留请求外的诊断和独立字段名。
+        QCOMPARE(ErrorLogFormatter::sanitize(message), expected);
+        QCOMPARE(direct, QStringLiteral("C123 HTTP 401 ") + expected);
+        QCOMPARE(data.count(expected), 2);
+    }
     // fragment：敏感值首部、尾部以及第二个凭据均不可残留。
-    for (const auto& fragment : {"two", "words", "demo123", "abc", " def", "dTpw", "host/path"}) {
+    for (const auto& fragment :
+         {"two", "words", "demo123", "abc", " def", "dTpw", "host/path", "/private/", "{id}", "demo"}) {
         QVERIFY2(!data.contains(fragment), fragment);
         QVERIFY2(!direct.contains(fragment), fragment);
     }

@@ -2,8 +2,10 @@
 #define ERRORLOGFORMATTER_H
 
 #include <QByteArray>
+#include <QList>
 #include <QRegularExpression>
 
+#include <algorithm>
 #include <utility>
 
 namespace EasyKiConverter {
@@ -43,41 +45,57 @@ public:
             safe.truncate(carriage);
         static const QRegularExpression header(
             QStringLiteral("(?i)\\b(?:(?:set[-_ ]?)?cookie2?|(?:proxy[-_ ]?)?authorization|"
-                           "x[-_]api[-_]key|x[-_]auth[-_]token)[\\\\\"']*\\s*[:：=].*|\\bdigest\\s+\\w+\\s*=.*"));
+                           "x[-_]api[-_]key|x[-_]auth[-_]token)[\\\\\"']*\\s*[:：=]|\\bdigest\\s+\\w+\\s*="));
         ///< 多字段认证头和 Cookie 不能按逗号或分号截断。
         // Qt 流式输出可能多次转义引号。普通凭据允许空格和 &，不能套用 URL 参数分隔规则。
         static const QRegularExpression secret(QStringLiteral(
             "(?i)(\\b(?:password|passwd|token|access[ _-]?token|refresh[_-]?token|access[_-]?key|api[ _-]?key|"
             "client[_-]?secret|secret|credential|session(?:id)?)|密码|令牌|密钥|凭证)"
-            "[\\\\\"']*\\s*[:：=].*"));
+            "[\\\\\"']*\\s*[:：=]"));
         ///< 仅识别字段名和赋值符，无法确定凭据结束位置时省略剩余文本。
-        static const QRegularExpression bearer(QStringLiteral("(?i)\\bbearer\\s+.*"));
+        static const QRegularExpression bearer(QStringLiteral("(?i)\\bbearer\\s+"));
         ///< 独立授权值也可能包含转义引号和空白。
         static const QRegularExpression body(QStringLiteral(
-            "(?i)\\b(?:(?:request|response)[ _-]*(?:body|payload|data|content)|body|payload)[\\\\\"']*\\s*[:：=].*$|"
-            "(?:请求|响应)(?:正文|内容|数据|体)\\s*[:：=].*$"));
+            "(?i)\\b(?:(?:request|response)[ _-]*(?:body|payload|data|content)|body|payload)[\\\\\"']*\\s*[:：=]|"
+            "(?:请求|响应)(?:正文|内容|数据|体)\\s*[:：=]"));
         ///< 带标签的完整请求或响应内容。
         static const QRegularExpression requestLine(
             QStringLiteral("(?i)\\b(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE)\\s+"
-                           "(?:\\S+\\s+HTTP/\\d(?:\\.\\d)?|\\[地址已省略\\])"));
+                           "(?:\\S+\\s+HTTP/\\d(?:\\.\\d)?|(?:https?|ftp)://\\S+|/[^\\s?]*\\?\\S*)"));
         ///< 嵌入诊断中的请求需要有协议版本、绝对 URL 或查询串，单独的本地路径不足以判定。
         static const QRegularExpression bareRequest(
             QStringLiteral("(?:^|(?<=\\] )|(?i:\\b(?:http request|request)\\s*:\\s*)|[\"'])"
                            "(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE)\\s+/\\S*"));
         ///< 无协议和查询串时，识别行首、日志前缀、请求标签或 Qt 引号后的大写方法。
-        static const QRegularExpression structured(QStringLiteral("\\{.*$"));  ///< 内嵌结构化正文。
-        // 先处理完整地址，避免请求行按空格截断引号内的查询值。
-        redactAddresses(safe);
-        // 这些规则都覆盖到行尾，合并后只需替换起点最早的区间。
-        // 在同一份文本上定位，避免 Basic 等局部替换先吃掉字段名、赋值符或正文标签。
-        qsizetype start = safe.size();  ///< 首个需要保守隐藏到行尾的位置。
-        QString replacement;  ///< 最早命中的敏感内容对应的提示。
-        // pattern 为原文匹配规则，marker 为该类型的省略提示。
+        static const QRegularExpression structured(QStringLiteral("\\{"));  ///< 内嵌结构化正文。
+        QList<Range> ranges;  ///< 所有区间均采用原文的 UTF-16 偏移，替换前不改写匹配依据。
+        // pattern：请求行或带明确上下文的无版本请求。
+        const auto collectRequests = [&](const QRegularExpression& pattern) {
+            auto requests = pattern.globalMatch(safe);  ///< 同一条诊断可能包含多个请求。
+            while (requests.hasNext()) {
+                const auto request = requests.next();  ///< 完整请求及其目标。
+                ranges.append({request.capturedStart(), request.capturedEnd(), QStringLiteral("[HTTP 请求已省略]")});
+            }
+        };
+        collectRequests(requestLine);
+        collectAddresses(safe, ranges);
+        mergeRanges(ranges);
+        const auto networkCount = ranges.size();  ///< 已确定边界的请求和地址区间数量。
+        // pattern 为字段起始规则，marker 为该类型的省略提示。
         const auto protectTail = [&](const QRegularExpression& pattern, const QString& marker) {
-            const auto match = pattern.match(safe);  ///< 当前规则的首个敏感区间。
-            if (match.hasMatch() && match.capturedStart() < start) {
-                start = match.capturedStart();
-                replacement = pattern.captureCount() ? match.captured(1) + marker : marker;
+            qsizetype index = 0;  ///< 按原文顺序检查字段是否已被请求或地址覆盖。
+            auto matches = pattern.globalMatch(safe);  ///< 仅匹配起始标记，避免跳过地址外的独立凭据。
+            while (matches.hasNext()) {
+                const auto match = matches.next();  ///< 当前字段或正文的起始标记。
+                while (index < networkCount && ranges.at(index).end <= match.capturedStart())
+                    ++index;
+                // 地址内部的字段随请求一起隐藏，不能吞掉请求结束后的诊断。
+                if (index < networkCount && ranges.at(index).start <= match.capturedStart() &&
+                    match.capturedEnd() < ranges.at(index).end)
+                    continue;
+                ranges.append(
+                    {match.capturedStart(), safe.size(), pattern.captureCount() ? match.captured(1) + marker : marker});
+                break;
             }
         };
         protectTail(header, QStringLiteral("[认证信息已省略]"));
@@ -85,22 +103,63 @@ public:
         protectTail(body, QStringLiteral("[请求或响应内容已省略]"));
         protectTail(structured, QStringLiteral("[结构化内容已省略]"));
         protectTail(bearer, QStringLiteral("[凭据已省略]"));
-        if (start < safe.size()) {
-            safe.truncate(start);
-            safe.append(replacement);
+        // 无版本的裸路径没有可靠的凭据结束边界，不能据此缩短字段的保护范围。
+        collectRequests(bareRequest);
+        collectBasic(safe, ranges);
+        if (ranges.isEmpty())
+            return safe;
+        mergeRanges(ranges);
+        QString result;  ///< 合并区间后一次拼接所有可保留的原文。
+        qsizetype copied = 0;  ///< 下一段可保留文本的起点。
+        // range：已合并且互不重叠的敏感区间。
+        for (const auto& range : std::as_const(ranges)) {
+            result += QStringView(safe).sliced(copied, range.start - copied);
+            result += range.marker;
+            copied = range.end;
         }
-        safe.replace(requestLine, QStringLiteral("[HTTP 请求已省略]"));
-        safe.replace(bareRequest, QStringLiteral("[HTTP 请求已省略]"));
-        redactBasic(safe);
-        return safe;
+        result += QStringView(safe).sliced(copied);
+        return result;
     }
 
 private:
+    /** @brief 原文中左闭右开的敏感区间。 */
+    struct Range {
+        qsizetype start;  ///< 首个敏感字符的位置。
+        qsizetype end;  ///< 首个不属于该区间的位置。
+        QString marker;  ///< 区间对应的省略提示。
+    };
+
+    /**
+     * @brief 合并交叠区间，保留最早匹配的提示，同起点优先使用先收集的请求提示。
+     * @param ranges 需要原地排序和合并的敏感区间。
+     */
+    static void mergeRanges(QList<Range>& ranges) {
+        if (ranges.size() < 2)
+            return;
+        // left 和 right：按原文起点比较的两个区间。
+        std::stable_sort(ranges.begin(), ranges.end(), [](const Range& left, const Range& right) {
+            return left.start < right.start;
+        });
+        qsizetype last = 0;  ///< 已合并的最后一个区间下标。
+        // i：当前尚未合并的区间下标。
+        for (qsizetype i = 1; i < ranges.size(); ++i) {
+            if (ranges.at(i).start < ranges.at(last).end)
+                ranges[last].end = std::max(ranges.at(last).end, ranges.at(i).end);
+            else {
+                ++last;
+                if (last != i)
+                    ranges[last] = std::move(ranges[i]);
+            }
+        }
+        ranges.resize(last + 1);
+    }
+
     /**
      * @brief 按连续非空白片段扫描地址，每个片段只检查一次相对路径及查询串。
      * @param text 待隐藏地址的单行日志。
+     * @param ranges 追加地址区间的列表。
      */
-    static void redactAddresses(QString& text) {
+    static void collectAddresses(const QString& text, QList<Range>& ranges) {
         if (!text.contains('/'))
             return;
         const bool hasQuery = text.contains('?');  ///< 无查询符时跳过全部相对路径检查。
@@ -111,7 +170,6 @@ private:
         const QStringView line(text);  ///< 扫描期间只读原文，避免反复移动剩余内容。
         const auto lastSingle = line.lastIndexOf('\'');  ///< 单引号的最后位置。
         const auto lastDouble = line.lastIndexOf('"');  ///< 双引号的最后位置。
-        QString result;  ///< 需要替换时按顺序拼接保留的诊断。
         qsizetype copied = 0;  ///< 已处理到的原文位置。
         auto tokens = token.globalMatchView(line);  ///< 跳过已扫描的片段，不从每个斜杠重新匹配。
         while (tokens.hasNext()) {
@@ -132,31 +190,27 @@ private:
             const bool wrapped = quote == '\'' || quote == '"';  ///< 是否存在外层引号。
             if (wrapped)
                 --begin;
-            result += line.sliced(copied, begin - copied);
-            result += QStringLiteral("[地址已省略]");
             if (end < line.size() && (line.at(end) == '\'' || line.at(end) == '"')) {
                 // 仅成对且边界明确的外层引号可以结束地址，参数内部引号后的文本可能仍是凭据。
                 if (!wrapped || line.at(end) != quote || line.at(end - 1) == '=' || line.at(end - 1) == '\\' ||
                     end != (quote == '\'' ? lastSingle : lastDouble) ||
                     (end + 1 < line.size() && !line.at(end + 1).isSpace())) {
-                    copied = line.size();
+                    ranges.append({begin, line.size(), QStringLiteral("[地址已省略]")});
                     break;
                 }
                 ++end;
             }
+            ranges.append({begin, end, QStringLiteral("[地址已省略]")});
             copied = end;
-        }
-        if (copied > 0) {
-            result += line.sliced(copied);
-            text = std::move(result);
         }
     }
 
     /**
      * @brief 单独识别 Basic 认证，保留普通英文验证和配置错误。
-     * @param text 已去除认证头和地址的单行日志。
+     * @param text 待检查的单行原文。
+     * @param ranges 追加认证区间的列表。
      */
-    static void redactBasic(QString& text) {
+    static void collectBasic(const QString& text, QList<Range>& ranges) {
         if (!text.contains(QStringLiteral("basic"), Qt::CaseInsensitive))
             return;
         static const QRegularExpression basic(QStringLiteral("(?i)\\bbasic\\s+(?=(\\S+))"));
@@ -179,13 +233,9 @@ private:
         ///< 认证状态后仅剩候选值或单独的失败标记。
         constexpr qsizetype window = 64;  ///< 限制每次查看的相邻诊断长度。
         const QStringView line(text);  ///< 匹配过程始终使用原文位置。
-        QString result;  ///< 按顺序保留各段非敏感诊断。
-        qsizetype copied = 0;  ///< 已处理到的原文位置。
         auto matches = basic.globalMatchView(line);  ///< 同一条日志中可能包含多个候选字段。
         while (matches.hasNext()) {
             const auto match = matches.next();  ///< 当前认证方式和候选值。
-            if (match.capturedStart() < copied)
-                continue;
             const auto token = match.capturedView(1);  ///< 可能带有无效填充或特殊字符的凭据。
             const auto left = line.left(match.capturedStart()).right(window);  ///< 只检查邻近的前文。
             const auto right = line.sliced(match.capturedEnd(1));  ///< 候选值之后的诊断。
@@ -204,22 +254,16 @@ private:
                 if (!malformed && !QByteArray::fromBase64(value, QByteArray::AbortOnBase64DecodingErrors).contains(':'))
                     continue;
             }
-            result += line.sliced(copied, match.capturedStart() - copied);
-            result += QStringLiteral("[凭据已省略]");
-            copied = match.capturedEnd(1);
+            auto end = match.capturedEnd(1);  ///< 边界明确时仅隐藏候选凭据。
             // 引号或转义可能跨越空格，边界不明时不能保留剩余片段。
             if (token.contains('\\') || token.startsWith('"') || token.startsWith('\'') ||
                 token.left(token.size() - 1).contains('"') || token.left(token.size() - 1).contains('\'')) {
-                copied = line.size();
-                break;
+                end = line.size();
+            } else if (token.endsWith('"') || token.endsWith('\'')) {
+                // Qt 自动包裹整条消息时，保留闭合引号。
+                --end;
             }
-            // Qt 自动包裹整条消息时，保留闭合引号。
-            if (token.endsWith('"') || token.endsWith('\''))
-                --copied;
-        }
-        if (copied > 0) {
-            result += line.sliced(copied);
-            text = std::move(result);
+            ranges.append({match.capturedStart(), end, QStringLiteral("[凭据已省略]")});
         }
     }
 };
