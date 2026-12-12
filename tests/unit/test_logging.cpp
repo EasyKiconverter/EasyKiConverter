@@ -114,6 +114,8 @@ private slots:
     void testIndependentErrorLevel();
     void testErrorLogRedaction();
     void testQtCredentialRedaction();
+    void testOverlappingRedaction_data();
+    void testOverlappingRedaction();
     void testUrlQuoteBoundaries();
     void testBasicAuthContext();
     void testExportRequestRedaction();
@@ -1912,6 +1914,61 @@ void TestLogging::testBasicAuthContext() {
          QStringList{"Basic dXNlcjpwYXNz", "basic YTpiYw==", "BASIC YTpiY2Q=", "Basic dTpw HTTP 401"})
         QVERIFY(ErrorLogFormatter::sanitize(auth).startsWith(QStringLiteral("[凭据已省略]")));
     QVERIFY(!ErrorLogFormatter::sanitize("Authorization: Basic invalid-token").contains("invalid-token"));
+}
+
+/**
+ * @brief 覆盖 Basic 紧邻敏感字段、混合请求内容和多重认证规则的场景。
+ */
+void TestLogging::testOverlappingRedaction_data() {
+    QTest::addColumn<QString>("message");
+    QTest::newRow("password-spaces") << QStringLiteral("Basic password= two words");
+    QTest::newRow("token-space") << QStringLiteral("Basic token= demo123");
+    QTest::newRow("password-colon") << QStringLiteral("Basic password: demo123");
+    QTest::newRow("password-tail") << QStringLiteral("Basic password=abc def");
+    QTest::newRow("quoted") << QStringLiteral("Basic \"access_token\" = \"two words\"");
+    QTest::newRow("chinese") << QStringLiteral("Basic 密码： demo123");
+    QTest::newRow("body") << QStringLiteral("Basic payload: two words");
+    QTest::newRow("unquoted-object") << QStringLiteral("Basic {field: two words}");
+    QTest::newRow("cookie") << QStringLiteral("Basic Cookie: session=demo123; secret=two words");
+    QTest::newRow("authorization") << QStringLiteral("Basic Authorization: Bearer demo123");
+    QTest::newRow("overlap") << QStringLiteral("Basic password=abc def Bearer demo123");
+    QTest::newRow("structured") << QStringLiteral("Basic {\"field\": \"two words\"}");
+    QTest::newRow("multiple") << QStringLiteral("Basic dTpw HTTP 407 Basic token= demo123");
+    QTest::newRow("url") << QStringLiteral("Basic password=abc https://host/path?token=demo123 def");
+}
+
+/**
+ * @brief 直接调用、Qt 流式错误及共享进度都必须隐藏完整敏感值。
+ */
+void TestLogging::testOverlappingRedaction() {
+    QFETCH(QString, message);  ///< 同时命中多条脱敏规则的正文。
+    const QString input = QStringLiteral("C123 HTTP 401 ") + message;  ///< 含必要诊断前缀的原文。
+    QTemporaryDir temp;  ///< 每个组合独立检查文件内容。
+    QVERIFY(temp.isValid());
+    const QString path = temp.filePath("error.log");  ///< 共享错误日志。
+    const auto sink = QSharedPointer<ErrorLogAppender>::create(path, 1048576, 5, true);  ///< 同时接收进度和错误。
+    auto* logger = Logger::instance();  ///< 使用真实日志分发链路。
+    logger->addAppender(sink);
+    QtLogAdapter::install();
+    const auto cleanup = qScopeGuard([&] {
+        QtLogAdapter::uninstall();
+        logger->removeAppender(sink);
+    });  ///< 每行数据执行完毕后恢复路由。
+    qCritical() << input;
+    logger->writeProgress(input);
+    QVERIFY(sink->flushWithTimeout(5000));
+    QFile file(path);  ///< 检查最终日志字节。
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const QString data = QString::fromUtf8(file.readAll());  ///< Qt 错误与进度的持久化结果。
+    QCOMPARE(data.count("C123 HTTP 401"), 2);
+    QVERIFY(data.contains("[ERROR]"));
+    const auto direct = ErrorLogFormatter::sanitize(input);  ///< 直接调用的脱敏结果。
+    QVERIFY(direct.startsWith("C123 HTTP 401 "));
+    // fragment：敏感值首部、尾部以及第二个凭据均不可残留。
+    for (const auto& fragment : {"two", "words", "demo123", "abc", " def", "dTpw", "host/path"}) {
+        QVERIFY2(!data.contains(fragment), fragment);
+        QVERIFY2(!direct.contains(fragment), fragment);
+    }
 }
 
 /**

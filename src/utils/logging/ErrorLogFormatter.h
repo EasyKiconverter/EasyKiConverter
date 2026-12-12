@@ -66,16 +66,32 @@ public:
                            "(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE)\\s+/\\S*"));
         ///< 无协议和查询串时，识别行首、日志前缀、请求标签或 Qt 引号后的大写方法。
         static const QRegularExpression structured(QStringLiteral("\\{.*$"));  ///< 内嵌结构化正文。
-        safe.replace(header, QStringLiteral("[认证信息已省略]"));
         // 先处理完整地址，避免请求行按空格截断引号内的查询值。
         redactAddresses(safe);
+        // 这些规则都覆盖到行尾，合并后只需替换起点最早的区间。
+        // 在同一份文本上定位，避免 Basic 等局部替换先吃掉字段名、赋值符或正文标签。
+        qsizetype start = safe.size();  ///< 首个需要保守隐藏到行尾的位置。
+        QString replacement;  ///< 最早命中的敏感内容对应的提示。
+        // pattern 为原文匹配规则，marker 为该类型的省略提示。
+        const auto protectTail = [&](const QRegularExpression& pattern, const QString& marker) {
+            const auto match = pattern.match(safe);  ///< 当前规则的首个敏感区间。
+            if (match.hasMatch() && match.capturedStart() < start) {
+                start = match.capturedStart();
+                replacement = pattern.captureCount() ? match.captured(1) + marker : marker;
+            }
+        };
+        protectTail(header, QStringLiteral("[认证信息已省略]"));
+        protectTail(secret, QStringLiteral("=[凭据已省略]"));
+        protectTail(body, QStringLiteral("[请求或响应内容已省略]"));
+        protectTail(structured, QStringLiteral("[结构化内容已省略]"));
+        protectTail(bearer, QStringLiteral("[凭据已省略]"));
+        if (start < safe.size()) {
+            safe.truncate(start);
+            safe.append(replacement);
+        }
         safe.replace(requestLine, QStringLiteral("[HTTP 请求已省略]"));
         safe.replace(bareRequest, QStringLiteral("[HTTP 请求已省略]"));
-        safe.replace(bearer, QStringLiteral("[凭据已省略]"));
         redactBasic(safe);
-        safe.replace(secret, QStringLiteral("\\1=[凭据已省略]"));
-        safe.replace(body, QStringLiteral("[请求或响应内容已省略]"));
-        safe.replace(structured, QStringLiteral("[结构化内容已省略]"));
         return safe;
     }
 
