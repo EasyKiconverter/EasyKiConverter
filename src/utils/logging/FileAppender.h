@@ -5,6 +5,7 @@
 #include "LogLevel.h"
 
 #include <QAtomicInt>
+#include <QDeadlineTimer>
 #include <QFile>
 #include <QMutex>
 #include <QQueue>
@@ -35,12 +36,14 @@ public:
      * @param maxFiles 最大保留文件数（包含当前文件）
      * @param async 是否启用异步写入
      * @param sharedFile 是否跨进程协调文件写入和滚动。
+     * @param deferred 是否等首条异步消息入队时才启动写线程。
      */
     explicit FileAppender(const QString& filePath,
                           qint64 maxSize = 10 * 1024 * 1024,  // 10MB
                           int maxFiles = 5,
                           bool async = true,
-                          bool sharedFile = false);
+                          bool sharedFile = false,
+                          bool deferred = false);
 
     /**
      * @brief 析构函数
@@ -53,6 +56,14 @@ public:
      * @param formatted 已格式化的日志文本。
      */
     void append(const LogRecord& record, const QString& formatted) override;
+
+    /**
+     * @brief 使用辅助进程限时追加并刷新同步日志的最后一条记录。
+     * @param record 即将终止进程的致命记录。
+     * @param deadline 与其他致命输出共用的截止时间。
+     * @return 文件确认写入且已刷新时返回 true。
+     */
+    bool appendFinalRecord(const LogRecord& record, const QDeadlineTimer& deadline);
 
     /**
      * @brief 刷新缓冲区到文件
@@ -140,7 +151,7 @@ public:
     }
 
     /**
-     * @brief 检查文件路径是否有效
+     * @brief 检查文件路径是否可接收消息；延迟模式在首次入队后异步确认打开结果。
      */
     bool isValidPath() const {
         return m_pathValid.load();
@@ -174,7 +185,7 @@ private:
     std::atomic_int m_maxFiles;  ///< 保留的历史日志文件数量上限。
     bool m_async;  ///< 是否使用异步写入线程。
     int m_maxQueueSize = 10000;  ///< 异步日志队列大小上限。
-    std::atomic_bool m_pathValid{false};  ///< 当前日志路径是否通过安全校验。
+    std::atomic_bool m_pathValid{false};  ///< 当前路径是否允许提交日志。
     QString m_lastError;  ///< 最近一次路径或文件操作错误。
 
     QFile m_file;  ///< 当前打开的日志文件。
@@ -188,6 +199,7 @@ private:
     QWaitCondition m_queueCondition;  ///< 唤醒异步写入线程的条件变量。
     QWaitCondition m_flushCondition;  ///< 等待写线程确认刷新的条件变量。
     QWaitCondition m_initCondition;  ///< 等待文件日志子进程完成初始化。
+    bool m_deferred = false;  ///< 是否仍在等待首条记录，由队列锁保护。
     bool m_initDone = false;  ///< 子进程是否已完成初始化。
     std::atomic_bool m_abortWrite{false};  ///< 关闭超时后请求取消子进程通信。
     int m_pendingMessages = 0;  ///< 当前队列中的普通消息数量。

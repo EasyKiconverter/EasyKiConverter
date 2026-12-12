@@ -19,6 +19,14 @@ public:
     virtual ~IAppender() = default;
 
     /**
+     * @brief 对已通过级别过滤的记录执行格式化和写入，允许输出器在格式化前处理正文。
+     * @param record 尚未添加时间和模块前缀的日志记录。
+     */
+    virtual void appendRecord(const LogRecord& record) {
+        append(record, formatRecord(record));
+    }
+
+    /**
      * @brief 判断输出器是否接受指定日志级别。
      * @param level 待检查的日志级别。
      * @return 允许交给该输出器时返回 true。

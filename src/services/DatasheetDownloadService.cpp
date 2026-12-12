@@ -153,6 +153,8 @@ QByteArray DatasheetDownloadService::download(const QString& componentId,
         diag->rateLimitRemaining = result.diagnostic.rateLimitRemaining;
         diag->rateLimitReset = result.diagnostic.rateLimitReset;
         diag->responseSummary = result.diagnostic.responseSummary;
+        diag->errorType = static_cast<int>(result.diagnostic.errorType);
+        diag->wasCancelled = result.wasCancelled || result.diagnostic.wasCanceled;
         diag->retryCount = retryCount;
         diag->latencyMs = timer.elapsed();
         diag->wasRateLimited = wasRateLimited;

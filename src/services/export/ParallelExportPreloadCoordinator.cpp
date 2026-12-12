@@ -129,6 +129,7 @@ void ParallelExportPreloadCoordinator::handleCollectedData(ParallelExportService
             status.networkErrorType = static_cast<int>(it->errorType);
             status.networkStatusCode = it->statusCode;
             status.networkWasCancelled = it->wasCanceled;
+            status.networkRetryCount = it->retryCount;
             service.m_progress.preloadProgress.networkDiagnostics.insert(it.key(), status);
         }
     }

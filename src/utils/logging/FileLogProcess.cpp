@@ -22,7 +22,10 @@ FileLogProcess::FileLogProcess(const std::atomic_bool* cancel, const QProcessEnv
 }
 
 FileLogProcess::~FileLogProcess() {
-    if (terminate())
+    const int waitMs =
+        m_reapDeadline.isForever() ? 1000 : static_cast<int>(qMin<qint64>(1000, m_reapDeadline.remainingTime()));
+    ///< 保留普通析构时限，致命路径预算耗尽时仍发出终止请求。
+    if (terminate(waitMs))
         return;
 
     // QProcess 的析构会无界等待仍未退出的子进程。将其转交应用线程，

@@ -7,6 +7,7 @@ find_package(Qt6 REQUIRED COMPONENTS Core)
 add_library(EasyKiConverterLogging STATIC
     # 日志核心
     logging/Logger.cpp
+    logging/ErrorDiagnostic.cpp
     logging/PatternFormatter.cpp
     
     # 输出器

@@ -265,11 +265,13 @@ void ExportTypeStage::initItemProgress(const QString& componentId) {
  * @param componentId 已处理的元器件编号。
  * @param success 是否导出成功。
  * @param error 导出失败时的错误信息。
+ * @param failure 由业务阶段提供的诊断分类。
  */
 void ExportTypeStage::completeItemProgress(QObject* worker,
                                            const QString& componentId,
                                            bool success,
-                                           const QString& error) {
+                                           const QString& error,
+                                           ExportItemStatus::Failure failure) {
     // 1. 从活跃worker集合移除
     bool shouldStartNext = false;  ///< 是否还有待处理元器件需要启动。
     bool hasActiveWorkers = false;  ///< 是否仍有其他 Worker 在执行。
@@ -302,6 +304,7 @@ void ExportTypeStage::completeItemProgress(QObject* worker,
         status.endTime = QDateTime::currentDateTime();
         if (!success) {
             status.errorMessage = error;
+            status.failure = failure;
         }
         statusSnapshot = status;
 

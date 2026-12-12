@@ -144,10 +144,11 @@ bool mergeLibrePcbLibrary(const QString& generatedPath, const QString& projectLi
 /**
  * @brief 初始化封装导出阶段，限制并发以保证库级写入顺序稳定。
  * @param parent QObject 父对象。
+ * @param networkClient 可选的模型下载客户端。
  */
-FootprintExportStage::FootprintExportStage(QObject* parent)
+FootprintExportStage::FootprintExportStage(QObject* parent, INetworkClient* networkClient)
     // 使用单并发写入，避免同一库文件的并发修改。
-    : ExportTypeStage("Footprint", 1, parent) {  // maxConcurrent=1 因为是库级别导出
+    : ExportTypeStage("Footprint", 1, parent), m_networkClient(networkClient) {  // maxConcurrent=1 因为是库级别导出
 }
 
 FootprintExportStage::~FootprintExportStage() {
@@ -305,6 +306,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         }
         ExportItemStatus modelStatus;  ///< 嵌入式三维模型的失败状态。
         modelStatus.status = ExportItemStatus::Status::Failed;
+        modelStatus.propagatedFromFootprint = true;
         modelStatus.errorMessage = errorMessage;
         modelStatus.endTime = QDateTime::currentDateTime();
         emit embeddedModel3DStatusChanged(componentId, modelStatus);
@@ -362,9 +364,11 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         if (data->footprintData()) {
             footprint = *data->footprintData();
         }
+        ExportItemStatus modelStatus;  ///< 仅关联当前器件的嵌入式模型诊断和最终结果。
         bool modelUsedCache = false;  ///< 模型准备是否使用了有效缓存。
         if (needsFootprint && m_options.needsEmbeddedModel3DStep()) {
-            FootprintModel3DPreparation::prepare(footprint, data, componentId, gen, &modelUsedCache);
+            FootprintModel3DPreparation::prepare(
+                footprint, data, componentId, gen, &modelUsedCache, &modelStatus, m_networkClient);
         }
 
         if (data->footprintData()) {
@@ -418,7 +422,6 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
              m_options.targetFormat == TargetEdaFormat::LibrePcb ||
              m_options.targetFormat == TargetEdaFormat::Horizon) &&
             m_options.exportModel3D && data->footprintData()) {
-            ExportItemStatus modelStatus;  ///< 当前元器件的嵌入式模型状态。
             if (!footprint.model3D().step().isEmpty()) {
                 modelStatus.status = ExportItemStatus::Status::Success;
                 modelStatus.usedCachedSource = modelUsedCache;
@@ -462,13 +465,15 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
     }
 
     // 标记所有已收集的封装为失败（参照 SymbolExportStage 的 failCollectedSymbols 模式）
-    const auto failCollectedFootprints = [this, &collectedIds, &failedIds, &successCount, &publishItemStatus](
+    auto failure = ExportItemStatus::Failure::Export;  ///< 在具体失败分支指定分类，不分析原始错误。
+    const auto failCollectedFootprints = [this, &failure, &collectedIds, &failedIds, &successCount, &publishItemStatus](
                                              const QString& errorMessage) {
         for (const QString& componentId : collectedIds) {  // 当前已收集元器件编号。
             failedIds.append(componentId);
             ExportItemStatus status;  ///< 当前元器件的最终失败状态。
             status.status = ExportItemStatus::Status::Failed;
             status.errorMessage = errorMessage;
+            status.failure = failure;
             status.endTime = QDateTime::currentDateTime();
             publishItemStatus(componentId, status);
 
@@ -488,6 +493,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
                                            : m_options.targetFormat == TargetEdaFormat::Horizon
                                                ? QStringLiteral("Horizon Pool 导出失败，3D 模型未写入最终库")
                                                : QStringLiteral("Altium PcbLib 导出失败，3D 模型未写入最终库");
+                modelStatus.propagatedFromFootprint = true;
                 modelStatus.endTime = status.endTime;
                 emit embeddedModel3DStatusChanged(componentId, modelStatus);
             }
@@ -499,7 +505,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
     const auto abortExport = [&](const QString& errorMessage) {
         // 有器件时由导出服务记录逐项失败；无器件时保留阶段级错误。
         if (collectedIds.isEmpty())
-            qCritical() << "FootprintExportStage:" << errorMessage;
+            emit startFailed({}, errorMessage);
         else
             qWarning() << "FootprintExportStage:" << errorMessage;
         failCollectedFootprints(errorMessage);
@@ -540,6 +546,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
 
     QDir dir;  ///< 用于创建输出目录的目录对象。
     if (!dir.mkpath(effectiveOutputDir)) {
+        failure = ExportItemStatus::Failure::Directory;
         abortExport(QStringLiteral("Failed to create output directory: %1").arg(outputDir));
         return;
     }
@@ -768,6 +775,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         QString errorMessage = QStringLiteral("Failed to export footprint library");  ///< 面向用户的导出失败摘要。
         if (!exporterDiagnostics.isEmpty())
             errorMessage += QStringLiteral(": ") + exporterDiagnostics.join(QStringLiteral("; "));
+        failure = ExportItemStatus::Failure::Write;
         abortExport(errorMessage);
         return;
     }
@@ -822,6 +830,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         if (!librePcbWorkspaceLibrary.isEmpty())
             qDebug() << "FootprintExportStage: Installed LibrePCB workspace library to:" << librePcbWorkspaceLibrary;
     } else {
+        failure = ExportItemStatus::Failure::Commit;
         abortExport(QStringLiteral("Failed to commit temp path"));
         return;
     }

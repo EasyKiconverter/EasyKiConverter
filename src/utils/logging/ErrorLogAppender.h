@@ -3,6 +3,7 @@
 
 #include "ErrorLogFormatter.h"
 #include "FileAppender.h"
+#include "PatternFormatter.h"
 
 namespace EasyKiConverter {
 
@@ -22,7 +23,11 @@ public:
                               qint64 maxSize = 10 * 1024 * 1024,
                               int maxFiles = 5,
                               bool includeConfigured = false)
-        : FileAppender(filePath, maxSize, maxFiles, true, true), m_includeConfigured(includeConfigured) {}
+        : FileAppender(filePath, maxSize, maxFiles, true, true, !includeConfigured)
+        , m_includeConfigured(includeConfigured) {
+        // 仅在正文脱敏完成后添加时间、级别和模块。
+        setFormatter(QSharedPointer<PatternFormatter>::create(PatternFormatter::simplePattern()));
+    }
 
     /**
      * @brief 判断默认错误文件是否接受该级别。
@@ -59,7 +64,20 @@ public:
     }
 
     /**
-     * @brief 仅将错误和致命记录交给文件输出队列。
+     * @brief 格式化前限制正文长度，保留日志元数据和受控导出上下文。
+     * @param record 完整的原始日志记录，不修改其他输出器使用的正文。
+     */
+    void appendRecord(const LogRecord& record) override {
+        if (!acceptsLevel(record.level))
+            return;
+        LogRecord safe = record;  ///< 仅用于错误文件的记录副本。
+        safe.message = ErrorLogFormatter::persistentMessage(record);
+        safe.diagnostic.clear();  // 已生成安全正文，常规格式化器无需再次添加上下文。
+        FileAppender::append(safe, formatRecord(safe));
+    }
+
+    /**
+     * @brief 对直写进度或外部已格式化记录执行一次脱敏后入队。
      * @param record 原始日志记录。
      * @param formatted 格式化后的正文。
      */

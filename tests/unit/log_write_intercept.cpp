@@ -106,3 +106,18 @@ extern "C" int kill(pid_t pid, int signal) noexcept {
     }
     return realKill(pid, signal);
 }
+
+/**
+ * @brief 在 Linux GUI 故障测试中模拟 QQmlApplicationEngine::load 未创建根对象。
+ * @param engine QML 引擎实例。
+ * @param url 请求加载的资源地址。
+ */
+extern "C" void _ZN21QQmlApplicationEngine4loadERK4QUrl(void* engine, const void* url) {
+    if (std::getenv("EASYKI_TEST_EMPTY_QML"))
+        return;
+    using LoadFunction = void (*)(void*, const void*);  ///< Qt 原始成员函数调用约定。
+    static const auto load =
+        reinterpret_cast<LoadFunction>(dlsym(RTLD_NEXT, "_ZN21QQmlApplicationEngine4loadERK4QUrl"));
+    ///< 未注入故障时转发至 Qt 的加载入口。
+    load(engine, url);
+}

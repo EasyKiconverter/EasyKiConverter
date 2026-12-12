@@ -82,6 +82,22 @@ public:
      */
     void setOptions(const ExportOptions& options);
 
+    /**
+     * @brief 取得当前工作线程的受控失败分类。
+     * @return 当前失败发生的操作。
+     */
+    ExportItemStatus::Failure failure() const {
+        return m_failure;
+    }
+
+    /**
+     * @brief 仅在下载失败时返回可持久化的网络字段，不改变 CLI 结果分类。
+     * @return 失败诊断对应的网络状态。
+     */
+    const ExportItemStatus& downloadFailure() const {
+        return m_downloadFailure;
+    }
+
 signals:
     /**
      * @brief 导出完成信号
@@ -92,6 +108,8 @@ signals:
     void completed(const QString& componentId, bool success, const QString& error);
 
 private:
+    ExportItemStatus m_downloadFailure;  ///< 只保存失败请求的状态、重试和取消信息。
+    ExportItemStatus::Failure m_failure = ExportItemStatus::Failure::Export;  ///< 仅供完成回调读取的失败来源。
     QString m_componentId;  ///< 元器件ID
     QString m_tempPath;  ///< 临时文件路径
     QSharedPointer<ComponentData> m_data;  ///< 预加载的元器件数据

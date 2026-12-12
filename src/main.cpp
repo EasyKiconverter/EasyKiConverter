@@ -25,7 +25,6 @@
 #include "utils/cli/CliMachine.h"
 #include "utils/cli/CompletionGenerator.h"
 #include "utils/logging/ErrorLogAppender.h"
-#include "utils/logging/ErrorLogFormatter.h"
 #include "utils/logging/FileLogWorker.h"
 #include "utils/logging/Log.h"
 
@@ -56,7 +55,6 @@
 #include <QWindow>
 
 #include <cstdio>
-#include <filesystem>
 
 #ifdef _WIN32
 #    include <conio.h>
@@ -99,34 +97,6 @@ void reportDefaultErrorLogFailure(bool closingFailed = false) {
 }
 
 /**
- * @brief 检查两个已存在路径是否指向同一个文件对象。
- * @param first 第一个日志路径。
- * @param second 第二个日志路径。
- * @return 两个路径指向同一文件时返回 true。
- */
-bool sameExistingLogFile(const QString& first, const QString& second) {
-    std::error_code error;  ///< 路径不存在或无法比较时的系统错误。
-#ifdef Q_OS_WIN
-    const std::filesystem::path firstPath(first.toStdWString());  ///< Windows 原生 Unicode 路径。
-    const std::filesystem::path secondPath(second.toStdWString());  ///< Windows 原生 Unicode 路径。
-#else
-    const std::filesystem::path firstPath(QFile::encodeName(first).constData());  ///< 本地编码的首个路径。
-    const std::filesystem::path secondPath(QFile::encodeName(second).constData());  ///< 本地编码的第二个路径。
-#endif
-    return std::filesystem::equivalent(firstPath, secondPath, error) && !error;
-}
-
-/**
- * @brief 生成 GUI 和 CLI 共用的默认错误日志路径。
- * @return 可用时返回绝对路径，否则返回空字符串。
- */
-QString defaultErrorLogPath() {
-    const QString appData = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
-    ///< 应用本地数据目录。
-    return appData.isEmpty() ? QString() : QDir(appData).filePath(QStringLiteral("logs/error.log"));
-}
-
-/**
  * @brief 根据命令行参数和环境变量判断是否启用调试模式。
  * @param parser 调试模式配置来源。
  */
@@ -143,6 +113,31 @@ bool isDebugMode(const EasyKiConverter::CommandLineParser& parser) {
         return (debugValue == "true" || debugValue == "1" || debugValue == "yes");
     }
     return false;
+}
+
+/**
+ * @brief 固定本次运行的显式或自动调试日志路径，供预检与初始化共用。
+ * @param parser 当前命令行参数。
+ * @return 无需普通文件日志时返回空路径。
+ */
+QString configuredLogPath(const EasyKiConverter::CommandLineParser& parser) {
+    if (!parser.logFile().isEmpty() || !isDebugMode(parser))
+        return parser.logFile();
+    const QString directory = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+    ///< 普通调试日志的应用数据目录。
+    const QString timestamp = QDateTime::currentDateTime().toString("yyyyMMdd_HHmmss");  ///< 本次运行时间。
+    return QDir(directory).filePath(QStringLiteral("debug/easykiconverter_debug_%1.log").arg(timestamp));
+}
+
+/**
+ * @brief 退出时优先排空可选日志，避免故障输出器重复消耗必需输出器的等待时限。
+ */
+void finishOptionalErrorLog() {
+    if (!g_errorLogAppender || g_errorLogAppender->affectsOutcome())
+        return;
+    EasyKiConverter::Logger::instance()->removeAppender(g_errorLogAppender);
+    if (!g_errorLogAppender->closeWithTimeout(2500))
+        reportDefaultErrorLogFailure(true);
 }
 
 /**
@@ -297,78 +292,42 @@ bool setupLogging(bool debugMode,
 
     logger->addAppender(consoleAppender);
 
-    const QString errorPath = defaultErrorLogPath();  ///< GUI 和 CLI 共用的默认错误文件路径。
-    const Qt::CaseSensitivity pathCase =
-#ifdef Q_OS_WIN
-        Qt::CaseInsensitive;
-#else
-        Qt::CaseSensitive;
-#endif
-    ///< 当前平台的路径比较规则。
-    const bool sameFile = !errorPath.isEmpty() && !logFilePath.isEmpty() &&
-                          EasyKiConverter::CliMachine::resolvePath(errorPath).compare(
-                              EasyKiConverter::CliMachine::resolvePath(logFilePath), pathCase) == 0;
-    ///< 显式日志文件是否与默认错误文件相同。
-    if (!sameFile && !errorPath.isEmpty() && !logFilePath.isEmpty() && sameExistingLogFile(errorPath, logFilePath)) {
-        // 硬链接别名在滚动后会指向旧文件，不能作为两个输出器安全使用。
-        const QString message = QStringLiteral("显式日志路径与默认错误文件是硬链接，请使用默认路径: %1").arg(errorPath);
-        ///< 交给显式日志文件调用方的明确诊断。
-        if (error)
-            *error = message;
-        QtLogAdapter::install();
-        return false;
-    }
-
+    const QString errorPath = CliMachine::defaultErrorLogPath();  ///< 默认错误日志路径。
+    const bool sameFile = CliMachine::sharesErrorLog(logFilePath);  ///< 两种日志是否共用文件。
+    bool explicitSuccess = true;  ///< 显式日志的初始化结果，独立于可选输出器。
     // 文件输出（仅在调试模式或明确指定日志文件路径时启用）
 
-    if ((debugMode || !logFilePath.isEmpty()) && !sameFile) {
-        // 日志文件路径。
-        QString logPath;
-
-        if (!logFilePath.isEmpty()) {
-            logPath = logFilePath;
-
-        } else {
-            // 在调试模式下，将日志文件保存到 debug 文件夹
-            QString logDir = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/debug";
-            QDir().mkpath(logDir);
-
-            // 使用时间戳创建日志文件名
-            QString timestamp = QDateTime::currentDateTime().toString("yyyyMMdd_HHmmss");
-            logPath = logDir + QString("/easykiconverter_debug_%1.log").arg(timestamp);
-        }
-
-        auto fileAppender = QSharedPointer<FileAppender>::create(logPath, 10 * 1024 * 1024, 5, !syncLogging);
+    if (!logFilePath.isEmpty() && !sameFile) {
+        auto fileAppender = QSharedPointer<FileAppender>::create(logFilePath, 10 * 1024 * 1024, 5, !syncLogging);
         ///< 最多保留五个、每个 10 MB 的日志文件。
 
         if (!fileAppender->isValidPath()) {
             const QString message = fileAppender->lastError();  ///< 日志文件打开失败的诊断。
             if (error)
                 *error = message;
-            // 保留控制台与 Qt 日志路由，确保 GUI 可继续报告诊断。
-            QtLogAdapter::install();
-            return false;
+            explicitSuccess = false;
+        } else {
+            fileAppender->setFormatter(QSharedPointer<PatternFormatter>::create(PatternFormatter::simplePattern()));
+
+            logger->addAppender(fileAppender);
+
+            LOG_INFO(LogModule::Core,
+                     "日志系统已初始化 - 级别: {}, 日志文件: {}",
+                     logLevelStr.isEmpty() ? "default" : logLevelStr,
+                     logFilePath);
         }
-
-        fileAppender->setFormatter(QSharedPointer<PatternFormatter>::create(PatternFormatter::simplePattern()));
-
-        logger->addAppender(fileAppender);
-
-        LOG_INFO(LogModule::Core,
-                 "日志系统已初始化 - 级别: {}, 日志文件: {}",
-                 logLevelStr.isEmpty() ? "default" : logLevelStr,
-                 logPath);
-
     } else {
         LOG_INFO(LogModule::Core, "日志系统已初始化 - 级别: {}", logLevelStr.isEmpty() ? "default" : logLevelStr);
     }
 
+    const QFileInfo parent(QFileInfo(errorPath).absolutePath());  ///< 只读检查明显不可用的日志目录。
     if (!defaultConflict.isEmpty()) {
         logger->writeProgress(QStringLiteral("默认错误日志已停用: %1").arg(defaultConflict));
+    } else if (!sameFile && parent.exists() && !parent.isDir()) {
+        QTextStream(stderr) << QStringLiteral("无法初始化默认错误日志: ") << parent.filePath() << Qt::endl;
     } else if (!errorPath.isEmpty()) {
         g_errorLogAppender = QSharedPointer<ErrorLogAppender>::create(errorPath, 10 * 1024 * 1024, 5, sameFile);
         if (g_errorLogAppender->isValidPath()) {
-            g_errorLogAppender->setFormatter(QSharedPointer<ErrorLogFormatter>::create());
             logger->addAppender(g_errorLogAppender);
             auto* errorTimer = new QTimer(QCoreApplication::instance());  ///< 定期报告异步写入失败的定时器。
             QObject::connect(errorTimer, &QTimer::timeout, []() { reportDefaultErrorLogFailure(); });
@@ -379,10 +338,9 @@ bool setupLogging(bool debugMode,
             if (sameFile) {
                 if (error)
                     *error = message;
-                QtLogAdapter::install();
-                return false;
-            }
-            QTextStream(stderr) << QStringLiteral("无法初始化默认错误日志: ") << message << Qt::endl;
+                explicitSuccess = false;
+            } else
+                QTextStream(stderr) << QStringLiteral("无法初始化默认错误日志: ") << message << Qt::endl;
         }
     } else {
         QTextStream(stderr) << QStringLiteral("无法确定默认错误日志目录") << Qt::endl;
@@ -393,7 +351,7 @@ bool setupLogging(bool debugMode,
 
     // 安装 Qt 日志适配器（将 qDebug/qWarning/qCritical 重定向到新系统）
     QtLogAdapter::install();
-    return true;
+    return explicitSuccess;
 }
 
 /**
@@ -741,11 +699,12 @@ int main(int argc, char* argv[]) {
             return 2;
         }
 
+        const QString logPath = configuredLogPath(cmdParser);  ///< 本次任务实际使用的普通日志路径。
         if (isCliMode) {
             QString preflightError;  ///< 本地输入和输出路径检查错误。
             // 本地输入与输出的预检计划。
             const QJsonObject plan = EasyKiConverter::CliMachine::preflight(
-                cmdParser, app.applicationVersion(), preflightError);  ///< 本地执行计划。
+                cmdParser, app.applicationVersion(), preflightError, logPath);  ///< 本地执行计划。
             if (!preflightError.isEmpty() || cmdParser.dryRun()) {
                 if (rawJson || cmdParser.dryRun())
                     QTextStream(stdout) << QJsonDocument(plan).toJson(QJsonDocument::Compact) << Qt::endl;
@@ -837,11 +796,12 @@ int main(int argc, char* argv[]) {
             // 初始化日志系统（CLI 模式也需要日志）
             bool debugMode = isDebugMode(cmdParser);
             QString loggingError;  ///< 显式日志文件初始化失败的诊断。
-            const QString defaultConflict = EasyKiConverter::CliMachine::logPathError(cmdParser, defaultErrorLogPath());
+            const QString defaultConflict = EasyKiConverter::CliMachine::logPathError(
+                cmdParser, EasyKiConverter::CliMachine::defaultErrorLogPath());
             ///< 默认错误文件不得与本次输入、报告或输出目录重叠。
             if (!setupLogging(debugMode,
                               cmdParser.logLevel(),
-                              cmdParser.logFile(),
+                              logPath,
                               cmdParser.isSyncLogging(),
                               rawJson,
                               &loggingError,
@@ -874,9 +834,8 @@ int main(int argc, char* argv[]) {
             auto* logger = EasyKiConverter::Logger::instance();
             bool loggingSuccess = true;  ///< 日志输出是否在时限内完成。
             if (logger) {
+                finishOptionalErrorLog();
                 loggingSuccess = logger->flushWithTimeout(5000);
-                if (g_errorLogAppender && !g_errorLogAppender->flushWithTimeout(1000))
-                    reportDefaultErrorLogFailure(true);
                 if (!logger->closeWithTimeout(5000))
                     loggingSuccess = false;
             }
@@ -1020,8 +979,19 @@ int main(int argc, char* argv[]) {
 
     // 初始化日志系统（在 QApplication 创建后立即初始化）
     QString loggingError;  ///< GUI 日志初始化失败的诊断。
+    const QString logPath = configuredLogPath(cmdParser);  ///< GUI 实际使用的普通日志路径。
+    const QString explicitConflict = EasyKiConverter::CliMachine::logPathError(cmdParser, logPath);
+    ///< GUI 显式文件冲突时只拒绝该输出器。
+    if (!explicitConflict.isEmpty())
+        QTextStream(stderr) << explicitConflict << Qt::endl;
     if (!setupLogging(
-            debugMode, cmdParser.logLevel(), cmdParser.logFile(), cmdParser.isSyncLogging(), false, &loggingError))
+            debugMode,
+            cmdParser.logLevel(),
+            explicitConflict.isEmpty() ? logPath : QString(),
+            cmdParser.isSyncLogging(),
+            false,
+            &loggingError,
+            EasyKiConverter::CliMachine::logPathError(cmdParser, EasyKiConverter::CliMachine::defaultErrorLogPath())))
         QTextStream(stderr) << loggingError << Qt::endl;
     EasyKiConverter::TempFileManager::recoverIncompleteTransactions();
 
@@ -1159,7 +1129,9 @@ int main(int argc, char* argv[]) {
         &QQmlApplicationEngine::objectCreationFailed,
         &app,
         [](const QUrl& url) {
-            qCritical() << "创建QML对象失败：" << url;
+            EasyKiConverter::Logger::instance()->logError(EasyKiConverter::LogModule::UI,
+                                                          EasyKiConverter::ErrorDiagnostic::Event::QmlCreation,
+                                                          QStringLiteral("创建QML对象失败：") + url.toString());
             QCoreApplication::exit(-1);
         },
         Qt::QueuedConnection);
@@ -1169,8 +1141,12 @@ int main(int argc, char* argv[]) {
     engine->load(url);
 
     if (engine->rootObjects().isEmpty()) {
-        qCritical() << "严重错误：QML引擎根对象加载后为空！";
+        EasyKiConverter::Logger::instance()->logError(EasyKiConverter::LogModule::UI,
+                                                      EasyKiConverter::ErrorDiagnostic::Event::QmlRoot,
+                                                      QStringLiteral("严重错误：QML引擎根对象加载后为空！"));
         delete engine;
+        finishOptionalErrorLog();
+        EasyKiConverter::Logger::instance()->flushWithTimeout(2000);
         return -1;
     }
 
@@ -1295,9 +1271,8 @@ int main(int argc, char* argv[]) {
     // 日志记录器实例。
     auto* logger = EasyKiConverter::Logger::instance();
     if (logger) {
+        finishOptionalErrorLog();
         logger->flush();
-        if (g_errorLogAppender && !g_errorLogAppender->flushWithTimeout(1000))
-            reportDefaultErrorLogFailure(true);
         logger->close();
     }
 

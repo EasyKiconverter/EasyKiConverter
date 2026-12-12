@@ -124,6 +124,17 @@ struct ExportItemStatus {
         Skipped  ///< 跳过 - 因条件不满足而跳过（如文件已存在且未启用覆盖）
     };
 
+    /** @brief 明确失败来源，独立于展示给用户的原始错误。 */
+    enum class Failure {
+        Export,  ///< 未细分的阶段错误。
+        Preload,  ///< 组件预加载失败。
+        Start,  ///< 导出启动失败。
+        Directory,  ///< 目标目录创建失败。
+        TemporaryPath,  ///< 临时输出准备失败。
+        Write,  ///< 文件写入失败。
+        Commit  ///< 事务提交失败。
+    };
+
     Status status = Status::Pending;  ///< 当前状态
     bool reusedOutput = false;  ///< 是否保留了已存在的导出结果。
     bool usedCachedSource = false;  ///< 是否使用缓存数据生成了导出结果。
@@ -142,6 +153,9 @@ struct ExportItemStatus {
     QDateTime startTime;  ///< 开始时间
     QDateTime endTime;  ///< 结束时间
     int retryCount = 0;  ///< 已重试次数
+    bool propagatedFromFootprint = false;  ///< 封装失败派生的模型状态，仅用于诊断去重。
+    Failure failure = Failure::Export;  ///< 仅用于持久化诊断的失败分类。
+    int networkRetryCount = -1;  ///< 网络层实际重试次数，负值表示未知。
 
     /**
      * @brief 判断导出项是否已完成（无论成功或失败）

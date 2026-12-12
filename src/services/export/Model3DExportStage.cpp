@@ -161,7 +161,7 @@ void Model3DExportStage::start(const QStringList& componentIds,
         qWarning() << "Model3DExportStage: Failed to create output directory:" << outputDir;
         const QString error = QStringLiteral("Failed to create 3D model output directory");  ///< 目录创建失败原因。
         for (const QString& componentId : componentIds)  // 当前需要标记失败的元器件编号。
-            m_preflightErrors.insert(componentId, error);
+            m_preflightErrors.insert(componentId, {error, ExportItemStatus::Failure::Directory});
         m_isExporting.store(true);
         m_hasCacheSnapshot = false;
         ExportTypeStage::start(componentIds, cachedData);
@@ -180,7 +180,8 @@ void Model3DExportStage::start(const QStringList& componentIds,
             if (cachedData.value(componentId))
                 m_componentsWithoutModel.insert(componentId);
             else
-                m_preflightErrors.insert(componentId, QStringLiteral("Component data unavailable"));
+                m_preflightErrors.insert(
+                    componentId, {QStringLiteral("Component data unavailable"), ExportItemStatus::Failure::Export});
             continue;
         }
 
@@ -201,7 +202,9 @@ void Model3DExportStage::start(const QStringList& componentIds,
         } else if (needWrl || needStep) {
             qWarning() << "Model3DExportStage: Failed to create temp path for component:" << componentId
                        << "needWrl:" << needWrl << "needStep:" << needStep;
-            m_preflightErrors.insert(componentId, QStringLiteral("Failed to create 3D model temporary path"));
+            m_preflightErrors.insert(
+                componentId,
+                {QStringLiteral("Failed to create 3D model temporary path"), ExportItemStatus::Failure::TemporaryPath});
         }
     }
 
@@ -281,7 +284,7 @@ void Model3DExportStage::startWorker(QObject* worker,
 
     const auto preflightError = m_preflightErrors.constFind(componentId);  ///< 当前元器件的预检错误迭代器。
     if (preflightError != m_preflightErrors.cend()) {
-        completeItemProgress(exportWorker, componentId, false, preflightError.value());
+        completeItemProgress(exportWorker, componentId, false, preflightError->first, preflightError->second);
         delete exportWorker;
         return;
     }
@@ -380,6 +383,7 @@ void Model3DExportStage::startWorker(QObject* worker,
                 return;
             }
 
+            const bool workerSucceeded = success;  ///< 区分工作线程失败与后续事务提交失败。
             if (success && !stagePtr->m_cancelled.load() && stagePtr->m_componentPaths.contains(componentId)) {
                 const TempFilePaths paths = stagePtr->m_componentPaths.value(componentId);  ///< 当前元器件路径记录。
                 const bool needWrl = stagePtr->m_options.needsModel3DWrl();  ///< 回调时是否需要 WRL。
@@ -406,6 +410,7 @@ void Model3DExportStage::startWorker(QObject* worker,
                     item->networkErrorType = static_cast<int>(diagnostic.errorType);
                     item->networkStatusCode = diagnostic.statusCode;
                     item->networkWasCancelled = diagnostic.wasCanceled;
+                    item->networkRetryCount = diagnostic.retryCount;
                     item->hasNetworkDiagnostic = true;
                 }
             }
@@ -424,7 +429,12 @@ void Model3DExportStage::startWorker(QObject* worker,
                     item->filePath = item->generatedPaths.value(0, item->reusedPaths.value(0));
                 }
             }
-            stagePtr->completeItemProgress(exportWorker, componentId, success, finalError);
+            stagePtr->completeItemProgress(
+                exportWorker,
+                componentId,
+                success,
+                finalError,
+                workerSucceeded ? ExportItemStatus::Failure::Commit : ExportItemStatus::Failure::Export);
             exportWorker->deleteLater();
         },
         Qt::QueuedConnection);
