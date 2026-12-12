@@ -31,7 +31,7 @@
   },
   "commands": {
     "version_consistency": ".venv/bin/python tools/python/manage_version.py --check --json",
-    "version_vectors": ".venv/bin/python -m unittest discover -s tests/python -p 'test_versioning.py'",
+    "version_vectors": ".venv/bin/python -m unittest discover -s tests/python -p 'test_version*.py'",
     "update_checker": "QT_QPA_PLATFORM=offscreen ctest --test-dir build -R test_update_checker_service --output-on-failure",
     "workflow_lint": "actionlint",
     "focused_tests": "按变更分类和 TESTING_GUIDE 选择受影响的 CTest/定向测试；不存在统一的单条命令",

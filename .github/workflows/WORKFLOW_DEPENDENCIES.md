@@ -168,3 +168,4 @@ gh workflow run nightly-packages.yml --ref v3.1.15
 - release.yml 只接受标签 push 或明确的手动执行。手动执行的 refs/tags/ 引用、tag_name、target_sha 和检出提交必须一致。工作流按标签互斥，公开阶段跨版本串行。默认 pending 可能被替换，重试前先核对运行状态。
 - 稳定标签 v3.2、v3.2.1 和历史三段式标签要求全部平台制品。v3.3-rc1 只要求两个架构各一份 AppImage 与 ZIP，发布为 Pre-release。每份文件都必须有 SHA256 校验和。
 - release-approval 后再次校验提交与草稿文件摘要，按已公开稳定版本判断 Latest。Nightly 不进入发布流程。Flathub 和 AUR 需单独授权。
+- Docs Check 运行 `test_version*.py`，覆盖共享版本向量、Git 历史、AppDir、换行与截图。Linux build-core 在上传前记录提交、架构、构建配置与程序摘要，四类打包任务下载后核对完整显示版本。发布日志与贡献者统一使用 release_policy.py 选出的可达区间，稳定发布排除 RC。

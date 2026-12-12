@@ -120,6 +120,18 @@ python tools/python/manage_version.py --nightly 20261212 --build 2 --sha abc1234
 python tools/python/manage_version.py 3.2 --dry-run --json
 ```
 
+同步工具保留每个文件原有的 LF、CRLF、权限和历史记录。新增 AppStream 行沿用发布列表的换行。正式版与维护版只更新本项目截图元素中的标签，同时检查本地图片、最新发布记录和 MSIX 身份版本。开发版和 RC 保留上一稳定版的截图。生成分发材料时还要对照源码归档中的图片内容。
+
+首次运行 `bash tools/linux/build-packages.sh all` 会使用独立构建目录。在已有 AppDir 上运行下列验证时，将示例版本换成实际目标。工具对照 `easykiconverter-build.json` 中的完整版本、提交、ELF 架构、构建配置和程序摘要，本地还核对工作树文件内容。程序必须在 10 秒内成功输出精确版本，包含任何 RC 序号和构建元数据。记录缺失或不匹配时停止。检查并移走旧 AppDir 后再构建，禁止给未知二进制补写记录。CI 在上传前记录来源，下载恢复执行权限后重新验证。记录用于防止误复用，不能替代签名。
+
+```bash
+python3 tools/python/manage_version.py --check --json
+python3 tools/python/manage_version.py 3.2 --dry-run --json
+python3 tools/python/verify_appdir.py verify build/EasyKiConverter.AppDir 3.1.15 "$(uname -m)"
+python3 -m unittest discover -s tests/python -p 'test_version*.py'
+```
+
+
 ### [manage_translations.py](python/manage_translations.py)
 
 自动化 Qt 翻译流程（lupdate/lrelease），支持自动提取和编译翻译文件。

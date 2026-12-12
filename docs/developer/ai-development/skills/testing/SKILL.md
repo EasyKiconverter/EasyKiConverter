@@ -43,3 +43,7 @@ description: 根据 EasyKiConverter 的变更风险选择、执行并报告格�
 - Qt/QML 测试在无头环境运行。
 - 测试输出能指向失败用例和断言。
 - 最终报告不能把局部测试通过描述成全量验证通过。
+
+## 发布可靠性回归
+
+运行 `python3 -m unittest discover -s tests/python -p 'test_version*.py'`，覆盖隔离 Git 可达性、旧 AppDir 拦截、程序版本超时、LF/CRLF 原样保留和截图同步。只在隔离仓库构造测试标签。Linux 打包验收还应解包核对程序实际输出、架构与包元数据，不能只看文件名。

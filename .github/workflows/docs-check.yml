@@ -18,7 +18,7 @@ jobs:
       - name: Validate version policy and synchronized files
         run: |
           python3 tools/python/manage_version.py --check
-          python3 -m unittest discover -s tests/python -p 'test_versioning.py'
+          python3 -m unittest discover -s tests/python -p 'test_version*.py'
       - name: Validate AI development control plane
         run: python3 tools/python/validate_ai_development.py
       - name: Validate verification plan

@@ -44,6 +44,25 @@ python tools/python/manage_version.py 3.2 --dry-run --json
 
 移除 --dry-run 后在主题分支同步 VERSION、vcpkg.json、MkDocs 和 Doxygen。稳定版同时更新 AppxManifest 与 AppStream，保留历史。先生成计划再替换，异常回滚。断电后核对 git diff 和 --check。CI 经 VERSION_FROM_CI 传入完整版本，CLI、日志和标题栏共享生成的版本头。
 
+## 发布日志的比较范围
+
+在完整 Git 历史上只考虑目标提交可达且版本更低的规范标签。功能版选择最高稳定版本，维护版优先同系列稳定版本。候选版优先同系列上一 RC，首个 RC 回退到稳定版。没有适用标签时包含全部可达历史。附注标签和轻量标签均使用完整引用，忽略标签创建时间。
+
+例如 `v3.2-rc10` 可从 `v3.2-rc2` 开始统计，而 `v3.2` 跳过两个 RC，从 `v3.1.15` 开始统计。GitHub 变更和贡献者共用同一区间并排除合并提交。已有标签可用 `TAG_NAME=v3.2 python3 tools/python/release_policy.py range` 核对。准备阶段使用 `--generate-release-notes` 时以 HEAD 为终点，无需提前打标签。
+
+## 版本文件和 Linux 制品核对
+
+同步工具保留每个文件原有的 LF、CRLF、权限和历史记录。新增 AppStream 行沿用发布列表的换行。正式版与维护版只更新本项目截图元素中的标签，同时检查本地图片、最新发布记录和 MSIX 身份版本。开发版和 RC 保留上一稳定版的截图。生成分发材料时还要对照源码归档中的图片内容。
+
+首次运行 `bash tools/linux/build-packages.sh all` 会使用独立构建目录。在已有 AppDir 上运行下列验证时，将示例版本换成实际目标。工具对照 `easykiconverter-build.json` 中的完整版本、提交、ELF 架构、构建配置和程序摘要，本地还核对工作树文件内容。程序必须在 10 秒内成功输出精确版本，包含任何 RC 序号和构建元数据。记录缺失或不匹配时停止。检查并移走旧 AppDir 后再构建，禁止给未知二进制补写记录。CI 在上传前记录来源，下载恢复执行权限后重新验证。记录用于防止误复用，不能替代签名。
+
+```bash
+python3 tools/python/manage_version.py --check --json
+python3 tools/python/manage_version.py 3.2 --dry-run --json
+python3 tools/python/verify_appdir.py verify build/EasyKiConverter.AppDir 3.1.15 "$(uname -m)"
+python3 -m unittest discover -s tests/python -p 'test_version*.py'
+```
+
 ## 平台映射
 
 表中短横线表示禁止生成可升级安装包。Windows 资源的数字部分使用 CMake 三段加零，产品字符串保留完整版本。MSIX 保留第四段给商店。macOS 的两个 Bundle 字段都使用三段数字。DEB、RPM 和 Arch 保留原稳定版本文本，打包修订单独递增。

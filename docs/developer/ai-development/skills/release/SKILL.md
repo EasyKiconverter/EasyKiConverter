@@ -128,3 +128,8 @@ Flathub 审核和 AUR 更新可异步于 GitHub Release，但必须在报告中�
 ## 交付证据
 
 最终报告至少包含：目标版本与 commit SHA、基线分支和工作区状态、标签及 Release URL、每个平台制品/校验状态、GitHub 审批状态、Flathub PR/状态、AUR commit/版本状态、实际执行命令及退出码、未执行项目和原因、剩余风险。把“本地验证”“CI 验证”“商店审核”“真实安装验证”分开陈述。
+
+## 发布历史和制品复核
+
+- 在完整历史中用 `TAG_NAME=v3.2 python3 tools/python/release_policy.py range` 检查已有标签的区间。正式版跳过预发布，维护版优先同系列稳定版，RC 优先同系列上一候选版。核对变更和贡献者的范围一致。
+- 核对 Linux AppDir 来源、精确版本及目标架构。来源缺失时保留原目录，另行构建。检查稳定版 AppStream、截图路径及归档图片，预发布不得覆盖稳定渠道。

@@ -139,6 +139,18 @@ python tools/python/manage_version.py --nightly 20261212 --build 2 --sha abc1234
 python tools/python/manage_version.py 3.2 --dry-run --json
 ```
 
+Synchronization preserves original LF and CRLF endings, permissions and historical entries. New AppStream lines follow the release list. Feature and maintenance releases update tags only in project screenshot elements and check local images, the latest release and the MSIX identity version. Dev and RC builds retain stable screenshots. Distribution preparation also compares image contents with the source archive.
+
+The first `bash tools/linux/build-packages.sh all` uses a dedicated build directory. To check an existing AppDir, substitute the intended version below. The verifier checks the full version, commit, ELF architecture, configuration and binary digest in `easykiconverter-build.json`, plus local worktree contents for local builds. The program must print its exact version including any RC number and build metadata and exit successfully within 10 seconds. On missing or mismatched records, inspect and move the old AppDir aside before rebuilding. Never attest an unknown binary. CI records provenance before upload and verifies it after restoring execute permissions on download. This reuse guard does not replace signing.
+
+```bash
+python3 tools/python/manage_version.py --check --json
+python3 tools/python/manage_version.py 3.2 --dry-run --json
+python3 tools/python/verify_appdir.py verify build/EasyKiConverter.AppDir 3.1.15 "$(uname -m)"
+python3 -m unittest discover -s tests/python -p 'test_version*.py'
+```
+
+
 ### [manage_translations.py](../python/manage_translations.py)
 
 Automated Qt translation workflow (lupdate/lrelease), supporting automatic extraction and compilation of translation files.

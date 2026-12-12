@@ -44,6 +44,25 @@ python tools/python/manage_version.py 3.2 --dry-run --json
 
 Remove --dry-run on the topic branch to synchronize VERSION, vcpkg.json, MkDocs and Doxygen. Stable versions also update AppxManifest and AppStream while keeping history. Changes are planned before replacement and rolled back on exceptions. After power loss check git diff and --check. CI supplies VERSION_FROM_CI. CLI, logs and title bar share the generated header.
 
+## Release history range
+
+Use a complete Git history and consider only lower canonical versions reachable from the target commit. Feature releases select the highest stable version. Maintenance releases prefer a stable version in their own series. Candidates prefer the preceding RC in the same series and fall back to stable for the first RC. With no suitable tag, include all reachable history. Use full refs for annotated and lightweight tags, ignoring creation time.
+
+For example, `v3.2-rc10` can follow `v3.2-rc2`, while `v3.2` skips both RCs and starts after `v3.1.15`. GitHub changes and contributors share a range excluding merges. Inspect an existing tag with `TAG_NAME=v3.2 python3 tools/python/release_policy.py range`. During preparation, `--generate-release-notes` ends at HEAD without requiring an early tag.
+
+## Version files and Linux artifacts
+
+Synchronization preserves original LF and CRLF endings, permissions and historical entries. New AppStream lines follow the release list. Feature and maintenance releases update tags only in project screenshot elements and check local images, the latest release and the MSIX identity version. Dev and RC builds retain stable screenshots. Distribution preparation also compares image contents with the source archive.
+
+The first `bash tools/linux/build-packages.sh all` uses a dedicated build directory. To check an existing AppDir, substitute the intended version below. The verifier checks the full version, commit, ELF architecture, configuration and binary digest in `easykiconverter-build.json`, plus local worktree contents for local builds. The program must print its exact version including any RC number and build metadata and exit successfully within 10 seconds. On missing or mismatched records, inspect and move the old AppDir aside before rebuilding. Never attest an unknown binary. CI records provenance before upload and verifies it after restoring execute permissions on download. This reuse guard does not replace signing.
+
+```bash
+python3 tools/python/manage_version.py --check --json
+python3 tools/python/manage_version.py 3.2 --dry-run --json
+python3 tools/python/verify_appdir.py verify build/EasyKiConverter.AppDir 3.1.15 "$(uname -m)"
+python3 -m unittest discover -s tests/python -p 'test_version*.py'
+```
+
 ## Platform mapping
 
 A dash prohibits upgradeable packages. Windows resource numbers append zero to CMake components, while product strings preserve the display version. MSIX reserves the last field for the Store. Both macOS bundle fields use three numbers. DEB, RPM and Arch keep the stable text and increment package revisions separately.
