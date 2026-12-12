@@ -455,3 +455,19 @@ If you encounter any issues during the build process, please:
    - Compiler version
    - Complete error message
    - Steps to reproduce
+
+
+## Versioning
+
+CMake configuration requires Python 3.8 or later. CI uses 3.12. The root VERSION file is authoritative. The QML module has its own API version. [Versioning and releases](VERSIONING_en.md)
+
+```bash
+python tools/python/manage_version.py --check
+python tools/python/manage_version.py --show 3.2-rc10 --json
+python tools/python/manage_version.py --compare 3.2-rc2 3.2-rc10
+python tools/python/manage_version.py --next feature
+python tools/python/manage_version.py --next patch
+python tools/python/manage_version.py --next rc
+python tools/python/manage_version.py --nightly 20261212 --build 2 --sha abc1234
+python tools/python/manage_version.py 3.2 --dry-run --json
+```

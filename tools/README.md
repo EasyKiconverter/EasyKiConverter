@@ -107,15 +107,17 @@ python tools/python/build_project.py --check
 
 ### [manage_version.py](python/manage_version.py)
 
-跨平台版本同步管理工具，统一更新 CMakeLists.txt、vcpkg.json 和源码中的版本号。
+CMake 配置时需要 Python 3.8 或更高版本，CI 使用 3.12。根目录 VERSION 是唯一版本来源。QML 模块版本独立维护。 [版本管理与发布](../docs/developer/VERSIONING.md)
 
-**快速用法:**
 ```bash
-# 检查当前版本
 python tools/python/manage_version.py --check
-
-# 更新到新版本
-python tools/python/manage_version.py 3.0.8
+python tools/python/manage_version.py --show 3.2-rc10 --json
+python tools/python/manage_version.py --compare 3.2-rc2 3.2-rc10
+python tools/python/manage_version.py --next feature
+python tools/python/manage_version.py --next patch
+python tools/python/manage_version.py --next rc
+python tools/python/manage_version.py --nightly 20261212 --build 2 --sha abc1234
+python tools/python/manage_version.py 3.2 --dry-run --json
 ```
 
 ### [manage_translations.py](python/manage_translations.py)

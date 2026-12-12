@@ -822,30 +822,18 @@ EasyKiConverter 是一个 Qt Quick 应用，需要图形界面支持。在远程
 
 ## 版本管理
 
-项目提供了 `tools/python/manage_version.py` 工具来同步更新版本信息，确保各处版本号一致。
-
-### 使用方法
+CMake 配置时需要 Python 3.8 或更高版本，CI 使用 3.12。根目录 VERSION 是唯一版本来源。QML 模块版本独立维护。 [版本管理与发布](VERSIONING.md)
 
 ```bash
-# 检查当前版本
 python tools/python/manage_version.py --check
-
-# 更新版本到 3.1.0（自动更新以下文件）
-python tools/python/manage_version.py 3.1.0
+python tools/python/manage_version.py --show 3.2-rc10 --json
+python tools/python/manage_version.py --compare 3.2-rc2 3.2-rc10
+python tools/python/manage_version.py --next feature
+python tools/python/manage_version.py --next patch
+python tools/python/manage_version.py --next rc
+python tools/python/manage_version.py --nightly 20261212 --build 2 --sha abc1234
+python tools/python/manage_version.py 3.2 --dry-run --json
 ```
-
-### 同步的文件
-
-- `vcpkg.json`: 更新 `"version-string"` 字段
-- `CMakeLists.txt`: 更新默认的 `VERSION_FROM_CI` 和 `qt_add_qml_module` 版本
-- `src/main.cpp`: 更新 `app.setApplicationVersion`
-
-### 环境要求
-
-- Python 3.6+
-- 建议在项目根目录运行
-
-详见: [GitHub 工具目录](https://github.com/EasyKiconverter/EasyKiConverter/tree/main/tools)
 
 ## 相关资源
 

@@ -35,6 +35,9 @@
 ## 快速开始
 
 ### 安装
+
+从 3.2 起，X.Y 是功能正式版，X.Y.Z 是维护版。RC 冻结普通功能，Nightly 只供测试。应用默认仅提示稳定更新。 [版本管理与发布](docs/developer/VERSIONING.md)
+
 请前往 [Releases](https://github.com/EasyKiconverter/EasyKiConverter/releases) 页面下载适用于您平台的版本：
 
 *   **Windows**: 提供 x86_64 和 arm64 版本；Intel/AMD 64 位设备请选择文件名中的 `windows-x86_64`，Windows on Arm 请选择 `windows-arm64`。两种架构均提供 `.exe` 安装程序、`.zip` 便携版和 `.msix` 包。

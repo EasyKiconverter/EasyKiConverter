@@ -124,27 +124,20 @@ python tools/python/build_project.py -t Release --parallel
 python tools/python/build_project.py --check
 ```
 
-### [manage_version.py](../python/manage_version.py)
+### [manage_version.py](python/manage_version.py)
 
-Automates project version synchronization across `vcpkg.json`, `CMakeLists.txt`, and `src/main.cpp`.
+CMake configuration requires Python 3.8 or later. CI uses 3.12. The root VERSION file is authoritative. The QML module has its own API version. [Versioning and releases](../docs/developer/VERSIONING_en.md)
 
-**Usage:**
 ```bash
-# Check current version
 python tools/python/manage_version.py --check
-
-# Update version to 3.0.8
-python tools/python/manage_version.py 3.0.8
+python tools/python/manage_version.py --show 3.2-rc10 --json
+python tools/python/manage_version.py --compare 3.2-rc2 3.2-rc10
+python tools/python/manage_version.py --next feature
+python tools/python/manage_version.py --next patch
+python tools/python/manage_version.py --next rc
+python tools/python/manage_version.py --nightly 20261212 --build 2 --sha abc1234
+python tools/python/manage_version.py 3.2 --dry-run --json
 ```
-
-**Requirements:**
-- Python 3.x
-- Recommended to run from the project root.
-
-**Updated Files:**
-- `vcpkg.json`: Updates the `"version-string"` field.
-- `CMakeLists.txt`: Updates the default `VERSION_FROM_CI` and `qt_add_qml_module` version.
-- `src/main.cpp`: Updates `app.setApplicationVersion`.
 
 ### [manage_translations.py](../python/manage_translations.py)
 

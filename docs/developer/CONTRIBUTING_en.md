@@ -50,7 +50,7 @@ git fetch upstream <version-branch>
 git switch -c <topic-branch> --track upstream/<version-branch>
 ```
 
-A topic branch may contain multiple related changes and commits. Do not create a branch for every small edit, subtask, or individual commit. The repository has no detected mandatory branch-name validator; names such as `fix/cache-safety-v3.1.13` and `feat/allegro-export-v3.1.13` are suggestions for clarity, not required formats.
+A topic branch may contain multiple related changes and commits. Do not create a branch for every small edit, subtask, or individual commit. The repository has no detected mandatory branch-name validator; names such as `fix/cache-safety-v3.2` and `feat/allegro-export-v3.3` are suggestions for clarity, not required formats.
 
 In the Fork workflow, use `upstream` to fetch the canonical repository's version branch and use `origin` only to push your topic branch.
 
@@ -178,7 +178,7 @@ flowchart LR
     R --> M[Maintainer merge]
 ```
 
-The maintainer determines the version branch, such as `v3.1.13`. Contributors must confirm it before creating the branch and must not assume that every change targets `master` or `dev`.
+The maintainer determines the version branch, such as `v3.2`. Contributors must confirm it before creating the branch and must not assume that every change targets `master` or `dev`.
 
 ## Development Workflow
 
@@ -366,11 +366,7 @@ Any other relevant information
 
 ### Versioning
 
-Follow semantic versioning: MAJOR.MINOR.PATCH
-
-- MAJOR: Incompatible API changes
-- MINOR: New functionality (backwards compatible)
-- PATCH: Bug fixes (backwards compatible)
+Starting with 3.2, X.Y marks a feature release and X.Y.Z a maintenance release. RC freezes ordinary features. Nightly is for testing. The application checks only for stable updates by default. [Versioning and releases](VERSIONING_en.md)
 
 ### Release Checklist
 
