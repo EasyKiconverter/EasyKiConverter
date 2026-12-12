@@ -12,6 +12,8 @@
 #include <QSysInfo>
 #include <QUrl>
 
+#include <array>
+
 namespace EasyKiConverter {
 
 namespace {
@@ -20,72 +22,51 @@ constexpr auto RELEASES_URL =
     "https://api.github.com/repos/EasyKiconverter/EasyKiConverter/releases/latest";  ///< GitHub 最新 Release 接口地址。
 
 struct SemanticVersion {
-    int major = 0;  ///< 主版本号。
-    int minor = 0;  ///< 次版本号。
-    int patch = 0;  ///< 补丁版本号。
-    QStringList prerelease;  ///< 预发布标识列表。
-    bool valid = false;  ///< 校验结果。
+    std::array<int, 6> key{};  ///< 主版本、功能版本、补丁、阶段、日期和序号。
+    bool valid = false;  ///< 是否通过语法和范围检查。
 };
 
 /**
- * @brief 解析并校验更新服务使用的 SemVer 字符串。
- * @param value 待处理的值。
+ * @brief 构造数字优先级，兼容历史三段式 beta 和 rc 标记。
+ * @param value 待校验的完整版本。
  */
 SemanticVersion parseVersion(const QString& value) {
-    const QRegularExpression expression(
-        QStringLiteral("^v?(\\d+)(?:\\.(\\d+))?(?:\\.(\\d+))?(?:-([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?(?:\\+[0-9A-Za-"
-                       "z-]+(?:\\.[0-9A-Za-z-]+)*)?$"));
-    const QRegularExpressionMatch match = expression.match(value.trimmed());  ///< 版本正则匹配结果。
+    if (value.size() > 128)
+        return {};
+    // 捕获组与工具 versioning.py 的字段顺序一致。
+    static const auto expression = QRegularExpression(QStringLiteral(
+        R"(\A[vV]?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:\.(0|[1-9][0-9]*)(?:-(beta|rc)\.([1-9][0-9]*))?)"
+        R"(|-rc([1-9][0-9]*)|-dev\.([0-9]{8})(?:\.([1-9][0-9]*))?)?(?:\+[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)?\z)"));
+    const auto match = expression.match(value);  ///< 版本组成。
     if (!match.hasMatch())
         return {};
-
-    SemanticVersion result;  ///< 结果。
-    result.major = match.captured(1).toInt();
-    result.minor = match.captured(2).isEmpty() ? 0 : match.captured(2).toInt();
-    result.patch = match.captured(3).isEmpty() ? 0 : match.captured(3).toInt();
-    result.prerelease = match.captured(4).isEmpty() ? QStringList() : match.captured(4).split('.');
+    SemanticVersion result;  ///< 解析结果。
+    // 校验每个数字字段，避免转换失败时隐式使用零。
+    for (int index : {1, 2, 3, 5, 6, 7, 8}) {
+        if (match.captured(index).isEmpty())
+            continue;
+        bool ok = false;  ///< 数值是否在有符号整数范围内。
+        const int number = match.captured(index).toInt(&ok);  ///< 当前字段数值。
+        if (!ok || (index <= 3 && number > 65535))
+            return {};
+        result.key[index <= 3 ? index - 1 : index == 7 ? 4 : 5] = number;
+    }
+    if (!match.captured(7).isEmpty() && !QDate::fromString(match.captured(7), "yyyyMMdd").isValid())
+        return {};
+    result.key[3] = result.key[4] ? 0 : match.captured(4) == "beta" ? 1 : result.key[5] ? 2 : 3;
     result.valid = true;
     return result;
 }
 
 /**
- * @brief 按 SemVer 规则比较两个已解析的版本。
- * @param left 左侧比较值。
- * @param right 右侧比较值。
+ * @brief 判断保存的忽略或提醒记录是否匹配目标版本。
+ * @param saved 持久化版本。
+ * @param target 当前发布版本。
  */
-int compareVersions(const SemanticVersion& left, const SemanticVersion& right) {
-    if (left.major != right.major)
-        return left.major < right.major ? -1 : 1;
-    if (left.minor != right.minor)
-        return left.minor < right.minor ? -1 : 1;
-    if (left.patch != right.patch)
-        return left.patch < right.patch ? -1 : 1;
-    if (left.prerelease.isEmpty() && right.prerelease.isEmpty())
-        return 0;
-    if (left.prerelease.isEmpty())
-        return 1;
-    if (right.prerelease.isEmpty())
-        return -1;
-
-    const QRegularExpression numeric(QStringLiteral("^[0-9]+$"));
-    const int count = qMax(left.prerelease.size(), right.prerelease.size());  ///< 数量。
-    for (int index = 0; index < count; ++index) {
-        if (index >= left.prerelease.size())
-            return -1;
-        if (index >= right.prerelease.size())
-            return 1;
-        const QString& leftPart = left.prerelease.at(index);  ///< 左侧预发布标识。
-        const QString& rightPart = right.prerelease.at(index);  ///< 右侧预发布标识。
-        const bool leftNumeric = numeric.match(leftPart).hasMatch();  ///< 左侧标识是否为数字。
-        const bool rightNumeric = numeric.match(rightPart).hasMatch();  ///< 右侧标识是否为数字。
-        if (leftNumeric && rightNumeric && leftPart.toLongLong() != rightPart.toLongLong())
-            return leftPart.toLongLong() < rightPart.toLongLong() ? -1 : 1;
-        if (leftNumeric != rightNumeric)
-            return leftNumeric ? -1 : 1;
-        if (leftPart != rightPart)
-            return leftPart < rightPart ? -1 : 1;
-    }
-    return 0;
+bool sameVersion(const QString& saved, const QString& target) {
+    const auto left = parseVersion(saved);  ///< 保存的版本。
+    const auto right = parseVersion(target);  ///< 待比较的版本。
+    return left.valid && right.valid && left.key == right.key;
 }
 
 /**
@@ -358,14 +339,7 @@ QString UpdateCheckerService::normalizeVersion(const QString& version) {
     const SemanticVersion parsed = parseVersion(version);  ///< 解析后的版本。
     if (!parsed.valid)
         return QString();
-    // 规范化后的 SemVer 文本。
-    QString normalized = QStringLiteral("%1.%2.%3").arg(parsed.major).arg(parsed.minor).arg(parsed.patch);
-    if (!parsed.prerelease.isEmpty())
-        normalized += QStringLiteral("-") + parsed.prerelease.join('.');
-    const int buildMarker = version.indexOf('+');  ///< 构建元数据起始位置。
-    if (buildMarker >= 0)
-        normalized += version.mid(buildMarker).trimmed();
-    return normalized;
+    return version.startsWith('v', Qt::CaseInsensitive) ? version.mid(1) : version;
 }
 
 /**
@@ -376,7 +350,7 @@ QString UpdateCheckerService::normalizeVersion(const QString& version) {
 bool UpdateCheckerService::isRemoteVersionNewer(const QString& current, const QString& latest) {
     const SemanticVersion currentVersion = parseVersion(current);  ///< 当前版本。
     const SemanticVersion latestVersion = parseVersion(latest);  ///< 最新版本。
-    return currentVersion.valid && latestVersion.valid && compareVersions(currentVersion, latestVersion) < 0;
+    return currentVersion.valid && latestVersion.valid && currentVersion.key < latestVersion.key;
 }
 
 /**
@@ -394,8 +368,7 @@ bool UpdateCheckerService::validateRelease(const QJsonObject& release, QString* 
             *reason = QStringLiteral("Release is not a stable published release");
         return false;
     }
-    if (normalizeVersion(tag).isEmpty() || name.isEmpty() || !url.isValid() ||
-        url.scheme() != QStringLiteral("https")) {
+    if (parseVersion(tag).key[3] != 3 || name.isEmpty() || !url.isValid() || url.scheme() != QStringLiteral("https")) {
         if (reason)
             *reason = QStringLiteral("Incomplete release metadata");
         return false;
@@ -488,8 +461,8 @@ void UpdateCheckerService::applyUpdateInfo(const QString& version,
     m_releaseUrl = url;
     m_assetUrl = asset;
     m_hasUpdate = isRemoteVersionNewer(currentVersion(), version);
-    m_dismissed = m_hasUpdate && ((!ignoredVersion.isEmpty() && ignoredVersion == version) ||
-                                  (!remindedVersion.isEmpty() && remindedVersion == version));
+    m_dismissed = m_hasUpdate && ((!ignoredVersion.isEmpty() && sameVersion(ignoredVersion, version)) ||
+                                  (!remindedVersion.isEmpty() && sameVersion(remindedVersion, version)));
     if (oldState != m_hasUpdate || oldVersion != m_latestVersion || oldDismissed != m_dismissed)
         emit updateStateChanged();
 }

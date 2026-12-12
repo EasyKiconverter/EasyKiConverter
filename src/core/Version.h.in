@@ -1,5 +1,5 @@
 #pragma once
 
 namespace EasyKiConverter {
-constexpr const char* APP_VERSION = "@PROJECT_VERSION@";
+constexpr const char* APP_VERSION = "@APP_DISPLAY_VERSION@";  ///< 包含候选标识与构建元数据的显示版本。
 }  // namespace EasyKiConverter

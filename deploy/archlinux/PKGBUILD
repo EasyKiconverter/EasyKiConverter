@@ -19,6 +19,7 @@ makedepends=(
     'gcc'
     'git'
     'ninja'
+    'python'
     'qt6-tools'
 )
 optdepends=(
