@@ -204,6 +204,7 @@ public:
      * @param componentId 元器件ID
      * @param success 导出是否成功
      * @param error 错误信息（当success为false时有效）
+     * @param failure 由实际失败位置提供的分类。
      *
      * 更新元器件状态、增加成功/失败计数、递减inProgressCount。
      * 当所有元器件都完成时发射completed()信号。
@@ -214,7 +215,8 @@ public:
     void completeItemProgress(QObject* worker,
                               const QString& componentId,
                               bool success,
-                              const QString& error = QString());
+                              const QString& error = QString(),
+                              ExportItemStatus::Failure failure = ExportItemStatus::Failure::Export);
 
     /**
      * @brief 将未满足导出前置条件的元器件标记为跳过。

@@ -596,6 +596,8 @@ bool Exporter3DModel::downloadModelDataSync(const QString& uuid,
         m_lastNetworkDiagnostic = result.diagnostic;
         if (m_lastNetworkDiagnostic.statusCode == 0)
             m_lastNetworkDiagnostic.statusCode = result.statusCode;
+        m_lastNetworkDiagnostic.retryCount = qMax(result.retryCount, result.diagnostic.retryCount);
+        m_lastNetworkDiagnostic.wasCanceled |= result.wasCancelled;
         m_hasNetworkDiagnostic = true;
         // 网络层确认超时时保留稳定的英文分类，以便调用方识别。
         const QString diagnostic = result.diagnostic.errorType == NetworkErrorType::Timeout

@@ -1,13 +1,16 @@
 #include "services/CadDataLoader.h"
 #include "services/ComponentService.h"
 #include "services/export/ExportProgress.h"
+#include "services/export/FootprintExportStage.h"
 #include "services/export/ParallelExportService.h"
 #include "tests/common/TestPaths.hpp"
 #include "ui/viewmodels/ExportProgressViewModel.h"
+#include "utils/logging/ErrorDiagnostic.h"
 #include "utils/logging/Log.h"
 
 #include <QJsonDocument>
 #include <QMetaType>
+#include <QScopeGuard>
 #include <QtTest/QtTest>
 
 namespace EasyKiConverter {
@@ -30,9 +33,12 @@ private slots:
         const LogLevel oldLevel = logger->globalLevel();  ///< 测试前的全局级别。
         logger->setGlobalLevel(LogLevel::Info);
         QStringList messages;  ///< 已发出的错误记录正文。
-        QObject::connect(logger, &Logger::logRecord, &service, [&messages](const LogRecord& record) {
-            if (record.level == LogLevel::Error && record.module == LogModule::Export)
+        QString context;  ///< 业务层传给错误输出器的独立任务前缀。
+        QObject::connect(logger, &Logger::logRecord, &service, [&messages, &context](const LogRecord& record) {
+            if (record.level == LogLevel::Error && record.module == LogModule::Export) {
+                context = record.diagnostic ? record.diagnostic->summary() : QString();
                 messages.append(record.message);
+            }
         });
         ExportItemStatus failure;  ///< 重复上报的同一封装失败。
         failure.status = ExportItemStatus::Status::Failed;
@@ -47,11 +53,93 @@ private slots:
                                               Q_ARG(ExportItemStatus, failure)));
         }
         QCOMPARE(messages.size(), 1);
-        QVERIFY(messages.first().contains(QStringLiteral("目标=altium")));
-        QVERIFY(messages.first().contains(QStringLiteral("阶段=Footprint")));
-        QVERIFY(messages.first().contains(QStringLiteral("器件=C2040")));
+        QVERIFY(context.contains(QStringLiteral("目标=altium")));
+        QVERIFY(context.contains(QStringLiteral("阶段=Footprint")));
+        QVERIFY(context.contains(QStringLiteral("器件=C2040")));
         QVERIFY(messages.first().contains(QStringLiteral("write failed")));
+        QCOMPARE(failure.errorMessage, messages.first());
+        QVERIFY(!context.contains(failure.errorMessage));
+        QVERIFY(context.contains(QStringLiteral("阶段=Footprint 器件=C2040")));
         logger->setGlobalLevel(oldLevel);
+    }
+
+    /**
+     * @brief 四种嵌入式格式均按失败来源去重，独立模型错误、其他器件和重试仍需记录。
+     */
+    void embeddedModelFailureOrigins() {
+        auto* logger = Logger::instance();  ///< 观察服务实际发出的错误记录。
+        const auto level = logger->globalLevel();  ///< 测试前的日志级别。
+        const auto reset = qScopeGuard([&] { logger->setGlobalLevel(level); });  ///< 在断言失败时也恢复配置。
+        logger->setGlobalLevel(LogLevel::Info);
+        // target：各自使用独立任务的嵌入式目标格式。
+        for (const auto target :
+             {TargetEdaFormat::Altium, TargetEdaFormat::Allegro, TargetEdaFormat::LibrePcb, TargetEdaFormat::Horizon}) {
+            QStringList messages;  ///< 当前任务捕获的错误。
+            ParallelExportService service;  ///< 当前目标的服务。
+            ExportOptions options;  ///< 启用嵌入模型的配置。
+            options.targetFormat = target;
+            options.exportModel3D = true;
+            QTemporaryDir temp;  ///< 隔离真实封装阶段的临时输出。
+            QVERIFY(temp.isValid());
+            options.outputPath = temp.path();
+            FootprintExportStage stage;  ///< 缺少组件数据时会发布派生的模型失败。
+            stage.setOptions(options);
+            QSignalSpy propagated(&stage, &FootprintExportStage::embeddedModel3DStatusChanged);
+            ///< 真实封装阶段发出的关联状态。
+            QSignalSpy completed(&stage, &ExportTypeStage::completed);  ///< 正常完成后再回收线程，避免主动取消。
+            stage.start({"C123"}, {});
+            QTRY_COMPARE_WITH_TIMEOUT(completed.count(), 1, 5000);
+            QVERIFY(stage.waitForFinished());
+            QCOMPARE(propagated.count(), 1);
+            const auto derived = propagated.first().at(1).value<ExportItemStatus>();  ///< 真实的模型失败来源。
+            QVERIFY(derived.propagatedFromFootprint);
+            service.setOptions(options);
+            QSignalSpy updates(&service, &ParallelExportService::itemStatusChanged);  ///< 所有状态仍应通知界面。
+            // record：服务分发的日志记录。
+            connect(logger, &Logger::logRecord, &service, [&](const LogRecord& record) {
+                if (record.level == LogLevel::Error && record.module == LogModule::Export)
+                    messages.append(record.diagnostic ? record.diagnostic->summary() : QString());
+            });
+            ExportItemStatus item;  ///< 模拟封装和模型的连续状态回调。
+            item.status = ExportItemStatus::Status::Failed;
+            item.errorMessage = "write failed";
+            // id 为器件编号，stage 为产生回调的阶段。
+            const auto publish = [&](const QString& id, const QString& stage) {
+                return QMetaObject::invokeMethod(&service,
+                                                 "onExportItemStatusChanged",
+                                                 Qt::DirectConnection,
+                                                 Q_ARG(QString, id),
+                                                 Q_ARG(QString, stage),
+                                                 Q_ARG(ExportItemStatus, item));
+            };
+            QVERIFY(publish("C123", "Footprint"));
+            item = derived;
+            item.errorMessage = "STEP not committed";
+            QVERIFY(publish("C123", "Model3D"));
+            QCOMPARE(messages.size(), 1);
+            QCOMPARE(updates.count(), 3);
+            QCOMPARE(service.getProgress().exportTypeProgress.value("Model3D").itemStatus.value("C123").errorMessage,
+                     item.errorMessage);
+            item.propagatedFromFootprint = false;
+            item.errorMessage = "write failed";
+            QVERIFY(publish("C123", "Model3D"));
+            item.errorMessage = "same failure translated";
+            QVERIFY(publish("C123", "Model3D"));
+            QCOMPARE(messages.size(), 2);
+            QVERIFY(messages.last().contains("Model3D"));
+            QVERIFY(publish("C456", "Model3D"));
+            ++item.retryCount;
+            QVERIFY(publish("C123", "Model3D"));
+            QCOMPARE(messages.size(), 4);
+            item.status = ExportItemStatus::Status::InProgress;
+            QVERIFY(publish("C123", "Model3D"));
+            item.status = ExportItemStatus::Status::Failed;
+            item.errorMessage = "STEP parse failed";
+            QVERIFY(publish("C123", "Model3D"));
+            QCOMPARE(messages.size(), 5);
+            QVERIFY(!messages.last().contains(item.errorMessage));
+            QVERIFY(messages.last().contains(QStringLiteral("重试=1")));
+        }
     }
 
     /**

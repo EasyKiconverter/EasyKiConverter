@@ -11,6 +11,7 @@
 #include "models/FootprintDataSerializer.h"
 #include "models/SymbolDataSerializer.h"
 #include "utils/PathSecurity.h"
+#include "utils/logging/Logger.h"
 
 #include <QDateTime>
 #include <QDebug>
@@ -130,10 +131,20 @@ void WriteWorker::run() {
                 QMutexLocker locker(&m_symbolMutex);
                 return writeSymbolFile(*m_status);
             } catch (const std::bad_alloc& e) {
-                qCritical() << "Memory allocation failed in symbol write:" << e.what();
+                Logger::instance()->logError(
+                    LogModule::Worker,
+                    ErrorDiagnostic::Event::Allocation,
+                    QStringLiteral("Memory allocation failed in symbol write: ") + QString::fromUtf8(e.what()),
+                    QStringLiteral("Symbol"),
+                    m_status->componentId);
                 return false;
             } catch (const std::exception& e) {
-                qCritical() << "Exception in symbol write:" << e.what();
+                Logger::instance()->logError(
+                    LogModule::Worker,
+                    ErrorDiagnostic::Event::WriteException,
+                    QStringLiteral("Exception in symbol write: ") + QString::fromUtf8(e.what()),
+                    QStringLiteral("Symbol"),
+                    m_status->componentId);
                 return false;
             }
         });
@@ -157,10 +168,20 @@ void WriteWorker::run() {
                 QMutexLocker locker(&m_footprintMutex);
                 return writeFootprintFile(*m_status);
             } catch (const std::bad_alloc& e) {
-                qCritical() << "Memory allocation failed in footprint write:" << e.what();
+                Logger::instance()->logError(
+                    LogModule::Worker,
+                    ErrorDiagnostic::Event::Allocation,
+                    QStringLiteral("Memory allocation failed in footprint write: ") + QString::fromUtf8(e.what()),
+                    QStringLiteral("Footprint"),
+                    m_status->componentId);
                 return false;
             } catch (const std::exception& e) {
-                qCritical() << "Exception in footprint write:" << e.what();
+                Logger::instance()->logError(
+                    LogModule::Worker,
+                    ErrorDiagnostic::Event::WriteException,
+                    QStringLiteral("Exception in footprint write: ") + QString::fromUtf8(e.what()),
+                    QStringLiteral("Footprint"),
+                    m_status->componentId);
                 return false;
             }
         });
@@ -185,10 +206,20 @@ void WriteWorker::run() {
                 QMutexLocker locker(&m_model3DMutex);
                 return write3DModelFile(*m_status);
             } catch (const std::bad_alloc& e) {
-                qCritical() << "Memory allocation failed in 3D model write:" << e.what();
+                Logger::instance()->logError(
+                    LogModule::Worker,
+                    ErrorDiagnostic::Event::Allocation,
+                    QStringLiteral("Memory allocation failed in 3D model write: ") + QString::fromUtf8(e.what()),
+                    QStringLiteral("Model3D"),
+                    m_status->componentId);
                 return false;
             } catch (const std::exception& e) {
-                qCritical() << "Exception in 3D model write:" << e.what();
+                Logger::instance()->logError(
+                    LogModule::Worker,
+                    ErrorDiagnostic::Event::WriteException,
+                    QStringLiteral("Exception in 3D model write: ") + QString::fromUtf8(e.what()),
+                    QStringLiteral("Model3D"),
+                    m_status->componentId);
                 return false;
             }
         });
@@ -211,10 +242,20 @@ void WriteWorker::run() {
             try {
                 return writePreviewImageFile(*m_status);
             } catch (const std::bad_alloc& e) {
-                qCritical() << "Memory allocation failed in preview image write:" << e.what();
+                Logger::instance()->logError(
+                    LogModule::Worker,
+                    ErrorDiagnostic::Event::Allocation,
+                    QStringLiteral("Memory allocation failed in preview image write: ") + QString::fromUtf8(e.what()),
+                    QStringLiteral("PreviewImages"),
+                    m_status->componentId);
                 return false;
             } catch (const std::exception& e) {
-                qCritical() << "Exception in preview image write:" << e.what();
+                Logger::instance()->logError(
+                    LogModule::Worker,
+                    ErrorDiagnostic::Event::WriteException,
+                    QStringLiteral("Exception in preview image write: ") + QString::fromUtf8(e.what()),
+                    QStringLiteral("PreviewImages"),
+                    m_status->componentId);
                 return false;
             }
         });
@@ -237,10 +278,20 @@ void WriteWorker::run() {
             try {
                 return writeDatasheetFile(*m_status);
             } catch (const std::bad_alloc& e) {
-                qCritical() << "Memory allocation failed in datasheet write:" << e.what();
+                Logger::instance()->logError(
+                    LogModule::Worker,
+                    ErrorDiagnostic::Event::Allocation,
+                    QStringLiteral("Memory allocation failed in datasheet write: ") + QString::fromUtf8(e.what()),
+                    QStringLiteral("Datasheet"),
+                    m_status->componentId);
                 return false;
             } catch (const std::exception& e) {
-                qCritical() << "Exception in datasheet write:" << e.what();
+                Logger::instance()->logError(
+                    LogModule::Worker,
+                    ErrorDiagnostic::Event::WriteException,
+                    QStringLiteral("Exception in datasheet write: ") + QString::fromUtf8(e.what()),
+                    QStringLiteral("Datasheet"),
+                    m_status->componentId);
                 return false;
             }
         });

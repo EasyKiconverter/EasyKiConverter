@@ -38,6 +38,7 @@ set(EXPORT_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/Model3DExportWorker.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/PreviewImagesExportWorker.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/DatasheetExportWorker.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/ExportErrorDiagnostic.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ParallelExportService.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ExportRunPlan.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ExportProgressAggregator.cpp

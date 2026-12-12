@@ -108,7 +108,8 @@ private:
     QHash<QString, QString> m_modelFileStems;  ///< componentId -> 去重后的三维模型文件名主体
     QSet<QString> m_skippedComponents;  ///< 未选择三维模型格式而跳过的元器件。
     QSet<QString> m_componentsWithoutModel;  ///< 已确认没有三维模型 UUID 的元器件。
-    QHash<QString, QString> m_preflightErrors;  ///< 启动前路径准备失败的元器件及错误信息
+    QHash<QString, QPair<QString, ExportItemStatus::Failure>>
+        m_preflightErrors;  ///< 启动前路径准备失败的元器件及错误信息
     QSet<QString> m_preexistingModelCache;  ///< 本轮阶段启动前已有的模型缓存键。
     bool m_hasCacheSnapshot = false;  ///< 是否已记录批次模型缓存快照。
 };

@@ -1,5 +1,7 @@
 #include "PatternFormatter.h"
 
+#include "ErrorDiagnostic.h"
+
 #include <QDateTime>
 #include <QRegularExpression>
 
@@ -103,6 +105,9 @@ QString PatternFormatter::replacePlaceholder(const QString& placeholder, const L
         return record.functionName;
     }
     if (placeholder == "message") {
+        // 常规控制台和独立文件保留任务上下文，原始正文只在此处拼入。
+        if (record.diagnostic)
+            return record.diagnostic->summary() + QStringLiteral(" 详情=") + record.message;
         return record.message;
     }
     if (placeholder == "newline") {

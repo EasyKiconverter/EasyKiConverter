@@ -156,6 +156,19 @@ void DatasheetExportStage::startWorker(QObject* worker,
                 return;
             }
 
+            const auto& network = exportWorker->downloadFailure();  ///< 已排除请求内容的下载失败信息。
+            if (!success && network.networkRetryCount >= 0) {
+                QMutexLocker locker(&stagePtr->m_progressMutex);  ///< 与进度读取互斥。
+                auto item = stagePtr->m_progress.itemStatus.find(componentId);  ///< 当前手册的待完成状态。
+                if (item != stagePtr->m_progress.itemStatus.end()) {
+                    // 保持原有 CLI 分类标志不变，日志可独立使用下载诊断。
+                    item->networkErrorType = network.networkErrorType;
+                    item->networkStatusCode = network.networkStatusCode;
+                    item->networkWasCancelled = network.networkWasCancelled;
+                    item->networkRetryCount = network.networkRetryCount;
+                }
+            }
+            const bool workerSucceeded = success;  ///< 区分工作线程失败与后续事务提交失败。
             if (success && !stagePtr->m_cancelled.load() && stagePtr->m_finalPaths.contains(componentId)) {
                 QString tempPath = stagePtr->m_tempPaths.value(componentId);  ///< 当前元器件临时文件路径。
                 QString finalPath = stagePtr->m_finalPaths.value(componentId);  ///< 当前元器件最终文件路径。
@@ -175,7 +188,12 @@ void DatasheetExportStage::startWorker(QObject* worker,
             // 保留数据手册事务提交失败的诊断。
             const QString finalError = !success && error.isEmpty() ? QStringLiteral("Failed to commit datasheet")
                                                                    : error;  ///< 事务提交失败的诊断。
-            stagePtr->completeItemProgress(exportWorker, componentId, success, finalError);
+            stagePtr->completeItemProgress(
+                exportWorker,
+                componentId,
+                success,
+                finalError,
+                workerSucceeded ? ExportItemStatus::Failure::Commit : exportWorker->failure());
             exportWorker->deleteLater();
         },
         Qt::QueuedConnection);
