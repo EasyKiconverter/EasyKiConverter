@@ -19,9 +19,13 @@ AltiumSchImageStorageWriter::AltiumSchImageStorageWriter(AltiumSchLibWriter& own
  * @brief 校验嵌入图片名称并生成不冲突的 Storage 文件名。
  * @details 无效图片不会进入 Storage，但仍通过主写入器记录诊断信息。
  * @param components 待处理的原理图组件列表。
+ * @param reservedImageNames 已占用的 Storage 文件名（追加合并时保留既有库图片）。
  */
-void AltiumSchImageStorageWriter::prepareNames(const QList<AltiumSchComponent>& components) {
+void AltiumSchImageStorageWriter::prepareNames(const QList<AltiumSchComponent>& components,
+                                               const QStringList& reservedImageNames) {
     QSet<QString> usedNames;  // 已分配的 Storage 文件名集合。
+    for (const QString& reserved : reservedImageNames)
+        usedNames.insert(reserved.toCaseFolded());
     for (const AltiumSchComponent& component : components) {  // 遍历所有组件图片。
         for (int imageIndex = 0; imageIndex < component.images.size(); ++imageIndex) {
             const AltiumSchImage& image = component.images.at(imageIndex);  // 当前待处理的图片。
@@ -106,8 +110,18 @@ void AltiumSchImageStorageWriter::prepareNames(const QList<AltiumSchComponent>& 
  * @param components 待写入嵌入图片的组件列表。
  */
 void AltiumSchImageStorageWriter::write(OLECompoundWriter& ole, const QList<AltiumSchComponent>& components) {
+    write(ole, AltiumSchImageStorageEncoder::collectEntries(components, m_owner.m_embeddedImageNames));
+}
+
+/**
+ * @brief 将给定的 Storage 条目编码并写入根 Storage 流。
+ * @param ole SchLib 根 OLE 写入器。
+ * @param entries 待写入的 Storage 条目（追加合并时包含既有库的原始条目）。
+ */
+void AltiumSchImageStorageWriter::write(OLECompoundWriter& ole,
+                                        const QList<AltiumSchImageStorageEncoder::StorageImageEntry>& entries) {
     const QByteArray storageData =  // 统一编码器生成的 Storage 流数据。
-        AltiumSchImageStorageEncoder::encode(components, m_owner.m_embeddedImageNames, m_owner.m_diagnostics);
+        AltiumSchImageStorageEncoder::encodeEntries(entries, m_owner.m_diagnostics);
     ole.writeStream("Storage", storageData);
 }
 

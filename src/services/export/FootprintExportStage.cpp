@@ -15,6 +15,7 @@
 #include <QDebug>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QMap>
 #include <QMutexLocker>
 #include <QSet>
@@ -555,12 +556,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         finalPath = outputDir + QDir::separator() + libName + fileExt;
         tempPath = m_tempManager.createSymbolTempPath(libName, fileExt);
     }
-
-    if (m_options.targetFormat == TargetEdaFormat::Altium && QFile::exists(finalPath) &&
-        (!m_options.overwriteExistingFiles || m_options.updateMode)) {
-        abortExport(QStringLiteral("Altium PcbLib 暂不支持在已有库上追加或更新，已拒绝覆盖: %1").arg(finalPath));
-        return;
-    }
+    const bool finalOutputExists = QFileInfo::exists(finalPath);  ///< 最终库是否已存在。
 
     if (m_options.targetFormat == TargetEdaFormat::Xpedition && (m_options.updateMode || m_options.retryMode)) {
         abortExport(QStringLiteral("Xpedition 封装 ZIP 暂不支持更新或重试模式，请选择覆盖导出"));
@@ -642,6 +638,58 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         return;
     }
 
+    // 单文件输出且目标库已存在时，先把最终文件复制到临时文件，再在临时文件上执行合并。
+    if (!isDirOutput && finalOutputExists &&
+        (!m_options.overwriteExistingFiles || m_options.updateMode || m_options.retryMode)) {
+        const QString tempDirPath = QFileInfo(tempPath).absolutePath();  ///< 临时库文件所在目录。
+        if (!QDir().mkpath(tempDirPath)) {
+            abortExport(QStringLiteral("Failed to create temp footprint library directory: %1").arg(tempDirPath));
+            return;
+        }
+
+        QFile tempFile(tempPath);  ///< 临时封装库文件对象。
+        if (tempFile.exists() && !tempFile.remove()) {
+            abortExport(QStringLiteral("Failed to remove stale temp footprint library: %1").arg(tempPath));
+            return;
+        }
+
+        QFile sourceFile(finalPath);  ///< 现有封装库文件对象。
+        if (!sourceFile.open(QIODevice::ReadOnly)) {
+            if (!QFileInfo::exists(finalPath)) {
+                qWarning()
+                    << "FootprintExportStage: Existing footprint library disappeared before copy, creating new library:"
+                    << finalPath;
+            } else {
+                abortExport(QStringLiteral("Failed to open existing footprint library for copy: %1").arg(finalPath));
+                return;
+            }
+        } else if (!tempFile.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            abortExport(QStringLiteral("Failed to create temp footprint library for copy: %1").arg(tempPath));
+            return;
+        } else {
+            constexpr qint64 kChunkSize = 65536;  ///< 分块复制的缓冲区大小。
+            char buf[kChunkSize];  ///< 封装库分块复制缓冲区。
+            bool copyError = false;  ///< 复制过程中是否发生错误。
+            while (!sourceFile.atEnd()) {
+                qint64 bytesRead = sourceFile.read(buf, kChunkSize);  ///< 本轮读取的字节数。
+                if (bytesRead < 0) {
+                    abortExport(QStringLiteral("Failed to read existing footprint library: %1").arg(finalPath));
+                    copyError = true;
+                    break;
+                }
+                if (tempFile.write(buf, bytesRead) != bytesRead) {
+                    abortExport(QStringLiteral("Failed to write temp footprint library copy: %1").arg(tempPath));
+                    copyError = true;
+                    break;
+                }
+            }
+            if (copyError) {
+                return;
+            }
+            tempFile.close();
+        }
+    }
+
     // 目录输出时：追加/更新封装库，先将已有文件复制到临时目录
     if (isDirOutput) {
         if (m_options.targetFormat == TargetEdaFormat::Horizon && QDir(finalPath).exists() &&
@@ -707,12 +755,17 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
                     symbolList, libName, tempPath, false, m_options.updateMode, libraryDescription);
             }
         } else {
+            // 只有目标库已经存在且禁止覆盖时才表示追加；首次创建空库不能被误判为追加模式。
+            const bool appendMode =
+                finalOutputExists && !m_options.overwriteExistingFiles;  ///< 是否在已有库上追加内容。
             exportSuccess = exporter->exportFootprintLibrary(
                 irFootprintList,
                 libName,
                 tempPath,
                 preferWrl,
                 exportStep,
+                appendMode,
+                m_options.updateMode,
                 libraryDescription,
                 libraryKeywords,
                 m_options.exportModel3DPathMode == ExportOptions::MODEL_3D_PATH_ABSOLUTE,

@@ -42,6 +42,26 @@ int AltiumSchFontRegistry::getOrAdd(const QString& fontName, int fontSize, bool 
 }
 
 /**
+ * @brief 按原样追加一条字体记录并返回其 1-based 字体 ID，不做去重。
+ * @param fontName 字体名称。
+ * @param fontSize 字体大小，单位为磅。
+ * @param bold 是否加粗。
+ * @param italic 是否倾斜。
+ * @param underline 是否带下划线。
+ * @return 字体表中的 1-based 字体 ID。
+ */
+int AltiumSchFontRegistry::addEntry(const QString& fontName, int fontSize, bool bold, bool italic, bool underline) {
+    AltiumModels::FontEntry entry;  // 待加入字体表的条目。
+    entry.name = fontName;
+    entry.size = fontSize;
+    entry.bold = bold;
+    entry.italic = italic;
+    entry.underline = underline;
+    m_entries.append(entry);
+    return m_entries.size();
+}
+
+/**
  * @brief 扫描所有文本类图元，确保 FileHeader 写入前字体表已经完整。
  * @param components 待读取字体信息的组件列表。
  */
