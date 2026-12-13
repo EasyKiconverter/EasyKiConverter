@@ -187,7 +187,7 @@ static QString selectedConfigPath(const CommandLineParser& parser) {
     if (!parser.configFile().isEmpty())
         return parser.configFile();
     if (parser.isPortableMode())
-        return QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("easykiconverter_config.json"));
+        return ConfigService::portableConfigPath();
     return ConfigService::defaultConfigPath();
 }
 

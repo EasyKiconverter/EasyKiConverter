@@ -121,7 +121,10 @@ bool moveDirectoryWithFallback(const QString& sourcePath, const QString& targetP
 QString backupRootPath() {
     QString appDataPath = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);  ///< 应用数据目录。
     if (appDataPath.isEmpty()) {
-        appDataPath = QDir::homePath() + QDir::separator() + QStringLiteral(".easykiconverter");
+        appDataPath = QDir::homePath() + QDir::separator() +
+                      (QCoreApplication::applicationName() == QStringLiteral("EasyKiConverter Nightly")
+                           ? QStringLiteral(".easykiconverter-nightly")
+                           : QStringLiteral(".easykiconverter"));
     }
     return QDir(appDataPath).filePath(QStringLiteral("backups"));
 }

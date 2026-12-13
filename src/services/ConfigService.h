@@ -462,6 +462,11 @@ public:
      */
     static QString defaultConfigPath();
 
+    /**
+     * @brief 返回当前发行渠道独立的便携配置文件路径。
+     */
+    static QString portableConfigPath();
+
 private:
     static constexpr int DEFAULT_WINDOW_WIDTH = -1;  ///< 默认窗口宽度，负值表示使用系统默认值。
     static constexpr int DEFAULT_WINDOW_HEIGHT = -1;  ///< 默认窗口高度，负值表示使用系统默认值。

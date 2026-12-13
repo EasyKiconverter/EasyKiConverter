@@ -83,7 +83,11 @@ using TempFileTransaction::writeManifest;
 /**
  * @brief 初始化临时文件管理器。
  */
-TempFileManager::TempFileManager(QObject* parent) : QObject(parent) {}
+TempFileManager::TempFileManager(QObject* parent) : QObject(parent) {
+    // 两个渠道同时导出到同一目录时，隔离临时文件与清理范围。
+    if (QCoreApplication::applicationName() == QStringLiteral("EasyKiConverter Nightly"))
+        m_tempDirName = QStringLiteral(".tmp-nightly");
+}
 
 TempFileManager::~TempFileManager() {
     /**

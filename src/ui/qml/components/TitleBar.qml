@@ -104,7 +104,7 @@ Rectangle {
 
         // 标题
         Text {
-            text: "EasyKiConverter"
+            text: Qt.application.name === "EasyKiConverter Nightly" ? Qt.application.name : "EasyKiConverter"
             color: AppStyle.colors.textPrimary
             font.pixelSize: AppStyle.titleBar.fontSize
             font.bold: true

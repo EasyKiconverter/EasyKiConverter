@@ -34,6 +34,7 @@ permissions:
   packages: read
 
 env:
+  NIGHTLY_TARGET_SHA: ${{ inputs.target_sha }}
   NIGHTLY_VERSION: ${{ inputs.nightly_version }}
   PRODUCT: EasyKiConverter
   NFPM_VERSION: '2.47.0'
@@ -74,6 +75,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           fetch-depth: 0
           ref: ${{ inputs.target_sha || (inputs.tag_name && format('refs/tags/{0}', inputs.tag_name)) || github.sha }}
 
@@ -190,6 +192,7 @@ jobs:
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DENABLE_SYMBOL_FOOTPRINT_DEBUG_EXPORT=OFF \
+            -DEASYKICONVERTER_BUILD_TESTS=${{ inputs.nightly_version != '' && 'ON' || 'OFF' }} \
             -DVERSION_FROM_CI=${{ env.VERSION }}
 
       - name: Compile & Install
@@ -607,8 +610,19 @@ jobs:
           # 启动应用
           exec "${APPDIR}/usr/bin/easykiconverter" "$@"
           EOF
+          # 夜间版不安装或卸载正式版的桌面入口及图标。
+          if [ -n "$NIGHTLY_VERSION" ]; then
+            sed -i '/^export DESKTOP_FILE=/,$d' "${APPIMAGE_DST_PATH}/AppRun"
+            echo 'exec "${APPDIR}/usr/bin/easykiconverter" "$@"' >> "${APPIMAGE_DST_PATH}/AppRun"
+          fi
           chmod +x "${APPIMAGE_DST_PATH}/AppRun"
           echo "✓ AppRun created successfully"
+
+      - name: Test the Nightly build before packaging
+        if: inputs.nightly_version != ''
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python3 tools/python/run_ci_tests.py build --run-only --config RelWithDebInfo
 
       - name: 'CCache Stats'
         run: |
@@ -748,6 +762,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           fetch-depth: 0
           ref: ${{ inputs.target_sha || (inputs.tag_name && format('refs/tags/{0}', inputs.tag_name)) || github.sha }}
       - uses: ./.github/actions/get-version
@@ -803,6 +818,13 @@ jobs:
           test -s "$appimage"
           sha256sum --check --strict "$appimage.sha256sum"
           chmod +x "$appimage"
+          if [ -n "$NIGHTLY_VERSION" ]; then
+            "$appimage" --appimage-extract >/dev/null
+            test -s squashfs-root/usr/plugins/platforms/libqxcb.so
+            test -s squashfs-root/usr/lib/libQt6Quick.so.6
+            test -d squashfs-root/usr/qml/QtQuick
+            python3 tools/python/verify_appdir.py verify squashfs-root "$NIGHTLY_VERSION" "${{ matrix.dist.appimage_arch }}" --ci
+          fi
           APPIMAGE_EXTRACT_AND_RUN=1 QT_QPA_PLATFORM=offscreen timeout 30 "$appimage" --version | grep -Fx "EasyKiConverter ${{ steps.version.outputs.VERSION }}"
 
       - name: Upload Artifact
@@ -811,6 +833,7 @@ jobs:
           name: ${{ inputs.artifact_prefix }}EasyKiConverter-${{ steps.version.outputs.VERSION }}-linux-${{ matrix.dist.appimage_arch }}.AppImage
           retention-days: ${{ inputs.artifact_retention_days || 0 }}
           if-no-files-found: error
+          overwrite: true
           path: |
             EasyKiConverter-*.AppImage
             EasyKiConverter-*.AppImage.sha256sum
@@ -833,6 +856,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           fetch-depth: 0
           ref: ${{ inputs.target_sha || (inputs.tag_name && format('refs/tags/{0}', inputs.tag_name)) || github.sha }}
       - uses: ./.github/actions/get-version
@@ -906,6 +930,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           fetch-depth: 0
           ref: ${{ inputs.target_sha || (inputs.tag_name && format('refs/tags/{0}', inputs.tag_name)) || github.sha }}
       - uses: ./.github/actions/get-version
@@ -979,6 +1004,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           fetch-depth: 0
           ref: ${{ inputs.target_sha || (inputs.tag_name && format('refs/tags/{0}', inputs.tag_name)) || github.sha }}
       - uses: ./.github/actions/get-version

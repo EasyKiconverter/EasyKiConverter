@@ -3,6 +3,8 @@ name: Resolve Nightly Source
 on:
   workflow_call:
     outputs:
+      branch:
+        value: ${{ jobs.resolve.outputs.branch }}
       version:
         value: ${{ jobs.resolve.outputs.version }}
       sha:
@@ -19,6 +21,7 @@ jobs:
   resolve:
     runs-on: ubuntu-24.04
     outputs:
+      branch: ${{ steps.source.outputs.branch }}
       version: ${{ steps.id.outputs.version }}
       sha: ${{ steps.source.outputs.sha }}
     steps:
@@ -62,6 +65,7 @@ jobs:
             echo "Checkout did not match the original nightly source SHA" >&2
             exit 1
           fi
+          echo "branch=${NIGHTLY_SOURCE_REF#refs/heads/}" >> "$GITHUB_OUTPUT"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
       - name: Save the original source for reruns

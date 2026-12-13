@@ -38,7 +38,9 @@
 
 从 3.2 起，X.Y 是功能正式版，X.Y.Z 是维护版。RC 冻结普通功能，Nightly 只供测试。应用默认仅提示稳定更新。 [版本管理与发布](docs/developer/VERSIONING.md)
 
-请前往 [Releases](https://github.com/EasyKiconverter/EasyKiConverter/releases) 页面下载适用于您平台的版本：
+[稳定版下载](https://github.com/EasyKiconverter/EasyKiConverter/releases/latest) · [Nightly 测试版](https://github.com/EasyKiconverter/EasyKiConverter/releases/tag/nightly)（首次成功发布后可用）。测试版使用独立配置。macOS 测试版仅临时签名，未经公证。
+
+请按平台选择安装包。
 
 *   **Windows**: 提供 x86_64 和 arm64 版本；Intel/AMD 64 位设备请选择文件名中的 `windows-x86_64`，Windows on Arm 请选择 `windows-arm64`。两种架构均提供 `.exe` 安装程序、`.zip` 便携版和 `.msix` 包。
 *   **Linux**: 推荐下载 x86_64/ARM64 `.AppImage`；LoongArch64 构建目前需要单独配置构建基础设施，暂未纳入正式发布包。

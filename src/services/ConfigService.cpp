@@ -2,6 +2,7 @@
 
 #include "export/ExportProgress.h"
 
+#include <QCoreApplication>
 #include <QDebug>
 #include <QDir>
 #include <QFile>
@@ -23,6 +24,17 @@ QString ConfigService::defaultCacheDir() {
  */
 QString ConfigService::defaultConfigPath() {
     return QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + QStringLiteral("/config.json");
+}
+
+/**
+ * @brief 预检和实际启动共用同一便携路径，避免夜间版加载正式版缓存设置。
+ */
+QString ConfigService::portableConfigPath() {
+    const bool nightly =
+        QCoreApplication::applicationName() == QStringLiteral("EasyKiConverter Nightly");  ///< 当前发行渠道。
+    return QDir(QCoreApplication::applicationDirPath())
+        .filePath(nightly ? QStringLiteral("easykiconverter_nightly_config.json")
+                          : QStringLiteral("easykiconverter_config.json"));
 }
 
 // 静态成员初始化

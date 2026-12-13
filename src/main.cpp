@@ -149,7 +149,7 @@ QString resolveConfigFilePath(const EasyKiConverter::CommandLineParser& parser) 
         return parser.configFile();
     }
     if (parser.isPortableMode()) {
-        return QCoreApplication::applicationDirPath() + "/easykiconverter_config.json";
+        return EasyKiConverter::ConfigService::portableConfigPath();
     }
     return QString();
 }

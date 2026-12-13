@@ -1953,8 +1953,12 @@ void TestLogging::testDisplayVersion() {
     const auto original = QCoreApplication::applicationVersion();  ///< 测试前的版本。
     const auto restore = qScopeGuard([&] { QCoreApplication::setApplicationVersion(original); });  ///< 恢复版本。
     // version：稳定、候选、夜间和带构建信息的展示版本。
-    for (const auto& version :
-         QStringList{"3.3", "3.3-rc1", "3.3-dev.20261212.1", "3.3.1-rc.2+ci.123", "3.3+linux-amd64"}) {
+    for (const auto& version : QStringList{"3.3",
+                                           "3.3-rc1",
+                                           "3.3-dev.20261212.1",
+                                           "3.1.15-dev.20261213.101+git.abcdef123456",
+                                           "3.3.1-rc.2+ci.123",
+                                           "3.3+linux-amd64"}) {
         QCoreApplication::setApplicationVersion(version);
         const ErrorDiagnostic diagnostic(ErrorDiagnostic::Event::CacheRestore);  ///< 模拟已验证的构建版本。
         QVERIFY(diagnostic.summary().contains("版本=" + version + " "));

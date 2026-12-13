@@ -12,7 +12,6 @@
 - `security.yml` - 安全检查
 
 ### 夜间验证
-- `nightly-build.yml` - 复用 Build 的六平台应用编译矩阵
 - `nightly-packages.yml` - 生成 Linux AppImage、Windows 便携 ZIP 和 macOS DMG，上传测试包与校验和
 - `nightly-version.yml` - 解析版本分支的源码提交，为同一运行的重跑保留完整 SHA
 
@@ -98,8 +97,7 @@ flowchart TD
 | comment-policy.yml | ✗ | ✓ | ✗ | ✗ | ✗ |
 | docs-check.yml | ✗ | ✓ | ✗ | ✗ | ✓ |
 | security.yml | ✗ | ✓ | ✗ | ✗ | ✗ |
-| nightly-build.yml | ✗ | ✗ | ✗ | ✓ | ✓ |
-| nightly-packages.yml | ✗ | ✗ | ✗ | ✓ | ✓ |
+| nightly-packages.yml | ✗ | ✗ | ✗ | ✗ | ✗ |
 | nightly-version.yml | ✗ | ✗ | ✗ | ✗ | ✗ |
 | label.yml | ✗ | ✓ | ✗ | ✗ | ✗ |
 | pack-linux.yml | ✗ | ✗ | ✗ | ✗ | ✓ |
@@ -144,15 +142,19 @@ gh workflow run test.yml --ref v3.1.15 -f platform=linux -f test_name=test_text_
 
 ## 夜间构建与测试包
 
-- Nightly Build 每天北京时间 02:17 编译 Linux amd64/arm64、Windows x64/arm64 和 macOS ARM64/Intel。CTest 由 Test 工作流执行。
-- Nightly Packages 每天北京时间 03:43 生成 Linux AppImage、Windows 便携 ZIP 和 macOS ARM64/Intel DMG。测试包及其校验和保留 7 天。夜间包不会创建版本标签或 GitHub Release，也不会提交 Flathub 或 AUR。
-- 两个入口独立运行，首轮均由 `nightly-version.yml` 解析 `v3.1.15` 并固定完整 SHA。工作流摘要记录分支和提交。全量重跑从同一运行的 `nightly-source` 制品恢复原 SHA。若源码记录已过期或首轮未能保存，请发起一次新运行。Linux AppDir 保存 7 天，若中间制品过期但源码记录仍可用，请重跑全部任务。
-- 将两个入口、`nightly-version.yml` 和兼容的构建及打包工作流同步到默认分支后，定时任务才会生效。选用以下命令手动启动，入口来自 `master`，源码来自配置的版本分支。
+默认分支的 nightly-release.yml 通过 schedule 或 workflow_dispatch 调用锁定完整 SHA 的 `nightly-packages.yml`。仅在默认分支部署后生效。入口授权上限为 contents: write，实际只有 publish 获得写权限。切换维护线时修改 `nightly-version.yml` 并同步升级入口固定的提交。
 
-```bash
-gh workflow run nightly-build.yml --ref master
-gh workflow run nightly-packages.yml --ref master
+```mermaid
+flowchart LR
+    A[master 调度] --> B[固定源码 SHA 和版本]
+    B --> C[检查已发布版本]
+    C --> D[六架构编译和 CTest]
+    D --> E[打包并启动校验]
+    E --> F[复算六包摘要]
+    F --> G[串行上传和切换预发布]
 ```
+
+同一提交默认跳过。重跑保留 30 天的源码记录，制品保留 7 天。失败恢复和手动触发见 [BUILD](../../docs/developer/BUILD.md#nightly)。
 
 ## 超时配置
 
@@ -169,5 +171,5 @@ gh workflow run nightly-packages.yml --ref master
 - [版本管理](../../docs/developer/VERSIONING.md)规定分支与标签。VERSION.txt 触发完整验证。Docs Check 在每个 PR 上检查派生文件和版本测试，纯文档仍跳过平台编译。
 - release.yml 只接受标签 push 或明确的手动执行。手动执行的 refs/tags/ 引用、tag_name、target_sha 和检出提交必须一致。工作流按标签互斥，公开阶段跨版本串行。默认 pending 可能被替换，重试前先核对运行状态。
 - 稳定标签 v3.2、v3.2.1 和历史三段式标签要求全部平台制品。v3.3-rc1 只要求两个架构各一份 AppImage 与 ZIP，发布为 Pre-release。每份文件都必须有 SHA256 校验和。
-- release-approval 后再次校验提交与草稿文件摘要，按已公开稳定版本判断 Latest。Nightly 不进入发布流程。Flathub 和 AUR 需单独授权。
+- release-approval 后再次校验提交与草稿文件摘要，按已公开稳定版本判断 Latest。Nightly 使用独立预发布流程。Flathub 和 AUR 需单独授权。
 - Docs Check 运行 `test_version*.py`，覆盖共享版本向量、Git 历史、AppDir、换行与截图。Linux build-core 在上传前记录提交、架构、构建配置与程序摘要，四类打包任务下载后核对完整显示版本。发布日志与贡献者统一使用 release_policy.py 选出的可达区间，稳定发布排除 RC。

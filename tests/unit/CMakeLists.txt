@@ -581,6 +581,7 @@ target_link_libraries(test_cli_converters PRIVATE
     EasyKiConverterLib
 )
 target_include_directories(test_cli_converters PRIVATE
+    ${CMAKE_BINARY_DIR}/generated
     ${CMAKE_SOURCE_DIR}/src
     ${CMAKE_SOURCE_DIR}
 )

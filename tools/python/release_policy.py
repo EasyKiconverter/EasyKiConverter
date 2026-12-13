@@ -181,6 +181,7 @@ def main(mode):
             expected = project.nightly("20260101")  # 同一发布线的夜间版本。
             if (
                 tag
+                or env.get("NIGHTLY_TARGET_SHA", head) != head
                 or version.kind != "dev"
                 or not override.endswith("+git." + head[:12])
                 or (version.major, version.minor, version.patch) != (
