@@ -25,7 +25,7 @@ jobs:
       actions: read
       contents: write
       packages: read
-    uses: EasyKiconverter/EasyKiConverter/.github/workflows/nightly-packages.yml@4162920c1584fe993eca5b5437602785537c2bcd
+    uses: EasyKiconverter/EasyKiConverter/.github/workflows/nightly-packages.yml@22ad15f3f364158e64bcec8f71cd09eab0cfa2cb
     with:
-      tooling_sha: '4162920c1584fe993eca5b5437602785537c2bcd'
+      tooling_sha: '22ad15f3f364158e64bcec8f71cd09eab0cfa2cb'
       rebuild: ${{ inputs.rebuild || false }}
