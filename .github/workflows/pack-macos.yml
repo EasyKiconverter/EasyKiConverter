@@ -95,7 +95,8 @@ jobs:
           qt-version: ${{ env.QT_VERSION }}
           qt-host: 'mac'
           qt-target: 'desktop'
-          enable-ccache: 'true'
+          # Intel 环境的 Homebrew 会从源码编译 LLVM，沿用版本分支的直接构建方式。
+          enable-ccache: 'false'
           enable-sccache: 'false'
 
       - name: 'Configure'
@@ -104,8 +105,6 @@ jobs:
           cmake -B "${DIR_BUILD}" \
             -DCMAKE_PREFIX_PATH="$Qt6_DIR" \
             -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
-            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DENABLE_SYMBOL_FOOTPRINT_DEBUG_EXPORT=OFF \
             -DEASYKICONVERTER_BUILD_TESTS=${{ inputs.nightly_version != '' && 'ON' || 'OFF' }} \
             -DVERSION_FROM_CI=${{ env.VERSION }}
@@ -121,16 +120,6 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: python3 tools/python/run_ci_tests.py build --run-only --config RelWithDebInfo
-
-      - name: 'CCache Stats'
-        run: |
-          ccache -sv
-          {
-            echo "## CCache Statistics"
-            echo '```'
-            ccache -s
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: 'Build Statistics'
         if: always()
