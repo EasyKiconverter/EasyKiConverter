@@ -31,6 +31,7 @@
 #include "core/altium/writers/AltiumSchLibWriter.h"
 
 #include <QByteArray>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QMap>
@@ -5400,13 +5401,28 @@ private slots:
         QVERIFY(ole.writeStream("UnknownRoot", headerData));
         QVERIFY(ole.addStorage("Unlisted"));
         QVERIFY(ole.addStorage("Unlisted", "Empty"));
+        QVERIFY(ole.setStorageTimes("", {0, 123456789012345ULL}));
+        QVERIFY(ole.setStorageTimes("Unlisted/Empty", {123456789012345ULL, 123456789012346ULL}));
         QVERIFY(ole.writeStream("Unlisted", "Blob", pinMarginData));
         QVERIFY(ole.writeStream(QStringLiteral("STREAM_BASE"), QStringLiteral("PinTextData"), pinTextData));
         QVERIFY(ole.writeStream(QStringLiteral("STREAM_BASE"), QStringLiteral("PinVerticalMarginData"), pinMarginData));
         QVERIFY(ole.saveToFile(outputPath));
 
-        // appendWriter：负责追加合并的 SchLib 写入器。
-        AltiumSchLibWriter appendWriter;
+        OLECompoundReader before;  ///< 追加前的完整流路径和数据。
+        QVERIFY(before.open(outputPath));
+        // 为原始目录设置非零 CLSID，检查不支持的目录信息不会被静默抹去。
+        QByteArray unsupported = readFileBytes(outputPath);  ///< 带扩展目录元数据的文件内容。
+        const qsizetype directory = (qsizetype(readU32(unsupported, 48)) + 1) * 512;  ///< V3 首个目录扇区。
+        QVERIFY(directory + 80 < unsupported.size());
+        unsupported[directory + 80] = 1;
+        QFile protectedFile(tempDir.filePath("protected.SchLib"));  ///< 必须拒绝写回的测试库。
+        QVERIFY(protectedFile.open(QIODevice::WriteOnly));
+        QCOMPARE(protectedFile.write(unsupported), unsupported.size());
+        protectedFile.close();
+        AltiumSchLibWriter appendWriter;  ///< 负责追加合并的 SchLib 写入器。
+        QVERIFY(
+            !appendWriter.writeAppending(protectedFile.fileName(), {makeSimpleAppendComponent("NEW")}, "protected"));
+        QCOMPARE(readFileBytes(protectedFile.fileName()), unsupported);
         QVERIFY(appendWriter.writeAppending(outputPath,
                                             {makeSimpleAppendComponent(QStringLiteral("STREAM_FRESH"))},
                                             QStringLiteral("storage-streams")));
@@ -5417,6 +5433,21 @@ private slots:
         QCOMPARE(reader.components().size(), 2);
 
         const auto& snapshot = reader.sourceDocument();  ///< 合并后的扩展流和目录。
+        QCOMPARE(snapshot.storageTimes(""), before.storageTimes(""));
+        QVERIFY(before.storageTimes("Unlisted/Empty").first != 0);
+        for (const QString& path : before.storagePaths()) {  // 包括空目录。
+            QVERIFY2(snapshot.storagePaths().contains(path), qPrintable(path));
+            QCOMPARE(snapshot.storageTimes(path), before.storageTimes(path));
+        }
+        for (const QString& path : before.streamPaths()) {  // 仅库索引需重建。
+            if (path == "FileHeader" || path == "SectionKeys")
+                continue;
+            QByteArray original, merged;  ///< 同一路径追加前后的原始流。
+            QVERIFY2(before.readStream(path, &original), qPrintable(path));
+            QVERIFY2(snapshot.readStream(path, &merged), qPrintable(path));
+            QCOMPARE(QCryptographicHash::hash(merged, QCryptographicHash::Sha256),
+                     QCryptographicHash::hash(original, QCryptographicHash::Sha256));
+        }
         QVERIFY(snapshot.storagePaths().contains("Unlisted/Empty"));
         QByteArray preserved;  ///< 合并后回读的原始内容。
         QVERIFY(snapshot.readStream("UnknownRoot", &preserved));

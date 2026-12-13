@@ -59,6 +59,21 @@ public:
     }
 
     /**
+     * @brief 当前目录是否能由写入器重建且不遗漏扩展数据。
+     */
+    bool canRebuildDirectory() const {
+        return m_opened && m_rebuildable;
+    }
+
+    /**
+     * @brief 返回存储目录的创建和修改时间，保留原始 FILETIME 精度。
+     * @param path 存储路径，空串代表根目录。
+     */
+    QPair<quint64, quint64> storageTimes(const QString& path) const {
+        return m_storageTimes.value(path);
+    }
+
+    /**
      * @brief 判断指定流是否存在
      * @param streamPath 相对于 Root Entry 的流路径
      * @return 流存在时返回 true
@@ -86,8 +101,10 @@ private:
      */
     bool fail(const QString& message);
 
+    bool m_rebuildable = true;  ///< 目录中没有无法重建的扩展元数据或不可达条目。
     bool m_opened = false;  ///< 当前是否已经成功打开 OLE 容器。
     QString m_errorMessage;  ///< 最近一次解析错误信息。
+    QHash<QString, QPair<quint64, quint64>> m_storageTimes;  ///< 原始目录创建及修改时间。
     QStringList m_storagePaths;  ///< 复合文档中的存储目录。
     QHash<QString, QByteArray> m_streams;  ///< 已建立索引的流路径及内容。
 };

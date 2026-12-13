@@ -465,6 +465,10 @@ bool AltiumSchLibWriter::writeAppending(const QString& filePath,
 
     // 从同一份快照读取组件记录和扩展流，避免重复打开文件。
     const auto& source = reader.sourceDocument();  ///< 原库的只读快照。
+    if (!source.canRebuildDirectory()) {
+        m_diagnostics.append(QStringLiteral("SchLib 含无法安全重建的 OLE 目录项或扩展元数据，已保留原库"));
+        return false;
+    }
     QList<AltiumSchLibraryHeaderWriter::HeaderEntry> headerEntries;
     headerEntries.reserve(existingComponents.size());
     int maxUniqueId = 0;
@@ -563,9 +567,14 @@ bool AltiumSchLibWriter::writeAppending(const QString& filePath,
     // 保留所有目录及非重建流，包括未登记目录、空目录和组件嵌套扩展。
     const auto newImages =
         AltiumSchImageStorageEncoder::collectEntries(componentsToAdd, m_embeddedImageNames);  ///< 本次需要合并的图片。
+    if (!ole.setStorageTimes(QString(), source.storageTimes(QString()))) {
+        m_diagnostics.append(ole.errorString());
+        return false;
+    }
     for (const QString& path : source.storagePaths()) {  // 父目录先于子目录创建。
         const int slash = path.lastIndexOf('/');  ///< 父路径分隔符。
-        if (!ole.addStorage(slash < 0 ? QString() : path.left(slash), path.mid(slash + 1))) {
+        if (!ole.addStorage(slash < 0 ? QString() : path.left(slash), path.mid(slash + 1)) ||
+            !ole.setStorageTimes(path, source.storageTimes(path))) {
             m_diagnostics.append(QStringLiteral("SchLib 无法保留目录 %1: %2").arg(path, ole.errorString()));
             return false;
         }
