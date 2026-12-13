@@ -183,7 +183,7 @@ def read_state(release):
     require(release["name"] == TITLE and release["tag_name"] == "nightly"
             and release["author"]["login"] == BOT and release["prerelease"]
             and not release.get("immutable"), "拒绝接管未知或不可变 Release")
-    text, marker, raw = release["body"].rpartition(MARK)  # 分离用户说明和恢复记录。
+    text, marker, raw = release["body"].replace("\r\n", "\n").rpartition(MARK)  # 分离用户说明和恢复记录。
     require(marker and raw.endswith(" -->"), "缺少发布恢复记录")
     state = json.loads(raw[:-4])  # 当前批次、待切换批次与可回收批次。
     require(set(state) == {"current", "pending", "retired"} and (state["current"] or state["pending"]),
@@ -200,15 +200,28 @@ def read_state(release):
     return text, state
 
 
-def inventory(release, state):
+def inventory(release, state, repair=False):
     """禁止删除未知资产或其他上传者的文件。"""
     allowed = {name for group in state.values() if group for name in group["files"]}  # 可管理的文件。
     assets = {a["name"]: a for a in release["assets"]}  # 远程资产索引。
     require(len(assets) == len(release["assets"]) and assets.keys() <= allowed, "存在未知资产")
     require(all(a["uploader"]["login"] == BOT for a in assets.values()), "未知上传者")
     for name, digest in (state["current"] or {}).get("files", {}).items():  # 保护线上版本。
-        require(assets.get(name, {}).get("digest") == digest, "现有夜间版资产损坏")
+        require(repair or assets.get(name, {}).get("digest") == digest, "现有夜间版资产损坏")
     return assets
+
+
+def verify_public(api, release, state, repair=False):
+    """从固定入口重建下载表，确认当前页面、版本、全部摘要和 Latest。"""
+    public = api.api("releases/tags/nightly")  # 用户可见的预发布记录。
+    text, actual = read_state(public)  # 服务端正文及恢复记录。
+    current = state["current"]  # 切换完成后的目标版本。
+    build = Build(**current["build"])  # 与待清理批次区分。
+    require(public["id"] == release["id"] and actual == state, "页面切换未确认")
+    require(text == notes(build, current["previous"], current["created"]), "下载表不完整")
+    require(api.tag() == build.sha, "公开标签与页面不匹配")
+    require(api.api("releases/latest")["id"] != release["id"], "Latest 异常")
+    inventory(public, state, repair)
 
 
 def eligible(api, build, force):
@@ -221,14 +234,15 @@ def eligible(api, build, force):
         require(tag is None, "存在孤立标签，请核实所有权后人工恢复")
         return True
     _, state = read_state(release)  # 已登记批次。
-    inventory(release, state)
+    inventory(release, state, force and not state["retired"])
     records = [s["build"] for s in (state["current"], state["pending"]) if s]  # 有效标签目标。
     if release["draft"] and state["retired"]:
         records.append(state["retired"]["build"])
-    require(tag in [b["sha"] for b in records], "标签与发布记录不一致")
+    require((release["draft"] and tag is None) or tag in [b["sha"] for b in records], "标签与发布记录不一致")
     require(all(b["run"] <= build.run for b in records), "不允许旧运行覆盖新版本")
     if state["pending"] or state["retired"]:
         return True
+    verify_public(api, release, state, force)
     current = state["current"]["build"]  # 已验证的线上版本。
     return current["sha"] != build.sha or (force and current["run"] != build.run)
 
@@ -244,8 +258,6 @@ def publish(api, build, root, files, force=False):
     state = dict(current=None, pending=target, retired=None)  # 首次事务。
     if release:
         text, state = read_state(release)
-    else:
-        api.move(None, build.sha)
     route = "releases"  # 首次创建草稿，后续使用同一 ID 编辑。
     if release:
         route += "/" + str(release["id"])
@@ -259,23 +271,30 @@ def publish(api, build, root, files, force=False):
             payload.update(tag_name="nightly", target_commitish=build.sha)
         release = api.api(route, payload, "PATCH" if release else "POST")
         route = "releases/" + str(release["id"])
-        require(read_state(release)[1] == state, "发布状态写入失败")
+        require(read_state(release) == (text, state), "发布状态写入失败")
 
     def refresh():
         """写操作后重新读取，不以客户端请求成功作为完整性证明。"""
         nonlocal release
         release = api.api(route)
-        require(read_state(release)[1] == state, "发布记录被并发修改")
-        return inventory(release, state)
+        require(read_state(release) == (text, state), "发布记录被并发修改")
+        return inventory(release, state, force and state["current"] != target and not state["retired"])
 
     def remove(group):
         """只删除登记过且已不再被下载表引用的资产。"""
+        if group == state["retired"] and state["current"]:
+            verify_public(api, release, state)
         assets = refresh()  # 删除前再次确认当前完整性。
         for name in group["files"]:  # 当前回收对象。
             if name in assets:
                 api.api("releases/assets/" + str(assets[name]["id"]), method="DELETE")
         require(not set(group["files"]).intersection(refresh()), "回收未完成")
 
+    # 先持久化草稿作为所有权凭据。取消后只有经验证的本工作流草稿能恢复建标。
+    if not release:
+        save()
+    if release["draft"] and api.tag() is None:
+        api.move(None, state["pending"]["build"]["sha"])
     if release and state["retired"]:
         if release["draft"] and api.tag() != state["pending"]["build"]["sha"]:
             api.move(state["retired"]["build"]["sha"], state["pending"]["build"]["sha"])
@@ -302,6 +321,7 @@ def publish(api, build, root, files, force=False):
             state["retired"] = None
             save()
     if previous and old == build.sha and (not force or previous["build"]["run"] == build.run):
+        verify_public(api, release, state)
         return
     require(not previous or set(previous["files"]).isdisjoint(files), "拒绝覆盖现有资产")
     state["pending"] = target
@@ -321,17 +341,16 @@ def publish(api, build, root, files, force=False):
         require(old is not None, "草稿标签意外变化")
         api.move(old, build.sha)
     require(api.tag() == build.sha, "标签更新失败")
+    target.update(previous=old, created=created)
     text = notes(build, old, created)
     state.update(current=target, retired=previous, pending=None)
     save()
-    public = api.api("releases/tags/nightly")  # 使用固定公开入口回读。
-    require(public["id"] == release["id"] and read_state(public)[1] == state, "页面切换未确认")
-    inventory(public, state)
-    require(api.api("releases/latest")["id"] != release["id"], "Latest 异常")
+    verify_public(api, release, state)
     if previous:
         remove(previous)
         state["retired"] = None
         save()
+    verify_public(api, release, state)
     require(set(refresh()) == set(files) and api.tag() == build.sha, "最终验收失败")
 
 

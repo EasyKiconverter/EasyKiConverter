@@ -39,7 +39,7 @@ class NightlyTest(unittest.TestCase):
             path.write_bytes(data)
 
     def test_roll_and_recover(self):
-        for failure in ("upload", "switch", "delete", "digest", "advance"):  # 分阶段注入可恢复错误。
+        for failure in ("upload", "switch", "delete", "digest", "advance", "latest", "body"):  # 分阶段注入可恢复错误。
             with self.subTest(failure=failure), tempfile.TemporaryDirectory() as directory:
                 api = FakeGitHub(self.build.sha)  # 上一次成功发布。
                 files = nr.prepare(self.build, self.root)  # 第一批远程资产。
@@ -54,7 +54,11 @@ class NightlyTest(unittest.TestCase):
                 api.failure = failure
                 with self.assertRaises((ValueError, RuntimeError)):
                     nr.publish(api, build, root, new)
-                if failure != "delete":
+                if failure in ("latest", "body"):
+                    with self.assertRaises(ValueError):
+                        nr.publish(api, build, root, new)
+                    self.assertEqual(len(api.item["assets"]), 16)
+                elif failure != "delete":
                     self.assertTrue(api.item["body"].startswith(old))
                     self.assertTrue(set(files) <= {a["name"] for a in api.item["assets"]})
                 api.failure = None
@@ -120,6 +124,27 @@ class NightlyTest(unittest.TestCase):
         self.assertEqual(api.sequence, 16)
         self.assertEqual({a["name"] for a in api.item["assets"]}, set(files))
 
+    def test_draft_before_tag_and_repair(self):
+        api = FakeGitHub(self.build.sha)  # 首次写标签时中断。
+        files = nr.prepare(self.build, self.root)  # 完整制品。
+        api.failure = "create-tag"
+        with self.assertRaises(RuntimeError):
+            nr.publish(api, self.build, self.root, files)
+        self.assertTrue(api.item["draft"])
+        self.assertIsNone(api.ref)
+        api.failure = None
+        nr.publish(api, self.build, self.root, files)
+        api.item["assets"].pop()
+        with self.assertRaises(ValueError):
+            nr.eligible(api, self.build, False)
+        rebuild = nr.Build("v3.1.15", api.head, "3.1.15-dev.20261214.201+git.aaaaaaaaaaaa", 101, 1)  # 重新生成损坏的批次。
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)  # 新一批资产。
+            self.make_assets(rebuild, root)
+            nr.publish(api, rebuild, root, nr.prepare(rebuild, root), force=True)
+        self.assertEqual(len(api.item["assets"]), 8)
+        self.assertFalse(nr.eligible(api, rebuild, False))
+
     def test_bad_source(self):
         with self.assertRaises(ValueError):
             nr.Build("v3.1.15", "b" * 40, self.build.version, 100, 1)
@@ -154,6 +179,8 @@ class FakeGitHub:
     def move(self, old, new):
         if self.ref != old:
             raise ValueError("标签已变更")
+        if self.failure == "create-tag":
+            raise RuntimeError("草稿已创建，尚未建标")
         self.ref = new
 
     def api(self, path, data=None, method="GET", file=None):
@@ -163,7 +190,9 @@ class FakeGitHub:
         if path.startswith("actions/runs/"):
             return {"run_started_at": "2026-12-13T01:02:03Z"}
         if path == "releases/latest":
-            return {"id": 2}
+            return {"id": 1 if self.failure == "latest" and self.ref == self.head else 2}
+        if path == "releases/tags/nightly" and self.failure == "body" and self.ref == self.head:
+            return dict(self.item, body=nr.MARK + self.item["body"].split(nr.MARK)[1])
         if path == "releases":
             self.item = dict(data, assets=[], author={"login": nr.BOT}, immutable=False, id=1)
         elif path.startswith("releases/assets/") and method == "DELETE":

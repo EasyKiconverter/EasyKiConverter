@@ -612,8 +612,9 @@ jobs:
           EOF
           # 夜间版不安装或卸载正式版的桌面入口及图标。
           if [ -n "$NIGHTLY_VERSION" ]; then
-            sed -i '/^export DESKTOP_FILE=/,$d' "${APPIMAGE_DST_PATH}/AppRun"
-            echo 'exec "${APPDIR}/usr/bin/easykiconverter" "$@"' >> "${APPIMAGE_DST_PATH}/AppRun"
+            sed -i '/^export DESKTOP_FILE=/,/^# 启动应用/d' "${APPIMAGE_DST_PATH}/AppRun"
+            grep -q '^exec ' "${APPIMAGE_DST_PATH}/AppRun"
+            if grep -q 'install_desktop_file' "${APPIMAGE_DST_PATH}/AppRun"; then exit 1; fi
           fi
           chmod +x "${APPIMAGE_DST_PATH}/AppRun"
           echo "✓ AppRun created successfully"
