@@ -785,9 +785,9 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
                     symbolList, libName, tempPath, false, m_options.updateMode, libraryDescription);
             }
         } else {
-            // 只有目标库已经存在且禁止覆盖时才表示追加；首次创建空库不能被误判为追加模式。
+            // 已有 Altium 库的部分重试必须保留同批已成功的组件。
             const bool appendMode =
-                finalOutputExists && !m_options.overwriteExistingFiles;  ///< 是否在已有库上追加内容。
+                finalOutputExists && m_options.appendToExistingLibrary();  ///< 是否在已有库上追加内容。
             exportSuccess = exporter->exportFootprintLibrary(
                 irFootprintList,
                 libName,

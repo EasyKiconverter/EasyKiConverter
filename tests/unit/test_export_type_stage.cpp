@@ -1,6 +1,7 @@
 #include "core/ExporterFactory.h"
 #include "core/altium/readers/AltiumPcbLibReader.h"
 #include "core/altium/readers/AltiumSchLibReader.h"
+#include "core/easyeda/EasyedaImporter.h"
 #include "models/ComponentData.h"
 #include "services/ComponentCacheService.h"
 #include "services/export/ExportTypeStage.h"
@@ -1311,6 +1312,63 @@ private slots:
         // 旧缺陷的特征输出（错位 id / 撞键未合并）。
         QVERIFY2(!names.contains(QStringLiteral("R-1_C_FP2")), names.join(',').toUtf8().constData());
         QVERIFY2(!names.contains(QStringLiteral("R-1_C_SYM1")), names.join(',').toUtf8().constData());
+    }
+
+    /**
+     * @brief 覆盖导出缺少第二个器件时，重试只补齐缺项，回读两个库确认首项仍在。
+     */
+    void altiumPartialRetryPreservesBothLibraries() {
+        QTemporaryDir output;  ///< 隔离库目录。
+        QVERIFY(output.isValid());
+        ExportOptions options;  ///< 首次请求为覆盖，重试沿用该选项。
+        options.targetFormat = TargetEdaFormat::Altium;
+        options.outputPath = output.path();
+        options.libName = "Retry";
+        options.overwriteExistingFiles = true;
+        options.exportSymbol = options.exportFootprint = true;
+        options.exportModel3D = false;
+        const QStringList ids = {"C2040", "C2994781"};  ///< 两个真实器件。
+        QString firstSymbol, firstFootprint;  ///< 首次写入的库项名称。
+        for (int pass = 0; pass < 2; ++pass) {  // 首轮缺少第二项，第二轮只重试该项。
+            options.retryMode = pass == 1;
+            const QString id = ids.at(pass);  ///< 本轮可用的源数据。
+            QString error;  ///< 样本读取错误。
+            const auto cad = QJsonDocument::fromJson(
+                                 Test::TestPaths::readBytes(
+                                     Test::TestPaths::fixturePath("easyeda/" + id.toLower() + "_api.json"), &error))
+                                 .object();  ///< 真实 CAD 数据。
+            QVERIFY2(!cad.isEmpty(), qPrintable(error));
+            EasyedaImporter importer;  ///< 导入原始符号和封装。
+            auto component = QSharedPointer<ComponentData>::create();  ///< 本轮可用器件。
+            component->setLcscId(id);
+            component->setSymbolData(importer.importSymbolData(cad));
+            component->setFootprintData(importer.importFootprintData(cad));
+            QVERIFY(component->symbolData() && component->footprintData());
+            SymbolExportStage symbols;  ///< 符号导出阶段。
+            FootprintExportStage footprints;  ///< 封装导出阶段。
+            symbols.setOptions(options);
+            footprints.setOptions(options);
+            for (ExportTypeStage* stage : QList<ExportTypeStage*>{&symbols, &footprints}) {  // 按真实阶段运行。
+                QSignalSpy done(stage, &ExportTypeStage::completed);  ///< 本轮完成计数。
+                stage->start(ids.mid(pass), {{id, component}});
+                QVERIFY(!done.isEmpty() || done.wait(10000));
+                QCOMPARE(done.first().at(0).toInt(), 1);
+                QCOMPARE(done.first().at(1).toInt(), 1 - pass);
+            }
+            AltiumSchLibReader sch;  ///< 符号回读。
+            AltiumPcbLibReader pcb;  ///< 封装回读。
+            QVERIFY(sch.open(output.filePath("Retry.SchLib")));
+            QVERIFY(pcb.open(output.filePath("Retry.PcbLib")));
+            QCOMPARE(sch.components().size(), pass + 1);
+            QCOMPARE(pcb.components().size(), pass + 1);
+            if (pass == 0) {
+                firstSymbol = sch.components().first().name;
+                firstFootprint = pcb.components().first().name;
+            } else {
+                QCOMPARE(sch.components().first().name, firstSymbol);
+                QCOMPARE(pcb.components().first().name, firstFootprint);
+            }
+        }
     }
 
     /**

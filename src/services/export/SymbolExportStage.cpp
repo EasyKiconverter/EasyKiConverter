@@ -414,8 +414,8 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
     ISymbolExporter::CompanionFiles companionFiles;  ///< 导出器生成的伴随文件内容。
     QString libraryDescription = m_options.symbolLibraryDescription;  ///< 符号库描述。
     {
-        // 只有目标库已经存在且禁止覆盖时才表示追加；首次创建空库不能被误判为追加模式。
-        const bool appendMode = finalOutputExists && !m_options.overwriteExistingFiles;  ///< 是否在已有库上追加内容。
+        // 已有 Altium 库的部分重试必须保留同批已成功的组件。
+        const bool appendMode = finalOutputExists && m_options.appendToExistingLibrary();  ///< 是否在已有库上追加内容。
         // 转换旧类型列表到 IR 类型
         QList<IR::SymbolComponentIR> irSymbolList;  ///< 转换后的符号 IR 列表。
         irSymbolList.reserve(symbolList.size());
