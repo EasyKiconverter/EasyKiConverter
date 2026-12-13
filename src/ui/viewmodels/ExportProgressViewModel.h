@@ -217,6 +217,13 @@ public:
     Q_INVOKABLE void removeResult(const QString& componentId);
     Q_INVOKABLE QVariantMap getComponentExportStatus(const QString& componentId) const;
 
+    /**
+     * @brief 从当前设置创建统一的 GUI 导出配置。
+     * @param componentIds 用户选定的元器件编号。
+     * @param settings 界面绑定的导出设置视图模型。
+     */
+    Q_INVOKABLE void startExportFromSettings(const QStringList& componentIds, QObject* settings);
+
 public slots:
     /**
      * @brief 按当前设置启动指定元件的导出。
@@ -237,6 +244,7 @@ public slots:
      * @param footprintLibraryDescription 封装库描述。
      * @param footprintLibraryKeywords 封装库关键词。
      * @param targetFormat 目标格式枚举值。
+     * @param preserveAltiumPinTypes 是否保留 Altium 源引脚电气类型。
      */
     void startExport(const QStringList& componentIds,
                      const QString& outputPath,
@@ -254,7 +262,8 @@ public slots:
                      const QString& symbolLibraryDescription = QString(),
                      const QString& footprintLibraryDescription = QString(),
                      const QString& footprintLibraryKeywords = QString(),
-                     int targetFormat = 0);
+                     int targetFormat = 0,
+                     bool preserveAltiumPinTypes = false);
     void cancelExport();
     void handleCloseRequest();
     void updateComponentExportStatus(const QString& componentId, int previewImageExported, int datasheetExported);
@@ -289,6 +298,13 @@ private slots:
     void flushPendingUpdates();
 
 private:
+    /**
+     * @brief 使用本次导出的配置快照初始化进度并启动预加载。
+     * @param componentIds 待处理的器件列表。
+     * @param options 本次导出配置。
+     */
+    void startWithOptions(const QStringList& componentIds, ExportOptions options);
+
     friend class ExportProgressResultsCoordinator;
     /**
      * @brief 允许阶段进度协作者复用三段式进度状态和通知方法。

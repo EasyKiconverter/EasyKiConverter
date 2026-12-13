@@ -33,6 +33,8 @@ class ExportSettingsViewModel : public QObject {
     Q_PROPERTY(
         bool weakNetworkSupport READ weakNetworkSupport WRITE setWeakNetworkSupport NOTIFY weakNetworkSupportChanged)
     Q_PROPERTY(int exportMode READ exportMode WRITE setExportMode NOTIFY exportModeChanged)
+    Q_PROPERTY(bool supportsAppend READ supportsAppend NOTIFY requiresFullReplacementChanged)
+    Q_PROPERTY(bool supportsUpdate READ supportsUpdate NOTIFY requiresFullReplacementChanged)
     Q_PROPERTY(bool requiresFullReplacement READ requiresFullReplacement NOTIFY requiresFullReplacementChanged)
     Q_PROPERTY(bool debugMode READ debugMode WRITE setDebugMode NOTIFY debugModeChanged)
     Q_PROPERTY(bool exportSymbolDescription READ exportSymbolDescription WRITE setExportSymbolDescription NOTIFY
@@ -152,6 +154,16 @@ public:
      * @brief 判断当前目标是否只支持完整覆盖导出。
      */
     bool requiresFullReplacement() const;
+
+    /**
+     * @brief 当前目标是否允许追加。
+     */
+    bool supportsAppend() const;
+
+    /**
+     * @brief 当前目标是否允许更新。
+     */
+    bool supportsUpdate() const;
 
     /**
      * @brief 获取调试模式开关。

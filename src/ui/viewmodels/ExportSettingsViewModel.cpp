@@ -296,10 +296,11 @@ void ExportSettingsViewModel::setWeakNetworkSupport(bool enabled) {
 void ExportSettingsViewModel::setExportMode(int mode) {
     if (mode < 0 || mode > 2)
         mode = 0;
-    if (requiresFullReplacement() && mode != 2) {
-        qWarning() << "The selected target only supports full replacement export";
+    // 切换到仅支持追加的目标时，更新请求降为追加，避免覆盖已有库。
+    if (mode == 1 && !supportsUpdate())
+        mode = 0;
+    if (mode == 0 && !supportsAppend())
         mode = 2;
-    }
     if (m_exportMode != mode) {
         m_exportMode = mode;
         m_configService->setExportMode(mode);
@@ -313,13 +314,23 @@ void ExportSettingsViewModel::setExportMode(int mode) {
  * @return 当前目标不支持追加和更新时返回 true。
  */
 bool ExportSettingsViewModel::requiresFullReplacement() const {
-    if (!m_targetModel)
-        return false;
+    return !supportsAppend() && !supportsUpdate();
+}
 
-    TargetCapability capability;  ///< 当前目标的共享写入模式。
-    return findTargetCapability(m_targetModel->currentTargetId(), &capability) &&
-           !capability.writeModes.contains(QStringLiteral("append")) &&
-           !capability.writeModes.contains(QStringLiteral("update"));
+/**
+ * @brief 通过目标能力表判断是否允许追加。
+ */
+bool ExportSettingsViewModel::supportsAppend() const {
+    return !m_targetModel || supportsWriteMode(static_cast<TargetEdaFormat>(m_targetModel->currentTargetFormat()),
+                                               QStringLiteral("append"));
+}
+
+/**
+ * @brief 通过目标能力表判断是否允许更新。
+ */
+bool ExportSettingsViewModel::supportsUpdate() const {
+    return !m_targetModel || supportsWriteMode(static_cast<TargetEdaFormat>(m_targetModel->currentTargetFormat()),
+                                               QStringLiteral("update"));
 }
 
 /**
@@ -353,8 +364,7 @@ void ExportSettingsViewModel::setTargetModel(ExportTargetModel* model) {
     m_targetModel = model;
     if (m_targetModel) {
         connect(m_targetModel, &ExportTargetModel::currentTargetChanged, this, [this]() {
-            if (requiresFullReplacement() && m_exportMode != 2)
-                setExportMode(2);
+            setExportMode(m_exportMode);
             // 读取目标格式，以应用目标格式专属导出限制。
             const auto targetFormat = static_cast<TargetEdaFormat>(m_targetModel->currentTargetFormat());
             if (targetFormat == TargetEdaFormat::Allegro) {
@@ -372,8 +382,7 @@ void ExportSettingsViewModel::setTargetModel(ExportTargetModel* model) {
             }
             emit requiresFullReplacementChanged();
         });
-        if (requiresFullReplacement() && m_exportMode != 2)
-            setExportMode(2);
+        setExportMode(m_exportMode);
         // 初始化当前目标格式对应的导出限制。
         const auto targetFormat = static_cast<TargetEdaFormat>(m_targetModel->currentTargetFormat());
         if (targetFormat == TargetEdaFormat::Allegro) {
@@ -746,6 +755,10 @@ void ExportSettingsViewModel::loadFromConfig() {
     m_weakNetworkSupport = m_configService->getWeakNetworkSupport();
     m_preserveAltiumPinTypes = m_configService->getPreserveAltiumPinTypes();
     m_exportMode = qBound(0, m_configService->getExportMode(), 2);
+    if (m_exportMode == 1 && !supportsUpdate())
+        m_exportMode = 0;
+    if (m_exportMode == 0 && !supportsAppend())
+        m_exportMode = 2;
     // 读取配置文件中保存的缓存目录路径。
     const QString configuredCacheDir = m_configService->getCacheDir();
     // 保存安全校验返回的规范化缓存目录路径。
@@ -836,7 +849,7 @@ void ExportSettingsViewModel::resetConfig() {
     m_exportDatasheet = false;
     m_overwriteExistingFiles = false;
     m_weakNetworkSupport = false;
-    m_exportMode = 0;
+    m_exportMode = supportsAppend() ? 0 : 2;
     m_debugMode = false;
     m_preserveAltiumPinTypes = false;
     m_exportSymbolDescription = true;

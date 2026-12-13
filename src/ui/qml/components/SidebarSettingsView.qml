@@ -432,6 +432,17 @@ Item {
             id: targetInfoStack
             Layout.fillWidth: true
             spacing: 0
+            StyledCheckBox {
+                visible: !!root.exportTargetModel && root.exportTargetModel.currentTargetId === "altium"
+                text: qsTranslate("MainWindow", "保留引脚电气类型")
+                ToolTip.text: qsTranslate("MainWindow", "默认所有引脚为 Passive；开启后保留源电气类型用于 ERC，源数据错误可能影响检查结果")
+                checked: !!root.exportSettingsController && root.exportSettingsController.preserveAltiumPinTypes
+                onToggled: {
+                    if (root.exportSettingsController)
+                        root.exportSettingsController.setPreserveAltiumPinTypes(checked);
+                }
+            }
+
             // ==================== Altium 导出说明（仅 Altium 格式显示，带动画） ====================
             Item {
                 Layout.fillWidth: true
@@ -659,11 +670,11 @@ Item {
                         anchors.fill: parent
                         anchors.margins: 2
                         Repeater {
-                            model: root.exportSettingsController && root.exportSettingsController.requiresFullReplacement ? [qsTranslate("MainWindow", "追加（不支持）"), qsTranslate("MainWindow", "更新（不支持）"), qsTranslate("MainWindow", "完整覆盖")] : [qsTranslate("MainWindow", "追加"), qsTranslate("MainWindow", "更新"), qsTranslate("MainWindow", "覆盖")]
+                            model: [root.exportSettingsController && !root.exportSettingsController.supportsAppend ? qsTranslate("MainWindow", "追加（不支持）") : qsTranslate("MainWindow", "追加"), root.exportSettingsController && !root.exportSettingsController.supportsUpdate ? qsTranslate("MainWindow", "更新（不支持）") : qsTranslate("MainWindow", "更新"), root.exportSettingsController && root.exportSettingsController.requiresFullReplacement ? qsTranslate("MainWindow", "完整覆盖") : qsTranslate("MainWindow", "覆盖")]
                             Item {
                                 width: parent.width / 3
                                 height: parent.height
-                                enabled: !(root.exportSettingsController && root.exportSettingsController.requiresFullReplacement && index !== 2)
+                                enabled: !root.exportSettingsController || index === 2 || (index === 0 ? root.exportSettingsController.supportsAppend : root.exportSettingsController.supportsUpdate)
                                 opacity: enabled ? 1 : 0.45
                                 Text {
                                     anchors.centerIn: parent
