@@ -7,11 +7,15 @@ find_package(Qt6 REQUIRED COMPONENTS Core)
 add_library(EasyKiConverterLogging STATIC
     # 日志核心
     logging/Logger.cpp
+    logging/ErrorDiagnostic.cpp
     logging/PatternFormatter.cpp
     
     # 输出器
     logging/ConsoleAppender.cpp
     logging/FileAppender.cpp
+    logging/FileLogWorker.cpp
+    logging/ConsoleLogWorker.cpp
+    logging/FileLogProcess.cpp
     
     # 适配器
     logging/QtLogAdapter.cpp
@@ -45,6 +49,13 @@ endif()
 # 导出目标
 add_library(EasyKiConverter::Logging ALIAS EasyKiConverterLogging)
 
+if(WIN32 OR EASYKICONVERTER_BUILD_TESTS)
+    # Windows 控制台子系统可继承父进程控制台，设备写入留在独立进程中。
+    add_executable(easyki_log_worker logging/LogWorkerMain.cpp)
+    set_target_properties(easyki_log_worker PROPERTIES OUTPUT_NAME "easyki-log-worker" WIN32_EXECUTABLE FALSE)
+    target_link_libraries(easyki_log_worker PRIVATE EasyKiConverterLogging Qt6::Core)
+endif()
+
 
 # 2. 通用工具库 (PathSecurity 等)
 add_library(EasyKiConverterSafeUtils STATIC
@@ -61,6 +72,8 @@ add_library(EasyKiConverterSafeUtils STATIC
 add_library(EasyKiConverterCli STATIC
     cli/CliContext.cpp
     cli/CliContext.h
+    cli/CliMachine.cpp
+    cli/CliMachine.h
     cli/CliPrinter.cpp
     cli/CliPrinter.h
     cli/FileReader.cpp

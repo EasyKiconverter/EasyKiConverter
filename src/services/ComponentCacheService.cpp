@@ -115,15 +115,27 @@ QString ComponentCacheService::ensureComponentDir(const QString& lcscId) const {
     if (dirPath.isEmpty()) {
         return QString();
     }
-    QDir dir(dirPath);
-    if (!dir.exists()) {
-        if (!dir.mkpath(dirPath))
-            return QString();
-    } else if (!CacheSafety::isOwnedComponentDirectory(cacheDir(), dirPath) &&
-               !dir.entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot).isEmpty()) {
+    const QString root = cacheDir();  ///< 已验证归属的缓存根目录。
+    if (!CacheSafety::isOwnedRoot(root))
+        return QString();
+    QDir dir(dirPath);  ///< 待准备的元器件缓存目录。
+    if (!dir.exists() && !dir.mkpath(dirPath))
+        return QString();
+    if (QFileInfo(dirPath).isSymLink())
+        return QString();
+    if (CacheSafety::isOwnedComponentDirectory(root, dirPath))
+        return dirPath;
+    if (!dir.entryInfoList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot).isEmpty()) {
         qWarning() << "ensureComponentDir: refusing to reuse non-empty unowned directory:" << dirPath;
         return QString();
     }
+    // 首个缓存文件写入前先持久化所有权，防止 CAD 数据抢先写入造成无法确认归属。
+    const QJsonObject metadata{{QStringLiteral("lcscId"), QFileInfo(dirPath).fileName()},
+                               {QStringLiteral("cacheOwner"), QStringLiteral("EasyKiConverter")},
+                               {QStringLiteral("cacheEntryVersion"), 1}};  ///< 新目录的最小归属信息。
+    if (!CacheMetadataStore::writeAtomically(dir.filePath(QStringLiteral("component.json")),
+                                             QJsonDocument(metadata).toJson(QJsonDocument::Compact)))
+        return QString();
     return dirPath;
 }
 

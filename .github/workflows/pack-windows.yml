@@ -9,6 +9,9 @@ on:
         type: string
   workflow_call:
     inputs:
+      nightly_version:
+        type: string
+        default: ''
       tag_name:
         description: 'Release tag to package'
         required: true
@@ -17,11 +20,20 @@ on:
         description: '固定的发布提交 SHA'
         required: false
         type: string
+      artifact_prefix:
+        description: 'Actions artifact name prefix'
+        type: string
+        default: ''
+      artifact_retention_days:
+        description: 'Final artifact retention in days (0 uses the repository default)'
+        type: number
+        default: 0
 
 permissions:
   contents: read
 
 env:
+  NIGHTLY_VERSION: ${{ inputs.nightly_version }}
   PRODUCT: EasyKiConverter
   QT_VERSION: '6.10.2'
   CMAKE_VERSION: '3.22'
@@ -58,13 +70,13 @@ jobs:
             setup_cmake: false
             package_arch: 'arm64'
             file_arch: 'arm64'
-        type: [portable, installer]
+        type: ${{ fromJSON(inputs.tag_name != '' && !contains(inputs.tag_name, '-') && inputs.nightly_version == '' && '["portable","installer"]' || '["portable"]') }}
     steps:
       - name: 'Checkout Source code'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-          ref: ${{ inputs.target_sha || inputs.tag_name || github.ref }}
+          ref: ${{ inputs.target_sha || (inputs.tag_name && format('refs/tags/{0}', inputs.tag_name)) || github.sha }}
 
       - name: 'Record Start Time'
         shell: pwsh
@@ -227,6 +239,7 @@ jobs:
           $deployDir = "$env:GITHUB_WORKSPACE\build\bin"
           $requiredFiles = @(
             "easykiconverter.exe",
+            "easyki-log-worker.exe",
             "Qt6Core.dll",
             "Qt6Gui.dll",
             "Qt6Qml.dll",
@@ -266,10 +279,25 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $executable = "$env:GITHUB_WORKSPACE\build\Package\portable\easykiconverter.exe"
-          if (-not (Test-Path $executable)) {
-            Write-Error "Portable executable not found: $executable"
-            exit 1
+          $archive = "$env:GITHUB_WORKSPACE\build\Package\portable\${env:PRODUCT}-${env:VERSION}-windows-${{ matrix.config.file_arch }}-portable.zip"
+          $unpacked = Join-Path $env:RUNNER_TEMP 'portable-smoke'
+          Expand-Archive -LiteralPath $archive -DestinationPath $unpacked
+          foreach ($relativePath in @('easykiconverter.exe', 'easyki-log-worker.exe', 'Qt6Core.dll', 'platforms\qwindows.dll')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $unpacked $relativePath) -PathType Leaf)) {
+              throw "Portable ZIP is missing $relativePath"
+            }
+          }
+          $executable = Join-Path $unpacked 'easykiconverter.exe'
+          $expectedMachine = @{ x64 = 0x8664; arm64 = 0xaa64 }['${{ matrix.config.package_arch }}']
+          $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($executable))
+          try {
+            $reader.BaseStream.Position = 0x3c
+            $reader.BaseStream.Position = $reader.ReadUInt32()
+            if ($reader.ReadUInt32() -ne 0x4550 -or $reader.ReadUInt16() -ne $expectedMachine) {
+              throw "Portable executable has the wrong PE architecture"
+            }
+          } finally {
+            $reader.Dispose()
           }
           try {
             $output = & $executable --version 2>&1 | Out-String
@@ -279,7 +307,7 @@ jobs:
             Write-Error "Portable executable could not be started: $($_.Exception.Message)"
             exit 1
           }
-          if ($exitCode -ne 0) {
+          if ($exitCode -ne 0 -or $output.Trim() -ne "EasyKiConverter $env:VERSION") {
             Write-Error "Portable executable smoke test failed with exit code: $exitCode"
             exit 1
           }
@@ -358,15 +386,8 @@ jobs:
         if: matrix.type == 'installer'
         shell: pwsh
         run: |
-          # 1. 解析版本号为四段数字 (MSIX 严格要求 Major.Minor.Build.Revision)
-          $rawVersion = "${{ env.VERSION }}"
-          # 移除可能的 'v' 前缀或非数字后缀
-          $cleanVersion = $rawVersion -replace '[^0-9.]', ''
-          $parts = $cleanVersion.Split('.')
-          while ($parts.Count -lt 4) { $parts += "0" }
-          $msixVersion = ($parts[0..3] -join '.')
-
-          Write-Host "Converted Version: $rawVersion -> $msixVersion"
+          $msixVersion = "${{ steps.version.outputs.WINDOWS }}"
+          if (!$msixVersion) { throw "Stable version required" }
 
           # 2. 更新 AppxManifest.xml 中的版本号
           $manifestPath = "$env:GITHUB_WORKSPACE\deploy\windows\AppxManifest.xml"
@@ -472,7 +493,9 @@ jobs:
         if: matrix.type == 'portable'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: EasyKiConverter-${{ env.VERSION }}-windows-${{ matrix.config.file_arch }}-portable
+          name: ${{ inputs.artifact_prefix }}EasyKiConverter-${{ env.VERSION }}-windows-${{ matrix.config.file_arch }}-portable
+          retention-days: ${{ inputs.artifact_retention_days || 0 }}
+          if-no-files-found: error
           path: |
             ${{ github.workspace }}/build/Package/portable/${{ env.PRODUCT }}-${{ env.VERSION }}-windows-${{ matrix.config.file_arch }}-portable.zip
             ${{ github.workspace }}/build/Package/portable/${{ env.PRODUCT }}-${{ env.VERSION }}-windows-${{ matrix.config.file_arch }}-portable.zip.sha256sum
@@ -482,7 +505,8 @@ jobs:
         if: matrix.type == 'installer'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: EasyKiConverter-${{ env.VERSION }}-windows-${{ matrix.config.file_arch }}-installer
+          name: ${{ inputs.artifact_prefix }}EasyKiConverter-${{ env.VERSION }}-windows-${{ matrix.config.file_arch }}-installer
+          retention-days: ${{ inputs.artifact_retention_days || 0 }}
           path: |
             ${{ github.workspace }}/build/Package/installer/${{ env.PRODUCT }}-${{ env.VERSION }}-windows-${{ matrix.config.file_arch }}-installer.exe
             ${{ github.workspace }}/build/Package/installer/${{ env.PRODUCT }}-${{ env.VERSION }}-windows-${{ matrix.config.file_arch }}-installer.exe.sha256sum
@@ -492,7 +516,8 @@ jobs:
         if: matrix.type == 'installer'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: EasyKiConverter-${{ env.VERSION }}-windows-${{ matrix.config.file_arch }}-msix
+          name: ${{ inputs.artifact_prefix }}EasyKiConverter-${{ env.VERSION }}-windows-${{ matrix.config.file_arch }}-msix
+          retention-days: ${{ inputs.artifact_retention_days || 0 }}
           path: |
             ${{ github.workspace }}/build/Package/msix/${{ env.PRODUCT }}-${{ env.VERSION }}-windows-${{ matrix.config.file_arch }}.msix
             ${{ github.workspace }}/build/Package/msix/${{ env.PRODUCT }}-${{ env.VERSION }}-windows-${{ matrix.config.file_arch }}.msix.sha256sum

@@ -71,6 +71,11 @@ void ComponentCadFetchCoordinator::handleFetchResult(ComponentService& service,
     }
 
     if (!result.success) {
+        if (result.hasNetworkDiagnostic) {
+            QMutexLocker locker(&service.m_parallelContextMutex);
+            if (service.m_parallelContext)
+                service.m_parallelContext->recordNetworkDiagnostic(result.componentId, result.networkDiagnostic);
+        }
         service.emitFetchErrorAndClearState(result.componentId, result.errorMessage, expectedGeneration);
         return;
     }

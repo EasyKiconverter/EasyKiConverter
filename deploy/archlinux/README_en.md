@@ -40,23 +40,11 @@ makepkg -s
 
 ## AUR Submission
 
-To submit this package to AUR:
+After publication, generate a new directory using the verified full SHA and GitHub tag archive. Verify the actual AUR remote and maintainer identity. Review changes, run makepkg --printsrcinfo, makepkg --verifysource and a clean build. Start pkgrel at 1 and increment --pkgrel for packaging revisions. Always verify SHA256. Pushing requires separate authorization.
 
-1. Create an AUR account at https://aur.archlinux.org/
-2. Set up SSH keys for AUR
-3. Clone the AUR repository:
-   ```bash
-   git clone ssh://aur@aur.archlinux.org/easykiconverter.git
-   cd easykiconverter
-   ```
-4. Copy the PKGBUILD and .SRCINFO files
-5. Update the sha256sums (run `updpkgsums` or use `SKIP` for development)
-6. Commit and push:
-   ```bash
-   git add PKGBUILD .SRCINFO
-   git commit -m "Update to version 3.1.11"
-   git push
-   ```
+```bash
+python tools/python/manage_version.py --distribution build/distribution --archive "$ARCHIVE" --sha "$SHA" --json
+```
 
 ## Dependencies
 

@@ -120,6 +120,13 @@ public:
 
 signals:
     /**
+     * @brief 报告阶段启动时无法处理器件的原因，供统一诊断使用。
+     * @param componentIds 受影响的器件编号。
+     * @param reason 启动失败原因。
+     */
+    void startFailed(const QStringList& componentIds, const QString& reason);
+
+    /**
      * @brief 进度更新信号
      * @param progress 更新后的进度信息
      */
@@ -197,6 +204,7 @@ public:
      * @param componentId 元器件ID
      * @param success 导出是否成功
      * @param error 错误信息（当success为false时有效）
+     * @param failure 由实际失败位置提供的分类。
      *
      * 更新元器件状态、增加成功/失败计数、递减inProgressCount。
      * 当所有元器件都完成时发射completed()信号。
@@ -207,15 +215,21 @@ public:
     void completeItemProgress(QObject* worker,
                               const QString& componentId,
                               bool success,
-                              const QString& error = QString());
+                              const QString& error = QString(),
+                              ExportItemStatus::Failure failure = ExportItemStatus::Failure::Export);
 
     /**
      * @brief 将未满足导出前置条件的元器件标记为跳过。
      * @param worker 尚未执行或刚完成的导出 Worker。
      * @param componentId 元器件 ID。
      * @param reason 跳过原因。
+     * @param reusedOutput 是否保留了已存在的输出文件。
      */
-    void completeSkippedItemProgress(QObject* worker, const QString& componentId, const QString& reason);
+    void completeSkippedItemProgress(QObject* worker,
+                                     const QString& componentId,
+                                     const QString& reason,
+                                     bool reusedOutput = false,
+                                     bool noModelAvailable = false);
 
     QString m_typeName;  ///< 导出类型名称
     QThreadPool m_threadPool;  ///< 线程池，用于管理并行导出任务

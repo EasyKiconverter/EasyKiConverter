@@ -5,6 +5,7 @@
 #include "core/interfaces/ISymbolExporter.h"
 
 #include <QJsonObject>
+#include <QSet>
 #include <QString>
 #include <QTextStream>
 
@@ -23,6 +24,14 @@ public:
      * @brief 析构函数
      */
     ~ExporterSymbol();
+
+    /**
+     * @brief 返回追加时保留的原有符号名称。
+     * @return 未被覆盖的符号名称集合。
+     */
+    QSet<QString> reusedSymbolNames() const {
+        return m_reusedSymbolNames;
+    }
 
     /**
      * @brief 获取符号库文件扩展名
@@ -60,6 +69,7 @@ public:
                              const QString& libraryDescription = QString()) override;
 
 private:
+    QSet<QString> m_reusedSymbolNames;  ///< 最近一次导出保留的符号名称。
     /**
      * @brief 生成 KiCad 符号库头部。
      *

@@ -99,6 +99,9 @@ private slots:
         component.setCinfoJsonRaw(QByteArrayLiteral("cinfo"));
         component.setCadJsonRaw(QByteArrayLiteral("cad"));
         component.setModel3DObjRaw(QByteArrayLiteral("obj"));
+        component.markMemoryReuse();
+        QVERIFY(component.modelObjFromCache());
+        component.setCadFromCache(true);
 
         component.clear();
 
@@ -106,6 +109,8 @@ private slots:
         QVERIFY(component.cinfoJsonRaw().isEmpty());
         QVERIFY(component.cadJsonRaw().isEmpty());
         QVERIFY(component.model3DObjRaw().isEmpty());
+        QVERIFY(!component.cadFromCache());
+        QVERIFY(!component.modelObjFromCache());
     }
 
     // 验证符号数据的 JSON 往返序列化。

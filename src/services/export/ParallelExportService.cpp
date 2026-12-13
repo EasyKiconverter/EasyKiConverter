@@ -13,16 +13,25 @@
 #include "core/network/NetworkClient.h"
 #include "services/ComponentCacheService.h"
 #include "services/export/ExportReportGenerator.h"
+#include "utils/logging/ErrorDiagnostic.h"
+#include "utils/logging/Log.h"
 
 #include <QDebug>
 #include <QMutexLocker>
 #include <QPointer>
 #include <QSet>
 #include <QTimer>
+#include <QUuid>
 
 namespace EasyKiConverter {
 
-ParallelExportService::ParallelExportService(QObject* parent) : QObject(parent), m_progress() {
+/**
+ * @brief 初始化导出服务并保留可选的嵌入模型下载客户端。
+ * @param parent 父对象。
+ * @param embeddedClient 由调用者管理生命周期的客户端。
+ */
+ParallelExportService::ParallelExportService(QObject* parent, INetworkClient* embeddedClient)
+    : QObject(parent), m_embeddedClient(embeddedClient), m_progress() {
     m_progress.currentStage = ExportOverallProgress::Stage::Idle;
 }
 
@@ -196,6 +205,12 @@ void ParallelExportService::startPreload(const QStringList& componentIds) {
     m_runningExportStages = 0;
     ++m_activeRunGeneration;
     m_cancelRequested = false;
+    if (m_options.retryMode && !m_errorTaskId.isNull()) {
+        ++m_errorRetryRun;
+    } else {
+        m_errorRetryRun = 0;
+        m_errorTaskId = QUuid::createUuid();
+    }
     /**
      * @brief 新一轮验证/导出开始，解除全局 tombstone
      * @brief 旧回调靠 generation token 被拒绝，新请求携带新 token 可正常写入
@@ -295,6 +310,23 @@ void ParallelExportService::registerStageAndStart(ExportTypeStage* stage,
     m_exportStages[typeName] = stage;
 
     connect(stage,
+            &ExportTypeStage::startFailed,
+            this,
+            [this, typeName, runGeneration](const QStringList& ids, const QString& reason) {
+                if (runGeneration != m_activeRunGeneration)
+                    return;
+                if (ids.isEmpty()) {
+                    logTaskFailure(typeName, reason);
+                    return;
+                }
+                ExportItemStatus start;  ///< 预览图和数据手册仅在输出目录创建失败时发出启动失败信号。
+                start.failure = ExportItemStatus::Failure::Directory;
+                // id：启动失败影响的器件编号。
+                for (const QString& id : ids)
+                    logComponentFailure(typeName, id, reason, start);
+            });
+
+    connect(stage,
             &ExportTypeStage::itemStatusChanged,
             this,
             [this, typeName, runGeneration](const QString& componentId, const ExportItemStatus& status) {
@@ -325,7 +357,8 @@ void ParallelExportService::registerStageAndStart(ExportTypeStage* stage,
                 onExportTypeCompleted(typeName, success, failed, skipped);
             });
 
-    if (typeName == QStringLiteral("Footprint") && m_options.exportModel3D &&
+    // 组合库只勾选符号和模型时，封装阶段以 Symbol 注册，实际模型信号仍由封装对象发出。
+    if (m_options.exportModel3D &&
         (m_options.targetFormat == TargetEdaFormat::Altium || m_options.targetFormat == TargetEdaFormat::Allegro ||
          m_options.targetFormat == TargetEdaFormat::LibrePcb || m_options.targetFormat == TargetEdaFormat::Horizon)) {
         if (auto* footprintStage = qobject_cast<FootprintExportStage*>(stage)) {
@@ -346,6 +379,8 @@ void ParallelExportService::registerStageAndStart(ExportTypeStage* stage,
  * @brief 根据预加载结果启动各导出阶段。
  */
 void ParallelExportService::startExport() {
+    if (m_errorTaskId.isNull())
+        m_errorTaskId = QUuid::createUuid();
     ExportStageLaunchCoordinator::start(*this);
 }
 
@@ -389,12 +424,12 @@ void ParallelExportService::cancelExport() {
     m_exportStages.clear();
     m_runningExportStages = 0;
 
-    NetworkClient::instance().cancelAllRequests();
     for (const QPointer<ExportTypeStage>& stage : std::as_const(stagesToCancel)) {
         if (stage) {
             stage->cancel();
         }
     }
+    NetworkClient::instance().cancelAllRequests();
     cleanupRetiredExportStages();
 
     QTimer::singleShot(0, this, [this]() {
@@ -459,6 +494,52 @@ void ParallelExportService::onPreloadItemCompleted(const QString& componentId, b
 }
 
 /**
+ * @brief 仅在预加载收敛时记录每个失败器件，避免重复记录回调。
+ */
+void ParallelExportService::logPreloadFailures() const {
+    PreloadProgress snapshot;  ///< 同一批次中的失败和网络诊断快照。
+    {
+        QMutexLocker locker(&m_progressMutex);  ///< 保护进度快照。
+        snapshot = m_progress.preloadProgress;
+    }
+    // it：当前失败器件及其预加载原因。
+    for (auto it = snapshot.failedComponents.cbegin(); it != snapshot.failedComponents.cend(); ++it) {
+        auto status = snapshot.networkDiagnostics.value(it.key().toUpper());  ///< 仅关联当前器件的请求。
+        status.failure = ExportItemStatus::Failure::Preload;
+        logComponentFailure(QStringLiteral("preload"), it.key(), it.value(), status);
+    }
+}
+
+/**
+ * @brief 记录任务级别的失败，避免虚构不存在的器件编号。
+ * @param stage 失败阶段。
+ * @param reason 失败原因。
+ */
+void ParallelExportService::logTaskFailure(const QString& stage, const QString& reason) const {
+    ExportItemStatus start;  ///< 任务启动失败，没有器件或重试信息。
+    start.failure =
+        stage == QStringLiteral("export-start") ? ExportItemStatus::Failure::Start : ExportItemStatus::Failure::Export;
+    logComponentFailure(stage, {}, reason, start);
+}
+
+/**
+ * @brief 原始原因仅供常规日志使用，错误文件独立读取受控快照。
+ * @param stage 失败阶段。
+ * @param componentId 受影响的器件编号。
+ * @param reason 原始原因。
+ * @param status 失败分类及可选网络诊断。
+ */
+void ParallelExportService::logComponentFailure(const QString& stage,
+                                                const QString& componentId,
+                                                const QString& reason,
+                                                const ExportItemStatus& status) const {
+    const auto diagnostic = QSharedPointer<ErrorDiagnostic>::create(
+        m_errorTaskId, m_options.targetFormat, stage, componentId, status, m_errorRetryRun);
+    ///< 与原始原因分离的不可变快照。
+    Logger::instance()->log(LogLevel::Error, LogModule::Export, reason, __FILE__, __FUNCTION__, __LINE__, diagnostic);
+}
+
+/**
  * @brief 接收单个导出阶段的进度快照。
  * @param typeName 类型名称。
  * @param progress 导出进度。
@@ -472,6 +553,25 @@ void ParallelExportService::onExportTypeProgressChanged(const QString& typeName,
     normalizedProgress.typeName = typeName;
     {
         QMutexLocker locker(&m_progressMutex);
+        const auto existing = m_progress.exportTypeProgress.constFind(typeName);  ///< 已合并的元器件状态。
+        if (existing != m_progress.exportTypeProgress.cend()) {
+            for (auto item = normalizedProgress.itemStatus.begin(); item != normalizedProgress.itemStatus.end();
+                 ++item) {
+                const auto previous = existing->itemStatus.constFind(item.key());  ///< 当前元器件的先前状态。
+                if (previous == existing->itemStatus.cend() || previous->status != item->status)
+                    continue;
+                item->usedCachedSource = item->usedCachedSource || previous->usedCachedSource;
+                item->reusedOutput = item->reusedOutput || previous->reusedOutput;
+                if (item->filePath.isEmpty())
+                    item->filePath = previous->filePath;
+                if (item->generatedPaths.isEmpty())
+                    item->generatedPaths = previous->generatedPaths;
+                if (item->reusedPaths.isEmpty())
+                    item->reusedPaths = previous->reusedPaths;
+                if (previous->reusedOutput && !previous->reusedPaths.isEmpty())
+                    item->generatedPaths.clear();
+            }
+        }
         m_progress.exportTypeProgress[typeName] = normalizedProgress;
     }
 
@@ -531,6 +631,11 @@ void ParallelExportService::onExportItemStatusChanged(const QString& componentId
         return;
     }
 
+    ExportItemStatus enrichedStatus = status;  ///< 含来源信息的导出状态。
+    const auto data = m_cachedData.value(componentId);  ///< 当前预加载元器件数据。
+    if (status.status == ExportItemStatus::Status::Success && data && data->cadFromCache() &&
+        (typeName == QStringLiteral("Symbol") || typeName == QStringLiteral("Footprint")))
+        enrichedStatus.usedCachedSource = true;
     bool shouldMirrorAltiumModel3DStatus = false;  ///< 是否需要将封装结果镜像为 Model3D 状态。
     QMutexLocker locker(&m_progressMutex);
 
@@ -541,7 +646,18 @@ void ParallelExportService::onExportItemStatusChanged(const QString& componentId
     }
 
     ExportTypeProgress& typeProgress = m_progress.exportTypeProgress[typeName];  ///< 当前类型的进度记录。
-    ExportProgressAggregator::mergeItemStatus(typeProgress, componentId, status);
+    // 进度快照也会更新 itemStatus，单独跟踪实际回调，避免快照吞掉首条错误。
+    auto& failures = m_reportedFailures[typeName];  ///< 本阶段已记录的器件失败。
+    const bool reportFailure = enrichedStatus.status == ExportItemStatus::Status::Failed &&
+                               !enrichedStatus.propagatedFromFootprint &&
+                               !m_progress.preloadProgress.failedComponents.contains(componentId) &&
+                               failures.value(componentId, -1) != enrichedStatus.retryCount;
+    ///< 每次独立尝试仅在首个失败回调记录根因。
+    if (reportFailure)
+        failures.insert(componentId, enrichedStatus.retryCount);
+    else if (enrichedStatus.status != ExportItemStatus::Status::Failed)
+        failures.remove(componentId);
+    ExportProgressAggregator::mergeItemStatus(typeProgress, componentId, enrichedStatus);
 
     // FootprintExportStage 会先发出真实的嵌入结果，再发出封装结果。
     // 只有在 3D 尚未收到独立结果时才使用封装状态兜底，避免封装成功覆盖
@@ -556,12 +672,20 @@ void ParallelExportService::onExportItemStatusChanged(const QString& componentId
     }
 
     locker.unlock();
-    emit itemStatusChanged(componentId, typeName, status);
+    if (reportFailure) {
+        const QString reason =
+            enrichedStatus.errorMessage.isEmpty() ? QStringLiteral("未知错误") : enrichedStatus.errorMessage;
+        ///< 当前器件导出失败的原因。
+        logComponentFailure(typeName, componentId, reason, enrichedStatus);
+    }
+    emit itemStatusChanged(componentId, typeName, enrichedStatus);
 
-    // Altium、Allegro 和 LibrePCB 的 STEP 都在封装阶段写入目标库，没有独立的 Model3D stage。
+    // Altium、Allegro、Horizon 和 LibrePCB 的 STEP 都在封装阶段写入目标库，没有独立的 Model3D stage。
     // 将封装结果镜像到 Model3D，确保 UI 状态、成功率和总体完成判定一致。
     if (shouldMirrorAltiumModel3DStatus) {
-        onExportItemStatusChanged(componentId, QStringLiteral("Model3D"), status);
+        ExportItemStatus mirrored = status;  ///< 由封装阶段兜底传播的模型结果。
+        mirrored.propagatedFromFootprint = status.status == ExportItemStatus::Status::Failed;
+        onExportItemStatusChanged(componentId, QStringLiteral("Model3D"), mirrored);
     }
 
     // 更新整体进度

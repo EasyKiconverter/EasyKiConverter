@@ -1,0 +1,27 @@
+{
+    "cacheEntryVersion": 1,
+    "cacheOwner": "EasyKiConverter",
+    "cachedAt": "2026-12-11T14:53:27",
+    "datasheet": "https://item.szlcsc.com/datasheet/RP2040/2392.html",
+    "datasheetFormat": "html",
+    "lcscId": "C2040",
+    "manufacturerPart": "RP2040",
+    "model3dName": "LQFN-56_L7.0-W7.0-P0.4-EP",
+    "model3dRotation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+    },
+    "model3dTranslation": {
+        "x": 3984.252,
+        "y": 3012.9925,
+        "z": 0
+    },
+    "model3duuid": "76b360a9d4c54384a4e47d7e5af156df",
+    "name": "RP2040",
+    "previewImages": [
+        "https://alimg.szlcsc.com/upload/public/product/middle/20230217/BFFDC25C4994DBF4174C9EB9134485FA.jpg",
+        "https://alimg.szlcsc.com/upload/public/product/middle/20230217/3198E60F75DA6DC931E58B678039B88C.jpg",
+        "https://alimg.szlcsc.com/upload/public/product/middle/20230217/82B2DCC8DC15DD59C34F4F4C7AB4EF7A.jpg"
+    ]
+}

@@ -13,6 +13,7 @@
 #include "services/export/ParallelExportService.h"
 #include "utils/FileUtils.h"
 #include "utils/PathSecurity.h"
+#include "utils/TargetCapabilities.h"
 
 #include <QCoreApplication>
 #include <QDebug>
@@ -315,12 +316,10 @@ bool ExportSettingsViewModel::requiresFullReplacement() const {
     if (!m_targetModel)
         return false;
 
-    const auto target =  // 当前目标格式枚举值。
-        static_cast<TargetEdaFormat>(m_targetModel->currentTargetFormat());
-    return target == TargetEdaFormat::Altium || target == TargetEdaFormat::Xpedition ||
-           target == TargetEdaFormat::Allegro || target == TargetEdaFormat::Pads || target == TargetEdaFormat::Eagle ||
-           target == TargetEdaFormat::Pcad || target == TargetEdaFormat::Cadstar || target == TargetEdaFormat::Orcad ||
-           target == TargetEdaFormat::LibrePcb || target == TargetEdaFormat::Horizon;
+    TargetCapability capability;  ///< 当前目标的共享写入模式。
+    return findTargetCapability(m_targetModel->currentTargetId(), &capability) &&
+           !capability.writeModes.contains(QStringLiteral("append")) &&
+           !capability.writeModes.contains(QStringLiteral("update"));
 }
 
 /**

@@ -1,8 +1,13 @@
 #include "Logger.h"
 
+#include "ConsoleAppender.h"
+#include "ErrorLogFormatter.h"
+#include "FileAppender.h"
+#include "FileLogProcess.h"
 #include "PatternFormatter.h"
 
 #include <QDateTime>
+#include <QDeadlineTimer>
 #include <QMutexLocker>
 #include <QReadLocker>
 #include <QThread>
@@ -100,8 +105,12 @@ void Logger::removeAppender(QSharedPointer<IAppender> appender) {
  * @brief 移除全部日志输出器。
  */
 void Logger::clearAppenders() {
-    QMutexLocker locker(&m_appendersMutex);  ///< 保护输出器列表的互斥锁。
-    m_appenders.clear();
+    QList<QSharedPointer<IAppender>> removed;  ///< 在释放锁后销毁的输出器。
+    {
+        QMutexLocker locker(&m_appendersMutex);  ///< 保护输出器列表的互斥锁。
+        removed.swap(m_appenders);
+    }
+    removed.clear();
 }
 
 /**
@@ -120,15 +129,18 @@ QList<QSharedPointer<IAppender>> Logger::appenders() const {
  * @param file 源文件名。
  * @param function 函数名。
  * @param line 源代码行号。
+ * @param diagnostic 供默认错误文件使用的独立诊断。
  */
 void Logger::log(LogLevel level,
                  LogModule module,
                  const QString& message,
                  const char* file,
                  const char* function,
-                 int line) {
-    // 快速检查是否应该记录（无锁快速路径）
-    if (!shouldLog(level, module)) {
+                 int line,
+                 const QSharedPointer<const ErrorDiagnostic>& diagnostic) {
+    // 独立输出器可接收被常规配置过滤的错误。
+    const bool configured = passesConfiguredLevel(level, module);  ///< 普通输出器是否接受该级别。
+    if (!configured && !shouldLog(level, module)) {
         return;
     }
 
@@ -136,6 +148,7 @@ void Logger::log(LogLevel level,
     LogRecord record;  ///< 当前待分发的日志记录。
     record.level = level;
     record.module = module;
+    record.diagnostic = diagnostic;
     record.message = message;
     record.timestamp = QDateTime::currentMSecsSinceEpoch();
     record.threadId = QThread::currentThreadId();
@@ -157,15 +170,109 @@ void Logger::log(LogLevel level,
     emit logRecord(record);
 
     // 分发到各 Appender
-    QMutexLocker locker(&m_appendersMutex);  ///< 保护输出器列表的互斥锁。
-    for (auto& appender : m_appenders) {
-        QString formatted;  ///< 当前输出器使用的格式化文本。
-        if (appender->formatter()) {
-            formatted = appender->formatter()->format(record);
-        } else {
-            formatted = record.message;
+    const auto sinks = appenders();  ///< 持有引用的输出器快照，避免 I/O 阻塞列表锁。
+    const bool terminating = level == LogLevel::Fatal && diagnostic;  ///< 业务方即将终止进程的结构化错误。
+    QDeadlineTimer deadline;  ///< 默认文件、显式同步文件及标准错误共用的出口时限。
+    bool failed = false;  ///< 独立错误文件是否未能及时刷新。
+    bool fatalConsole = false;  ///< 是否需通过限时机制发送控制台诊断。
+    QList<FileAppender*> finalFiles;  ///< 默认文件与控制台完成后尝试写入的显式同步文件。
+    if (terminating) {
+        deadline.setRemainingTime(2500);
+        // appender：优先记录到独立错误文件，避免显式输出影响落盘。
+        for (const auto& appender : sinks) {
+            if (!appender->acceptsUnconfiguredLevel(level) || !appender->acceptsLevel(level))
+                continue;
+            appender->appendRecord(record);
+            if (!appender->flushWithTimeout(static_cast<int>(qMin<qint64>(2000, deadline.remainingTime()))))
+                failed = true;
         }
-        appender->append(record, formatted);
+    }
+
+    // appender：当前接收日志的输出器。
+    for (const auto& appender : sinks) {
+        if (!appender->acceptsLevel(level) || (!configured && !appender->acceptsUnconfiguredLevel(level)))
+            continue;
+        if (terminating) {
+            if (appender->acceptsUnconfiguredLevel(level))
+                continue;
+            if (dynamic_cast<ConsoleAppender*>(appender.data())) {
+                fatalConsole = true;
+                continue;
+            }
+            auto* file = dynamic_cast<FileAppender*>(appender.data());  ///< 可选的独立显式文件。
+            if (file && !file->isAsync()) {
+                finalFiles.append(file);
+                continue;
+            }
+        }
+        appender->appendRecord(record);
+    }
+    if (level == LogLevel::Fatal) {
+        if (!terminating) {
+            // appender：Qt 致命消息返回后也可能立即终止。
+            for (const auto& appender : sinks) {
+                if (appender->acceptsUnconfiguredLevel(level) && !appender->flushWithTimeout(2000))
+                    failed = true;
+            }
+        }
+        if (failed || fatalConsole) {
+            // 绕过 Qt 和日志分发器，避免递归；多个输出器失败时也只报告一次。
+            const auto summary = QStringLiteral("[FATAL] [%1] %2\n")
+                                     .arg(logModuleToString(module), ErrorLogFormatter::persistentMessage(record))
+                                     .toUtf8();  ///< 只使用受控字段，禁止输出原始异常。
+            const QDeadlineTimer consoleLimit(500);  ///< 标准错误写入的独立上限。
+            const QDeadlineTimer consoleDeadline = terminating ? qMin(consoleLimit, deadline) : consoleLimit;
+            ///< 控制台最多等待半秒，且不得延长结构化致命记录的时限。
+            FileLogProcess console;  ///< 由辅助进程承担可能阻塞的标准错误写入。
+            console.limitReapingTo(consoleDeadline);
+            if (!consoleDeadline.hasExpired() &&
+                console.openConsole(true, static_cast<int>(consoleDeadline.remainingTime())) &&
+                console.appendConsole(summary, static_cast<int>(consoleDeadline.remainingTime())))
+                (void)console.close(static_cast<int>(consoleDeadline.remainingTime()));
+        }
+        // file：保留显式文件的最后一条日志，且不挤占默认文件或控制台的时间。
+        for (auto* file : finalFiles) {
+            if (deadline.hasExpired())
+                break;
+            (void)file->appendFinalRecord(record, deadline);
+        }
+    }
+}
+
+/**
+ * @brief 在错误事件发生时创建不可变诊断，不影响普通日志分配。
+ * @param module 日志模块。
+ * @param event 固定事件。
+ * @param message 仅供常规输出的消息。
+ * @param stage 写入阶段。
+ * @param component 器件编号。
+ */
+void Logger::logError(LogModule module,
+                      ErrorDiagnostic::Event event,
+                      const QString& message,
+                      const QString& stage,
+                      const QString& component) {
+    const auto diagnostic = QSharedPointer<ErrorDiagnostic>::create(event, stage, component);  ///< 已验证的事件快照。
+    // 元件服务初始化失败后将立即终止，必须在返回前限时刷新首条记录。
+    const auto level =
+        event == ErrorDiagnostic::Event::ServiceInit ? LogLevel::Fatal : LogLevel::Error;  ///< 事件级别。
+    log(level, module, message, nullptr, nullptr, 0, diagnostic);
+}
+
+/**
+ * @brief 将 CLI 人读进度按输出器配置发送。
+ * @param message 已格式化的进度或状态文本。
+ */
+void Logger::writeProgress(const QString& message) {
+    LogRecord record;  ///< 供输出器选择输出流的进度记录。
+    record.level = LogLevel::Info;
+    record.module = LogModule::Core;
+    record.message = message;
+    const auto sinks = appenders();  ///< 保持输出器生命周期的快照。
+    // sink：当前接收进度的输出器。
+    for (const auto& sink : sinks) {
+        if (sink->acceptsProgress() && sink->acceptsLevel(record.level))
+            sink->append(record, message);
     }
 }
 
@@ -175,6 +282,24 @@ void Logger::log(LogLevel level,
  * @param module 日志模块。
  */
 bool Logger::shouldLog(LogLevel level, LogModule module) const {
+    if (passesConfiguredLevel(level, module))
+        return true;
+    const auto sinks = appenders();  ///< 检查可独立接收日志的输出器快照。
+    // sink：当前检查的日志输出器。
+    for (const auto& sink : sinks) {
+        if (sink->acceptsUnconfiguredLevel(level) && sink->acceptsLevel(level))
+            return true;
+    }
+    return false;
+}
+
+/**
+ * @brief 按全局和模块配置检查日志级别。
+ * @param level 待检查的日志级别。
+ * @param module 待检查的日志模块。
+ * @return 配置允许输出时返回 true。
+ */
+bool Logger::passesConfiguredLevel(LogLevel level, LogModule module) const {
     // 快速路径：先检查全局级别（使用原子变量，无锁）
     int globalLvl = m_globalLevel.loadRelaxed();  ///< 当前全局日志级别数值。
     if (static_cast<int>(level) < globalLvl) {
@@ -211,20 +336,62 @@ bool Logger::shouldLog(LogLevel level, LogModule module) const {
  * @brief 刷新全部日志输出器。
  */
 void Logger::flush() {
-    QMutexLocker locker(&m_appendersMutex);  ///< 保护输出器列表的互斥锁。
-    for (auto& appender : m_appenders) {
+    const auto sinks = appenders();  ///< 保持输出器生命周期并避免占用列表锁。
+    // appender：当前需要刷新的输出器。
+    for (const auto& appender : sinks) {
         appender->flush();
     }
+}
+
+/**
+ * @brief 依次刷新输出器并共享统一截止时间。
+ * @param timeoutMs 总等待时限（毫秒）。
+ * @return 所有输出器成功刷新时返回 true。
+ */
+bool Logger::flushWithTimeout(int timeoutMs) {
+    if (timeoutMs < 0)
+        return false;
+    const QDeadlineTimer deadline(timeoutMs);  ///< 所有输出器共享的截止时间。
+    const auto sinks = appenders();  ///< 保持生命周期的输出器快照。
+    bool success = true;  ///< 累计刷新结果。
+    // sink：当前需要限时刷新的输出器。
+    for (const auto& sink : sinks) {
+        const int remaining = static_cast<int>(qMax<qint64>(0, deadline.remainingTime()));  ///< 剩余等待时间。
+        if (!sink->flushWithTimeout(remaining) && sink->affectsOutcome())
+            success = false;
+    }
+    return success;
 }
 
 /**
  * @brief 关闭全部日志输出器。
  */
 void Logger::close() {
-    QMutexLocker locker(&m_appendersMutex);  ///< 保护输出器列表的互斥锁。
-    for (auto& appender : m_appenders) {
+    const auto sinks = appenders();  ///< 保持输出器生命周期并避免占用列表锁。
+    // appender：当前需要关闭的输出器。
+    for (const auto& appender : sinks) {
         appender->close();
     }
+}
+
+/**
+ * @brief 在共享截止时间内协作关闭全部输出器。
+ * @param timeoutMs 总等待时间（毫秒）。
+ * @return 所有输出器成功关闭时返回 true。
+ */
+bool Logger::closeWithTimeout(int timeoutMs) {
+    if (timeoutMs < 0)
+        return false;
+    const QDeadlineTimer deadline(timeoutMs);  ///< 所有输出器共享的截止时间。
+    const auto sinks = appenders();  ///< 保持生命周期的输出器快照。
+    bool success = true;  ///< 累计关闭结果。
+    // sink：当前需要限时关闭的输出器。
+    for (const auto& sink : sinks) {
+        const int remaining = static_cast<int>(qMax<qint64>(0, deadline.remainingTime()));  ///< 剩余等待时间。
+        if (!sink->closeWithTimeout(remaining) && sink->affectsOutcome())
+            success = false;
+    }
+    return success;
 }
 
 /**

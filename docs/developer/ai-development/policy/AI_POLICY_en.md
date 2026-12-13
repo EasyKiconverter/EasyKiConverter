@@ -61,3 +61,7 @@ Use the [Evidence Report template](../EVIDENCE_REPORT_TEMPLATE_en.md) for code t
 | `SKILL.meta.json` | Machine-readable Skill boundaries and verification requirements |
 
 This policy uses repository-relative links and does not depend on `master` or another mutable branch, so historical tags can reproduce the rules that existed at that revision.
+
+## [Version policy](../../VERSIONING_en.md)
+
+Confirm the phase using the maintainer-designated branch and VERSION.txt. The X.Y merge window accepts features. RC freeze and X.Y.Z maintenance admit only applicable fixes. Nightly creates no tags. Verify authority separately for first publication, retry, master merges, tags, workflows, publication approval, Flathub and AUR. Never move tags or bypass approval.

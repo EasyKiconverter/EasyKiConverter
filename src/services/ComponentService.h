@@ -44,6 +44,11 @@ class ComponentService : public QObject {
 
 public:
     /**
+     * @brief 返回当前批次的结构化网络失败诊断。
+     * @return 器件编号到网络诊断的映射。
+     */
+    QMap<QString, NetworkDiagnostic> batchNetworkDiagnostics();
+    /**
      * @brief 构造函数
      *
      * @param parent 父对象
@@ -79,6 +84,14 @@ public:
      * 线程安全：可以同时调用多个fetchComponentData
      */
     void fetchComponentData(const QString& componentId, bool fetch3DModel = true);
+
+    /**
+     * @brief 重新从上游获取已完成的器件数据，同时保留原有磁盘缓存直到新数据写入。
+     * @param componentId 元器件编号。
+     * @param fetch3DModel 是否获取三维模型。
+     * @return 请求已启动时返回 true，已有活动请求时返回 false。
+     */
+    bool refreshComponentData(const QString& componentId, bool fetch3DModel = true);
 
     /**
      * @brief 获取 LCSC 预览图
@@ -528,6 +541,21 @@ private:
 
 #ifdef EASYKICONVERTER_TESTING_ACCESS
 public:
+    /**
+     * @brief 为测试设置已获取的元器件数据及其来源。
+     * @param componentId 元器件编号。
+     * @param data 已获取的数据。
+     */
+    void testSetFetchedData(const QString& componentId, const ComponentData& data) {
+        QMutexLocker locker(&m_fetchingComponentsMutex);
+        FetchingComponent& fetching = m_fetchingComponents[componentId.toUpper()];  ///< 测试请求状态。
+        fetching.componentId = componentId.toUpper();
+        fetching.data = data;
+        fetching.hasCadData = true;
+        fetching.requestActive = false;
+        fetching.cacheGeneration = ComponentCacheService::instance()->currentGeneration();
+    }
+
     /**
      * @brief 设置测试用的元器件获取状态。
      * @param componentId 用于索引状态的元器件编号。

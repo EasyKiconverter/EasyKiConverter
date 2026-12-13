@@ -9,6 +9,7 @@
 #include "services/export/Model3DExportWorker.h"
 #include "services/export/PreviewImagesExportWorker.h"
 #include "services/export/SymbolExportStage.h"
+#include "tests/common/TestPaths.hpp"
 
 #include <QBuffer>
 #include <QDir>
@@ -851,6 +852,52 @@ private slots:
         QCOMPARE(completedSpy.count(), 1);
         QVERIFY(completedSpy.at(0).at(1).toBool());
         QCOMPARE(cache->loadModel3D(modelUuid, QStringLiteral("obj")), objData);
+    }
+
+    /**
+     * @brief 验证同一导出批次中新写入的模型缓存不会标记为历史缓存。
+     */
+    void model3DWorkerDistinguishesCurrentBatchCache() {
+        QTemporaryDir outputDir;  ///< 测试输出目录。
+        QTemporaryDir cacheDir;  ///< 测试模型缓存目录。
+        QVERIFY(outputDir.isValid());
+        QVERIFY(cacheDir.isValid());
+        ScopedCacheDir scopedCache(QFileInfo(cacheDir.path()).canonicalFilePath());  ///< 隔离的缓存目录。
+        QVERIFY(scopedCache.activated());
+        scopedCache.clearTestCache();
+        QString error;  ///< 样本读取错误。
+        const QByteArray obj = Test::TestPaths::readBytes(
+            Test::TestPaths::fixturePath(QStringLiteral("easyeda/model3d_r0603.obj")), &error);  ///< 实际模型数据。
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        const QString uuid = QStringLiteral("6bd5cd867e9542ebae21caaf5d2d4c4d");  ///< 样本模型 UUID。
+        auto component = QSharedPointer<ComponentData>::create();  ///< 待导出的元器件数据。
+        component->setLcscId(QStringLiteral("C23186"));
+        auto model = QSharedPointer<Model3DData>::create();  ///< 模型元数据。
+        model->setUuid(uuid);
+        model->setName(QStringLiteral("R0603"));
+        component->setModel3DData(model);
+        ExportOptions options;  ///< 三维模型导出选项。
+        options.outputPath = outputDir.path();
+        options.exportModel3DFormat = ExportOptions::MODEL_3D_FORMAT_WRL;
+        options.overwriteExistingFiles = true;
+        Model3DExportWorker first;  ///< 当前批次未命中历史缓存的工作线程。
+        first.setData(QStringLiteral("C23186"), component, options);
+        first.setPreexistingModelCache({});
+        ComponentCacheService::instance()->saveModel3D(uuid, obj, QStringLiteral("obj"));
+        QSignalSpy firstCompleted(&first, &Model3DExportWorker::completed);  ///< 首次导出结果。
+        first.run();
+        QCOMPARE(firstCompleted.count(), 1);
+        QVERIFY(firstCompleted.at(0).at(1).toBool());
+        QVERIFY(!first.usedCachedSource());
+
+        Model3DExportWorker second;  ///< 后续批次复用历史缓存的工作线程。
+        second.setData(QStringLiteral("C23186"), component, options);
+        second.setPreexistingModelCache({uuid + QStringLiteral("|obj")});
+        QSignalSpy secondCompleted(&second, &Model3DExportWorker::completed);  ///< 后续导出结果。
+        second.run();
+        QCOMPARE(secondCompleted.count(), 1);
+        QVERIFY(secondCompleted.at(0).at(1).toBool());
+        QVERIFY(second.usedCachedSource());
     }
 
     // 验证缓存清空后已排队的三维导出任务不会重新写入旧模型。
@@ -2057,9 +2104,9 @@ private slots:
         QVERIFY(!stage.isRunning());
     }
 
-    // 验证没有 3D 模型 UUID 的元器件计入跳过，而不是被统计为成功。
+    // 验证没有 3D 模型 UUID 的元器件计入跳过。
     /**
-     * @brief 验证 model3DWithoutUuidIsSkipped 测试场景。
+     * @brief 验证缺少模型 UUID 时明确报告无模型。
      */
     void model3DWithoutUuidIsSkipped() {
         // tempDir：测试使用的文件系统路径。
@@ -2095,9 +2142,32 @@ private slots:
         QCOMPARE(progress.totalCount, 1);
         QCOMPARE(progress.completedCount, 1);
         QCOMPARE(progress.successCount, 0);
+        QCOMPARE(progress.failedCount, 0);
         QCOMPARE(progress.skippedCount, 1);
         QCOMPARE(progress.itemStatus.value(QStringLiteral("C_NO_MODEL")).status, ExportItemStatus::Status::Skipped);
+        QVERIFY(progress.itemStatus.value(QStringLiteral("C_NO_MODEL")).noModelAvailable);
         QVERIFY(itemSpy.count() >= 2);
+    }
+
+    /**
+     * @brief 验证缺失整个器件数据时无法判定模型是否存在，必须报告失败。
+     */
+    void model3DWithoutComponentDataFails() {
+        QTemporaryDir output;  ///< 测试输出目录。
+        QVERIFY(output.isValid());
+        Model3DExportStage stage;  ///< 被测模型导出阶段。
+        ExportOptions options;  ///< 模型导出选项。
+        options.outputPath = output.path();
+        options.libName = QStringLiteral("MissingComponent");
+        options.exportModel3DFormat = ExportOptions::MODEL_3D_FORMAT_WRL;
+        stage.setOptions(options);
+        QSignalSpy completed(&stage, &ExportTypeStage::completed);  ///< 阶段结束信号。
+        stage.start({QStringLiteral("C_NO_COMPONENT_DATA")}, {});
+        if (completed.isEmpty())
+            QVERIFY(completed.wait(3000));
+        const ExportItemStatus status = stage.getProgress().itemStatus.value(QStringLiteral("C_NO_COMPONENT_DATA"));
+        QCOMPARE(status.status, ExportItemStatus::Status::Failed);
+        QVERIFY(!status.noModelAvailable);
     }
 
     // 验证输出目录创建失败时，每个元器件都会收敛为失败状态。
@@ -2745,6 +2815,9 @@ private slots:
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 0);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
         QCOMPARE(completedSpy.at(0).at(2).toInt(), 1);
+
+        // 已存在的模型文件应与无模型可导出的普通跳过区分。
+        QVERIFY(stage.getProgress().itemStatus.value(QStringLiteral("C_SKIP")).reusedOutput);
 
         // resultManifest：跳过后读取的关联清单内容。
         QFile resultManifest(manifestPath);

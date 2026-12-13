@@ -1,14 +1,18 @@
 #include "ConsoleAppender.h"
 
+#include "FileLogProcess.h"
+
 #include <QByteArray>
 #include <QCoreApplication>
+#include <QDeadlineTimer>
 #include <QQueue>
+#include <QScopeGuard>
 #include <QTextStream>
 #include <QThread>
 #include <QWaitCondition>
 
 #include <cstdio>
-
+#include <memory>
 #ifdef Q_OS_WIN
 #    include <windows.h>
 #else
@@ -28,14 +32,17 @@ const QString ConsoleAppender::s_bgRed = QStringLiteral("\033[41m");  ///< Fatal
 
 /**
  * @brief 创建控制台输出器并按需启动异步写入线程。
+ * @param useColors 是否允许终端彩色输出。
+ * @param async 是否启用异步写入。
+ * @param stderrOnly 是否将所有消息写入标准错误流。
  */
-ConsoleAppender::ConsoleAppender(bool useColors, bool async)
+ConsoleAppender::ConsoleAppender(bool useColors, bool async, bool stderrOnly)
     // 按输出设备能力初始化颜色和异步写入状态。
-    : m_useColors(useColors && supportsColors())
+    : m_useColors(useColors)
     // 默认异步模式（更好的性能），使用 async 参数切换为同步模式
     , m_async(async)
+    , m_stderrOnly(stderrOnly)
     , m_running(0)
-    , m_flushRequested(0)
     , m_queueOverflow(0) {
     // 设置默认颜色
     m_levelColors[LogLevel::Trace] = s_colorGray;
@@ -60,7 +67,12 @@ ConsoleAppender::ConsoleAppender(bool useColors, bool async)
  * @brief 关闭异步写入线程并刷新控制台输出。
  */
 ConsoleAppender::~ConsoleAppender() {
-    close();
+    if (!closeWithTimeout(3000) && m_writerThread) {
+        m_abortWrite.store(true);
+        m_writerThread->wait();
+        delete m_writerThread;
+        m_writerThread = nullptr;
+    }
 }
 
 /**
@@ -71,34 +83,44 @@ ConsoleAppender::~ConsoleAppender() {
 void ConsoleAppender::append(const LogRecord& record, const QString& formatted) {
     QString output = formatted;  ///< 待写入控制台的文本。
 
-    if (m_useColors) {
+    bool isError = m_stderrOnly || (record.level >= LogLevel::Error);  ///< 是否应写入标准错误流。
+    if (m_useColors && supportsColors(isError)) {
         output = colorize(formatted, record.level);
     }
 
     output += "\n";
     QByteArray utf8 = output.toUtf8();  ///< UTF-8 编码后的日志数据。
-    bool isError = (record.level >= LogLevel::Error);  ///< 是否应写入标准错误流。
 
     if (m_async) {
         // 异步写入：加入队列（带大小限制）
         QMutexLocker locker(&m_queueMutex);
+        if (!m_accepting)
+            return;
 
         // 检查队列大小
-        if (m_maxQueueSize > 0 && m_writeQueue.size() >= m_maxQueueSize) {
+        if (m_maxQueueSize > 0 && m_pendingMessages >= m_maxQueueSize) {
             // 队列已满，丢弃最旧的消息
             m_queueOverflow.storeRelaxed(1);
-            m_writeQueue.dequeue();
+            // it：正在检查的队列项。
+            for (auto it = m_writeQueue.begin(); it != m_writeQueue.end(); ++it) {
+                if (!it->flush) {
+                    m_writeQueue.erase(it);
+                    --m_pendingMessages;
+                    break;
+                }
+            }
         }
 
-        // 使用特殊前缀标记错误输出
-        QByteArray data =
-            isError ? QByteArray("\x01") + utf8 : QByteArray("\x00") + utf8;  ///< 带输出流标记的队列数据。
-        m_writeQueue.enqueue(data);
+        m_writeQueue.enqueue({utf8, isError, {}});
+        ++m_pendingMessages;
         m_queueCondition.wakeOne();
     } else {
         // 同步写入
         QMutexLocker locker(&m_mutex);
-        writeDirect(utf8, isError);
+        if (!m_accepting)
+            return;
+        if (!writeDirect(utf8, isError))
+            m_writeFailed = true;
     }
 }
 
@@ -106,49 +128,93 @@ void ConsoleAppender::append(const LogRecord& record, const QString& formatted) 
  * @brief 刷新异步队列和标准输出流。
  */
 void ConsoleAppender::flush() {
-    if (m_async) {
-        // 请求刷新
-        m_flushRequested.storeRelaxed(1);
-        m_queueCondition.wakeAll();
+    (void)flushWithTimeout(3000);
+}
 
-        // 等待队列清空（带超时保护）
-        int timeout = 3000;  ///< 等待异步队列清空的最大时间（毫秒）。
-        int waited = 0;  ///< 已等待的时间（毫秒）。
-        while (waited < timeout) {
-            QMutexLocker locker(&m_queueMutex);
-            if (m_writeQueue.isEmpty()) {
-                break;
+/**
+ * @brief 等待写线程确认队列屏障和输出流刷新。
+ * @param timeoutMs 最长等待时间（毫秒）。
+ * @return 超时或输出失败时返回 false。
+ */
+bool ConsoleAppender::flushWithTimeout(int timeoutMs) {
+    if (timeoutMs < 0)
+        return false;
+    const QDeadlineTimer deadline(timeoutMs);  ///< 整个等待过程的截止时间。
+    if (!m_async) {
+        if (!m_mutex.tryLock(timeoutMs))
+            return false;
+        const auto unlock = qScopeGuard([this]() { m_mutex.unlock(); });  ///< 自动释放同步输出锁。
+        if (!flushStreams())
+            m_writeFailed = true;
+        return !m_writeFailed;
+    }
+    if (!m_queueMutex.tryLock(static_cast<int>(qMax<qint64>(0, deadline.remainingTime()))))
+        return false;
+    const auto unlock = qScopeGuard([this]() { m_queueMutex.unlock(); });  ///< 自动释放队列锁。
+    if (!m_accepting)
+        return false;
+    const auto marker = QSharedPointer<FlushMarker>::create();  ///< 此次刷新的队列屏障。
+    m_writeQueue.enqueue({{}, false, marker});
+    m_queueCondition.wakeOne();
+    while (!marker->done) {
+        if (!m_flushCondition.wait(&m_queueMutex, deadline) && !marker->done) {
+            // it：正在检查的刷新屏障或日志项。
+            for (auto it = m_writeQueue.begin(); it != m_writeQueue.end(); ++it) {
+                if (it->flush == marker) {
+                    m_writeQueue.erase(it);
+                    break;
+                }
             }
-            locker.unlock();
-            QThread::msleep(10);
-            waited += 10;
+            return false;
         }
     }
-
-    QMutexLocker locker(&m_mutex);
-    fflush(stdout);
-    fflush(stderr);
+    return marker->success;
 }
 
 /**
  * @brief 停止异步写入线程并完成剩余输出。
  */
 void ConsoleAppender::close() {
-    // 停止异步线程
-    if (m_async && m_writerThread) {
-        m_running.storeRelaxed(0);
-        m_queueCondition.wakeAll();
+    (void)closeWithTimeout(3000);
+}
 
-        // 等待线程结束（带超时保护）
-        if (!m_writerThread->wait(2000)) {
-            m_writerThread->terminate();
-            m_writerThread->wait();
+/**
+ * @brief 协作关闭写线程；超时时保留线程对象以供后续重试。
+ * @param timeoutMs 最大等待时间（毫秒）。
+ * @return 写线程完成且未发生写入错误时返回 true。
+ */
+bool ConsoleAppender::closeWithTimeout(int timeoutMs) {
+    if (timeoutMs < 0)
+        return false;
+    const QDeadlineTimer deadline(timeoutMs);  ///< 关闭操作的统一截止时间。
+    if (!m_closeMutex.tryLock(timeoutMs))
+        return false;
+    const auto unlockClose = qScopeGuard([this]() { m_closeMutex.unlock(); });  ///< 自动释放关闭锁。
+    if (!m_async) {
+        if (!m_mutex.tryLock(static_cast<int>(qMax<qint64>(0, deadline.remainingTime()))))
+            return false;
+        const auto unlock = qScopeGuard([this]() { m_mutex.unlock(); });  ///< 自动释放同步输出锁。
+        m_accepting = false;
+        return !m_writeFailed;
+    }
+    if (m_async && m_writerThread) {
+        if (!m_queueMutex.tryLock(static_cast<int>(qMax<qint64>(0, deadline.remainingTime()))))
+            return false;
+        {
+            const auto unlock = qScopeGuard([this]() { m_queueMutex.unlock(); });  ///< 防止关闭后继续入队。
+            m_accepting = false;
+            m_running.storeRelaxed(0);
+            m_queueCondition.wakeAll();
         }
+        if (!m_writerThread->wait(static_cast<unsigned long>(qMax<qint64>(0, deadline.remainingTime()))))
+            return false;
         delete m_writerThread;
         m_writerThread = nullptr;
     }
-
-    flush();
+    if (!m_queueMutex.tryLock(static_cast<int>(qMax<qint64>(0, deadline.remainingTime()))))
+        return false;
+    const auto unlock = qScopeGuard([this]() { m_queueMutex.unlock(); });  ///< 读取写线程最终错误状态。
+    return !m_writeFailed;
 }
 
 /**
@@ -170,37 +236,22 @@ void ConsoleAppender::setLevelBackground(LogLevel level, const QString& bgColorC
 }
 
 /**
- * @brief 根据实际输出设备判断是否可以安全输出 ANSI 颜色。
+ * @brief 根据目标输出设备判断是否可以安全输出 ANSI 颜色。
+ * @param isError 是否检查标准错误流。
+ * @return 目标流支持颜色时返回 true。
  */
-bool ConsoleAppender::supportsColors() {
+bool ConsoleAppender::supportsColors(bool isError) {
 #ifdef Q_OS_WIN
     // Windows 10+ 支持 ANSI 颜色
-    static bool checked = false;  ///< 是否已经完成 Windows 控制台能力检测。
-    static bool supported = false;  ///< Windows 控制台是否支持 ANSI 颜色。
-
-    if (!checked) {
-        checked = true;
-
-        // 启用 Windows 控制台的 ANSI 转义序列处理
-        HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
-        if (hOut != INVALID_HANDLE_VALUE) {
-            DWORD dwMode = 0;  ///< Windows 控制台当前输出模式。
-            if (GetConsoleMode(hOut, &dwMode)) {
-                dwMode |= ENABLE_VIRTUAL_TERMINAL_PROCESSING;
-                if (SetConsoleMode(hOut, dwMode)) {
-                    supported = true;
-                }
-            }
-        }
-    }
-
-    return supported;
+    HANDLE handle = GetStdHandle(isError ? STD_ERROR_HANDLE : STD_OUTPUT_HANDLE);  ///< 目标流的控制台句柄。
+    DWORD mode = 0;  ///< 当前控制台模式。
+    return handle && handle != INVALID_HANDLE_VALUE && GetConsoleMode(handle, &mode) &&
+           SetConsoleMode(handle, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
 #else
     // Unix/Linux/macOS 根据实际输出设备判断 ANSI 颜色支持。
     // 只有输出连接到真实终端时才启用颜色，管道、文件和测试捕获输出保持纯文本。
-    const bool stdoutIsTerminal = isatty(STDOUT_FILENO) == 1;  ///< 标准输出是否连接到终端。
-    const bool stderrIsTerminal = isatty(STDERR_FILENO) == 1;  ///< 标准错误是否连接到终端。
-    if (!stdoutIsTerminal && !stderrIsTerminal) {
+    const int descriptor = isError ? STDERR_FILENO : STDOUT_FILENO;  ///< 目标流的文件描述符。
+    if (isatty(descriptor) != 1) {
         return false;
     }
 
@@ -235,68 +286,97 @@ QString ConsoleAppender::colorize(const QString& text, LogLevel level) const {
  * @brief 消费异步队列并写入对应输出流。
  */
 void ConsoleAppender::writerThreadFunc() {
-    // 设置线程的 stdout 为无缓冲模式
-    setvbuf(stdout, nullptr, _IONBF, 0);
-    setvbuf(stderr, nullptr, _IONBF, 0);
-
-    while (m_running.loadRelaxed()) {
-        QByteArray data;  ///< 当前待写入的队列数据。
-        bool overflowed = false;  ///< 本轮处理前是否发生过队列溢出。
-
+    std::unique_ptr<FileLogProcess> outputProcess;  ///< 将日志写入标准输出的辅助进程。
+    std::unique_ptr<FileLogProcess> errorProcess;  ///< 将日志写入标准错误的辅助进程。
+    bool outputFailed = false;  ///< 标准输出进程是否发生错误。
+    bool errorFailed = false;  ///< 标准错误进程是否发生错误。
+    const auto writeBatch = [&](const QByteArray& data, bool isError) {  ///< 写入并确认同一目标的日志批次。
+        auto& process = isError ? errorProcess : outputProcess;  ///< 本批次使用的进程。
+        bool& failed = isError ? errorFailed : outputFailed;  ///< 本目标的失败状态。
+        if (failed)
+            return false;
+        if (!process) {
+            process = std::make_unique<FileLogProcess>(&m_abortWrite);
+            if (!process->openConsole(isError, 5000)) {
+                failed = true;
+                return false;
+            }
+        }
+        if (!process->appendConsole(data)) {
+            failed = true;
+            return false;
+        }
+        return true;
+    };
+    while (true) {
+        QByteArray data;  ///< 本轮发往同一标准流的日志字节。
+        bool isError = false;  ///< 本轮是否写入标准错误。
+        QSharedPointer<FlushMarker> marker;  ///< 本轮需要确认的刷新屏障。
+        bool stopping = false;  ///< 是否已请求关闭并排空队列。
         {
-            QMutexLocker locker(&m_queueMutex);
-
-            // 等待新消息或刷新请求
-            while (m_writeQueue.isEmpty() && m_running.loadRelaxed() && !m_flushRequested.loadRelaxed()) {
+            QMutexLocker locker(&m_queueMutex);  ///< 保护待处理消息及刷新屏障。
+            while (m_writeQueue.isEmpty() && m_running.loadRelaxed() && !m_abortWrite.load() &&
+                   !m_queueOverflow.loadRelaxed())
                 m_queueCondition.wait(&m_queueMutex, 100);
+            if (m_abortWrite.load())
+                break;
+            if (m_queueOverflow.fetchAndStoreRelaxed(0)) {
+                data = QByteArrayLiteral("[WARNING] Log queue overflow, some messages were dropped\n");
+                isError = m_stderrOnly;
             }
-
-            if (!m_writeQueue.isEmpty()) {
-                data = m_writeQueue.dequeue();
+            int count = 0;  ///< 当前批次包含的队列消息数。
+            while (!m_writeQueue.isEmpty() && count < 128 && data.size() < 262144) {
+                const QueueEntry& next = m_writeQueue.head();  ///< 队列中下一条消息或屏障。
+                if (next.flush) {
+                    if (data.isEmpty())
+                        marker = m_writeQueue.dequeue().flush;
+                    break;
+                }
+                if (!data.isEmpty() && next.isError != isError)
+                    break;
+                const QueueEntry entry = m_writeQueue.dequeue();  ///< 本轮取出的普通日志消息。
+                --m_pendingMessages;
+                if (data.isEmpty())
+                    isError = entry.isError;
+                data.append(entry.data);
+                ++count;
             }
-
-            // 检查是否有溢出发生过
-            if (m_queueOverflow.loadRelaxed()) {
-                overflowed = true;
-                m_queueOverflow.storeRelaxed(0);
-            }
+            stopping = !m_running.loadRelaxed() && m_writeQueue.isEmpty() && data.isEmpty() && !marker;
         }
-
-        // 如果发生过溢出，添加警告消息
-        if (overflowed) {
-            writeDirect("[WARNING] Log queue overflow, some messages were dropped\n", false);
+        if (stopping)
+            break;
+        if (!data.isEmpty() && !writeBatch(data, isError)) {
+            QMutexLocker locker(&m_queueMutex);  ///< 保存目标流写入失败状态。
+            m_writeFailed = true;
         }
-
-        if (!data.isEmpty()) {
-            // 检查第一个字节判断输出流
-            bool isError = (data.at(0) == '\x01');  ///< 队列数据是否标记为标准错误输出。
-            writeDirect(data.mid(1), isError);
-        }
-
-        // 处理刷新请求
-        if (m_flushRequested.loadRelaxed()) {
-            QMutexLocker locker(&m_mutex);
-            fflush(stdout);
-            fflush(stderr);
-            m_flushRequested.storeRelaxed(0);
+        if (marker) {
+            const bool outputFlushed = !outputProcess || (!outputFailed && outputProcess->flush());
+            ///< 标准输出进程的刷新结果。
+            const bool errorFlushed = !errorProcess || (!errorFailed && errorProcess->flush());
+            ///< 标准错误进程的刷新结果。
+            QMutexLocker locker(&m_queueMutex);  ///< 确认等待中的刷新屏障。
+            if (!outputFlushed || !errorFlushed)
+                m_writeFailed = true;
+            marker->success = !m_writeFailed;
+            marker->done = true;
+            m_flushCondition.wakeAll();
         }
     }
-
-    // 写入剩余消息
-    while (true) {
-        QByteArray data;  ///< 线程退出前待写入的剩余队列数据。
-        {
-            QMutexLocker locker(&m_queueMutex);
-            if (m_writeQueue.isEmpty()) {
-                break;
-            }
-            data = m_writeQueue.dequeue();
+    const auto closeProcess = [&](std::unique_ptr<FileLogProcess>& process, bool failed) {  ///< 关闭一个目标进程。
+        if (!process)
+            return true;
+        if (failed || m_abortWrite.load()) {
+            process->terminate();
+            return false;
         }
-
-        if (!data.isEmpty()) {
-            bool isError = (data.at(0) == '\x01');  ///< 剩余数据是否写入标准错误流。
-            writeDirect(data.mid(1), isError);
-        }
+        return process->close();
+    };
+    const bool outputClosed = closeProcess(outputProcess, outputFailed);  ///< 标准输出进程的关闭结果。
+    const bool errorClosed = closeProcess(errorProcess, errorFailed);  ///< 标准错误进程的关闭结果。
+    if (!outputClosed || !errorClosed) {
+        QMutexLocker locker(&m_queueMutex);  ///< 保留最终关闭错误。
+        m_writeFailed = true;
+        m_flushCondition.wakeAll();
     }
 }
 
@@ -305,16 +385,20 @@ void ConsoleAppender::writerThreadFunc() {
  * @param data 数据缓冲区。
  * @param isError 是否为错误输出。
  */
-void ConsoleAppender::writeDirect(const QByteArray& data, bool isError) {
-    // 使用 fdopen 重新打开 stdout，确保在子线程中正确输出
-    FILE* out = isError ? stderr : stdout;  ///< 实际写入的 C 标准输出流。
+bool ConsoleAppender::writeDirect(const QByteArray& data, bool isError) {
+    FILE* out = isError ? stderr : stdout;  ///< 同步模式使用的标准流。
+    const size_t written = fwrite(data.constData(), 1, static_cast<size_t>(data.size()), out);  ///< 已写入字节数。
+    return written == static_cast<size_t>(data.size()) && fflush(out) == 0;
+}
 
-    // 写入数据
-    size_t written = fwrite(data.constData(), 1, data.size(), out);  ///< 实际写入的字节数。
-    (void)written;  // 忽略返回值
-
-    // 立即刷新
-    fflush(out);
+/**
+ * @brief 刷新同步输出使用的标准流。
+ * @return 两个标准流均刷新成功时返回 true。
+ */
+bool ConsoleAppender::flushStreams() {
+    const bool outputFlushed = fflush(stdout) == 0;  ///< 标准输出刷新结果。
+    const bool errorFlushed = fflush(stderr) == 0;  ///< 标准错误刷新结果。
+    return outputFlushed && errorFlushed;
 }
 
 }  // namespace EasyKiConverter

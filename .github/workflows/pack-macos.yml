@@ -9,6 +9,9 @@ on:
         type: string
   workflow_call:
     inputs:
+      nightly_version:
+        type: string
+        default: ''
       tag_name:
         description: 'Release tag to package'
         required: true
@@ -17,17 +20,27 @@ on:
         description: '固定的发布提交 SHA'
         required: false
         type: string
+      artifact_prefix:
+        description: 'Actions artifact name prefix'
+        type: string
+        default: ''
+      artifact_retention_days:
+        description: 'Final artifact retention in days (0 uses the repository default)'
+        type: number
+        default: 0
 
 permissions:
   contents: read
 
 env:
+  NIGHTLY_VERSION: ${{ inputs.nightly_version }}
   PRODUCT: EasyKiConverter
   QT_VERSION: '6.10.2'
   CMAKE_VERSION: '3.22'
 
 jobs:
   pack:
+    if: (inputs.tag_name != '' && !contains(inputs.tag_name, '-') && inputs.nightly_version == '') || (inputs.tag_name == '' && inputs.nightly_version != '' && inputs.target_sha != '')
     name: 'Build DMG on ${{ matrix.dist.os }} ${{ matrix.dist.arch }}'
     runs-on: ${{ matrix.dist.os }}
     timeout-minutes: 120
@@ -46,14 +59,14 @@ jobs:
               arch_label: x86_64
             }
     env:
-      APP_NAME: EasyKiConverter
+      APP_NAME: ${{ inputs.nightly_version != '' && 'EasyKiConverter Nightly' || 'EasyKiConverter' }}
       DIR_BUILD: build
     steps:
       - name: 'Checkout Source code'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-          ref: ${{ inputs.target_sha || inputs.tag_name || github.ref }}
+          ref: ${{ inputs.target_sha || (inputs.tag_name && format('refs/tags/{0}', inputs.tag_name)) || github.sha }}
 
       - name: 'Record Start Time'
         run: echo "BUILD_START_TIME=$(date +%s)" >> "$GITHUB_ENV"
@@ -163,11 +176,18 @@ jobs:
             fi
           }
 
-          plist_set_or_add CFBundleIdentifier string com.tangsangsimida.EasyKiConverter
-          plist_set_or_add CFBundleName string EasyKiConverter
-          plist_set_or_add CFBundleDisplayName string EasyKiConverter
-          plist_set_or_add CFBundleVersion string "${VERSION}"
-          plist_set_or_add CFBundleShortVersionString string "${VERSION}"
+          BUNDLE_ID=com.tangsangsimida.EasyKiConverter
+          BUNDLE_VERSION="${{ steps.version.outputs.MACOS }}"
+          if [ -n "$NIGHTLY_VERSION" ]; then
+            BUNDLE_ID=com.tangsangsimida.EasyKiConverter.Nightly
+            BUNDLE_VERSION="$(python3 tools/python/versioning.py "$NIGHTLY_VERSION" | cut -d ';' -f 2)"
+          fi
+          test -n "$BUNDLE_VERSION"
+          plist_set_or_add CFBundleIdentifier string "$BUNDLE_ID"
+          plist_set_or_add CFBundleName string "$APP_NAME"
+          plist_set_or_add CFBundleDisplayName string "$APP_NAME"
+          plist_set_or_add CFBundleVersion string "$BUNDLE_VERSION"
+          plist_set_or_add CFBundleShortVersionString string "$BUNDLE_VERSION"
           plist_set_or_add CFBundleIconFile string AppIcon
           plist_set_or_add NSPrincipalClass string NSApplication
           if ! /usr/libexec/PlistBuddy -c "Print :NSHighResolutionCapable" "${APP_NAME}.app/Contents/Info.plist" >/dev/null 2>&1; then
@@ -191,10 +211,24 @@ jobs:
           otool -L "${APP_NAME}.app/Contents/MacOS/${EXECUTABLE_NAME}"
 
       - name: 'Validate App Bundle'
+        env:
+          STABLE_BUNDLE_VERSION: ${{ steps.version.outputs.MACOS }}
         run: |
           set -euo pipefail
 
-          EXECUTABLE_NAME="$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "${APP_NAME}.app/Contents/Info.plist")"
+          PLIST="${APP_NAME}.app/Contents/Info.plist"
+          BUNDLE_ID=com.tangsangsimida.EasyKiConverter
+          BUNDLE_VERSION="$STABLE_BUNDLE_VERSION"
+          if [ -n "$NIGHTLY_VERSION" ]; then
+            BUNDLE_ID=com.tangsangsimida.EasyKiConverter.Nightly
+            BUNDLE_VERSION="$(python3 tools/python/versioning.py "$NIGHTLY_VERSION" | cut -d ';' -f 2)"
+          fi
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$PLIST")" = "$BUNDLE_ID"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$PLIST")" = "$APP_NAME"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleName' "$PLIST")" = "$APP_NAME"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PLIST")" = "$BUNDLE_VERSION"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST")" = "$BUNDLE_VERSION"
+          EXECUTABLE_NAME="$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$PLIST")"
           test -x "${APP_NAME}.app/Contents/MacOS/${EXECUTABLE_NAME}"
           test -d "${APP_NAME}.app/Contents/PlugIns/platforms"
           test -f "${APP_NAME}.app/Contents/PlugIns/platforms/libqcocoa.dylib"
@@ -207,14 +241,6 @@ jobs:
           else
             echo "$ARCHS" | grep -qw x86_64
           fi
-
-      - name: 'Smoke test App Bundle executable'
-        run: |
-          set -euo pipefail
-          EXECUTABLE_NAME="$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "${APP_NAME}.app/Contents/Info.plist")"
-          EXECUTABLE_PATH="${APP_NAME}.app/Contents/MacOS/${EXECUTABLE_NAME}"
-          test -x "$EXECUTABLE_PATH"
-          "$EXECUTABLE_PATH" --version
 
       - name: 'Create DMG'
         run: |
@@ -235,8 +261,10 @@ jobs:
 
           test -d "$MOUNT_DIR/${APP_NAME}.app"
           EXECUTABLE_NAME="$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$MOUNT_DIR/${APP_NAME}.app/Contents/Info.plist")"
-          test -x "$MOUNT_DIR/${APP_NAME}.app/Contents/MacOS/${EXECUTABLE_NAME}"
+          EXECUTABLE_PATH="$MOUNT_DIR/${APP_NAME}.app/Contents/MacOS/${EXECUTABLE_NAME}"
+          test -x "$EXECUTABLE_PATH"
           codesign --verify --deep --strict --verbose=2 "$MOUNT_DIR/${APP_NAME}.app"
+          "$EXECUTABLE_PATH" --version | grep -Fx "EasyKiConverter $VERSION"
 
       - name: 'SHA256Sum of DMG'
         run: |
@@ -246,7 +274,9 @@ jobs:
       - name: 'Artifact Upload'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: EasyKiConverter-${{ env.VERSION }}-macos-${{ matrix.dist.arch_label }}.dmg
+          name: ${{ inputs.artifact_prefix }}EasyKiConverter-${{ env.VERSION }}-macos-${{ matrix.dist.arch_label }}.dmg
+          retention-days: ${{ inputs.artifact_retention_days || 0 }}
+          if-no-files-found: error
           path: |
             ${{ github.workspace }}/${{ env.PRODUCT }}-${{ env.VERSION }}-macos-${{ matrix.dist.arch_label }}.dmg
             ${{ github.workspace }}/${{ env.PRODUCT }}-${{ env.VERSION }}-macos-${{ matrix.dist.arch_label }}.dmg.sha256sum

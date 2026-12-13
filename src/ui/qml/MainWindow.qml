@@ -300,6 +300,7 @@ Item {
             id: titleBar
             windowRadius: window.windowRadius
             windowController: Window.window ? Window.window.windowController : null
+            networkStatsController: window.exportProgressController
             appVersion: window.updateChecker ? window.updateChecker.currentVersion : ""
             onVersionClicked: updateDialog.open()
         }

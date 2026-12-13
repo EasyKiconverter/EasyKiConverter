@@ -58,6 +58,8 @@ void PreviewImagesExportWorker::run() {
 
     // 检查预览图数据是否可用
     QList<QByteArray> previewDataList = m_data->previewImageData();  ///< 内存中的预览图数据列表。
+    if (m_data->previewFromCache())
+        m_usedCachedSource.store(true);
 
     // 用磁盘缓存补齐内存列表中的空槽位，避免部分回调形成的空洞阻断缓存复用。
     ComponentCacheService* cache = ComponentCacheService::instance();  ///< 组件缓存服务实例。
@@ -68,6 +70,8 @@ void PreviewImagesExportWorker::run() {
             continue;
         }
         cachedPreviewData[i] = cache->loadPreviewImage(m_componentId, i);
+        if (!cachedPreviewData[i].isEmpty())
+            m_usedCachedSource.store(true);
     }
     previewDataList.clear();
     for (const QByteArray& imageData : std::as_const(cachedPreviewData)) {  // 当前缓存预览图数据。
@@ -111,7 +115,7 @@ void PreviewImagesExportWorker::run() {
     // 注意：如果没有使用临时路径（previewCount <= 0 的情况），
     // m_options.outputPath 仍然是根目录，需要手动添加 .preview 子目录
     QString outputDir;  ///< 当前元器件的预览图输出目录。
-    if (m_tempPaths.isEmpty()) {
+    {
         // 没有使用临时路径，使用 .preview 子目录
         QString libName =
             m_options.libName.isEmpty() ? QStringLiteral("EasyKiConverter") : m_options.libName;  ///< 库名称。
@@ -120,9 +124,6 @@ void PreviewImagesExportWorker::run() {
             baseOutputDir = QDir::currentPath() + QStringLiteral("/export");
         }
         outputDir = baseOutputDir + QDir::separator() + libName + QStringLiteral(".preview");
-    } else {
-        // 使用 setTempPaths 设置的路径
-        outputDir = m_options.outputPath;
     }
 
     QDir dir;  ///< 用于创建输出目录的目录对象。
@@ -156,9 +157,10 @@ void PreviewImagesExportWorker::run() {
         }
 
         // 检查文件是否已存在（仅对最终路径且非temp模式）
-        if (filePath == finalPath && QFile::exists(finalPath) && !m_options.overwriteExistingFiles) {
+        if (QFile::exists(finalPath) && !m_options.overwriteExistingFiles) {
             qDebug() << "PreviewImagesExportWorker: File already exists, skipping" << finalPath;
             successCount++;
+            m_reusedPaths.append(finalPath);
             continue;
         }
 
@@ -187,6 +189,7 @@ void PreviewImagesExportWorker::run() {
             }
 
             successCount++;
+            m_generatedPaths.append(finalPath);
 
         } catch (const std::exception& e) {
             qWarning() << "PreviewImagesExportWorker: Exception during export:" << e.what();

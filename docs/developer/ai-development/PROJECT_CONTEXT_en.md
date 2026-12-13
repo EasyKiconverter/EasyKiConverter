@@ -83,3 +83,7 @@ When source, documentation, issues, or plans disagree, use this order:
 5. Roadmaps and other planning material.
 
 Lower-priority material cannot override higher-priority facts. Reports must identify the branch and commit to which their conclusions apply.
+
+## [Version policy](../VERSIONING_en.md)
+
+VERSION.txt is authoritative. Builds and packages use versioning.py. UpdateCheckerService shares numeric test vectors. The application announces only stable versions.

@@ -3,12 +3,18 @@
 ## 工作流分类
 
 ### 持续集成 (CI)
-- `build.yml` - 变更范围分类、统一验证计划、分类器回归测试，以及按范围选择的多平台构建和测试
+- `build.yml` - 变更范围分类、分类器回归测试、QML 检查和多平台应用构建
+- `test.yml` - 与应用构建并行的快速反馈及多平台 CTest 测试
 - `docs-check.yml` - MkDocs 文档构建检查
 - `actionlint.yml` - GitHub Actions 工作流检查
 - `clang-format.yml` - 代码格式检查
 - `comment-policy.yml` - 源码注释率与注释策略检查
 - `security.yml` - 安全检查
+
+### 夜间验证
+- `nightly-build.yml` - 复用 Build 的六平台应用编译矩阵
+- `nightly-packages.yml` - 生成 Linux AppImage、Windows 便携 ZIP 和 macOS DMG，上传测试包与校验和
+- `nightly-version.yml` - 解析版本分支的源码提交，为同一运行的重跑保留完整 SHA
 
 ### 持续部署 (CD)
 - `pack-linux.yml` - Linux 打包
@@ -27,7 +33,7 @@
 ## 全局策略
 
 ### 并发控制 (Concurrency)
-主要 CI/CD 工作流配置了并发控制组 (`group: ${{ github.workflow }}-${{ github.ref }}`)。构建和打包工作流会在同一分支或标签有新运行时取消旧运行以节省资源；`release.yml` 不自动取消，避免发布过程被后续手动重跑中断。
+主要 CI/CD 工作流配置了并发控制组 (`group: ${{ github.workflow }}-${{ github.ref }}`)。Build 和 Test 在同一分支有新运行时取消旧运行。夜间打包和正式发布不会自动取消正在执行的任务。
 
 ### 权限控制 (Permissions)
 遵循最小权限原则，每个工作流显式声明所需的 `GITHUB_TOKEN` 权限（例如 `contents: read` 或 `contents: write`）。
@@ -86,11 +92,15 @@ flowchart TD
 | 工作流 | Push | PR | Tag | Schedule | Manual |
 |--------|------|-----|-----|----------|--------|
 | build.yml | ✓ | ✓ | ✗ | ✗ | ✓ |
+| test.yml | ✓ | ✓ | ✗ | ✗ | ✓ |
 | actionlint.yml | ✓ | ✓ | ✗ | ✗ | ✓ |
 | clang-format.yml | ✓ | ✓ | ✗ | ✗ | ✓ |
 | comment-policy.yml | ✗ | ✓ | ✗ | ✗ | ✗ |
 | docs-check.yml | ✗ | ✓ | ✗ | ✗ | ✓ |
-| security.yml | ✗ | ✓ | ✗ | ✓ | ✗ |
+| security.yml | ✗ | ✓ | ✗ | ✗ | ✗ |
+| nightly-build.yml | ✗ | ✗ | ✗ | ✓ | ✓ |
+| nightly-packages.yml | ✗ | ✗ | ✗ | ✓ | ✓ |
+| nightly-version.yml | ✗ | ✗ | ✗ | ✗ | ✗ |
 | label.yml | ✗ | ✓ | ✗ | ✗ | ✗ |
 | pack-linux.yml | ✗ | ✗ | ✗ | ✗ | ✓ |
 | pack-macos.yml | ✗ | ✗ | ✗ | ✗ | ✓ |
@@ -104,6 +114,46 @@ flowchart TD
 根据分类结果跳过或执行任务，`docs-check.yml` 始终执行一致性、验证策略和样本校验。`push` 事件的构建与格式
 工作流仍可使用文档忽略规则节省资源。
 
+### 手动构建或测试
+
+在 Actions 页面分别选择 Build 或 Test。两者均支持按 Linux、Windows、macOS 或全部平台运行；
+Test 还支持 `smoke` 快速反馈集合、按 `fast`、`integration`、`export-flow`、`slow` 标签
+或精确的 CTest 名称选择。
+精确名称优先于标签，无匹配时任务失败。测试任务只编译所选测试目标及其依赖，并不依赖 Build 工作流的产物。
+
+```bash
+gh workflow run build.yml --ref v3.1.15 -f platform=linux
+gh workflow run test.yml --ref v3.1.15 -f platform=linux -f test_name=test_text_parsers
+```
+
+完整验证的 PR 另外运行 Linux amd64 快速反馈任务（文本、CADSTAR 和 P-CAD 解析测试）；
+六个平台的完整测试仍并行执行。分支保护中若要求测试通过，需要将新的 Test 检查项加入规则。
+
+## PR 检查分工
+
+| 场景 | PR 中应执行的工作 |
+|------|-------------------|
+| 所有受保护分支的 PR | 保留必需检查入口和自动标签。用完整差异分类决定具体任务，确保纯文档 PR 的平台任务显示为跳过。 |
+| 纯文档、QML 或资源 | 分别执行文档校验、QML 与 UI 定向测试或资源检查。依赖发生变化时仍由依赖审查判断。 |
+| C++、测试、构建和打包配置 | 保留快速反馈、跨平台 CTest 和适用的格式、注释检查。调整 Build 与 Test 分工前，先确认 Test 是否覆盖应用目标的链接与启动，以及所有受保护分支的必需检查。 |
+| 工作流或 Composite Action | 运行 Actionlint。分类器变更保留对应回归测试。集中评估当前 Workflow Lint、Build 与 Test 中重复执行的 Python 验证。 |
+| 夜间重建、安装包、正式发布和文档部署 | 由各自的定时、手动、标签或推送触发器执行。 |
+
+如果要减少 PR 页面上的状态项，应先盘点仓库规则集和旧版分支保护，再把必需检查迁移到稳定的汇总任务。
+汇总任务应区分按规则跳过和实际失败。完成纯文档 PR、C++ PR 及来自 fork 的 PR 验证后，再调整旧检查。
+
+## 夜间构建与测试包
+
+- Nightly Build 每天北京时间 02:17 编译 Linux amd64/arm64、Windows x64/arm64 和 macOS ARM64/Intel。CTest 由 Test 工作流执行。
+- Nightly Packages 每天北京时间 03:43 生成 Linux AppImage、Windows 便携 ZIP 和 macOS ARM64/Intel DMG。测试包及其校验和保留 7 天。夜间包不会创建版本标签或 GitHub Release，也不会提交 Flathub 或 AUR。
+- 两个入口独立运行，首轮均由 `nightly-version.yml` 解析 `v3.1.15` 并固定完整 SHA。工作流摘要记录分支和提交。全量重跑从同一运行的 `nightly-source` 制品恢复原 SHA。若源码记录已过期或首轮未能保存，请发起一次新运行。Linux AppDir 保存 7 天，若中间制品过期但源码记录仍可用，请重跑全部任务。
+- 将两个入口、`nightly-version.yml` 和兼容的构建及打包工作流同步到默认分支后，定时任务才会生效。选用以下命令手动启动，入口来自 `master`，源码来自配置的版本分支。
+
+```bash
+gh workflow run nightly-build.yml --ref master
+gh workflow run nightly-packages.yml --ref master
+```
+
 ## 超时配置
 
 | 工作流 | 超时时间 |
@@ -113,3 +163,11 @@ flowchart TD
 | build.yml (macOS) | 75 分钟 |
 | release.yml | 180 分钟 |
 | pack-windows.yml | 120 分钟 |
+
+## 版本与发布边界
+
+- [版本管理](../../docs/developer/VERSIONING.md)规定分支与标签。VERSION.txt 触发完整验证。Docs Check 在每个 PR 上检查派生文件和版本测试，纯文档仍跳过平台编译。
+- release.yml 只接受标签 push 或明确的手动执行。手动执行的 refs/tags/ 引用、tag_name、target_sha 和检出提交必须一致。工作流按标签互斥，公开阶段跨版本串行。默认 pending 可能被替换，重试前先核对运行状态。
+- 稳定标签 v3.2、v3.2.1 和历史三段式标签要求全部平台制品。v3.3-rc1 只要求两个架构各一份 AppImage 与 ZIP，发布为 Pre-release。每份文件都必须有 SHA256 校验和。
+- release-approval 后再次校验提交与草稿文件摘要，按已公开稳定版本判断 Latest。Nightly 不进入发布流程。Flathub 和 AUR 需单独授权。
+- Docs Check 运行 `test_version*.py`，覆盖共享版本向量、Git 历史、AppDir、换行与截图。Linux build-core 在上传前记录提交、架构、构建配置与程序摘要，四类打包任务下载后核对完整显示版本。发布日志与贡献者统一使用 release_policy.py 选出的可达区间，稳定发布排除 RC。

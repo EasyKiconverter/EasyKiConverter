@@ -47,3 +47,7 @@ Run format checks separately:
 - A local build does not prove Windows/macOS/ARM or commercial EDA validation.
 - Network tests must not access real services; use `tests/common/MockNetworkClient.hpp` or an existing fake.
 - New parser and exporter behavior requires a minimal regression test. If only manual validation is possible, record why and the remaining risk.
+
+## [Version policy](../VERSIONING_en.md)
+
+Run the versioning profile in verification-policy.json and test_update_checker_service. Check tests/version-vectors.json, displayed build versions, invalid input, legacy settings, rollback and Latest. Write simulations only in temporary directories and mock the network. Separate Linux results, simulations and native validation.

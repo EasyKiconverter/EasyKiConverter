@@ -9,6 +9,10 @@ description: 在 EasyKiConverter 中按现有架构实施受控代码、解析�
 
 当任务需要理解 EasyKiConverter 架构、定位代码责任边界并实施功能或修复时使用。本 Skill 可能修改工作区，但默认不提交、不推送、不创建 PR。
 
+## [版本管理](../../../VERSIONING.md)
+
+先读取目标分支 VERSION.txt 和维护者冻结通知。3.2 开始按 vX.Y 选择版本分支。窗口内接受功能、重构和新格式，RC 与维护线拒绝普通新功能。先预演 --dry-run，禁止把本地准备扩大为发布。
+
 ## 必读资料
 
 - `AGENTS.md`

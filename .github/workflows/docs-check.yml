@@ -15,6 +15,10 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
+      - name: Validate version policy and synchronized files
+        run: |
+          python3 tools/python/manage_version.py --check
+          python3 -m unittest discover -s tests/python -p 'test_version*.py'
       - name: Validate AI development control plane
         run: python3 tools/python/validate_ai_development.py
       - name: Validate verification plan

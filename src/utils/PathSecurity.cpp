@@ -1,5 +1,7 @@
 #include "PathSecurity.h"
 
+#include "logging/Logger.h"
+
 #include <QDebug>
 #include <QFileInfo>
 #include <QRegularExpression>
@@ -281,8 +283,13 @@ bool PathSecurity::safeRemoveRecursively(const QString& path, int maxFileCount) 
 
     int count = countFilesRecursively(path, maxFileCount + 1);  // 包含超限哨兵的目录项数量。
     if (count > maxFileCount) {
-        qCritical() << "Security Alert: Recursive delete aborted. File count" << count << "exceeds limit of"
-                    << maxFileCount << "in path:" << path;
+        Logger::instance()->logError(
+            LogModule::Core,
+            ErrorDiagnostic::Event::DeleteLimit,
+            LogUtils::format("Security Alert: Recursive delete aborted. File count {} exceeds limit of {} in path: {}",
+                             count,
+                             maxFileCount,
+                             path));
         return false;
     }
 

@@ -1,6 +1,8 @@
 #ifndef PARALLELFETCHCONTEXT_H
 #define PARALLELFETCHCONTEXT_H
 
+#include "core/network/INetworkClient.h"
+
 #include <QList>
 #include <QMap>
 #include <QMutex>
@@ -44,6 +46,19 @@ public:
     void markFailed(const QString& componentId, const QString& error);
 
     /**
+     * @brief 保存当前器件的结构化网络失败诊断。
+     * @param componentId 元器件编号。
+     * @param diagnostic 网络诊断信息。
+     */
+    void recordNetworkDiagnostic(const QString& componentId, const NetworkDiagnostic& diagnostic);
+
+    /**
+     * @brief 获取当前批次的网络失败诊断。
+     * @return 按器件编号索引的诊断。
+     */
+    QMap<QString, NetworkDiagnostic> networkDiagnostics() const;
+
+    /**
      * @brief 判断本轮获取是否已全部完成。
      */
     bool isAllDone() const;
@@ -76,6 +91,7 @@ private:
 private:
     QMap<QString, ComponentData> m_collectedData;  ///< 按元器件编号保存成功获取的数据。
     QMap<QString, QString> m_failedComponents;  ///< 按元器件编号保存失败原因。
+    QMap<QString, NetworkDiagnostic> m_networkDiagnostics;  ///< 按元器件编号保存网络诊断。
     QSet<QString> m_finishedComponents;  ///< 已完成成功或失败处理的元器件编号集合。
     int m_totalCount;  ///< 当前批次预期获取的元器件数量。
     int m_completedCount;  ///< 当前批次已完成处理的元器件数量。

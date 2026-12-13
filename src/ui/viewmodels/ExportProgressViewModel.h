@@ -32,6 +32,7 @@ class ExportProgressViewModel : public QObject {
     Q_PROPERTY(int progress READ progress NOTIFY progressChanged)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(bool isExporting READ isExporting NOTIFY isExportingChanged)
+    Q_PROPERTY(double networkReceivedBytes READ networkReceivedBytes)
     Q_PROPERTY(int successCount READ successCount NOTIFY successCountChanged)
     Q_PROPERTY(int failureCount READ failureCount NOTIFY failureCountChanged)
     Q_PROPERTY(int totalCount READ totalCount NOTIFY totalCountChanged)
@@ -89,6 +90,12 @@ public:
     bool isExporting() const {
         return m_isExporting;
     }
+
+    /**
+     * @brief 返回进程网络请求累计接收的响应字节数，供速度采样使用。
+     * @return 累计接收的字节数。
+     */
+    double networkReceivedBytes() const;
 
     /**
      * @brief 返回成功结果数量。

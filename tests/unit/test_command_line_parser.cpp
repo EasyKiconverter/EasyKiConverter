@@ -36,6 +36,8 @@ private slots:
     void testCacheSizeInvalid();
     void testCliRequiredOptionValidation();
     void testGlobalOptionValidation();
+    void testLanguageExplicitness();
+    void testExportSelectionAndTargetValidation();
 
     // 补全脚本契约（验证不再暴露不存在的命令）
     void testCompletionScriptNoHelpVersionSubcommands();
@@ -84,6 +86,102 @@ private:
 };
 
 /**
+ * @brief 验证目标格式和导出开关在开始导出前被检查。
+ */
+void TestCommandLineParser::testExportSelectionAndTargetValidation() {
+    for (const QString& mode : {QStringLiteral("bom"), QStringLiteral("batch")}) {
+        QScopedPointer<CommandLineParser> parser(makeParser({QStringLiteral("easykiconverter"),
+                                                             QStringLiteral("convert"),
+                                                             mode,
+                                                             QStringLiteral("-i"),
+                                                             QStringLiteral("input.csv"),
+                                                             QStringLiteral("-c"),
+                                                             QStringLiteral("C2994781"),
+                                                             QStringLiteral("-o"),
+                                                             QStringLiteral("out")}));  ///< 输入方式不匹配的参数。
+        QVERIFY(parser->parse());
+        QVERIFY(!parser->validate());
+        QVERIFY(parser->validationError().contains(QStringLiteral("--component")));
+    }
+    {
+        QScopedPointer<CommandLineParser> parser(makeParser({"easykiconverter",
+                                                             "convert",
+                                                             "component",
+                                                             "-c",
+                                                             "C12345",
+                                                             "-o",
+                                                             "/tmp/out",
+                                                             "--target-format",
+                                                             "kicda"}));  ///< 错误的目标格式。
+        QVERIFY(parser->parse());
+        QVERIFY(!parser->validate());
+        QVERIFY(parser->validationError().contains(QStringLiteral("kicda")));
+    }
+    {
+        QScopedPointer<CommandLineParser> parser(makeParser({"easykiconverter",
+                                                             "convert",
+                                                             "component",
+                                                             "-c",
+                                                             "C12345",
+                                                             "-o",
+                                                             "/tmp/out",
+                                                             "--no-symbol"}));  ///< 显式关闭符号。
+        QVERIFY(parser->parse());
+        QVERIFY(parser->validate());
+        QVERIFY(!parser->exportSymbol());
+        QVERIFY(parser->exportFootprint());
+    }
+    {
+        QScopedPointer<CommandLineParser> parser(makeParser({"easykiconverter",
+                                                             "convert",
+                                                             "component",
+                                                             "-c",
+                                                             "C12345",
+                                                             "-o",
+                                                             "/tmp/out",
+                                                             "--no-symbol",
+                                                             "--no-footprint"}));  ///< 未选择任何输出。
+        QVERIFY(parser->parse());
+        QVERIFY(!parser->validate());
+    }
+    {
+        /**
+         * @brief 构造非法 shell 补全选项。
+         */
+        QScopedPointer<CommandLineParser> parser(
+            makeParser({"easykiconverter", "--completion", "invalid"}));  ///< 错误的补全 shell。
+        QVERIFY(parser->parse());
+        QVERIFY(!parser->validate());
+    }
+    {
+        /** @brief 构造 Altium 不支持的显式 WRL 组合。 */
+        QScopedPointer<CommandLineParser> parser(makeParser({"easykiconverter",
+                                                             "convert",
+                                                             "component",
+                                                             "-c",
+                                                             "C12345",
+                                                             "-o",
+                                                             "/tmp/out",
+                                                             "--target-format",
+                                                             "altium",
+                                                             "--3d-model",
+                                                             "--3d-model-format",
+                                                             "wrl"}));
+        QVERIFY(parser->parse());
+        QVERIFY(!parser->validate());
+    }
+    {
+        /**
+         * @brief 构造无效的超时参数。
+         */
+        QScopedPointer<CommandLineParser> parser(makeParser(
+            {"easykiconverter", "convert", "component", "-c", "C12345", "-o", "/tmp/out", "--timeout", "-1"}));
+        QVERIFY(parser->parse());
+        QVERIFY(!parser->validate());
+    }
+}
+
+/**
  * @brief 验证 makeParser 测试场景。
  * @param args 命令行参数列表。
  */
@@ -108,6 +206,25 @@ CommandLineParser* TestCommandLineParser::makeParser(const QStringList& args) {
 }
 
 // ========== CLI 模式检测 ==========
+
+/**
+ * @brief 验证语言默认值与用户显式指定的选项可区分。
+ */
+void TestCommandLineParser::testLanguageExplicitness() {
+    // 默认语言存在时也不应被视为用户指定。
+    auto* parser = makeParser({"easykiconverter"});
+    QVERIFY(parser->parse());
+    QCOMPARE(parser->language(), QStringLiteral("zh_CN"));
+    QVERIFY(!parser->isLanguageSet());
+    delete parser;
+
+    // 显式选项可覆盖已保存的语言。
+    parser = makeParser({"easykiconverter", "--language", "zh_CN"});
+    QVERIFY(parser->parse());
+    QVERIFY(parser->isLanguageSet());
+    QCOMPARE(parser->language(), QStringLiteral("zh_CN"));
+    delete parser;
+}
 
 /**
  * @brief 验证 testParseStoredArgv 测试场景。
@@ -408,10 +525,17 @@ void TestCommandLineParser::testCompletionScriptNoHelpVersionSubcommands() {
     // fishScript：Fish 测试脚本内容。
     QString fishScript = CompletionGenerator::generate(CompletionGenerator::Shell::Fish);
 
-    // Bash: subcommands 变量应只包含 "convert"
-    QVERIFY2(bashScript.contains("local subcommands=\"convert\""), "Bash 补全的 subcommands 不应包含 help/version");
+    // 三种 Shell 都应公开能力查询子命令。
+    QVERIFY(bashScript.contains("convert capabilities"));
+    QVERIFY(zshScript.contains("capabilities:查询导出能力"));
+    QVERIFY(fishScript.contains("-a capabilities"));
 
-    // Zsh: commands 数组应只包含 convert
+    // Bash: 仅暴露真实的顶层子命令。
+    QVERIFY2(bashScript.contains("local subcommands=\"convert capabilities retry-plan\""), "Bash 子命令列表不正确");
+    QVERIFY(zshScript.contains("retry-plan:"));
+    QVERIFY(fishScript.contains("-a retry-plan"));
+
+    // Zsh: help 和 version 不是子命令。
     QVERIFY2(!zshScript.contains("'help:显示帮助信息'"), "Zsh 补全不应暴露 help 子命令");
     QVERIFY2(!zshScript.contains("'version:显示版本信息'"), "Zsh 补全不应暴露 version 子命令");
 

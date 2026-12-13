@@ -9,6 +9,10 @@ description: 维护 EasyKiConverter 的双语项目文档、导航、相对链�
 
 当任务需要新增、修订或同步 EasyKiConverter 文档时使用。本 Skill 可能修改文档和导航文件，但默认不提交、不推送、不创建 PR。
 
+## [版本管理](../../../VERSIONING.md)
+
+核对中英文 VERSIONING 的版本映射表、命令和工作流矩阵。保留历史发布记录，区分本地模拟、平台实机和商店审核。
+
 ## 必读资料
 
 - `AGENTS.md`

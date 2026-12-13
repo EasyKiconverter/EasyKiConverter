@@ -34,14 +34,20 @@ void ParallelExportPreloadCoordinator::processNextBatch(ParallelExportService& s
         ComponentData data;  ///< 从服务或磁盘缓存取得的组件数据。
         if (service.m_componentService) {
             data = service.m_componentService->getComponentData(componentId);
+            const bool needsCachedCad =
+                !data.symbolData() && !data.footprintData();  ///< CAD 数据是否完全依赖磁盘缓存。
             const QSharedPointer<ComponentData> diskCachedData =  // 磁盘缓存中的组件数据。
                 ExportWorkerHelpers::loadDiskCachedComponentData(componentId);
             ExportWorkerHelpers::mergeComponentData(data, diskCachedData);
+            if (needsCachedCad && diskCachedData && diskCachedData->symbolData() && diskCachedData->footprintData())
+                data.setCadFromCache(true);
         } else {
             const QSharedPointer<ComponentData> diskCachedData =  // 磁盘缓存中的组件数据。
                 ExportWorkerHelpers::loadDiskCachedComponentData(componentId);
             if (diskCachedData)
                 data = *diskCachedData;
+            if (diskCachedData)
+                data.setCadFromCache(true);
         }
 
         {
@@ -81,6 +87,7 @@ void ParallelExportPreloadCoordinator::processNextBatch(ParallelExportService& s
     service.updateOverallProgress();
 
     if (finished) {
+        service.logPreloadFailures();
         emit service.preloadCompleted(service.m_progress.preloadProgress.successCount,
                                       service.m_progress.preloadProgress.failedCount);
         return;
@@ -114,6 +121,18 @@ void ParallelExportPreloadCoordinator::handleCollectedData(ParallelExportService
     int failedCount = failedComponents.size();  ///< 初始获取失败的组件数量。
     for (auto it = failedComponents.cbegin(); it != failedComponents.cend(); ++it)  // 当前失败组件记录。
         service.m_progress.preloadProgress.failedComponents[it.key()] = it.value();
+    if (service.m_componentService) {
+        const auto diagnostics = service.m_componentService->batchNetworkDiagnostics();  ///< 当前批次网络诊断。
+        for (auto it = diagnostics.cbegin(); it != diagnostics.cend(); ++it) {
+            ExportItemStatus status;  ///< 可跨导出进度层传递的结构化诊断。
+            status.hasNetworkDiagnostic = true;
+            status.networkErrorType = static_cast<int>(it->errorType);
+            status.networkStatusCode = it->statusCode;
+            status.networkWasCancelled = it->wasCanceled;
+            status.networkRetryCount = it->retryCount;
+            service.m_progress.preloadProgress.networkDiagnostics.insert(it.key(), status);
+        }
+    }
 
     for (const ComponentData& data : componentDataList) {  // 当前成功获取的组件数据。
         const QString componentId = data.lcscId();  ///< 当前组件编号。
@@ -152,6 +171,7 @@ void ParallelExportPreloadCoordinator::handleCollectedData(ParallelExportService
     service.logNetworkRuntimeStats(QStringLiteral("preload-completed"));
     service.writeExportDetailedReport(QStringLiteral("preload-completed"));
     service.m_preloadCompleted = true;
+    service.logPreloadFailures();
     emit service.preloadProgressChanged(service.m_progress.preloadProgress);
     emit service.preloadCompleted(successCount, failedCount);
 }

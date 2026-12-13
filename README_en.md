@@ -22,7 +22,7 @@
 
 ## Key Features
 
-*   **Multiple Targets**: Supports the implemented library export paths for KiCad, Altium, Xpedition, PADS, Eagle, P-CAD, and CADSTAR; each target's symbol, footprint, component-association, and 3D model scope is documented separately, and unsupported data produces diagnostics.
+*   **Multiple Export Targets**: Export EasyEDA component data to formats for KiCad, Altium Designer, LibrePCB, Horizon EDA, Xpedition, Allegro PCB, PADS, Eagle, P-CAD, CADSTAR, and OrCAD Capture. Support for symbols, footprints, device associations, and 3D models varies by format; see the release notes for the features available in your version.
 *   **Multi-unit Symbols**: Support for multi-unit symbol conversion.
 *   **Efficient Batch Processing**: Multi-threaded parallel conversion and BOM file import support, fully utilizing multi-core performance.
 *   **Modern Experience**: Fluid UI based on Qt Quick, supporting dark/light theme switching.
@@ -34,6 +34,9 @@
 ## Quick Start
 
 ### Installation
+
+Starting with 3.2, X.Y marks a feature release and X.Y.Z a maintenance release. RC freezes ordinary features. Nightly is for testing. The application checks only for stable updates by default. [Versioning and releases](docs/developer/VERSIONING_en.md)
+
 Please visit the [Releases](https://github.com/EasyKiconverter/EasyKiConverter/releases) page to download the version for your platform:
 
 *   **Windows**: x86_64 and arm64 builds are available. Intel/AMD 64-bit devices should use filenames containing `windows-x86_64`; Windows on Arm devices should use `windows-arm64`. Both architectures provide `.exe` installers, `.zip` portable packages, and `.msix` packages.

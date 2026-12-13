@@ -15,6 +15,7 @@
 #include "core/easyeda/EasyedaApi.h"
 #include "core/network/NetworkClient.h"
 #include "core/utils/UrlUtils.h"
+#include "utils/logging/Logger.h"
 
 #include <QDebug>
 #include <QDir>
@@ -55,11 +56,18 @@ ComponentService::ComponentService(QObject* parent)
         m_imageService = new LcscImageService(this);
         initializeQueueManager();
     } catch (const std::bad_alloc& e) {
-        qCritical() << "ComponentService: Memory allocation failed:" << e.what();
-        std::terminate();
+        Logger::instance()->logError(
+            LogModule::Core,
+            ErrorDiagnostic::Event::ServiceInit,
+            QStringLiteral("ComponentService: Memory allocation failed: ") + QString::fromUtf8(e.what()));
+        // 默认 terminate 处理器可能再次阻塞写入标准错误，致命诊断已限时发送。
+        std::abort();
     } catch (...) {
-        qCritical() << "ComponentService: Failed to initialize sub-services!";
-        std::terminate();
+        Logger::instance()->logError(LogModule::Core,
+                                     ErrorDiagnostic::Event::ServiceInit,
+                                     QStringLiteral("ComponentService: Failed to initialize sub-services!"));
+        // 默认 terminate 处理器可能再次阻塞写入标准错误，致命诊断已限时发送。
+        std::abort();
     }
 
     initializeApiConnections();
@@ -138,6 +146,32 @@ ComponentService::~ComponentService() {}
  */
 void ComponentService::fetchComponentData(const QString& componentId, bool fetch3DModel) {
     fetchComponentDataInternal(componentId, fetch3DModel);
+}
+
+/**
+ * @brief 绕过已有缓存重新获取已完成的元器件请求。
+ * @param componentId 元器件编号。
+ * @param fetch3DModel 是否获取三维模型。
+ * @return 请求已启动时返回 true。
+ */
+bool ComponentService::refreshComponentData(const QString& componentId, bool fetch3DModel) {
+    const QString normalizedId = componentId.toUpper();  ///< 规范化后的器件编号。
+    {
+        QMutexLocker locker(&m_fetchingComponentsMutex);
+        const auto it = m_fetchingComponents.find(normalizedId);  ///< 当前请求状态。
+        if (it != m_fetchingComponents.end() && it->requestActive) {
+            qWarning() << "ComponentService: Cannot refresh an active request for" << normalizedId;
+            return false;
+        }
+        if (it != m_fetchingComponents.end())
+            m_fetchingComponents.erase(it);
+    }
+    {
+        QMutexLocker locker(&m_currentIdMutex);
+        m_currentComponentId = normalizedId;
+    }
+    ComponentRequestCoordinator::start(*this, normalizedId, fetch3DModel, true);
+    return true;
 }
 
 /**
@@ -284,6 +318,15 @@ void ComponentService::handleCadDataFetched(const QString& componentId, const QJ
  */
 void ComponentService::handleCadFetchResult(const CadFetchTaskResult& result, uint64_t expectedGeneration) {
     ComponentCadFetchCoordinator::handleFetchResult(*this, result, expectedGeneration);
+}
+
+/**
+ * @brief 获取仍处于完成回调中的批次诊断快照。
+ * @return 器件编号到网络诊断的映射。
+ */
+QMap<QString, NetworkDiagnostic> ComponentService::batchNetworkDiagnostics() {
+    QMutexLocker locker(&m_parallelContextMutex);
+    return m_parallelContext ? m_parallelContext->networkDiagnostics() : QMap<QString, NetworkDiagnostic>();
 }
 
 /**

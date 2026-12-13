@@ -15,6 +15,15 @@ namespace EasyKiConverter {
 
 // 异步请求共享的空响应列表。
 const QList<QNetworkReply*> AsyncNetworkRequest::s_emptyReplies;
+std::atomic<quint64> AsyncNetworkRequest::s_totalReceivedBytes{0};
+
+/**
+ * @brief 读取所有网络请求累计接收的响应字节数。
+ * @return 当前进程累计接收的响应字节数。
+ */
+quint64 AsyncNetworkRequest::totalReceivedBytes() {
+    return s_totalReceivedBytes.load(std::memory_order_relaxed);
+}
 
 namespace {
 
@@ -205,7 +214,7 @@ bool AsyncNetworkRequest::isCancelled() const {
  * @return 请求已完成时返回 true。
  */
 bool AsyncNetworkRequest::isFinished() const {
-    return m_finished.loadRelaxed() != 0;
+    return m_finished.loadAcquire() != 0;
 }
 
 /**
@@ -258,6 +267,7 @@ void AsyncNetworkRequest::startAttempt(int attemptNumber) {
     if (isCancelled() || isFinished()) {
         return;
     }
+    m_attemptReceivedBytes = 0;
 
     m_currentAttemptTimedOut.storeRelease(0);
 
@@ -387,6 +397,12 @@ void AsyncNetworkRequest::handleTimeout() {
 void AsyncNetworkRequest::handleDownloadProgress(qint64 bytesReceived, qint64 bytesTotal) {
     if (isCancelled() || isFinished()) {
         return;
+    }
+
+    if (bytesReceived > m_attemptReceivedBytes) {
+        s_totalReceivedBytes.fetch_add(static_cast<quint64>(bytesReceived - m_attemptReceivedBytes),
+                                       std::memory_order_relaxed);
+        m_attemptReceivedBytes = bytesReceived;
     }
 
     // 转发进度信号
@@ -647,6 +663,10 @@ bool AsyncNetworkRequest::shouldRetryInternal(int statusCode, QNetworkReply::Net
         return true;
     }
 
+    // 明确的客户端错误（例如模型不存在）不能作为瞬时网络错误重试。
+    if (statusCode >= 400 && statusCode < 500)
+        return false;
+
     // 网络层瞬时错误可重试，明确的业务拒绝不重试。
     switch (error) {
         case QNetworkReply::TimeoutError:
@@ -702,13 +722,12 @@ void AsyncNetworkRequest::cleanupAttempt() {
  * @return 本次调用成功写入并发布结果时返回 true。
  */
 bool AsyncNetworkRequest::completeWithResult(const NetworkResult& result) {
-    if (!m_finished.testAndSetOrdered(0, 1)) {
-        return false;
-    }
-
     {
         QMutexLocker locker(&m_resultMutex);
+        if (m_finished.loadRelaxed() != 0)
+            return false;
         m_result = result;
+        m_finished.storeRelease(1);
     }
 
     emit finished(result);

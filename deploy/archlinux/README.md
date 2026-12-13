@@ -40,23 +40,11 @@ makepkg -s
 
 ## AUR 提交
 
-要将此软件包提交到 AUR：
+稳定版公开后，用已核验的完整 SHA 和 GitHub 标签源码归档生成新目录。确认实际 AUR 仓库的 git remote 和维护者身份，检查差异，运行 makepkg --printsrcinfo、makepkg --verifysource 和干净构建。新版本 pkgrel 从 1 开始，同版本修订用 --pkgrel 递增。禁止跳过 SHA256。推送需单独授权。
 
-1. 在 https://aur.archlinux.org/ 创建 AUR 账户
-2. 设置 AUR 的 SSH 密钥
-3. 克隆 AUR 仓库：
-   ```bash
-   git clone ssh://aur@aur.archlinux.org/easykiconverter.git
-   cd easykiconverter
-   ```
-4. 复制 PKGBUILD 和 .SRCINFO 文件
-5. 更新 sha256sums（运行 `updpkgsums` 或开发时使用 `SKIP`）
-6. 提交并推送：
-   ```bash
-   git add PKGBUILD .SRCINFO
-   git commit -m "Update to version 3.1.15"
-   git push
-   ```
+```bash
+python tools/python/manage_version.py --distribution build/distribution --archive "$ARCHIVE" --sha "$SHA" --json
+```
 
 ## 依赖项
 
