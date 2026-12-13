@@ -7,10 +7,15 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QScopeGuard>
+#include <QSemaphore>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QUuid>
+
+#include <future>
 
 using namespace EasyKiConverter;
 
@@ -18,6 +23,52 @@ class TestTempFileManager : public QObject {
     Q_OBJECT
 
 private slots:
+
+    /**
+     * @brief 在全新应用目录下同时提交符号和封装，核对两个独立备份事务。
+     */
+    void concurrentFirstBackup() {
+        const QString previous = QCoreApplication::applicationName();  ///< 原始测试身份。
+        const QString isolated = "easyki-test-" + QUuid::createUuid().toString(QUuid::Id128);  ///< 独立应用子目录。
+        QCoreApplication::setApplicationName(isolated);
+        const QString root = backupRootPath();  ///< 本轮私有备份目录。
+        const auto restore = qScopeGuard([&] {
+            QCoreApplication::setApplicationName(previous);
+            // 仅清理本次随机命名的测试目录。
+            QDir parent = QFileInfo(root).absoluteDir();  ///< 独立应用目录。
+            if (parent.dirName() == isolated)
+                parent.removeRecursively();
+        });  ///< 恢复应用身份并回收测试备份。
+        QVERIFY(!QFileInfo::exists(root));
+        QTemporaryDir output;  ///< 两个并行阶段的输出目录。
+        QVERIFY(output.isValid());
+        QSemaphore ready;  ///< 两个阶段准备就绪的计数。
+        QSemaphore start;  ///< 同步开始创建备份。
+        // name 为独立的目标文件名，分别模拟两个阶段。
+        const auto commit = [&](const QString& name) {
+            TempFileManager manager;  ///< 每个阶段持有各自的管理器。
+            manager.setOutputPath(output.path());
+            const QString path = output.filePath(name);  ///< 已有输出文件。
+            const QString source = path + ".new";  ///< 待提交的新文件。
+            const bool prepared = writeFile(path, "before") && writeFile(source, "after");  ///< 准备结果。
+            ready.release();
+            if (!start.tryAcquire(1, 10000))
+                return false;
+            return prepared && manager.commitWithBackup(source, path);
+        };
+        auto symbol = std::async(std::launch::async, commit, QStringLiteral("symbol"));  ///< 符号提交结果。
+        auto footprint = std::async(std::launch::async, commit, QStringLiteral("footprint"));  ///< 封装提交结果。
+        const bool bothReady = ready.tryAcquire(2, 10000);  ///< 两个阶段是否均按时就绪。
+        start.release(2);
+        QVERIFY(bothReady);
+        QVERIFY(symbol.get());
+        QVERIFY(footprint.get());
+        for (const auto& name : QStringList{"symbol", "footprint"}) {  ///< 本轮检查的文件名。
+            const QString path = output.filePath(name);  ///< 最终输出路径。
+            QCOMPARE(readFile(path), QByteArray("after"));
+            QCOMPARE(readFile(committedBackupPathFor(path)), QByteArray("before"));
+        }
+    }
 
     // 验证符号临时文件提交后会移动到目标位置并注销临时文件。
     /**
