@@ -1,10 +1,13 @@
 #include "../common/TestPaths.hpp"
+#include "Version.h"
 #include "core/ExporterFactory.h"
 #include "core/altium/ExporterAltiumFootprint.h"
 #include "core/altium/compound/OLECompoundReader.h"
 #include "core/network/INetworkClient.h"
+#include "services/ConfigService.h"
 #include "services/export/ExportRunPlan.h"
 #include "services/export/ParallelExportService.h"
+#include "services/export/TempFileManager.h"
 #include "utils/CommandLineParser.h"
 #include "utils/TargetCapabilities.h"
 #include "utils/cli/BatchConverter.h"
@@ -23,7 +26,9 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
+#include <QScopeGuard>
 #include <QSet>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
@@ -46,6 +51,18 @@ using namespace EasyKiConverter;
 static QString canonicalTempTemplate() {
     const QString root = QFileInfo(QDir::tempPath()).canonicalFilePath();  ///< 临时目录的实际路径。
     return QDir(root).filePath(QStringLiteral("easyki-cli-test-XXXXXX"));
+}
+
+/**
+ * @brief 按编译版本生成子进程预期路径，独立于生产路径解析。
+ * @param stable 正式版路径。
+ */
+static QString channelPath(QString stable) {
+    if (QString::fromLatin1(APP_VERSION).section('+', 0, 0).contains("-dev.")) {
+        stable.replace("EasyKiConverter/EasyKiConverter", "EasyKiConverter/EasyKiConverter Nightly");
+        stable.replace("easykiconverter_config.json", "easykiconverter_nightly_config.json");
+    }
+    return stable;
 }
 
 class TestCliConverters : public QObject {
@@ -81,6 +98,30 @@ private:
     }
 
 private slots:
+
+    /**
+     * @brief 在同一环境中切换应用身份，核对配置、缓存、日志和共享临时目录。
+     */
+    void nightlyPathsAreIndependent() {
+        const QString original = QCoreApplication::applicationName();  ///< 测试进程原始名称。
+        const auto restore =
+            qScopeGuard([original] { QCoreApplication::setApplicationName(original); });  ///< 恢复测试环境。
+        QCoreApplication::setApplicationName("EasyKiConverter");
+        const QString config = ConfigService::defaultConfigPath();  ///< 正式配置。
+        const QString cache = ConfigService::defaultCacheDir();  ///< 正式缓存。
+        const QString logs = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);  ///< 日志根目录。
+        QCOMPARE(QFileInfo(ConfigService::portableConfigPath()).fileName(), "easykiconverter_config.json");
+        QCoreApplication::setApplicationName("EasyKiConverter Nightly");
+        QVERIFY(config != ConfigService::defaultConfigPath());
+        QVERIFY(cache != ConfigService::defaultCacheDir());
+        QVERIFY(logs != QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation));
+        QCOMPARE(QFileInfo(ConfigService::portableConfigPath()).fileName(), "easykiconverter_nightly_config.json");
+        QTemporaryDir root(canonicalTempTemplate());  ///< 隔离的输出目录。
+        QVERIFY(root.isValid());
+        TempFileManager files;  ///< 夜间版临时文件管理器。
+        files.setOutputPath(root.path());
+        QCOMPARE(files.tempDirectory(), root.filePath(".tmp-nightly"));
+    }
 
     /**
      * @brief 非普通配置文件不得阻塞预检或实际导出。
@@ -156,9 +197,11 @@ private slots:
             QTemporaryDir temp(canonicalTempTemplate());  ///< 当前场景的隔离目录。
             QVERIFY(temp.isValid());
             const QString data = temp.filePath(QStringLiteral("data"));  ///< 隔离的应用数据根目录。
-            const QString config = temp.filePath(QStringLiteral("config/EasyKiConverter/EasyKiConverter/config.json"));
+            const QString config =
+                temp.filePath(channelPath(QStringLiteral("config/EasyKiConverter/EasyKiConverter/config.json")));
             ///< 默认配置文件路径。
-            const QString defaultCache = QDir(data).filePath(QStringLiteral("EasyKiConverter/EasyKiConverter/cache"));
+            const QString defaultCache =
+                QDir(data).filePath(channelPath(QStringLiteral("EasyKiConverter/EasyKiConverter/cache")));
             ///< 默认缓存根目录。
             const QString customCache = temp.filePath(QStringLiteral("custom-cache"));  ///< 配置指定的缓存根目录。
             QString executable = QString::fromUtf8(EASYKI_CLI_EXECUTABLE);  ///< 本场景使用的程序路径。
@@ -170,7 +213,7 @@ private slots:
                 QVERIFY(QDir().mkpath(bin));
                 executable = QDir(bin).filePath(QStringLiteral("easykiconverter"));
                 QVERIFY(QFile::copy(QString::fromUtf8(EASYKI_CLI_EXECUTABLE), executable));
-                selectedConfig = QDir(bin).filePath(QStringLiteral("easykiconverter_config.json"));
+                selectedConfig = QDir(bin).filePath(channelPath(QStringLiteral("easykiconverter_config.json")));
             }
             QVERIFY(QDir().mkpath(QFileInfo(selectedConfig).absolutePath()));
             const QJsonObject configObject = scenario == 1 ? QJsonObject()
@@ -278,7 +321,8 @@ private slots:
                            QStringLiteral("--no-symbol"),
                            QStringLiteral("--no-footprint")});
             QVERIFY(process.waitForFinished(30000));
-            const QString path = temp.filePath(QStringLiteral("data/EasyKiConverter/EasyKiConverter/logs/error.log"));
+            const QString path =
+                temp.filePath(channelPath(QStringLiteral("data/EasyKiConverter/EasyKiConverter/logs/error.log")));
             ///< 默认错误日志路径。
             QFile log(path);  ///< 读取持久化的失败记录。
             QVERIFY(log.open(QIODevice::ReadOnly));
@@ -343,7 +387,8 @@ private slots:
         const QJsonObject result = QJsonDocument::fromJson(process.readAllStandardOutput(), &parseError).object();
         QCOMPARE(parseError.error, QJsonParseError::NoError);
         QCOMPARE(result.value(QStringLiteral("status")).toString(), QStringLiteral("failed"));
-        const QString logPath = temp.filePath(QStringLiteral("data/EasyKiConverter/EasyKiConverter/logs/error.log"));
+        const QString logPath =
+            temp.filePath(channelPath(QStringLiteral("data/EasyKiConverter/EasyKiConverter/logs/error.log")));
         ///< 默认错误文件路径。
         QFile log(logPath);  ///< 读取真实失败记录。
         QVERIFY(log.open(QIODevice::ReadOnly));
@@ -436,14 +481,17 @@ private slots:
                                               futureReport}));
             QVERIFY(!QFileInfo::exists(futureReport));
 #ifdef Q_OS_LINUX
-            const QString errorLog = temp.filePath("data/EasyKiConverter/EasyKiConverter/logs/error.log");
+            const QString errorLog =
+                temp.filePath(channelPath(QStringLiteral("data/EasyKiConverter/EasyKiConverter/logs/error.log")));
             ///< 尚不存在的默认错误日志及其辅助文件。
             QVERIFY(reject(args + QStringList{"--log-file", errorLog + ".lock"}));
             QVERIFY(reject(args + QStringList{"--log-file", errorLog, "--json-report", errorLog + ".lock"}));
             QVERIFY(reject(args + QStringList{"--debug",
                                               "--json-report",
-                                              temp.filePath("data/EasyKiConverter/EasyKiConverter/debug")}));
-            QVERIFY(!QFileInfo::exists(temp.filePath("data/EasyKiConverter/EasyKiConverter/debug")));
+                                              temp.filePath(channelPath(
+                                                  QStringLiteral("data/EasyKiConverter/EasyKiConverter/debug")))}));
+            QVERIFY(!QFileInfo::exists(
+                temp.filePath(channelPath(QStringLiteral("data/EasyKiConverter/EasyKiConverter/debug")))));
             QVERIFY(reject(args + QStringList{"--log-file", errorLog + "/child"}));
             QVERIFY(reject(args + QStringList{"--log-file", QFileInfo(errorLog).absolutePath()}));
             QVERIFY(!QFileInfo::exists(QFileInfo(errorLog).absolutePath()));
@@ -523,7 +571,8 @@ private slots:
     void defaultLogAuxiliaryReportConflict() {
         QTemporaryDir temp(canonicalTempTemplate());  ///< 独立的应用数据目录。
         QVERIFY(temp.isValid());
-        const QString logs = temp.filePath("data/EasyKiConverter/EasyKiConverter/logs");  ///< 默认日志目录。
+        const QString logs = temp.filePath(
+            channelPath(QStringLiteral("data/EasyKiConverter/EasyKiConverter/logs")));  ///< 默认日志目录。
         QVERIFY(QDir().mkpath(logs));
         auto env = QProcessEnvironment::systemEnvironment();  ///< 隔离配置和应用数据。
         env.insert("XDG_DATA_HOME", temp.filePath("data"));
@@ -566,7 +615,8 @@ private slots:
         env.insert("XDG_DATA_HOME", temp.filePath("data"));
         env.insert("XDG_CONFIG_HOME", temp.filePath("config"));
         env.insert("LD_PRELOAD", QString::fromUtf8(EASYKI_TEST_LOG_INTERCEPT));
-        env.insert("EASYKI_TEST_BLOCK_LOG", temp.filePath("data/EasyKiConverter/EasyKiConverter/logs/error.log"));
+        env.insert("EASYKI_TEST_BLOCK_LOG",
+                   temp.filePath(channelPath(QStringLiteral("data/EasyKiConverter/EasyKiConverter/logs/error.log"))));
         env.insert("EASYKI_TEST_BLOCK_NOTIFY", temp.filePath("blocked"));
         env.insert("EASYKI_TEST_RELEASE_FILE", temp.filePath("release"));
         QProcess process;  ///< 使用离线缺失器件触发首次写入。
@@ -609,8 +659,8 @@ private slots:
         QCOMPARE(process.exitStatus(), QProcess::NormalExit);
         QCOMPARE(process.exitCode(), 255);
         QVERIFY(process.readAllStandardError().contains(temp.path().toUtf8()));
-        const auto data =
-            Test::TestPaths::readBytes(temp.filePath("data/EasyKiConverter/EasyKiConverter/logs/error.log"));
+        const auto data = Test::TestPaths::readBytes(
+            temp.filePath(channelPath(QStringLiteral("data/EasyKiConverter/EasyKiConverter/logs/error.log"))));
         ///< 初始化失败时仍可用的默认日志。
         QVERIFY(data.contains(QStringLiteral("QML引擎根对象加载后为空").toUtf8()));
     }
@@ -623,7 +673,8 @@ private slots:
 #ifdef Q_OS_LINUX
         QTemporaryDir temp(canonicalTempTemplate());  ///< 隔离默认数据目录和输入。
         QVERIFY(temp.isValid());
-        const QString directory = temp.filePath(QStringLiteral("data/EasyKiConverter/EasyKiConverter/logs"));
+        const QString directory =
+            temp.filePath(channelPath(QStringLiteral("data/EasyKiConverter/EasyKiConverter/logs")));
         ///< 模拟包含默认日志路径的输入目录。
         QVERIFY(QDir().mkpath(directory));
         const QString input = QDir(directory).filePath(QStringLiteral("error.log"));  ///< 与默认日志重叠的输入。
@@ -668,7 +719,8 @@ private slots:
 #ifdef Q_OS_LINUX
         QTemporaryDir temp(canonicalTempTemplate());  ///< 独立事务和应用数据目录。
         QVERIFY(temp.isValid());
-        const QString data = temp.filePath("data/EasyKiConverter/EasyKiConverter");  ///< 测试应用的事务根目录。
+        const QString data = temp.filePath(
+            channelPath(QStringLiteral("data/EasyKiConverter/EasyKiConverter")));  ///< 测试应用的事务根目录。
         const QString cache = temp.filePath("cache/C2994781");  ///< 离线符号缓存。
         QVERIFY(QDir().mkpath(data) && QDir().mkpath(cache));
         QVERIFY(QFile::copy(Test::TestPaths::fixturePath("easyeda/c2994781_api.json"), cache + "/cad_data.json"));
@@ -725,7 +777,8 @@ private slots:
         environment.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
         environment.insert(QStringLiteral("XDG_DATA_HOME"), temp.filePath(QStringLiteral("data")));
         environment.insert(QStringLiteral("XDG_CONFIG_HOME"), temp.filePath(QStringLiteral("config")));
-        const QString errorPath = temp.filePath(QStringLiteral("data/EasyKiConverter/EasyKiConverter/logs/error.log"));
+        const QString errorPath =
+            temp.filePath(channelPath(QStringLiteral("data/EasyKiConverter/EasyKiConverter/logs/error.log")));
         ///< Linux 下的默认错误文件。
         const QStringList arguments{QStringLiteral("convert"),
                                     QStringLiteral("component"),
@@ -760,7 +813,7 @@ private slots:
         QVERIFY(contents.contains("kicad"));
         QVERIFY(contents.contains("Network disabled by offline mode"));
         QCOMPARE(contents.count(QStringLiteral("错误类型=Offline").toUtf8()), 2);
-        QCOMPARE(contents.count(QStringLiteral("版本=").toUtf8()), 2);
+        QCOMPARE(contents.count(QStringLiteral("版本=").toUtf8() + APP_VERSION + " "), 2);
         QVERIFY(!contents.contains("https://"));
         QVERIFY(!contents.contains("[INFO]"));
         QVERIFY(!contents.contains("[WARN]"));
@@ -783,8 +836,9 @@ private slots:
         QVERIFY(QFile::copy(Test::TestPaths::fixturePath(QStringLiteral("easyeda/c2994781_cache.json")),
                             cache + QStringLiteral("/C2994781/component.json")));
         const QString data = temp.filePath(QStringLiteral("data"));  ///< 应用可正常使用的数据根目录。
-        QVERIFY(QDir().mkpath(data + QStringLiteral("/EasyKiConverter/EasyKiConverter")));
-        QFile blocked(data + QStringLiteral("/EasyKiConverter/EasyKiConverter/logs"));  ///< 占据日志目录的普通文件。
+        QVERIFY(QDir().mkpath(data + channelPath(QStringLiteral("/EasyKiConverter/EasyKiConverter"))));
+        QFile blocked(
+            data + channelPath(QStringLiteral("/EasyKiConverter/EasyKiConverter/logs")));  ///< 占据日志目录的普通文件。
         QVERIFY(blocked.open(QIODevice::WriteOnly));
         blocked.close();
         QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();  ///< 受控的 CLI 环境。
@@ -827,7 +881,8 @@ private slots:
         environment.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
         environment.insert(QStringLiteral("XDG_DATA_HOME"), temp.filePath(QStringLiteral("data")));
         environment.insert(QStringLiteral("XDG_CONFIG_HOME"), temp.filePath(QStringLiteral("config")));
-        const QString path = temp.filePath(QStringLiteral("data/EasyKiConverter/EasyKiConverter/logs/error.log"));
+        const QString path =
+            temp.filePath(channelPath(QStringLiteral("data/EasyKiConverter/EasyKiConverter/logs/error.log")));
         ///< 与默认错误日志一致的显式路径。
         QProcess process;  ///< 运行真实离线失败导出的 CLI 进程。
         process.setProcessEnvironment(environment);
@@ -873,7 +928,7 @@ private slots:
         QVERIFY(QDir().mkpath(data));
         const QString alias = temp.filePath(QStringLiteral("data-alias"));  ///< 数据根目录的符号链接。
         QCOMPARE(::symlink(QFile::encodeName(data).constData(), QFile::encodeName(alias).constData()), 0);
-        const QString suffix = QStringLiteral("/EasyKiConverter/EasyKiConverter/logs/error.log");
+        const QString suffix = channelPath(QStringLiteral("/EasyKiConverter/EasyKiConverter/logs/error.log"));
         ///< 默认错误日志相对于应用数据根目录的路径。
         QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();  ///< CLI 隔离环境。
         environment.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
@@ -918,7 +973,8 @@ private slots:
 #ifdef Q_OS_LINUX
         QTemporaryDir temp(canonicalTempTemplate());  ///< 隔离应用数据、缓存和输出。
         QVERIFY(temp.isValid());
-        const QString path = temp.filePath(QStringLiteral("data/EasyKiConverter/EasyKiConverter/logs/error.log"));
+        const QString path =
+            temp.filePath(channelPath(QStringLiteral("data/EasyKiConverter/EasyKiConverter/logs/error.log")));
         ///< 需要模拟写入失败的默认错误文件。
         QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();  ///< 注入文件错误的 CLI 环境。
         environment.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
@@ -959,7 +1015,8 @@ private slots:
 #ifdef Q_OS_LINUX
         QTemporaryDir temp(canonicalTempTemplate());  ///< 隔离应用数据和硬链接。
         QVERIFY(temp.isValid());
-        const QString directory = temp.filePath(QStringLiteral("data/EasyKiConverter/EasyKiConverter/logs"));
+        const QString directory =
+            temp.filePath(channelPath(QStringLiteral("data/EasyKiConverter/EasyKiConverter/logs")));
         ///< 默认错误日志目录。
         QVERIFY(QDir().mkpath(directory));
         const QString path = directory + QStringLiteral("/error.log");  ///< 默认错误日志路径。

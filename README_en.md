@@ -37,7 +37,9 @@
 
 Starting with 3.2, X.Y marks a feature release and X.Y.Z a maintenance release. RC freezes ordinary features. Nightly is for testing. The application checks only for stable updates by default. [Versioning and releases](docs/developer/VERSIONING_en.md)
 
-Please visit the [Releases](https://github.com/EasyKiconverter/EasyKiConverter/releases) page to download the version for your platform:
+[Stable download](https://github.com/EasyKiconverter/EasyKiConverter/releases/latest) · [Nightly test builds](https://github.com/EasyKiconverter/EasyKiConverter/releases/tag/nightly) (available after the first successful publication). Nightly builds use separate settings. The macOS build is ad hoc signed and not notarized.
+
+Choose a package for your platform.
 
 *   **Windows**: x86_64 and arm64 builds are available. Intel/AMD 64-bit devices should use filenames containing `windows-x86_64`; Windows on Arm devices should use `windows-arm64`. Both architectures provide `.exe` installers, `.zip` portable packages, and `.msix` packages.
 *   **Linux**: Download the x86_64/ARM64 `.AppImage`. LoongArch64 currently requires separate build infrastructure and is not included in official release packages yet.

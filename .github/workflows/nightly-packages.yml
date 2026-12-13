@@ -1,52 +1,137 @@
-name: Nightly Packages
+name: Nightly Matrix
 
 on:
-  schedule:
-    - cron: '43 19 * * *' # 03:43 Asia/Shanghai
-  workflow_dispatch:
+  workflow_call:
+    inputs:
+      tooling_sha:
+        type: string
+        required: true
+      rebuild:
+        type: boolean
+        default: false
 
 permissions:
   actions: read
   contents: read
   packages: read
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
   version:
+    if: github.ref == 'refs/heads/master' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     uses: ./.github/workflows/nightly-version.yml
+
+  plan:
+    needs: [version]
+    runs-on: ubuntu-24.04
+    outputs:
+      needed: ${{ steps.run.outputs.needed }}
+    env:
+      SOURCE_BRANCH: ${{ needs.version.outputs.branch }}
+      SOURCE_SHA: ${{ needs.version.outputs.sha }}
+      NIGHTLY_VERSION: ${{ needs.version.outputs.version }}
+      REBUILD: ${{ inputs.rebuild }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.tooling_sha }}
+          persist-credentials: false
+      - id: run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/python/nightly_release.py plan
 
   package-linux:
     name: Package Linux
-    needs: version
+    needs: [version, plan]
+    if: needs.plan.outputs.needed == 'true'
     uses: ./.github/workflows/pack-linux.yml
     with:
       nightly_version: ${{ needs.version.outputs.version }}
       tag_name: ''
       target_sha: ${{ needs.version.outputs.sha }}
-      artifact_prefix: nightly-${{ needs.version.outputs.sha }}-
+      artifact_prefix: nightly-${{ needs.version.outputs.sha }}-${{ needs.version.outputs.version }}-
       artifact_retention_days: 7
 
   package-windows:
     name: Package Windows
-    needs: version
+    needs: [version, plan]
+    if: needs.plan.outputs.needed == 'true'
     uses: ./.github/workflows/pack-windows.yml
     with:
       nightly_version: ${{ needs.version.outputs.version }}
       tag_name: ''
       target_sha: ${{ needs.version.outputs.sha }}
-      artifact_prefix: nightly-${{ needs.version.outputs.sha }}-
+      artifact_prefix: nightly-${{ needs.version.outputs.sha }}-${{ needs.version.outputs.version }}-
       artifact_retention_days: 7
 
   package-macos:
     name: Package macOS
-    needs: version
+    needs: [version, plan]
+    if: needs.plan.outputs.needed == 'true'
     uses: ./.github/workflows/pack-macos.yml
     with:
       nightly_version: ${{ needs.version.outputs.version }}
       tag_name: ''
       target_sha: ${{ needs.version.outputs.sha }}
-      artifact_prefix: nightly-${{ needs.version.outputs.sha }}-
+      artifact_prefix: nightly-${{ needs.version.outputs.sha }}-${{ needs.version.outputs.version }}-
       artifact_retention_days: 7
+
+  verify:
+    needs: [version, package-linux, package-windows, package-macos]
+    runs-on: ubuntu-24.04
+    outputs:
+      fingerprint: ${{ steps.run.outputs.fingerprint }}
+    env:
+      SOURCE_BRANCH: ${{ needs.version.outputs.branch }}
+      SOURCE_SHA: ${{ needs.version.outputs.sha }}
+      NIGHTLY_VERSION: ${{ needs.version.outputs.version }}
+      REBUILD: ${{ inputs.rebuild }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.tooling_sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: nightly-${{ needs.version.outputs.sha }}-${{ needs.version.outputs.version }}-*
+          path: ${{ runner.temp }}/packages
+          merge-multiple: true
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
+      - id: run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/python/nightly_release.py verify
+
+  publish:
+    needs: [version, verify]
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+    concurrency:
+      group: easyki-nightly-publication
+      cancel-in-progress: false
+    env:
+      SOURCE_BRANCH: ${{ needs.version.outputs.branch }}
+      SOURCE_SHA: ${{ needs.version.outputs.sha }}
+      NIGHTLY_VERSION: ${{ needs.version.outputs.version }}
+      REBUILD: ${{ inputs.rebuild }}
+      EXPECTED: ${{ needs.verify.outputs.fingerprint }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.tooling_sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: nightly-${{ needs.version.outputs.sha }}-${{ needs.version.outputs.version }}-*
+          path: ${{ runner.temp }}/packages
+          merge-multiple: true
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
+      - id: run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/python/nightly_release.py publish

@@ -33,6 +33,7 @@ permissions:
   contents: read
 
 env:
+  NIGHTLY_TARGET_SHA: ${{ inputs.target_sha }}
   NIGHTLY_VERSION: ${{ inputs.nightly_version }}
   PRODUCT: EasyKiConverter
   QT_VERSION: '6.10.2'
@@ -75,6 +76,7 @@ jobs:
       - name: 'Checkout Source code'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           fetch-depth: 0
           ref: ${{ inputs.target_sha || (inputs.tag_name && format('refs/tags/{0}', inputs.tag_name)) || github.sha }}
 
@@ -186,12 +188,19 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release `
             -DENABLE_SYMBOL_FOOTPRINT_DEBUG_EXPORT=OFF `
             -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" `
+            -DEASYKICONVERTER_BUILD_TESTS=${{ inputs.nightly_version != '' && 'ON' || 'OFF' }} `
             -DVERSION_FROM_CI="${{ env.VERSION }}"
 
       - name: 'Compile'
         shell: pwsh
         run: |
           cmake --build build --config Release --parallel
+
+      - name: Test the Nightly build before packaging
+        if: inputs.nightly_version != ''
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python tools/python/run_ci_tests.py build --run-only --config Release
 
       - name: 'Build Statistics'
         if: always()
@@ -268,7 +277,7 @@ jobs:
         shell: pwsh
         run: |
           mkdir -p $env:GITHUB_WORKSPACE\build\Package\portable
-          Copy-Item -Path $env:GITHUB_WORKSPACE\build\bin\* -Destination $env:GITHUB_WORKSPACE\build\Package\portable\ -Recurse
+          Copy-Item -Path $env:GITHUB_WORKSPACE\build\bin\* -Destination $env:GITHUB_WORKSPACE\build\Package\portable\ -Exclude test_*.exe -Recurse
           Copy-Item -Path $env:GITHUB_WORKSPACE\build\lib\* -Destination $env:GITHUB_WORKSPACE\build\Package\portable\ -Recurse -ErrorAction SilentlyContinue
           Copy-Item -Path $env:GITHUB_WORKSPACE\README*.md -Destination $env:GITHUB_WORKSPACE\build\Package\portable\ -ErrorAction SilentlyContinue
           Copy-Item -Path $env:GITHUB_WORKSPACE\LICENSE -Destination $env:GITHUB_WORKSPACE\build\Package\portable\
@@ -282,7 +291,7 @@ jobs:
           $archive = "$env:GITHUB_WORKSPACE\build\Package\portable\${env:PRODUCT}-${env:VERSION}-windows-${{ matrix.config.file_arch }}-portable.zip"
           $unpacked = Join-Path $env:RUNNER_TEMP 'portable-smoke'
           Expand-Archive -LiteralPath $archive -DestinationPath $unpacked
-          foreach ($relativePath in @('easykiconverter.exe', 'easyki-log-worker.exe', 'Qt6Core.dll', 'platforms\qwindows.dll')) {
+          foreach ($relativePath in @('easykiconverter.exe', 'easyki-log-worker.exe', 'Qt6Core.dll', 'Qt6Quick.dll', 'Qt6Qml.dll', 'platforms\qwindows.dll')) {
             if (-not (Test-Path -LiteralPath (Join-Path $unpacked $relativePath) -PathType Leaf)) {
               throw "Portable ZIP is missing $relativePath"
             }
