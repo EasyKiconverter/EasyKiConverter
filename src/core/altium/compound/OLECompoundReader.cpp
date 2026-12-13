@@ -83,6 +83,7 @@ void OLECompoundReader::clear() {
     m_opened = false;
     m_errorMessage.clear();
     m_streams.clear();
+    m_storagePaths.clear();
 }
 
 /**
@@ -304,6 +305,7 @@ bool OLECompoundReader::open(const QString& filePath) {
             return false;
         const QString path = parentPath.isEmpty() ? entry.name : parentPath + "/" + entry.name;  ///< 路径。
         if (entry.type == 1) {
+            m_storagePaths.append(path);
             if (!visitSiblings(entry.child, path, depth + 1))
                 return false;
         } else {

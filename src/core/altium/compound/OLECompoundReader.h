@@ -52,6 +52,13 @@ public:
     QStringList streamPaths() const;
 
     /**
+     * @brief 按父目录优先顺序返回全部存储路径，包括空目录。
+     */
+    const QStringList& storagePaths() const {
+        return m_storagePaths;
+    }
+
+    /**
      * @brief 判断指定流是否存在
      * @param streamPath 相对于 Root Entry 的流路径
      * @return 流存在时返回 true
@@ -81,6 +88,7 @@ private:
 
     bool m_opened = false;  ///< 当前是否已经成功打开 OLE 容器。
     QString m_errorMessage;  ///< 最近一次解析错误信息。
+    QStringList m_storagePaths;  ///< 复合文档中的存储目录。
     QHash<QString, QByteArray> m_streams;  ///< 已建立索引的流路径及内容。
 };
 

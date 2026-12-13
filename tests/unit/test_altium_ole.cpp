@@ -5395,6 +5395,12 @@ private slots:
         // pinTextData/pinMarginData：Altium 的逐引脚显示设置流（任意字节）。
         const QByteArray pinTextData("PIN_TEXT_BLOB" + QByteArray(64, '\xA7'));
         const QByteArray pinMarginData("PIN_MARGIN_BLOB" + QByteArray(32, '\x5A'));
+        QVERIFY(ole.addStorage("STREAM_BASE", "Extension"));
+        QVERIFY(ole.writeStream("STREAM_BASE/Extension", "Data", componentData));
+        QVERIFY(ole.writeStream("UnknownRoot", headerData));
+        QVERIFY(ole.addStorage("Unlisted"));
+        QVERIFY(ole.addStorage("Unlisted", "Empty"));
+        QVERIFY(ole.writeStream("Unlisted", "Blob", pinMarginData));
         QVERIFY(ole.writeStream(QStringLiteral("STREAM_BASE"), QStringLiteral("PinTextData"), pinTextData));
         QVERIFY(ole.writeStream(QStringLiteral("STREAM_BASE"), QStringLiteral("PinVerticalMarginData"), pinMarginData));
         QVERIFY(ole.saveToFile(outputPath));
@@ -5410,7 +5416,17 @@ private slots:
         QVERIFY2(reader.open(outputPath), qPrintable(reader.errorString()));
         QCOMPARE(reader.components().size(), 2);
 
-        // existingStreams：既有组件合并后的全部子流。
+        const auto& snapshot = reader.sourceDocument();  ///< 合并后的扩展流和目录。
+        QVERIFY(snapshot.storagePaths().contains("Unlisted/Empty"));
+        QByteArray preserved;  ///< 合并后回读的原始内容。
+        QVERIFY(snapshot.readStream("UnknownRoot", &preserved));
+        QCOMPARE(preserved, headerData);
+        QVERIFY(snapshot.readStream("STREAM_BASE/Extension/Data", &preserved));
+        QCOMPARE(preserved, componentData);
+        QVERIFY(snapshot.readStream("Unlisted/Blob", &preserved));
+        QCOMPARE(preserved, pinMarginData);
+
+        // existingStreams：既有组件合并后的直接子流。
         QVector<QPair<QString, QByteArray>> existingStreams;
         QVERIFY(reader.readComponentStorageStreams(0, &existingStreams));
         QCOMPARE(existingStreams.size(), 3);

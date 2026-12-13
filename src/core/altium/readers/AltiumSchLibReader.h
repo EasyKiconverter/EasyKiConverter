@@ -153,6 +153,13 @@ public:
      */
     bool hasError() const;
 
+    /**
+     * @brief 返回解析组件时使用的原始文档，供追加时保留扩展数据。
+     */
+    const OLECompoundReader& sourceDocument() const {
+        return m_oleReader;
+    }
+
 private:
     bool fail(const QString& message);
     int componentIndex(const QString& componentName) const;
