@@ -20,7 +20,7 @@ REPO = "EasyKiconverter/EasyKiConverter"  # 唯一允许写入的仓库。
 URL = "https://github.com/" + REPO  # 用户下载页面根地址。
 TITLE = "EasyKiConverter Nightly Build"  # 固定预发布标题。
 BOT = "github-actions[bot]"  # 仅接管工作流创建的专用预发布。
-MARK = "<!-- easyki-nightly-v1 "  # 事务恢复记录的格式标识。
+MARK = "<!-- easyki-nightly-v2 "  # 事务恢复记录的格式标识。
 MATRIX = (  # 平台名称、架构、正式渠道同款文件后缀。
     ("Windows", "x86_64", "windows-x86_64-portable.zip"),
     ("Windows", "arm64", "windows-arm64-portable.zip"),
@@ -197,6 +197,11 @@ def read_state(release):
             seen.update(item["files"])
             asset_fingerprint(item["files"].items())
     require(bool(state["current"]) != release["draft"], "草稿状态不一致")
+    if state["current"]:
+        current = state["current"]  # 有待恢复批次时也验证原页面，禁止盲目清理。
+        require("previous" in current and "created" in current, "当前发布记录缺失字段")
+        require(text == notes(Build(**current["build"]), current["previous"], current["created"]),
+                "下载表不完整")
     return text, state
 
 
@@ -214,24 +219,24 @@ def inventory(release, state, repair=False):
 def verify_public(api, release, state, repair=False):
     """从固定入口重建下载表，确认当前页面、版本、全部摘要和 Latest。"""
     public = api.api("releases/tags/nightly")  # 用户可见的预发布记录。
-    text, actual = read_state(public)  # 服务端正文及恢复记录。
+    _, actual = read_state(public)  # 服务端正文及恢复记录。
     current = state["current"]  # 切换完成后的目标版本。
     build = Build(**current["build"])  # 与待清理批次区分。
     require(public["id"] == release["id"] and actual == state, "页面切换未确认")
-    require(text == notes(build, current["previous"], current["created"]), "下载表不完整")
     require(api.tag() == build.sha, "公开标签与页面不匹配")
     require(api.api("releases/latest")["id"] != release["id"], "Latest 异常")
     inventory(public, state, repair)
 
 
-def eligible(api, build, force):
+def eligible(api, build, force, *, planning=False):
     """校验分支 HEAD、运行顺序和已有完整制品，重复运行默认跳过。"""
     head = api.api("git/ref/heads/" + build.branch)["object"]["sha"]  # 当前维护线提交。
     require(head == build.sha, "版本分支已前移，请发起新运行")
     release = api.release()  # 已发布页面或首次草稿。
     tag = api.tag()  # nightly 轻量标签的实际提交。
     if not release:
-        require(tag is None, "存在孤立标签，请核实所有权后人工恢复")
+        # 只读令牌可能看不到草稿。串行发布必须再次检查，拒绝真正的孤立标签。
+        require(planning or tag is None, "存在孤立标签，请核实所有权后人工恢复")
         return True
     _, state = read_state(release)  # 已登记批次。
     inventory(release, state, force and not state["retired"])
@@ -309,6 +314,8 @@ def publish(api, build, root, files, force=False):
         pending = state["pending"]  # 已登记但尚未公开的批次。
         if old and api.tag() == pending["build"]["sha"] != old:
             api.move(pending["build"]["sha"], old)
+        if previous:
+            verify_public(api, release, state, force)
         remove(pending)
         state["pending"] = None
         if previous:
@@ -367,7 +374,7 @@ def main(mode):
             and build.attempt <= int(env["GITHUB_RUN_ATTEMPT"]), "制品序号不符")
     force = env.get("REBUILD") == "true" and env["GITHUB_EVENT_NAME"] == "workflow_dispatch"  # 手动重建。
     if mode == "plan":
-        outputs(needed=str(eligible(api, build, force)).lower())
+        outputs(needed=str(eligible(api, build, force, planning=True)).lower())
         return
     root = Path(env["RUNNER_TEMP"]) / "packages"  # 与可信脚本分开的下载目录。
     files = prepare(build, root)  # 发布前重新计算校验和。

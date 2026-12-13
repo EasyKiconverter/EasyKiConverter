@@ -61,6 +61,13 @@ class NightlyTest(unittest.TestCase):
                 elif failure != "delete":
                     self.assertTrue(api.item["body"].startswith(old))
                     self.assertTrue(set(files) <= {a["name"] for a in api.item["assets"]})
+                if failure == "upload":
+                    body = api.item["body"]  # 保留事务记录但破坏当前下载表。
+                    api.item["body"] = nr.MARK + body.split(nr.MARK)[1]
+                    with self.assertRaises(ValueError):
+                        nr.publish(api, build, root, new)
+                    self.assertEqual(len(api.item["assets"]), 9)
+                    api.item["body"] = body
                 api.failure = None
                 api.head = build.sha
                 nr.publish(api, build, root, new)
@@ -78,6 +85,7 @@ class NightlyTest(unittest.TestCase):
     def test_ownership_and_rebuild(self):
         api = FakeGitHub(self.build.sha)  # 模拟未知标签和正常重建。
         api.ref = self.build.sha
+        self.assertTrue(nr.eligible(api, self.build, False, planning=True))
         with self.assertRaises(ValueError):
             nr.eligible(api, self.build, True)
         api.ref = None
@@ -98,6 +106,11 @@ class NightlyTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             nr.publish(api, self.build, self.root, nr.prepare(self.build, self.root))
         self.assertTrue(api.item["draft"])
+        from unittest.mock import patch
+        with patch.object(api, "release", return_value=None):
+            self.assertTrue(nr.eligible(api, self.build, False, planning=True))
+            with self.assertRaises(ValueError):
+                nr.eligible(api, self.build, False)
         api.failure = None
         api.head = "b" * 40
         next_build = nr.Build("v3.1.15", api.head, "3.1.15-dev.20261214.201+git.bbbbbbbbbbbb", 101, 1)  # 最新构建。
