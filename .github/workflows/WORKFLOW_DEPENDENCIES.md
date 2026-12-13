@@ -10,6 +10,10 @@
 - `comment-policy.yml` - 源码注释率与注释策略检查
 - `security.yml` - 安全检查
 
+### 夜间预发布
+- `nightly-release.yml` 每天北京时间 02:17 或手动调用 [固定提交中的夜间矩阵](https://github.com/EasyKiconverter/EasyKiConverter/blob/4162920c1584fe993eca5b5437602785537c2bcd/.github/workflows/nightly-packages.yml)。更新入口时保持工作流引用与 tooling_sha 一致。
+- 源码分支由该提交的 nightly-version.yml 统一配置。构建、测试和打包只读，仅发布作业写入专用 nightly 标签与预发布。相同源码默认跳过。操作与异常恢复见[夜间构建指南](https://github.com/EasyKiconverter/EasyKiConverter/blob/4162920c1584fe993eca5b5437602785537c2bcd/docs/developer/BUILD.md#nightly)。
+
 ### 持续部署 (CD)
 - `pack-linux.yml` - Linux 打包
 - `pack-macos.yml` - macOS 打包
@@ -78,6 +82,7 @@ flowchart TD
 | pack-linux.yml | ✗ | ✗ | ✗ | ✗ | ✓ |
 | pack-macos.yml | ✗ | ✗ | ✗ | ✗ | ✓ |
 | pack-windows.yml | ✗ | ✗ | ✗ | ✗ | ✓ |
+| nightly-release.yml | ✗ | ✗ | ✗ | ✓ | ✓ |
 | release.yml | ✓ | ✗ | ✓ | ✗ | ✓ |
 | deploy-docs.yml | ✓ | ✗ | ✗ | ✗ | ✓ |
 

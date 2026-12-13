@@ -1,0 +1,31 @@
+name: Nightly Release
+
+on:
+  schedule:
+    - cron: '17 18 * * *' # 北京时间 02:17
+  workflow_dispatch:
+    inputs:
+      rebuild:
+        description: '即使已发布相同源码也重新构建并校验全部六个包'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: easyki-nightly-release
+  cancel-in-progress: false
+
+jobs:
+  nightly:
+    if: github.repository == 'EasyKiconverter/EasyKiConverter' && github.ref == 'refs/heads/master'
+    # 限定被调用工作流的权限上限，只有其 publish 作业启用写权限。
+    permissions:
+      actions: read
+      contents: write
+      packages: read
+    uses: EasyKiconverter/EasyKiConverter/.github/workflows/nightly-packages.yml@4162920c1584fe993eca5b5437602785537c2bcd
+    with:
+      tooling_sha: '4162920c1584fe993eca5b5437602785537c2bcd'
+      rebuild: ${{ inputs.rebuild || false }}
