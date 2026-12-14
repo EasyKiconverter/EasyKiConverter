@@ -55,6 +55,7 @@ set(QML_FILES
     ${CMAKE_CURRENT_SOURCE_DIR}/tst_ExportResultsCard.qml
     ${CMAKE_CURRENT_SOURCE_DIR}/tst_ResultListItemStatus.qml
     ${CMAKE_CURRENT_SOURCE_DIR}/tst_WindowControllerClosing.qml
+    ${CMAKE_CURRENT_SOURCE_DIR}/tst_WindowDragRestore.qml
     ${CMAKE_CURRENT_SOURCE_DIR}/tst_MainDialogBindings.qml
     ${CMAKE_CURRENT_SOURCE_DIR}/tst_Card.qml
     ${CMAKE_CURRENT_SOURCE_DIR}/tst_ControllerBinding.qml

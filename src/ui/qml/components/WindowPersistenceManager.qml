@@ -94,6 +94,57 @@ QtObject {
         window.showNormal();
     }
 
+    // 计算最大化/全屏标题栏拖动时，还原为窗口化后的几何位置。
+    // 保持光标在标题栏上的相对水平位置，竖直方向贴住光标，避免还原后窗口“跳走”。
+    function computeTitleBarDragRestore(screenX, screenY, mouseX, mouseY, currentWidth, restoreWidth, restoreHeight) {
+        const width = Math.max(restoreWidth, 1);
+        const height = Math.max(restoreHeight, 1);
+        const ratioX = currentWidth > 0 ? (mouseX / currentWidth) : 0.5;
+        return {
+            x: Math.round(screenX - width * ratioX),
+            y: Math.round(screenY - mouseY),
+            width: width,
+            height: height
+        };
+    }
+
+    // 标题栏按下拖动：若窗口处于最大化/全屏，先恢复到窗口化尺寸并落到光标下，再启动系统拖动。
+    // 之前直接 startSystemMove 会在 Windows 上拖动仍保持最大化尺寸，无法恢复窗口化。
+    function beginTitleBarDrag(mouseX, mouseY) {
+        if (!window) {
+            return false;
+        }
+
+        const isSpecial = window.visibility === Window.Maximized || window.visibility === Window.FullScreen;
+        if (!isSpecial) {
+            window.startSystemMove();
+            return true;
+        }
+
+        const screenX = window.x + mouseX;
+        const screenY = window.y + mouseY;
+        let restoreWidth = normalWidth > 0 ? normalWidth : (window.defaultWidth > 0 ? window.defaultWidth : 900);
+        let restoreHeight = normalHeight > 0 ? normalHeight : (window.defaultHeight > 0 ? window.defaultHeight : 680);
+
+        const geometry = computeTitleBarDragRestore(screenX, screenY, mouseX, mouseY, window.width, restoreWidth, restoreHeight);
+
+        pendingNormalRestore = false;
+        beginStateTransition();
+        window.showNormal();
+        // showNormal 的 visibility 回调可能清掉过渡标记，这里重新进入过渡，避免宽高变化回写 normal 尺寸。
+        beginStateTransition();
+
+        window.x = geometry.x;
+        window.y = geometry.y;
+        window.width = geometry.width;
+        window.height = geometry.height;
+        clampGeometry();
+        updateNormalGeometry(window.x, window.y, window.width, window.height);
+        stateTransitionInProgress = false;
+        window.startSystemMove();
+        return true;
+    }
+
     property Connections windowConnections: Connections {
         target: persistence.window
         function onXChanged() {

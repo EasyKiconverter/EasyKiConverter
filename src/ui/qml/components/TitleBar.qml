@@ -76,7 +76,20 @@ Rectangle {
         property point clickPos: "0,0"
         onPressed: mouse => {
             clickPos = Qt.point(mouse.x, mouse.y);
-            Window.window.startSystemMove();
+            // 最大化/全屏时先恢复窗口化尺寸再拖动，避免拖动后仍保持最大化尺寸
+            if (titleBar.windowController && titleBar.windowController.persistenceManager) {
+                titleBar.windowController.persistenceManager.beginTitleBarDrag(mouse.x, mouse.y);
+            } else if (Window.window) {
+                if (Window.window.visibility === Window.Maximized || Window.window.visibility === Window.FullScreen) {
+                    Window.window.showNormal();
+                    Qt.callLater(function () {
+                        if (Window.window)
+                            Window.window.startSystemMove();
+                    });
+                } else {
+                    Window.window.startSystemMove();
+                }
+            }
         }
         onDoubleClicked: {
             if (titleBar.windowController) {
