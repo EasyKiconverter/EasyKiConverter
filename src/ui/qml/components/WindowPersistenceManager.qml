@@ -14,7 +14,6 @@ QtObject {
     property bool pendingNormalRestore: false
     // 记录最近一次是否处于最大化/全屏；最小化时保留该标记，避免关闭时丢失状态
     property bool expandedState: false
-
     // 最大化与全屏在本应用中语义相同，统一视为“展开”
     function isExpandedVisibility() {
         if (!window) {
@@ -138,15 +137,12 @@ QtObject {
         const screenY = window.y + mouseY;
         let restoreWidth = normalWidth > 0 ? normalWidth : (window.defaultWidth > 0 ? window.defaultWidth : 900);
         let restoreHeight = normalHeight > 0 ? normalHeight : (window.defaultHeight > 0 ? window.defaultHeight : 680);
-
         const geometry = computeTitleBarDragRestore(screenX, screenY, mouseX, mouseY, window.width, restoreWidth, restoreHeight);
-
         pendingNormalRestore = false;
         beginStateTransition();
         window.showNormal();
         // showNormal 的 visibility 回调可能清掉过渡标记，这里重新进入过渡，避免宽高变化回写 normal 尺寸。
         beginStateTransition();
-
         window.x = geometry.x;
         window.y = geometry.y;
         window.width = geometry.width;
