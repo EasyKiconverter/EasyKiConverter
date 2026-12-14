@@ -116,10 +116,14 @@ find_package(ZLIB QUIET)
 # 如果找不到标准的 zlib，使用 Qt 的 zlib 库
 if(NOT ZLIB_FOUND)
     # 使用 Qt 的 zlib 库（在 MinGW 环境下通常可用）
+    # 注意：find_package 失败时 ZLIB_LIBRARIES/ZLIB_LIBRARY 可能残留 NOTFOUND，
+    # 必须一并覆盖，否则 tests 等目标会链接到 NOTFOUND。
     message(STATUS "Using Qt's zlib library")
     set(ZLIB_FOUND TRUE)
     set(ZLIB_INCLUDE_DIR "")
+    set(ZLIB_INCLUDE_DIRS "")
     set(ZLIB_LIBRARY z)
+    set(ZLIB_LIBRARIES z)
     set(ZLIB_USE_QT TRUE)
 else()
     # 找到了 zlib（可能是 vcpkg 提供的）
@@ -130,6 +134,7 @@ endif()
 
 message(STATUS "ZLIB_FOUND: ${ZLIB_FOUND}")
 message(STATUS "ZLIB_LIBRARY: ${ZLIB_LIBRARY}")
+message(STATUS "ZLIB_LIBRARIES: ${ZLIB_LIBRARIES}")
 message(STATUS "ZLIB_USE_QT: ${ZLIB_USE_QT}")
 
 qt_standard_project_setup(REQUIRES 6.8)
