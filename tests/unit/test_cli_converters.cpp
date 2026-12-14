@@ -3,6 +3,8 @@
 #include "core/ExporterFactory.h"
 #include "core/altium/ExporterAltiumFootprint.h"
 #include "core/altium/compound/OLECompoundReader.h"
+#include "core/altium/readers/AltiumPcbLibReader.h"
+#include "core/altium/readers/AltiumSchLibReader.h"
 #include "core/network/INetworkClient.h"
 #include "services/ConfigService.h"
 #include "services/export/ExportRunPlan.h"
@@ -2229,6 +2231,65 @@ private slots:
     }
 
     /**
+     * @brief 以真实缓存验证 Altium 能力声明、已有库预检、追加和更新拒绝。
+     */
+    void altiumAppendFromOfflineCache() {
+        QTemporaryDir temp(canonicalTempTemplate());  ///< 隔离输出及配置目录。
+        QVERIFY(temp.isValid());
+        const auto targets = CliMachine::capabilities("test").value("targets").toArray();  ///< 机器可读能力。
+        QJsonArray modes;  ///< Altium 允许的写入模式。
+        for (const auto& target : targets) {  // 按目标标识匹配。
+            if (target.toObject().value("id").toString() == "altium")
+                modes = target.toObject().value("write_modes").toArray();
+        }
+        QCOMPARE(modes, QJsonArray({"overwrite", "append"}));
+        const QString output = temp.filePath("out");  ///< 两轮导出共享路径。
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();  ///< 隔离用户配置。
+        env.insert("XDG_CONFIG_HOME", temp.filePath("config"));
+        env.insert("XDG_DATA_HOME", temp.filePath("data"));
+        const QStringList ids = {"C2040", "C2994781"};  ///< 首次创建和追加使用的真实器件。
+        for (const QString& id : ids) {  // 使用各自原始缓存文件。
+            const QString dir = temp.filePath("cache/" + id);  ///< 元器件缓存目录。
+            QVERIFY(QDir().mkpath(dir));
+            const QString base = "easyeda/" + id.toLower();  ///< 样本前缀。
+            QVERIFY(QFile::copy(Test::TestPaths::fixturePath(base + "_api.json"), dir + "/cad_data.json"));
+            QVERIFY(QFile::copy(Test::TestPaths::fixturePath(base + "_cache.json"), dir + "/component.json"));
+            QStringList args = {"convert",
+                                "component",
+                                "-c",
+                                id,
+                                "-o",
+                                output,
+                                "--target-format",
+                                "altium",
+                                "--offline",
+                                "--json",
+                                "--cache-dir",
+                                temp.filePath("cache")};  ///< 实际命令行。
+            QProcess process;  ///< 离线 CLI 子进程。
+            process.setProcessEnvironment(env);
+            const auto run = [&](const QStringList& flags, int expected) {  // 检查附加选项和预期退出码。
+                process.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE), args + flags);
+                QVERIFY(process.waitForFinished(20000));
+                QCOMPARE(process.exitStatus(), QProcess::NormalExit);
+                QCOMPARE(process.exitCode(), expected);
+            };
+            if (id == ids.last()) {
+                run({"--update-mode"}, 2);
+                args << "--no-overwrite";
+                run({"--dry-run"}, 0);
+            }
+            run({}, 0);
+            AltiumSchLibReader sch;  ///< 回读符号库。
+            AltiumPcbLibReader pcb;  ///< 回读封装库。
+            QVERIFY(sch.open(output + "/EasyKiConverter.SchLib"));
+            QVERIFY(pcb.open(output + "/EasyKiConverter.PcbLib"));
+            QCOMPARE(sch.components().size(), ids.indexOf(id) + 1);
+            QCOMPARE(pcb.components().size(), ids.indexOf(id) + 1);
+        }
+    }
+
+    /**
      * @brief 验证成功导出仍保留器件级和阶段级的非致命诊断。
      */
     void successfulExportReportsItemAndStageDiagnostics() {
@@ -2329,7 +2390,7 @@ private slots:
         QTemporaryDir temp(canonicalTempTemplate());  ///< 隔离报告和输出路径。
         QVERIFY(temp.isValid());
         const QString reportPath = temp.path() + QStringLiteral("/report.json");  ///< 导出结果报告路径。
-        const QString output = temp.path() + QStringLiteral("/existing.SchLib");  ///< 先前成功的库文件。
+        const QString output = temp.path() + QStringLiteral("/existing.lbr");  ///< 先前成功的库文件。
         QFile library(output);  ///< 用于验证只读计划不会修改产物。
         QVERIFY(library.open(QIODevice::WriteOnly));
         QCOMPARE(library.write("existing"), 8);
@@ -2337,7 +2398,7 @@ private slots:
         QJsonObject report{
             {QStringLiteral("schema_version"), 1},
             {QStringLiteral("status"), QStringLiteral("partial_failure")},
-            {QStringLiteral("target"), QStringLiteral("altium")},
+            {QStringLiteral("target"), QStringLiteral("eagle")},
             {QStringLiteral("write_mode"), QStringLiteral("overwrite")},
             {QStringLiteral("output_dir"), temp.path()},
             {QStringLiteral("components"),

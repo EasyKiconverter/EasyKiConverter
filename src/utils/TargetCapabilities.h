@@ -34,7 +34,13 @@ inline QList<TargetCapability> targetCapabilities() {
     const QStringList kicad = {
         QStringLiteral("overwrite"), QStringLiteral("append"), QStringLiteral("update")};  ///< KiCad 写入模式。
     return {{QStringLiteral("kicad"), TargetEdaFormat::KiCad, true, true, false, standalone, kicad},
-            {QStringLiteral("altium"), TargetEdaFormat::Altium, true, true, true, embedded, overwrite},
+            {QStringLiteral("altium"),
+             TargetEdaFormat::Altium,
+             true,
+             true,
+             true,
+             embedded,
+             {QStringLiteral("overwrite"), QStringLiteral("append")}},
             {QStringLiteral("xpedition"), TargetEdaFormat::Xpedition, false, true, false, standalone, overwrite},
             {QStringLiteral("allegro"), TargetEdaFormat::Allegro, false, true, true, embedded, overwrite},
             {QStringLiteral("pads"), TargetEdaFormat::Pads, false, true, false, standalone, overwrite},
@@ -60,6 +66,19 @@ inline bool findTargetCapability(const QString& id, TargetCapability* result = n
                 *result = target;
             return true;
         }
+    }
+    return false;
+}
+
+/**
+ * @brief 判断导出目标是否支持指定的写入模式。
+ * @param format 导出目标枚举。
+ * @param mode 共享能力表中的写入模式名称。
+ */
+inline bool supportsWriteMode(TargetEdaFormat format, const QString& mode) {
+    for (const auto& target : targetCapabilities()) {  // 当前目标的写入能力。
+        if (target.format == format)
+            return target.writeModes.contains(mode);
     }
     return false;
 }

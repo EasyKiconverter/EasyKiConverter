@@ -8,7 +8,27 @@
 namespace EasyKiConverter {
 
 /**
- * @brief 压缩图片并组装 Altium Storage 流中的条目和头部。
+ * @brief 收集组件中有效嵌入图片的 Storage 条目。
+ * @param components 待扫描嵌入图片的组件列表。
+ * @param imageNames 图片对象到 Storage 文件名的映射。
+ * @return 待编码的 Storage 条目列表。
+ */
+QList<AltiumSchImageStorageEncoder::StorageImageEntry> AltiumSchImageStorageEncoder::collectEntries(
+    const QList<AltiumSchComponent>& components,
+    const QHash<const AltiumSchImage*, QString>& imageNames) {
+    QList<StorageImageEntry> entries;  // 待编码的 Storage 条目列表。
+    for (const AltiumSchComponent& component : components) {
+        for (const AltiumSchImage& image : component.images) {
+            if (!image.embedImage || image.data.isEmpty() || !imageNames.contains(&image))
+                continue;
+            entries.append({imageNames.value(&image), qCompress(image.data, 9).mid(4)});
+        }
+    }
+    return entries;
+}
+
+/**
+ * @brief 将组件中的有效嵌入图片压缩并委托给条目编码器。
  * @param components 待扫描嵌入图片的组件列表。
  * @param imageNames 图片对象到 Storage 文件名的映射。
  * @param diagnostics 用于追加无效图片诊断的列表。
@@ -17,21 +37,23 @@ namespace EasyKiConverter {
 QByteArray AltiumSchImageStorageEncoder::encode(const QList<AltiumSchComponent>& components,
                                                 const QHash<const AltiumSchImage*, QString>& imageNames,
                                                 QStringList& diagnostics) {
-    QList<const AltiumSchImage*> embeddedImages;  // 已确认需要嵌入 Storage 的图片对象。
-    for (const AltiumSchComponent& component : components) {
-        for (const AltiumSchImage& image : component.images) {
-            if (image.embedImage && !image.data.isEmpty() && imageNames.contains(&image))
-                embeddedImages.append(&image);
-        }
-    }
+    return encodeEntries(collectEntries(components, imageNames), diagnostics);
+}
 
+/**
+ * @brief 压缩图片并组装 Altium Storage 流中的条目和头部。
+ * @param entries Storage 条目列表（名称与已压缩数据）。
+ * @param diagnostics 用于追加无效条目诊断的列表。
+ * @return 序列化后的 Storage 流数据。
+ */
+QByteArray AltiumSchImageStorageEncoder::encodeEntries(const QList<StorageImageEntry>& entries,
+                                                       QStringList& diagnostics) {
     constexpr qsizetype kMaxStorageEntrySize = 0x00FFFFFF;  // Altium Storage 单条记录的最大字节数。
     QList<QByteArray> encodedEntries;  // 已压缩并通过大小检查的 Storage 条目。
-    encodedEntries.reserve(embeddedImages.size());
-    for (const AltiumSchImage* image : embeddedImages) {
-        const QByteArray compressed = qCompress(image->data, 9).mid(4);  // 去除 Qt 压缩头后的图片数据。
-        const QByteArray name = imageNames.value(image).toLocal8Bit();  // Storage 条目文件名。
-        if (compressed.isEmpty() || name.isEmpty() || name.size() > 255) {
+    encodedEntries.reserve(entries.size());
+    for (const StorageImageEntry& entrySource : entries) {
+        const QByteArray name = entrySource.name.toLocal8Bit();  // Storage 条目文件名。
+        if (entrySource.compressedData.isEmpty() || name.isEmpty() || name.size() > 255) {
             diagnostics.append(
                 QStringLiteral("Altium SchLib 图片 Storage 条目无效，已跳过: %1").arg(QString::fromLocal8Bit(name)));
             continue;
@@ -43,8 +65,8 @@ QByteArray AltiumSchImageStorageEncoder::encode(const QList<AltiumSchComponent>&
         entryStream << static_cast<quint8>(0xD0) << static_cast<quint8>(name.size());
         entry.append(name);
         entryStream.device()->seek(entry.size());
-        entryStream << static_cast<quint32>(compressed.size());
-        entry.append(compressed);
+        entryStream << static_cast<quint32>(entrySource.compressedData.size());
+        entry.append(entrySource.compressedData);
         if (entry.size() > kMaxStorageEntrySize) {
             diagnostics.append(
                 QStringLiteral("Altium SchLib 图片 Storage 条目过大，已跳过: %1").arg(QString::fromLocal8Bit(name)));

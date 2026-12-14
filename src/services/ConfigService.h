@@ -106,6 +106,20 @@ public:
     void setExportSymbol(bool enabled);
 
     /**
+     * @brief 是否保留 Altium 引脚源电气类型
+     *
+     * @return bool 默认false：引脚一律Passive
+     */
+    bool getPreserveAltiumPinTypes() const;
+
+    /**
+     * @brief 设置是否保留 Altium 引脚源电气类型
+     *
+     * @param enabled 是否启用
+     */
+    void setPreserveAltiumPinTypes(bool enabled);
+
+    /**
      * @brief 是否导出封装
      *
      * @return bool 是否导出封装

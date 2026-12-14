@@ -1,6 +1,7 @@
 #include "core/ExporterFactory.h"
 #include "core/altium/readers/AltiumPcbLibReader.h"
 #include "core/altium/readers/AltiumSchLibReader.h"
+#include "core/easyeda/EasyedaImporter.h"
 #include "models/ComponentData.h"
 #include "services/ComponentCacheService.h"
 #include "services/export/ExportTypeStage.h"
@@ -17,6 +18,7 @@
 #include <QImage>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSemaphore>
 #include <QSet>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -178,6 +180,31 @@ private:
 
 }  // namespace
 
+/**
+ * @brief 在测试线程转发阶段完成信号，使信号记录与断言始终在同一线程执行。
+ */
+class StageCompletionRelay final : public QObject {
+    Q_OBJECT
+
+public:
+    /**
+     * @brief 在启动阶段之前注册队列连接。
+     * @param stage 可能在工作线程结束的导出阶段。
+     */
+    explicit StageCompletionRelay(ExportTypeStage* stage) {
+        connect(stage, &ExportTypeStage::completed, this, &StageCompletionRelay::completed, Qt::QueuedConnection);
+    }
+
+signals:
+    /**
+     * @brief 原样转发阶段结束计数。
+     * @param successCount 成功数量。
+     * @param failedCount 失败数量。
+     * @param skippedCount 跳过数量。
+     */
+    void completed(int successCount, int failedCount, int skippedCount);
+};
+
 class TestExportTypeStage : public QObject {
     Q_OBJECT
 
@@ -321,7 +348,8 @@ private slots:
     void cancelledStageStaysRunningUntilActiveWorkersDrain() {
         // stage：测试用导出阶段。
         DeferredStage stage;
-        QSignalSpy completedSpy(&stage, &ExportTypeStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
 
         // ids：测试使用的元器件标识或名称。
         QStringList ids = {"C1001", "C1002", "C1003"};
@@ -335,7 +363,7 @@ private slots:
         stage.cancel();
 
         QVERIFY(stage.isRunning());
-        QVERIFY2(completedSpy.wait(1000), "Cancelled stage should finish when active workers drain");
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 1000);
         QVERIFY(!stage.isRunning());
         QCOMPARE(completedSpy.count(), 1);
     }
@@ -377,11 +405,11 @@ private slots:
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData[componentId] = makeFootprintComponent(componentId, QStringLiteral("NewPackage"));
 
-        QSignalSpy completedSpy(&stage, &FootprintExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({componentId}, cachedData);
 
-        QVERIFY2(completedSpy.wait(3000), "Footprint export should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 1);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
 
@@ -428,11 +456,11 @@ private slots:
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData[componentId] = makeFootprintComponent(componentId, QStringLiteral("C2040_Package"));
 
-        QSignalSpy completedSpy(&stage, &FootprintExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({componentId}, cachedData);
 
-        QVERIFY2(completedSpy.wait(3000), "LibrePCB project export should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 1);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
 
@@ -478,11 +506,11 @@ private slots:
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData[componentId] = makeFootprintComponent(componentId, footprintName, modelName);
 
-        QSignalSpy completedSpy(&stage, &FootprintExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({componentId}, cachedData);
 
-        QVERIFY2(completedSpy.wait(3000), "Footprint export should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
 
         // footprintPath：测试使用的文件系统路径。
         const QString footprintPath = tempDir.path() + QDir::separator() + libName + QStringLiteral(".pretty") +
@@ -534,10 +562,11 @@ private slots:
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData[componentId] = makeFootprintComponent(componentId, footprintName, modelName);
 
-        QSignalSpy completedSpy(&stage, &FootprintExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({componentId}, cachedData);
 
-        QVERIFY2(completedSpy.wait(3000), "Footprint export should complete");
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
 
         // footprintPath：测试使用的文件系统路径。
         const QString footprintPath = tempDir.path() + QDir::separator() + libName + QStringLiteral(".pretty") +
@@ -590,10 +619,10 @@ private slots:
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData[QStringLiteral("C9100")] = makeFootprintComponent(QStringLiteral("C9100"), QStringLiteral("PKG"));
 
-        QSignalSpy completedSpy(&stage, &FootprintExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C9100")}, cachedData);
-        QVERIFY2(completedSpy.wait(3000), "Altium footprint export should reject existing library merge");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 0);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 1);
 
@@ -630,12 +659,12 @@ private slots:
         invalidInfo.name.clear();
         cachedData[QStringLiteral("C9102")]->footprintData()->setInfo(invalidInfo);
 
-        QSignalSpy completedSpy(&stage, &FootprintExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         QSignalSpy itemSpy(&stage, &FootprintExportStage::itemStatusChanged);
         stage.start({QStringLiteral("C9101"), QStringLiteral("C9102")}, cachedData);
 
-        QVERIFY2(completedSpy.wait(3000), "Altium footprint export should complete with failure");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 0);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 2);
 
@@ -714,12 +743,12 @@ private slots:
         // cachedData：测试使用的文本或数据内容。
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData.insert(componentId, component);
-        QSignalSpy completedSpy(&stage, &FootprintExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         QSignalSpy modelSpy(&stage, &FootprintExportStage::embeddedModel3DStatusChanged);
         stage.start({componentId}, cachedData);
 
-        QVERIFY2(completedSpy.wait(3000), "Altium cached STEP export should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 1);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
         QCOMPARE(modelSpy.count(), 1);
@@ -787,10 +816,11 @@ private slots:
         // cachedData：测试使用的文本或数据内容。
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData.insert(componentId, component);
-        QSignalSpy completedSpy(&stage, &FootprintExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({componentId}, cachedData);
 
-        QVERIFY2(completedSpy.wait(3000), "Altium preloaded STEP export should complete");
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 1);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
         QCOMPARE(cache->loadModel3D(modelUuid, QStringLiteral("step")), stepData);
@@ -1037,14 +1067,12 @@ private slots:
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData.insert(componentId, QSharedPointer<ComponentData>::create());
 
-        QSignalSpy completedSpy(&stage, &FootprintExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         QSignalSpy modelSpy(&stage, &FootprintExportStage::embeddedModel3DStatusChanged);
         stage.start({componentId}, cachedData);
 
-        if (completedSpy.count() == 0) {
-            QVERIFY2(completedSpy.wait(3000), "Altium missing footprint export should complete");
-        }
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 0);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 1);
         QCOMPARE(modelSpy.count(), 1);
@@ -1113,11 +1141,11 @@ private slots:
         options.overwriteExistingFiles = true;
         stage.setOptions(options);
 
-        QSignalSpy completedSpy(&stage, &FootprintExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C_DUP1"), QStringLiteral("C_DUP2"), QStringLiteral("C_DUP3")}, cachedData);
 
-        QVERIFY2(completedSpy.wait(3000), "Altium duplicate merge export should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 3);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
 
@@ -1196,10 +1224,11 @@ private slots:
         options.overwriteExistingFiles = true;
         stage.setOptions(options);
 
-        QSignalSpy completedSpy(&stage, &FootprintExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start(componentIds, cachedData);
 
-        QVERIFY2(completedSpy.wait(3000), "Altium duplicate rename export should complete");
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 3);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
 
@@ -1286,11 +1315,12 @@ private slots:
         options.overwriteExistingFiles = true;
         stage.setOptions(options);
 
-        QSignalSpy completedSpy(&stage, &FootprintExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start(
             {QStringLiteral("C_FP1"), QStringLiteral("C_SYM1"), QStringLiteral("C_FP2"), QStringLiteral("C_FP3")},
             cachedData);
-        QVERIFY2(completedSpy.wait(3000), "fold/dedup export should complete");
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         // C_SYM1（无封装）按守卫计入 failed——正因如此它不进 collectedIds，
         // Altium 配置（needsFootprint=true）下两表天然对齐；本测试钉住的是
         // 折算键合并与改名 id 的正确性。
@@ -1311,6 +1341,64 @@ private slots:
         // 旧缺陷的特征输出（错位 id / 撞键未合并）。
         QVERIFY2(!names.contains(QStringLiteral("R-1_C_FP2")), names.join(',').toUtf8().constData());
         QVERIFY2(!names.contains(QStringLiteral("R-1_C_SYM1")), names.join(',').toUtf8().constData());
+    }
+
+    /**
+     * @brief 覆盖导出缺少第二个器件时，重试只补齐缺项，回读两个库确认首项仍在。
+     */
+    void altiumPartialRetryPreservesBothLibraries() {
+        QTemporaryDir output;  ///< 隔离库目录。
+        QVERIFY(output.isValid());
+        ExportOptions options;  ///< 首次请求为覆盖，重试沿用该选项。
+        options.targetFormat = TargetEdaFormat::Altium;
+        options.outputPath = output.path();
+        options.libName = "Retry";
+        options.overwriteExistingFiles = true;
+        options.exportSymbol = options.exportFootprint = true;
+        options.exportModel3D = false;
+        const QStringList ids = {"C2040", "C2994781"};  ///< 两个真实器件。
+        QString firstSymbol, firstFootprint;  ///< 首次写入的库项名称。
+        for (int pass = 0; pass < 2; ++pass) {  // 首轮缺少第二项，第二轮只重试该项。
+            options.retryMode = pass == 1;
+            const QString id = ids.at(pass);  ///< 本轮可用的源数据。
+            QString error;  ///< 样本读取错误。
+            const auto cad = QJsonDocument::fromJson(
+                                 Test::TestPaths::readBytes(
+                                     Test::TestPaths::fixturePath("easyeda/" + id.toLower() + "_api.json"), &error))
+                                 .object();  ///< 真实 CAD 数据。
+            QVERIFY2(!cad.isEmpty(), qPrintable(error));
+            EasyedaImporter importer;  ///< 导入原始符号和封装。
+            auto component = QSharedPointer<ComponentData>::create();  ///< 本轮可用器件。
+            component->setLcscId(id);
+            component->setSymbolData(importer.importSymbolData(cad));
+            component->setFootprintData(importer.importFootprintData(cad));
+            QVERIFY(component->symbolData() && component->footprintData());
+            SymbolExportStage symbols;  ///< 符号导出阶段。
+            FootprintExportStage footprints;  ///< 封装导出阶段。
+            symbols.setOptions(options);
+            footprints.setOptions(options);
+            for (ExportTypeStage* stage : QList<ExportTypeStage*>{&symbols, &footprints}) {  // 按真实阶段运行。
+                StageCompletionRelay doneRelay(stage);  ///< 在测试线程接收完成信号。
+                QSignalSpy done(&doneRelay, &StageCompletionRelay::completed);  ///< 本轮完成计数。
+                stage->start(ids.mid(pass), {{id, component}});
+                QTRY_COMPARE_WITH_TIMEOUT(done.count(), 1, 10000);
+                QCOMPARE(done.first().at(0).toInt(), 1);
+                QCOMPARE(done.first().at(1).toInt(), 1 - pass);
+            }
+            AltiumSchLibReader sch;  ///< 符号回读。
+            AltiumPcbLibReader pcb;  ///< 封装回读。
+            QVERIFY(sch.open(output.filePath("Retry.SchLib")));
+            QVERIFY(pcb.open(output.filePath("Retry.PcbLib")));
+            QCOMPARE(sch.components().size(), pass + 1);
+            QCOMPARE(pcb.components().size(), pass + 1);
+            if (pass == 0) {
+                firstSymbol = sch.components().first().name;
+                firstFootprint = pcb.components().first().name;
+            } else {
+                QCOMPARE(sch.components().first().name, firstSymbol);
+                QCOMPARE(pcb.components().first().name, firstFootprint);
+            }
+        }
     }
 
     /**
@@ -1348,16 +1436,18 @@ private slots:
         options.overwriteExistingFiles = true;
         FootprintExportStage footprints;  ///< 生成 PcbLib 的导出阶段。
         footprints.setOptions(options);
-        QSignalSpy pcbComplete(&footprints, &FootprintExportStage::completed);  ///< 封装阶段结果。
+        StageCompletionRelay pcbCompleteRelay(&footprints);  ///< 在测试线程接收完成信号。
+        QSignalSpy pcbComplete(&pcbCompleteRelay, &StageCompletionRelay::completed);  ///< 封装阶段结果。
         footprints.start(ids, data);
-        QVERIFY(pcbComplete.wait(3000));
+        QTRY_COMPARE_WITH_TIMEOUT(pcbComplete.count(), 1, 3000);
         QCOMPARE(pcbComplete.first().at(0).toInt(), 2);
 
         SymbolExportStage symbols;  ///< 生成 SchLib 的导出阶段。
         symbols.setOptions(options);
-        QSignalSpy schComplete(&symbols, &SymbolExportStage::completed);  ///< 符号阶段结果。
+        StageCompletionRelay schCompleteRelay(&symbols);  ///< 在测试线程接收完成信号。
+        QSignalSpy schComplete(&schCompleteRelay, &StageCompletionRelay::completed);  ///< 符号阶段结果。
         symbols.start(ids, data);
-        QVERIFY(schComplete.wait(3000));
+        QTRY_COMPARE_WITH_TIMEOUT(schComplete.count(), 1, 3000);
         QCOMPARE(schComplete.first().at(0).toInt(), 2);
 
         AltiumPcbLibReader pcb;  ///< 用于确认封装变体和焊盘数的读取器。
@@ -1411,11 +1501,11 @@ private slots:
         cachedData[QStringLiteral("C5001")] = makeSymbolComponent(QStringLiteral("C5001"), QStringLiteral("SYM_A"));
         cachedData[QStringLiteral("C5002")] = makeSymbolComponent(QStringLiteral("C5002"), QStringLiteral("SYM_B"));
 
-        QSignalSpy completedSpy(&stage, &SymbolExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C5001"), QStringLiteral("C5002")}, cachedData);
 
-        QVERIFY2(completedSpy.wait(3000), "Symbol export should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 2);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
 
@@ -1454,10 +1544,10 @@ private slots:
         cachedData[QStringLiteral("C_PADS_SYMBOL")] =
             makeSymbolComponent(QStringLiteral("C_PADS_SYMBOL"), QStringLiteral("PADS_SYMBOL"));
 
-        QSignalSpy completedSpy(&stage, &SymbolExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C_PADS_SYMBOL")}, cachedData);
-        QVERIFY2(completedSpy.wait(3000), "PADS symbol export should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 1);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
 
@@ -1495,10 +1585,10 @@ private slots:
         cachedData[QStringLiteral("C_PADS_FIRST")] =
             makeSymbolComponent(QStringLiteral("C_PADS_FIRST"), QStringLiteral("PADS_FIRST_SYMBOL"));
 
-        QSignalSpy completedSpy(&stage, &SymbolExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C_PADS_FIRST")}, cachedData);
-        QVERIFY2(completedSpy.wait(3000), "PADS first symbol export should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 1);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
         QVERIFY(QFileInfo::exists(tempDir.filePath(QStringLiteral("PadsFirstExport_PADS.c"))));
@@ -1536,10 +1626,10 @@ private slots:
         cachedData[QStringLiteral("C_PADS_ORPHAN")] =
             makeSymbolComponent(QStringLiteral("C_PADS_ORPHAN"), QStringLiteral("PADS_ORPHAN_SYMBOL"));
 
-        QSignalSpy completedSpy(&stage, &SymbolExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C_PADS_ORPHAN")}, cachedData);
-        QVERIFY2(completedSpy.wait(3000), "PADS orphan companion policy should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 0);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 1);
 
@@ -1573,10 +1663,10 @@ private slots:
         cachedData[QStringLiteral("C_EAGLE_COMBINED")] =
             makeCombinedLibraryComponent(QStringLiteral("C_EAGLE_COMBINED"), QStringLiteral("EAGLE_PACKAGE"));
 
-        QSignalSpy completedSpy(&stage, &FootprintExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C_EAGLE_COMBINED")}, cachedData);
-        QVERIFY2(completedSpy.wait(3000), "Eagle combined library export should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 1);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
 
@@ -1617,9 +1707,10 @@ private slots:
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData[QStringLiteral("C_EAGLE_SYMBOL")] =
             makeSymbolComponent(QStringLiteral("C_EAGLE_SYMBOL"), QStringLiteral("EAGLE_SYMBOL"));
-        QSignalSpy completedSpy(&stage, &FootprintExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C_EAGLE_SYMBOL")}, cachedData);
-        QVERIFY2(completedSpy.wait(3000), "Eagle symbol-only export should complete");
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 1);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
 
@@ -1659,10 +1750,10 @@ private slots:
         cachedData[QStringLiteral("C_CADSTAR_COMBINED")] =
             makeCombinedLibraryComponent(QStringLiteral("C_CADSTAR_COMBINED"), QStringLiteral("CADSTAR_PACKAGE"));
 
-        QSignalSpy completedSpy(&stage, &FootprintExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C_CADSTAR_COMBINED")}, cachedData);
-        QVERIFY2(completedSpy.wait(3000), "CADSTAR combined library export should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 1);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
 
@@ -1701,9 +1792,10 @@ private slots:
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData[QStringLiteral("C_CADSTAR_SYMBOL")] =
             makeSymbolComponent(QStringLiteral("C_CADSTAR_SYMBOL"), QStringLiteral("CADSTAR_SYMBOL_ONLY"));
-        QSignalSpy completedSpy(&stage, &FootprintExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C_CADSTAR_SYMBOL")}, cachedData);
-        QVERIFY2(completedSpy.wait(3000), "CADSTAR symbol-only export should complete");
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 1);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
 
@@ -1716,11 +1808,20 @@ private slots:
         QVERIFY(!content.contains("PART "));
     }
 
-    // 验证 Xpedition 符号库不会在禁止覆盖时改写已有 ZIP。
+    /**
+     * @brief 在各平台分别验证立即等待和完成信号先到达两种时序。
+     */
+    void xpeditionSymbolRejectsNoOverwriteAndUpdateModes_data() {
+        QTest::addColumn<bool>("finishFirst");
+        QTest::newRow("normal") << false;
+        QTest::newRow("completed-before-wait") << true;
+    }
+
     /**
      * @brief 验证 xpeditionSymbolRejectsNoOverwriteAndUpdateModes 测试场景。
      */
     void xpeditionSymbolRejectsNoOverwriteAndUpdateModes() {
+        QFETCH(bool, finishFirst);  ///< 是否先让工作线程发出完成信号。
         // tempDir：测试使用的文件系统路径。
         QTemporaryDir tempDir;
         QVERIFY(tempDir.isValid());
@@ -1732,8 +1833,8 @@ private slots:
         existing.close();
 
         for (const auto mode : {0, 1, 2}) {
-            // stage：测试用导出阶段。
-            SymbolExportStage stage;
+            QSemaphore emitted;  ///< 生命周期覆盖工作线程的完成通知。
+            SymbolExportStage stage;  ///< 被测符号导出阶段。
             // options：当前测试使用的导出选项。
             ExportOptions options;
             options.outputPath = tempDir.path();
@@ -1748,9 +1849,27 @@ private slots:
             QMap<QString, QSharedPointer<ComponentData>> cachedData;
             cachedData[QStringLiteral("C_XPEDITION")] =
                 makeSymbolComponent(QStringLiteral("C_XPEDITION"), QStringLiteral("XPEDITION_SYMBOL"));
-            QSignalSpy completedSpy(&stage, &SymbolExportStage::completed);
+            StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+            QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
+            // 队列连接先注册，信号量只同步工作线程，不跨线程读取信号记录。
+            if (finishFirst) {
+                connect(
+                    &stage,
+                    &ExportTypeStage::completed,
+                    &relay,
+                    [&emitted]() { emitted.release(); },
+                    Qt::DirectConnection);
+            }
             stage.start({QStringLiteral("C_XPEDITION")}, cachedData);
-            QVERIFY2(completedSpy.wait(3000), "Xpedition symbol policy should complete");
+            if (finishFirst) {
+                QVERIFY(emitted.tryAcquire(1, 3000));
+                QCoreApplication::sendPostedEvents(&relay, QEvent::MetaCall);
+                QCOMPARE(completedSpy.count(), 1);
+            }
+            QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
+            QVERIFY(stage.waitForFinished(3000));
+            QCoreApplication::sendPostedEvents(&relay, QEvent::MetaCall);
+            QCOMPARE(completedSpy.count(), 1);
             QCOMPARE(completedSpy.at(0).at(0).toInt(), 0);
             QCOMPARE(completedSpy.at(0).at(1).toInt(), 1);
             QVERIFY(stage.getProgress().diagnostics.join(QStringLiteral("\n")).contains(QStringLiteral("Xpedition")));
@@ -1793,9 +1912,13 @@ private slots:
             QMap<QString, QSharedPointer<ComponentData>> cachedData;
             cachedData[QStringLiteral("C_XPEDITION")] =
                 makeFootprintComponent(QStringLiteral("C_XPEDITION"), QStringLiteral("XPEDITION_FOOTPRINT"));
-            QSignalSpy completedSpy(&stage, &FootprintExportStage::completed);
+            StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+            QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
             stage.start({QStringLiteral("C_XPEDITION")}, cachedData);
-            QVERIFY2(completedSpy.wait(3000), "Xpedition footprint policy should complete");
+            QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
+            QVERIFY(stage.waitForFinished(3000));
+            QCoreApplication::sendPostedEvents(&relay, QEvent::MetaCall);
+            QCOMPARE(completedSpy.count(), 1);
             QCOMPARE(completedSpy.at(0).at(0).toInt(), 0);
             QCOMPARE(completedSpy.at(0).at(1).toInt(), 1);
             QVERIFY(stage.getProgress()
@@ -1838,9 +1961,10 @@ private slots:
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData[QStringLiteral("C_PADS")] =
             makeFootprintComponent(QStringLiteral("C_PADS"), QStringLiteral("PADS_FOOTPRINT"));
-        QSignalSpy completedSpy(&stage, &FootprintExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C_PADS")}, cachedData);
-        QVERIFY2(completedSpy.wait(3000), "PADS overwrite policy should complete");
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 0);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 1);
         QVERIFY(stage.getProgress().diagnostics.join(QStringLiteral("\n")).contains(QStringLiteral("PADS")));
@@ -1878,9 +2002,10 @@ private slots:
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData[QStringLiteral("C_PCAD")] =
             makeFootprintComponent(QStringLiteral("C_PCAD"), QStringLiteral("PCAD_FOOTPRINT"));
-        QSignalSpy completedSpy(&stage, &FootprintExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C_PCAD")}, cachedData);
-        QVERIFY2(completedSpy.wait(3000), "P-CAD overwrite policy should complete");
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 0);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 1);
         QVERIFY(stage.getProgress().diagnostics.join(QStringLiteral("\n")).contains(QStringLiteral("P-CAD")));
@@ -1917,11 +2042,10 @@ private slots:
         symbolOptions.overwriteExistingFiles = true;
         symbolStage.setOptions(symbolOptions);
 
-        QSignalSpy symbolCompleted(&symbolStage, &SymbolExportStage::completed);
+        StageCompletionRelay symbolCompletedRelay(&symbolStage);  ///< 在测试线程接收完成信号。
+        QSignalSpy symbolCompleted(&symbolCompletedRelay, &StageCompletionRelay::completed);
         symbolStage.start({componentId}, cachedData);
-        if (symbolCompleted.count() == 0)
-            QVERIFY2(symbolCompleted.wait(3000), "P-CAD symbol export should complete");
-        QCOMPARE(symbolCompleted.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(symbolCompleted.count(), 1, 3000);
         QCOMPARE(symbolCompleted.at(0).at(0).toInt(), 1);
         QCOMPARE(symbolCompleted.at(0).at(1).toInt(), 0);
 
@@ -1944,11 +2068,10 @@ private slots:
         footprintOptions.overwriteExistingFiles = true;
         footprintStage.setOptions(footprintOptions);
 
-        QSignalSpy footprintCompleted(&footprintStage, &FootprintExportStage::completed);
+        StageCompletionRelay footprintCompletedRelay(&footprintStage);  ///< 在测试线程接收完成信号。
+        QSignalSpy footprintCompleted(&footprintCompletedRelay, &StageCompletionRelay::completed);
         footprintStage.start({componentId}, cachedData);
-        if (footprintCompleted.count() == 0)
-            QVERIFY2(footprintCompleted.wait(3000), "P-CAD footprint export should complete");
-        QCOMPARE(footprintCompleted.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(footprintCompleted.count(), 1, 3000);
         QCOMPARE(footprintCompleted.at(0).at(0).toInt(), 1);
         QCOMPARE(footprintCompleted.at(0).at(1).toInt(), 0);
 
@@ -1984,10 +2107,11 @@ private slots:
         cachedData[QStringLiteral("C5101")] = makeSymbolComponent(QStringLiteral("C5101"), QStringLiteral("SYM_DIAG"));
 
         QSignalSpy itemSpy(&stage, &SymbolExportStage::itemStatusChanged);
-        QSignalSpy completedSpy(&stage, &SymbolExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C5101")}, cachedData);
 
-        QVERIFY2(completedSpy.wait(3000), "Diagnostic symbol export should complete");
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         // foundDiagnostics：测试期间收集的错误或诊断信息。
         bool foundDiagnostics = false;
         for (const QList<QVariant>& arguments : itemSpy) {
@@ -2022,12 +2146,12 @@ private slots:
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData[QStringLiteral("C6001")] = QSharedPointer<ComponentData>::create();
 
-        QSignalSpy completedSpy(&stage, &SymbolExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         QSignalSpy itemSpy(&stage, &SymbolExportStage::itemStatusChanged);
         stage.start({QStringLiteral("C6001")}, cachedData);
 
-        QVERIFY2(completedSpy.wait(3000), "Symbol export should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 0);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 1);
         QVERIFY(!QFile::exists(tempDir.path() + QDir::separator() + QStringLiteral("MissingSymbol.kicad_sym")));
@@ -2071,11 +2195,11 @@ private slots:
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData[QStringLiteral("C7001")] = makeSymbolComponent(QStringLiteral("C7001"), QStringLiteral("SYM_FAIL"));
 
-        QSignalSpy completedSpy(&stage, &SymbolExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C7001")}, cachedData);
 
-        QVERIFY2(completedSpy.wait(3000), "Symbol export should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 0);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 1);
         QVERIFY(!QFile::exists(blockerPath + QDir::separator() + QStringLiteral("RollbackSymbols.kicad_sym")));
@@ -2127,12 +2251,11 @@ private slots:
         cachedData[QStringLiteral("C_NO_MODEL")] = QSharedPointer<ComponentData>::create();
 
         QSignalSpy itemSpy(&stage, &ExportTypeStage::itemStatusChanged);
-        QSignalSpy completedSpy(&stage, &ExportTypeStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C_NO_MODEL")}, cachedData);
 
-        if (completedSpy.count() == 0)
-            QVERIFY2(completedSpy.wait(3000), "Model3D skip should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 0);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
         QCOMPARE(completedSpy.at(0).at(2).toInt(), 1);
@@ -2161,10 +2284,10 @@ private slots:
         options.libName = QStringLiteral("MissingComponent");
         options.exportModel3DFormat = ExportOptions::MODEL_3D_FORMAT_WRL;
         stage.setOptions(options);
-        QSignalSpy completed(&stage, &ExportTypeStage::completed);  ///< 阶段结束信号。
+        StageCompletionRelay completedRelay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completed(&completedRelay, &StageCompletionRelay::completed);  ///< 阶段结束信号。
         stage.start({QStringLiteral("C_NO_COMPONENT_DATA")}, {});
-        if (completed.isEmpty())
-            QVERIFY(completed.wait(3000));
+        QTRY_COMPARE_WITH_TIMEOUT(completed.count(), 1, 3000);
         const ExportItemStatus status = stage.getProgress().itemStatus.value(QStringLiteral("C_NO_COMPONENT_DATA"));
         QCOMPARE(status.status, ExportItemStatus::Status::Failed);
         QVERIFY(!status.noModelAvailable);
@@ -2200,12 +2323,11 @@ private slots:
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData[componentId] = QSharedPointer<ComponentData>::create();
 
-        QSignalSpy completedSpy(&stage, &ExportTypeStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({componentId}, cachedData);
 
-        if (completedSpy.count() == 0)
-            QVERIFY2(completedSpy.wait(3000), "Model3D output failure should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 0);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 1);
         QCOMPARE(completedSpy.at(0).at(2).toInt(), 0);
@@ -2250,12 +2372,11 @@ private slots:
         cachedData[QStringLiteral("C_VALID")] = component;
 
         QSignalSpy progressSpy(&stage, &ExportTypeStage::progressChanged);
-        QSignalSpy completedSpy(&stage, &ExportTypeStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C_MISSING"), QStringLiteral("C_VALID")}, cachedData);
 
-        if (completedSpy.count() == 0)
-            QVERIFY2(completedSpy.wait(3000), "Footprint export should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 0);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 2);
         QCOMPARE(completedSpy.at(0).at(2).toInt(), 0);
@@ -2306,12 +2427,11 @@ private slots:
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData[QStringLiteral("C_FOOTPRINT_MODEL")] = component;
 
-        QSignalSpy completedSpy(&stage, &ExportTypeStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C_FOOTPRINT_MODEL")}, cachedData);
 
-        if (completedSpy.count() == 0)
-            QVERIFY2(completedSpy.wait(3000), "Footprint model export should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 1);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
         QCOMPARE(completedSpy.at(0).at(2).toInt(), 0);
@@ -2368,11 +2488,10 @@ private slots:
         // cachedData：测试使用的文本或数据内容。
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData.insert(QStringLiteral("C_BOTH_MODELS"), component);
-        QSignalSpy completedSpy(&stage, &ExportTypeStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C_BOTH_MODELS")}, cachedData);
-        if (completedSpy.count() == 0)
-            QVERIFY2(completedSpy.wait(3000), "Combined 3D model export should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 1);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
         QCOMPARE(completedSpy.at(0).at(2).toInt(), 0);
@@ -2440,10 +2559,10 @@ private slots:
             cachedData.insert(componentId, component);
         }
 
-        QSignalSpy completedSpy(&stage, &ExportTypeStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C_MODEL_A"), QStringLiteral("C_MODEL_B")}, cachedData);
-        QVERIFY2(completedSpy.wait(3000), "Duplicate model name export should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 2);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
         QVERIFY(QFile::exists(tempDir.filePath(QStringLiteral("DuplicateModels.3dmodels/Shared Model.wrl"))));
@@ -2492,11 +2611,10 @@ private slots:
         // cachedData：测试使用的文本或数据内容。
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData.insert(QStringLiteral("C_NO_OVERWRITE"), component);
-        QSignalSpy completedSpy(&stage, &ExportTypeStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C_NO_OVERWRITE")}, cachedData);
-        if (completedSpy.count() == 0)
-            QVERIFY2(completedSpy.wait(3000), "No-overwrite model export should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 0);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
         QCOMPARE(completedSpy.at(0).at(2).toInt(), 1);
@@ -2558,11 +2676,10 @@ private slots:
         // cachedData：测试使用的文本或数据内容。
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData.insert(QStringLiteral("C_MANIFEST_CONFLICT"), component);
-        QSignalSpy completedSpy(&stage, &ExportTypeStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C_MANIFEST_CONFLICT")}, cachedData);
-        if (completedSpy.count() == 0)
-            QVERIFY2(completedSpy.wait(3000), "Manifest merge should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 1);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
         QCOMPARE(completedSpy.at(0).at(2).toInt(), 0);
@@ -2647,11 +2764,10 @@ private slots:
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData.insert(QStringLiteral("C_PARTIAL"), component);
         // completedSpy：阶段完成信号监听器。
-        QSignalSpy completedSpy(&stage, &ExportTypeStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C_PARTIAL")}, cachedData);
-        if (completedSpy.count() == 0)
-            QVERIFY2(completedSpy.wait(3000), "Partial WRL/STEP append should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 1);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
         QVERIFY(QFile::exists(existingWrlPath));
@@ -2720,11 +2836,10 @@ private slots:
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData.insert(QStringLiteral("C_UPDATE"), component);
         // completedSpy：阶段完成信号监听器。
-        QSignalSpy completedSpy(&stage, &ExportTypeStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C_UPDATE")}, cachedData);
-        if (completedSpy.count() == 0)
-            QVERIFY2(completedSpy.wait(3000), "3D model update should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 1);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
 
@@ -2807,11 +2922,10 @@ private slots:
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData.insert(QStringLiteral("C_SKIP"), component);
         // completedSpy：阶段完成信号监听器。
-        QSignalSpy completedSpy(&stage, &ExportTypeStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C_SKIP")}, cachedData);
-        if (completedSpy.count() == 0)
-            QVERIFY2(completedSpy.wait(3000), "Skipped 3D model append should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 0);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
         QCOMPARE(completedSpy.at(0).at(2).toInt(), 1);
@@ -2873,11 +2987,10 @@ private slots:
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData.insert(QStringLiteral("C_INVALID_MANIFEST"), component);
         // completedSpy：阶段完成信号监听器。
-        QSignalSpy completedSpy(&stage, &ExportTypeStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C_INVALID_MANIFEST")}, cachedData);
-        if (completedSpy.count() == 0)
-            QVERIFY2(completedSpy.wait(3000), "Invalid manifest export should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 1);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
 
@@ -2894,7 +3007,8 @@ private slots:
     void duplicateStartWhileRunningIsIgnored() {
         // stage：测试用导出阶段。
         DeferredStage stage;
-        QSignalSpy completedSpy(&stage, &ExportTypeStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
 
         // cachedData：测试使用的文本或数据内容。
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
@@ -2907,8 +3021,7 @@ private slots:
         // 运行中再次 start 应被忽略
         stage.start({QStringLiteral("C8002")}, cachedData);
 
-        QVERIFY2(completedSpy.wait(3000), "First start should complete");
-        QCOMPARE(completedSpy.count(), 1);  // 只有 1 次 completed
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
 
         // progress：测试用导出进度状态。
         const ExportTypeProgress progress = stage.getProgress();
@@ -2965,7 +3078,8 @@ private slots:
      */
     void concurrencyLimitIsRespected() {
         ConcurrentStage stage(2);
-        QSignalSpy completedSpy(&stage, &ExportTypeStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
 
         // ids：测试使用的元器件标识或名称。
         QStringList ids = {"CA001", "CA002", "CA003", "CA004", "CA005"};
@@ -2977,7 +3091,7 @@ private slots:
 
         stage.start(ids, cachedData);
 
-        QVERIFY2(completedSpy.wait(5000), "All components should complete");
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 5000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 5);  // all success
 
         // 并发限制为 2，任何时候不应超过 2 个 worker 同时运行
@@ -2995,7 +3109,8 @@ private slots:
     void cancelStopsAfterActiveWorkersDrain() {
         // stage：测试用导出阶段。
         DeferredStage stage;
-        QSignalSpy completedSpy(&stage, &ExportTypeStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
 
         // ids：测试使用的元器件标识或名称。
         QStringList ids = {"CB001", "CB002", "CB003", "CB004", "CB005"};
@@ -3008,7 +3123,7 @@ private slots:
         stage.start(ids, cachedData);
         stage.cancel();
 
-        QVERIFY2(completedSpy.wait(3000), "Cancelled stage should complete");
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QVERIFY(!stage.isRunning());
 
         // cancel() 清空队列，仅活跃 worker（1个）会完成

@@ -38,24 +38,24 @@ TestCase {
         property string lastFootprintLibraryKeywords: ""
         property bool openLastExportedFolderResult: true
 
-        function startExport(componentIds, outputPath, libName, exportSymbol, exportFootprint, exportModel3D, exportModel3DFormat, exportModel3DPathMode, exportPreviewImages, exportDatasheet, overwriteExistingFiles, updateMode, debugMode, symbolLibraryDescription, footprintLibraryDescription, footprintLibraryKeywords) {
+        function startExportFromSettings(componentIds, settings) {
             startExportCallCount += 1
             lastComponentIds = componentIds
-            lastOutputPath = outputPath
-            lastLibName = libName
-            lastExportSymbol = exportSymbol
-            lastExportFootprint = exportFootprint
-            lastExportModel3D = exportModel3D
-            lastExportModel3DFormat = exportModel3DFormat
-            lastExportModel3DPathMode = exportModel3DPathMode
-            lastExportPreviewImages = exportPreviewImages
-            lastExportDatasheet = exportDatasheet
-            lastOverwriteExistingFiles = overwriteExistingFiles
-            lastUpdateMode = updateMode
-            lastDebugMode = debugMode
-            lastSymbolLibraryDescription = symbolLibraryDescription
-            lastFootprintLibraryDescription = footprintLibraryDescription
-            lastFootprintLibraryKeywords = footprintLibraryKeywords
+            lastOutputPath = settings.outputPath;
+            lastLibName = settings.libName;
+            lastExportSymbol = settings.exportSymbol;
+            lastExportFootprint = settings.exportFootprint;
+            lastExportModel3D = settings.exportModel3D;
+            lastExportModel3DFormat = settings.exportModel3DFormat;
+            lastExportModel3DPathMode = settings.exportModel3DPathMode;
+            lastExportPreviewImages = settings.exportPreviewImages;
+            lastExportDatasheet = settings.exportDatasheet;
+            lastOverwriteExistingFiles = settings.exportMode === 2;
+            lastUpdateMode = settings.exportMode === 1;
+            lastDebugMode = settings.debugMode;
+            lastSymbolLibraryDescription = settings.symbolLibraryDescription;
+            lastFootprintLibraryDescription = settings.footprintLibraryDescription;
+            lastFootprintLibraryKeywords = settings.footprintLibraryKeywords;
         }
 
         function cancelExport() {
@@ -254,7 +254,7 @@ TestCase {
         compare(progressController.lastExportModel3DPathMode, 2)
         compare(progressController.lastExportPreviewImages, true)
         compare(progressController.lastExportDatasheet, true)
-        compare(progressController.lastOverwriteExistingFiles, true)
+        compare(progressController.lastOverwriteExistingFiles, false);
         compare(progressController.lastUpdateMode, true)
         compare(progressController.lastDebugMode, true)
         compare(progressController.lastSymbolLibraryDescription, "symbol library description")

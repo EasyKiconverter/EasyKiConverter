@@ -51,6 +51,13 @@ public:
     bool addStorage(const QString& name);
 
     /**
+     * @brief 保留已创建目录的原始时间。
+     * @param path 存储路径，空串代表根目录。
+     * @param times 创建和修改时间的原始 FILETIME 数值。
+     */
+    bool setStorageTimes(const QString& path, QPair<quint64, quint64> times);
+
+    /**
      * @brief 在指定存储下写入流数据
      * @param storagePath 存储路径（空字符串表示根存储）
      * @param streamName 流名称

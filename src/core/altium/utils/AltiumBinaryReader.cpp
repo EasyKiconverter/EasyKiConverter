@@ -313,13 +313,15 @@ bool AltiumBinaryReader::parseCStringParameterData(const QByteArray& data,
             (*params)[baseKey] = QString::fromUtf8(rawValue);
         } else {
             const QString baseKey = QString::fromLatin1(key);  // ANSI 参数基础键。
-            if (rawKeys.contains(baseKey) || utf8Keys.contains(baseKey)) {
+            if (rawKeys.contains(baseKey)) {
                 if (!allowDuplicateKeys)
                     return fail(QStringLiteral("参数块包含重复键: %1").arg(baseKey));
                 continue;  // Altium 规范顺序可能重复键（如 ComponentBody 的 ARCRESOLUTION），保留首次值。
             }
             rawKeys.insert(baseKey);
-            (*params)[baseKey] = QString::fromLatin1(rawValue);
+            // 普通编码和 UTF-8 编码分别判重；UTF-8 值始终优先。
+            if (!utf8Keys.contains(baseKey))
+                (*params)[baseKey] = QString::fromLatin1(rawValue);
         }
     }
     return true;

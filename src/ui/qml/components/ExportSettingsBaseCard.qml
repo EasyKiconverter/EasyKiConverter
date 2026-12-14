@@ -374,7 +374,7 @@ Card {
             RadioButton {
                 id: appendModeRadio
                 text: baseCard.exportSettingsController && baseCard.exportSettingsController.requiresFullReplacement ? qsTranslate("MainWindow", "追加模式（不支持）") : qsTranslate("MainWindow", "追加模式")
-                enabled: !(baseCard.exportSettingsController && baseCard.exportSettingsController.requiresFullReplacement)
+                enabled: !baseCard.exportSettingsController || baseCard.exportSettingsController.supportsAppend
                 checked: baseCard.exportSettingsController ? baseCard.exportSettingsController.exportMode === 0 : true
                 onCheckedChanged: {
                     if (checked && baseCard.exportSettingsController) {
@@ -412,7 +412,7 @@ Card {
             RadioButton {
                 id: updateModeRadio
                 text: qsTranslate("MainWindow", "更新模式")
-                enabled: !(baseCard.exportSettingsController && baseCard.exportSettingsController.requiresFullReplacement)
+                enabled: !baseCard.exportSettingsController || baseCard.exportSettingsController.supportsUpdate
                 checked: baseCard.exportSettingsController ? baseCard.exportSettingsController.exportMode === 1 : false
                 onCheckedChanged: {
                     if (checked && baseCard.exportSettingsController) {

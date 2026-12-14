@@ -14,7 +14,45 @@ private slots:
     void testDiskCacheLimitClamped();
     void testExportModePersistAcrossLoad();
     void testTargetFormatIdPersistAcrossLoad();
+    void testPinTypeSignalAllowsSynchronousRead();
+    void testPinTypesLegacyConfigAndExplicitChoice();
 };
+
+/**
+ * @brief 验证配置变化同步槽可读取引脚类型选项。
+ */
+void TestConfigService::testPinTypeSignalAllowsSynchronousRead() {
+    ConfigService* config = ConfigService::instance();  // 使用配置服务单例。
+    bool observed = false;  // 同步槽读取到新值时置位。
+    const auto connection = connect(config, &ConfigService::configChanged, this, [&] {
+        observed = !config->getPreserveAltiumPinTypes();
+    });  // 仅在本测试期间监听配置变化。
+    config->setPreserveAltiumPinTypes(false);
+    QVERIFY(observed);
+    disconnect(connection);
+    config->setPreserveAltiumPinTypes(true);
+}
+
+/**
+ * @brief 验证旧配置缺少引脚类型字段时采用默认值并保留用户选择。
+ */
+void TestConfigService::testPinTypesLegacyConfigAndExplicitChoice() {
+    QTemporaryDir tempDir;  // 配置文件隔离目录。
+    QVERIFY(tempDir.isValid());
+    const QString path = QDir(tempDir.path()).filePath(QStringLiteral("config.json"));  // 旧配置路径。
+    QFile file(path);  // 不含新选项的旧版配置文件。
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QVERIFY(file.write("{}") == 2);
+    file.close();
+    ConfigService* config = ConfigService::instance();  // 被测配置服务。
+    config->resetToDefaults();
+    QVERIFY(config->loadConfig(path));
+    QVERIFY(!config->getPreserveAltiumPinTypes());
+    config->setPreserveAltiumPinTypes(true);
+    QVERIFY(config->loadConfig(path));
+    QVERIFY(config->getPreserveAltiumPinTypes());
+    config->loadConfig();
+}
 
 /**
  * @brief 验证 testCacheSettingsPersistAcrossLoad 测试场景。

@@ -325,6 +325,8 @@ bool ExporterPadsFootprint::exportFootprintLibrary(const QList<IR::FootprintComp
                                                    const QString& filePath,
                                                    bool,
                                                    bool,
+                                                   bool,
+                                                   bool,
                                                    const QString&,
                                                    const QString&,
                                                    bool,
