@@ -12,6 +12,17 @@ QtObject {
     property real normalHeight: window.height
     property bool stateTransitionInProgress: false
     property bool pendingNormalRestore: false
+    // 记录最近一次是否处于最大化/全屏；最小化时保留该标记，避免关闭时丢失状态
+    property bool expandedState: false
+
+    // 最大化与全屏在本应用中语义相同，统一视为“展开”
+    function isExpandedVisibility() {
+        if (!window) {
+            return false;
+        }
+        return window.visibility === Window.Maximized || window.visibility === Window.FullScreen;
+    }
+
     function updateNormalGeometry(x, y, width, height) {
         normalX = x;
         normalY = y;
@@ -66,7 +77,9 @@ QtObject {
             return;
         }
 
-        const isSpecialState = window.visibility === Window.Maximized || window.visibility === Window.FullScreen || window.visibility === Window.Minimized;
+        // 最小化时 visibility 已不是 Maximized/FullScreen，需用 expandedState 保留“下次启动是否展开”
+        const isExpanded = isExpandedVisibility() || (window.visibility === Window.Minimized && expandedState);
+        const isSpecialState = isExpanded || window.visibility === Window.Minimized;
         const widthToSave = isSpecialState ? normalWidth : window.width;
         const heightToSave = isSpecialState ? normalHeight : window.height;
         const xToSave = isSpecialState ? normalX : window.x;
@@ -76,7 +89,7 @@ QtObject {
             y: Math.round(yToSave),
             width: Math.round(widthToSave),
             height: Math.round(heightToSave),
-            maximized: window.visibility === Window.Maximized
+            maximized: isExpanded
         });
     }
 
@@ -91,6 +104,7 @@ QtObject {
 
         pendingNormalRestore = true;
         beginStateTransition();
+        // 全屏/最大化退出后回到窗口化，并恢复进入前的尺寸
         window.showNormal();
     }
 
@@ -115,8 +129,7 @@ QtObject {
             return false;
         }
 
-        const isSpecial = window.visibility === Window.Maximized || window.visibility === Window.FullScreen;
-        if (!isSpecial) {
+        if (!isExpandedVisibility()) {
             window.startSystemMove();
             return true;
         }
@@ -140,6 +153,7 @@ QtObject {
         window.height = geometry.height;
         clampGeometry();
         updateNormalGeometry(window.x, window.y, window.width, window.height);
+        expandedState = false;
         stateTransitionInProgress = false;
         window.startSystemMove();
         return true;
@@ -179,8 +193,16 @@ QtObject {
                 persistence.window.height = Math.round(persistence.normalHeight);
                 persistence.clampGeometry();
                 persistence.pendingNormalRestore = false;
+                persistence.expandedState = false;
             } else if (persistence.window.visibility !== Window.Windowed) {
                 persistence.pendingNormalRestore = false;
+            }
+
+            // 最大化与全屏都记为 expanded；回到窗口化时清除；最小化时保留
+            if (persistence.isExpandedVisibility()) {
+                persistence.expandedState = true;
+            } else if (persistence.window.visibility === Window.Windowed) {
+                persistence.expandedState = false;
             }
 
             persistence.stateTransitionInProgress = false;

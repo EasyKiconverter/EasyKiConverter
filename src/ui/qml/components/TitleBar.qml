@@ -94,10 +94,10 @@ Rectangle {
         onDoubleClicked: {
             if (titleBar.windowController) {
                 titleBar.windowController.toggleMaximize();
-            } else if (Window.window.visibility === Window.Maximized) {
+            } else if (Window.window && (Window.window.visibility === Window.Maximized || Window.window.visibility === Window.FullScreen)) {
                 Window.window.showNormal();
-            } else {
-                Window.window.showMaximized();
+            } else if (Window.window) {
+                Window.window.showFullScreen();
             }
         }
     }
@@ -219,10 +219,10 @@ Rectangle {
                 onClicked: {
                     if (titleBar.windowController) {
                         titleBar.windowController.toggleMaximize();
-                    } else if (Window.window.visibility === Window.Maximized) {
+                    } else if (Window.window && (Window.window.visibility === Window.Maximized || Window.window.visibility === Window.FullScreen)) {
                         Window.window.showNormal();
-                    } else {
-                        Window.window.showMaximized();
+                    } else if (Window.window) {
+                        Window.window.showFullScreen();
                     }
                 }
             }
