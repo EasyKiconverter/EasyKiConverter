@@ -64,6 +64,8 @@ source .venv/bin/activate
 
 # 安装 Python 构建辅助工具
 python -m pip install aqtinstall==3.2.1
+python -m pip install clang-format==21.1.8
+clang-format --version
 
 # 使用项目专用 Qt（不要使用 /usr/lib 下的系统 Qt）
 export Qt6_DIR=/home/dennis/software/QT/6.10.2/gcc_64/lib/cmake/Qt6

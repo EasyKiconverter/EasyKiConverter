@@ -33,6 +33,12 @@
 
 Linux/macOS 应将 `Qt6_DIR`、`CMAKE_PREFIX_PATH` 和 `PATH` 指向项目专用 Qt；Windows 使用本机 Qt 安装路径设置对应的环境变量。不要把这些路径写入仓库文件。
 
+## C++ 格式化
+
+安装推荐扩展 `xaver.clang-format`。工作区使用 PATH 中的 `clang-format` 和仓库根目录的 `.clang-format`，clangd 继续负责补全、诊断和跳转。
+
+激活虚拟环境，执行 `python -m pip install clang-format==21.1.8`，再用 `clang-format --version` 核对版本。关闭所有 VS Code 窗口，从同一终端执行 `code .`，让扩展继承相同的 PATH。运行 `python tools/python/format_code.py --check --cpp --dirs src` 可复现 CI 检查。
+
 ## 本机路径配置
 
 ### 环境变量方式

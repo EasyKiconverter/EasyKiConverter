@@ -35,6 +35,7 @@ Use the [Evidence Report template](../EVIDENCE_REPORT_TEMPLATE_en.md) for code t
 
 ## Code, documentation, and verification
 
+- Use `clang-format 21.1.8` for C++. Install it in the active virtual environment with `python -m pip install clang-format==21.1.8`. Upgrade the pin, CI and documentation together in a separate PR.
 - Public C++ interfaces use Simplified Chinese Doxygen comments. Maintain Chinese/English documentation pairs.
 - Every new or modified variable must have a Simplified Chinese comment, including member variables, function parameters, local temporaries, intermediate results, constants, and enumerators. Prefer trailing `///<` on declarations; use Doxygen `@param` or an adjacent comment for parameters, and an adjacent or trailing comment for local variables and intermediate results.
 - Use Mermaid for non-trivial architecture, process, dependency, and state relationships.

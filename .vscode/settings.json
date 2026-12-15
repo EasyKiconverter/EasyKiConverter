@@ -7,6 +7,14 @@
     },
     "cmake.buildBeforeRun": true,
     "C_Cpp.intelliSenseEngine": "disabled",
+    "[cpp]": {
+        "editor.defaultFormatter": "xaver.clang-format"
+    },
+    "[c]": {
+        "editor.defaultFormatter": "xaver.clang-format"
+    },
+    "clang-format.executable": "clang-format",
+    "clang-format.style": "file",
     "files.eol": "\n",
     "files.encoding": "utf8",
     "files.trimTrailingWhitespace": true,
