@@ -101,6 +101,16 @@ def verify_appdir(appdir, version, arch, config, source, record=False):
         or json.loads(manifest.read_text(encoding="utf-8")) != expected
     ):
         raise ValueError("AppDir 来源记录缺失或不匹配，请移走旧目录后重新构建")
+    # 仅在核对过来源和摘要后检查动态依赖，与版本探测使用同一库目录。
+    if not record and sys.platform.startswith("linux"):
+        result = subprocess.run(
+            ["ldd", str(binary.resolve())],
+            env=dict(os.environ, LC_ALL="C", LD_LIBRARY_PATH=str(binary.parents[1] / "lib")),
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=15,
+        )
+        missing = [line.strip() for line in result.stdout.splitlines() if "not found" in line]
+        if result.returncode or missing:
+            raise ValueError("AppDir 动态依赖检查失败：" + ("; ".join(missing) or result.stdout.strip()))
     verify_artifact_version(binary, version)
     if record:
         with manifest.open("x", encoding="utf-8") as stream:

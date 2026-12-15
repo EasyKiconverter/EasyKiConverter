@@ -86,12 +86,16 @@ contents:
 
 overrides:
   deb:
+    depends: [libopengl0, libgl1]
     scripts:
       postinstall: deploy/scripts/postinstall.sh
       preremove: deploy/scripts/prerm.sh
       postremove: deploy/scripts/postrm.sh
   rpm:
+    depends: [libglvnd-opengl, libglvnd-glx]
     scripts:
       postinstall: deploy/scripts/postinstall.sh
       preremove: deploy/scripts/prerm.sh
       postremove: deploy/scripts/postrm.sh
+  archlinux:
+    depends: [libglvnd]

@@ -9,6 +9,10 @@ on:
         type: string
   workflow_call:
     inputs:
+      preflight:
+        description: '在只读发布 PR 中验收完整安装包'
+        type: boolean
+        default: false
       nightly_version:
         type: string
         default: ''
@@ -839,21 +843,29 @@ jobs:
             EasyKiConverter-*.AppImage
             EasyKiConverter-*.AppImage.sha256sum
 
-  pack-deb:
-    if: inputs.tag_name != '' && !contains(inputs.tag_name, '-') && inputs.nightly_version == ''
-    name: 'Package: DEB (Debian/Ubuntu, ${{ matrix.dist.name }})'
+  pack-native:
+    if: ((inputs.preflight && github.event_name == 'pull_request') || (inputs.tag_name != '' && !contains(inputs.tag_name, '-'))) && inputs.nightly_version == ''
+    name: 'Package: ${{ matrix.pkg.format }} (${{ matrix.dist.name }})'
     needs: build-core
     runs-on: ${{ matrix.dist.runner }}
     strategy:
       fail-fast: false
       matrix:
+        pkg:
+          - {format: deb, extension: deb}
+          - {format: rpm, extension: rpm}
+          - {format: archlinux, extension: pkg.tar.zst}
         dist:
           - name: amd64
             runner: ubuntu-24.04
             deb_arch: amd64
+            native_arch: x86_64
           - name: arm64
             runner: ubuntu-24.04-arm
             deb_arch: arm64
+            native_arch: aarch64
+    env:
+      OUTPUT_ARCH: ${{ matrix.pkg.format == 'deb' && matrix.dist.deb_arch || matrix.dist.native_arch }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -868,18 +880,20 @@ jobs:
       - name: Install System Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y gnupg curl wget
+          sudo apt-get install -y gnupg curl wget libopengl0 libgl1 rpm zstd
 
       - name: Install nfpm
         run: |
           case "$(uname -m)" in
-            x86_64) nfpm_arch=x86_64 ;;
-            aarch64) nfpm_arch=arm64 ;;
+            x86_64) nfpm_arch=x86_64; digest=0660ca602b2d2d2ae4781a06c692b3eeb9d437ffea05b831d76e41f4a3188783 ;;
+            aarch64) nfpm_arch=arm64; digest=1c0f5f2999b9a974bfb04fdb0cc3306096de530ac5dbb25d739cc5f5219c919c ;;
             *) echo "Unsupported nfpm architecture: $(uname -m)"; exit 1 ;;
           esac
-          curl -fsSL "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/nfpm_${NFPM_VERSION}_linux_${nfpm_arch}.tar.gz" -o /tmp/nfpm.tar.gz
-          tar -xzf /tmp/nfpm.tar.gz -C /tmp nfpm
-          sudo install -m 0755 /tmp/nfpm /usr/local/bin/nfpm
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/nfpm_${NFPM_VERSION}_Linux_${nfpm_arch}.tar.gz" -o nfpm.tar.gz
+          echo "$digest  nfpm.tar.gz" | sha256sum --check --strict
+          tar -xzf nfpm.tar.gz nfpm
+          sudo install -m 0755 nfpm /usr/local/bin/nfpm
           nfpm --version
 
       - name: Download AppDir
@@ -888,171 +902,44 @@ jobs:
           name: built-appdir-${{ matrix.dist.deb_arch }}-${{ steps.version.outputs.VERSION }}
           path: ${{ env.PRODUCT }}.AppDir
 
-      - name: Generate DEB
+      - name: Generate and verify native package
+        env:
+          FORMAT: ${{ matrix.pkg.format }}
+          EXT: ${{ matrix.pkg.extension }}
+          VERSION: ${{ steps.version.outputs.VERSION }}
+          GIT_HASH: ${{ steps.version.outputs.GIT_HASH }}
         run: |
+          set -euo pipefail
           tools/linux/ci-package.sh package-nfpm \
-            deb \
-            ${{ env.PRODUCT }}.AppDir \
-            ${{ env.PRODUCT }} \
-            ${{ steps.version.outputs.VERSION }} \
-            ${{ steps.version.outputs.GIT_HASH }} \
-            ${{ matrix.dist.deb_arch }} \
-            ${{ matrix.dist.deb_arch }} \
-            deb
-
-      - name: Upload Artifact
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: ${{ inputs.artifact_prefix }}EasyKiConverter-${{ steps.version.outputs.VERSION }}-linux-${{ matrix.dist.deb_arch }}.deb
-          retention-days: ${{ inputs.artifact_retention_days || 0 }}
-          path: |
-            *.deb
-            *.sha256sum
-
-  pack-rpm:
-    if: inputs.tag_name != '' && !contains(inputs.tag_name, '-') && inputs.nightly_version == ''
-    name: 'Package: RPM (RedHat/Fedora, ${{ matrix.dist.name }})'
-    needs: build-core
-    runs-on: ${{ matrix.dist.runner }}
-    strategy:
-      fail-fast: false
-      matrix:
-        dist:
-          - name: amd64
-            runner: ubuntu-24.04
-            nfpm_arch: amd64
-            deb_arch: amd64
-            rpm_arch: x86_64
-          - name: arm64
-            runner: ubuntu-24.04-arm
-            nfpm_arch: arm64
-            deb_arch: arm64
-            rpm_arch: aarch64
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-          ref: ${{ inputs.target_sha || (inputs.tag_name && format('refs/tags/{0}', inputs.tag_name)) || github.sha }}
-      - uses: ./.github/actions/get-version
-        id: version
-        with:
-          tag_name: ${{ inputs.tag_name }}
-
-      - name: Install System Dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y gnupg curl wget
-
-      - name: Install nfpm
-        run: |
-          case "$(uname -m)" in
-            x86_64) nfpm_arch=x86_64 ;;
-            aarch64) nfpm_arch=arm64 ;;
-            *) echo "Unsupported nfpm architecture: $(uname -m)"; exit 1 ;;
+            "$FORMAT" "$PRODUCT.AppDir" "$PRODUCT" "$VERSION" "$GIT_HASH" \
+            "${{ matrix.dist.deb_arch }}" "$OUTPUT_ARCH" "$EXT"
+          package="$PRODUCT-$VERSION-linux-$OUTPUT_ARCH.$EXT"
+          sha256sum --check --strict "$package.sha256sum"
+          case "$FORMAT" in
+            deb)
+              deps="$(dpkg-deb -f "$package" Depends)"
+              required=(libopengl0 libgl1)
+              ;;
+            rpm)
+              deps="$(rpm -qp --requires "$package")"
+              required=(libglvnd-opengl libglvnd-glx)
+              ;;
+            archlinux)
+              deps="$(tar --zstd -xOf "$package" .PKGINFO | sed -n 's/^depend = //p')"
+              required=(libglvnd)
+              ;;
           esac
-          curl -fsSL "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/nfpm_${NFPM_VERSION}_linux_${nfpm_arch}.tar.gz" -o /tmp/nfpm.tar.gz
-          tar -xzf /tmp/nfpm.tar.gz -C /tmp nfpm
-          sudo install -m 0755 /tmp/nfpm /usr/local/bin/nfpm
-          nfpm --version
-
-      - name: Download AppDir
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: built-appdir-${{ matrix.dist.deb_arch }}-${{ steps.version.outputs.VERSION }}
-          path: ${{ env.PRODUCT }}.AppDir
-
-      - name: Generate RPM
-        run: |
-          tools/linux/ci-package.sh package-nfpm \
-            rpm \
-            ${{ env.PRODUCT }}.AppDir \
-            ${{ env.PRODUCT }} \
-            ${{ steps.version.outputs.VERSION }} \
-            ${{ steps.version.outputs.GIT_HASH }} \
-            ${{ matrix.dist.nfpm_arch }} \
-            ${{ matrix.dist.rpm_arch }} \
-            rpm
+          for dep in "${required[@]}"; do
+            grep -Eq "(^|[ ,])$dep([ ,]|$)" <<<"$deps" || { echo "Missing dependency: $dep"; exit 1; }
+          done
 
       - name: Upload Artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: ${{ inputs.artifact_prefix }}EasyKiConverter-${{ steps.version.outputs.VERSION }}-linux-${{ matrix.dist.rpm_arch }}.rpm
+          name: ${{ inputs.artifact_prefix }}EasyKiConverter-${{ steps.version.outputs.VERSION }}-linux-${{ env.OUTPUT_ARCH }}.${{ matrix.pkg.extension }}
           retention-days: ${{ inputs.artifact_retention_days || 0 }}
+          if-no-files-found: error
+          overwrite: true
           path: |
-            *.rpm
-            *.sha256sum
-
-  pack-arch:
-    if: inputs.tag_name != '' && !contains(inputs.tag_name, '-') && inputs.nightly_version == ''
-    name: 'Package: Arch Linux (${{ matrix.dist.name }})'
-    needs: build-core
-    runs-on: ${{ matrix.dist.runner }}
-    strategy:
-      fail-fast: false
-      matrix:
-        dist:
-          - name: amd64
-            runner: ubuntu-24.04
-            nfpm_arch: amd64
-            deb_arch: amd64
-            archlinux_arch: x86_64
-          - name: arm64
-            runner: ubuntu-24.04-arm
-            nfpm_arch: arm64
-            deb_arch: arm64
-            archlinux_arch: aarch64
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-          ref: ${{ inputs.target_sha || (inputs.tag_name && format('refs/tags/{0}', inputs.tag_name)) || github.sha }}
-      - uses: ./.github/actions/get-version
-        id: version
-        with:
-          tag_name: ${{ inputs.tag_name }}
-
-      - name: Install System Dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y gnupg curl wget
-
-      - name: Install nfpm
-        run: |
-          case "$(uname -m)" in
-            x86_64) nfpm_arch=x86_64 ;;
-            aarch64) nfpm_arch=arm64 ;;
-            *) echo "Unsupported nfpm architecture: $(uname -m)"; exit 1 ;;
-          esac
-          curl -fsSL "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/nfpm_${NFPM_VERSION}_linux_${nfpm_arch}.tar.gz" -o /tmp/nfpm.tar.gz
-          tar -xzf /tmp/nfpm.tar.gz -C /tmp nfpm
-          sudo install -m 0755 /tmp/nfpm /usr/local/bin/nfpm
-          nfpm --version
-
-      - name: Download AppDir
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: built-appdir-${{ matrix.dist.deb_arch }}-${{ steps.version.outputs.VERSION }}
-          path: ${{ env.PRODUCT }}.AppDir
-
-      - name: Generate Arch Package
-        run: |
-          tools/linux/ci-package.sh package-nfpm \
-            archlinux \
-            ${{ env.PRODUCT }}.AppDir \
-            ${{ env.PRODUCT }} \
-            ${{ steps.version.outputs.VERSION }} \
-            ${{ steps.version.outputs.GIT_HASH }} \
-            ${{ matrix.dist.nfpm_arch }} \
-            ${{ matrix.dist.archlinux_arch }} \
-            pkg.tar.zst
-
-      - name: Upload Artifact
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: ${{ inputs.artifact_prefix }}EasyKiConverter-${{ steps.version.outputs.VERSION }}-linux-${{ matrix.dist.archlinux_arch }}.pkg.tar.zst
-          retention-days: ${{ inputs.artifact_retention_days || 0 }}
-          path: |
-            *.pkg.tar.zst
-            *.sha256sum
+            EasyKiConverter-*.${{ matrix.pkg.extension }}
+            EasyKiConverter-*.${{ matrix.pkg.extension }}.sha256sum
