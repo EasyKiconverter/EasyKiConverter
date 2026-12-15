@@ -4,6 +4,9 @@
 from __future__ import annotations
 
 import argparse
+import json
+import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -219,6 +222,78 @@ def changed_paths(base: str, head: str, repository: Path) -> tuple[list[str], bo
     return paths, False, ""
 
 
+RELEASE_PR_QUERY = """
+query($owner: String!, $repo: String!, $branch: String!) {
+  repository(owner: $owner, name: $repo) {
+    pullRequests(states: OPEN, baseRefName: "master", headRefName: $branch, first: 20) {
+      nodes {
+        number state headRefName headRefOid baseRefName mergeable
+        headRepository { nameWithOwner }
+      }
+    }
+  }
+}
+"""
+
+
+def matching_release_pr(repository: str, branch: str, head: str) -> int | None:
+    """只信任同仓库、同分支、同一提交且能生成合并结果的开放发布 PR。"""
+    owner, repo = repository.split("/", 1)
+    result = subprocess.run(
+        [
+            "gh", "api", "graphql", "-f", f"query={RELEASE_PR_QUERY}",
+            "-f", f"owner={owner}", "-f", f"repo={repo}", "-f", f"branch={branch}",
+        ],
+        check=True, capture_output=True, text=True, timeout=10,
+    )
+    response = json.loads(result.stdout)
+    if response.get("errors"):
+        raise ValueError("GitHub GraphQL 返回错误")
+    for pr in response["data"]["repository"]["pullRequests"]["nodes"]:
+        if (
+            pr["state"] == "OPEN"
+            and pr["baseRefName"] == "master"
+            and pr["headRefName"] == branch
+            and pr["headRefOid"] == head
+            and pr["mergeable"] == "MERGEABLE"
+            and (pr["headRepository"] or {}).get("nameWithOwner") == repository
+            and type(pr["number"]) is int and pr["number"] > 0
+        ):
+            return pr["number"]
+    return None
+
+
+def deduplicate_version_push(values: dict[str, str | bool | int], head: str) -> None:
+    """只关闭重复 push 的执行开关，保留原始 diff 分类和验证计划。"""
+    branch = os.environ.get("GITHUB_REF_NAME", "")
+    repository = os.environ.get("GITHUB_REPOSITORY", "")
+    if (
+        os.environ.get("GITHUB_EVENT_NAME") != "push"
+        or os.environ.get("GITHUB_REF_TYPE") != "branch"
+        or not re.fullmatch(r"v[0-9]+\.[0-9]+(?:\.[0-9]+)?", branch)
+        or not re.fullmatch(r"[0-9a-f]{40}", head)
+        or head != os.environ.get("GITHUB_SHA")
+        or not repository
+        or not os.environ.get("GH_TOKEN")
+    ):
+        return
+    try:
+        number = matching_release_pr(repository, branch, head)
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        print(f"查询发布 PR 失败（{type(exc).__name__}），按原变更范围执行。", file=sys.stderr)
+        return
+    if number is None:
+        return
+    print(f"发布 PR #{number} 已覆盖 {branch}@{head}，跳过重复 push 任务。", file=sys.stderr)
+    values.update(
+        duplicate_release_pr=number,
+        run_full=False,
+        run_ui=False,
+        run_resources=False,
+        run_classifier_tests=False,
+    )
+
+
 def write_outputs(values: dict[str, str | bool | int], output_path: str) -> None:
     """写入 GitHub Actions 输出，同时在本地打印同样的键值。"""
     lines = [f"{key}={str(value).lower() if isinstance(value, bool) else value}" for key, value in values.items()]
@@ -231,6 +306,7 @@ def write_outputs(values: dict[str, str | bool | int], output_path: str) -> None
 def main() -> int:
     """执行分类并在异常输入时选择完整验证。"""
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--deduplicate-version-push", action="store_true", help="跳过发布 PR 已覆盖的版本分支推送")
     parser.add_argument("--base", default="")
     parser.add_argument("--head", default="")
     parser.add_argument("--repository", type=Path, default=Path.cwd())
@@ -251,6 +327,8 @@ def main() -> int:
             safe_fallback=True,
             changed_files=0,
         )
+    if args.deduplicate_version_push:
+        deduplicate_version_push(values, args.head)
     write_outputs(values, args.github_output)
     if reason:
         print(f"分类回退原因：{reason}", file=sys.stderr)
