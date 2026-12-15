@@ -2,7 +2,7 @@ name: Test
 
 on:
   push:
-    branches: ['v*', 'ci_test']
+    branches: ['v[0-9]+.[0-9]+', 'v[0-9]+.[0-9]+.[0-9]+']
     paths-ignore:
       - '*.md'
       - '**/*.md'
@@ -35,7 +35,7 @@ on:
         required: false
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -52,6 +52,9 @@ env:
 
 jobs:
   change-scope:
+    permissions:
+      contents: read
+      pull-requests: read
     name: 'Determine CI change scope'
     runs-on: ubuntu-24.04
     outputs:
@@ -75,10 +78,12 @@ jobs:
       - name: 'Classify changed files'
         id: scope
         env:
+          GH_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
           BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
         run: |
           python3 tools/python/classify_ci_changes.py \
+            --deduplicate-version-push \
             --base "$BASE_SHA" \
             --head "$HEAD_SHA" \
             --github-output "$GITHUB_OUTPUT"
