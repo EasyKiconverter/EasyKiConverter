@@ -92,6 +92,12 @@ Only the dedicated `nightly` tag may move. One pre-release serves all six packag
 3. Review the draft, notes, architectures, per-file checksums and SHA256SUMS. Approval rechecks commit and asset digests. RC is a Pre-release and never Latest. Older maintenance lines cannot displace newer stable releases.
 4. Retain logs and drafts on failure. Compare peeled commits for existing tags. Never move, overwrite or recreate tags. Stop if published. Wait for active or pending runs. A new pending run may replace another. Once idle, prefer an authorized rerun of failed jobs. Use one retry route at a time. Stop on digest or target mismatches.
 
+### Preflight and draft-only releases
+
+For a version branch PR to master in this repository, verify the merge commit's builds, tests and 16 Linux, Windows and macOS packages. Preflight has read-only permissions. It creates no tags or releases. Publish only artifacts rebuilt from the release tag.
+
+To stage a draft only, include `[draft-only]` on the first line of the authorized annotated tag message. A tag push then skips publication after uploading the validated draft. Missing required reviewers or unreadable protection rules also leave a draft. For a later publication, obtain separate authorization, configure required reviewers and dispatch from the same tag ref with the full SHA. Review the rebuilt draft and digests again.
+
 ## Stable distribution and verification
 
 After publication, generate a new directory using the verified full SHA and GitHub tag archive. Verify the actual AUR remote and maintainer identity. Review changes, run makepkg --printsrcinfo, makepkg --verifysource and a clean build. Start pkgrel at 1 and increment --pkgrel for packaging revisions. Always verify SHA256. Pushing requires separate authorization.

@@ -12,13 +12,14 @@
 - `security.yml` - 安全检查
 
 ### 夜间预发布
-- `nightly-release.yml` 每天北京时间 02:17 或手动调用 [固定提交中的夜间矩阵](https://github.com/EasyKiconverter/EasyKiConverter/blob/22ad15f3f364158e64bcec8f71cd09eab0cfa2cb/.github/workflows/nightly-packages.yml)。更新入口时保持工作流引用与 tooling_sha 一致。
-- 源码分支由该提交的 nightly-version.yml 统一配置。构建、测试和打包只读，仅发布作业写入专用 nightly 标签与预发布。相同源码默认跳过。操作与异常恢复见[夜间构建指南](https://github.com/EasyKiconverter/EasyKiConverter/blob/22ad15f3f364158e64bcec8f71cd09eab0cfa2cb/docs/developer/BUILD.md#nightly)。
+- `nightly-release.yml` 每天北京时间 02:17 或手动调用 [固定提交中的夜间矩阵](https://github.com/EasyKiconverter/EasyKiConverter/blob/6fc2022c815829c821c4fdd90cf99e2d438d3322/.github/workflows/nightly-packages.yml)。更新入口时保持工作流引用与 tooling_sha 一致。
+- 源码分支由该提交的 nightly-version.yml 统一配置。构建、测试和打包只读，仅发布作业写入专用 nightly 标签与预发布。相同源码默认跳过。操作与异常恢复见[夜间构建指南](https://github.com/EasyKiconverter/EasyKiConverter/blob/6fc2022c815829c821c4fdd90cf99e2d438d3322/docs/developer/BUILD.md#nightly)。
 
 ### 持续部署 (CD)
 - `pack-linux.yml` - Linux 打包
 - `pack-macos.yml` - macOS 打包
 - `pack-windows.yml` - Windows 打包
+- `release-preflight.yml` - 同仓库版本分支或发布修复分支进入 master 前，只读验证安装包与校验和
 - `release.yml` - 汇总各平台打包产物并发布 GitHub Release
 - `deploy-docs.yml` - 文档部署
 
@@ -126,6 +127,7 @@ flowchart TD
 | pack-macos.yml | ✗ | ✗ | ✗ | ✗ | ✓ |
 | pack-windows.yml | ✗ | ✗ | ✗ | ✗ | ✓ |
 | nightly-release.yml | ✗ | ✗ | ✗ | ✓ | ✓ |
+| release-preflight.yml | ✗ | ✓ | ✗ | ✗ | ✗ |
 | release.yml | ✓ | ✗ | ✓ | ✗ | ✓ |
 | deploy-docs.yml | ✓ | ✗ | ✗ | ✗ | ✓ |
 
@@ -134,6 +136,17 @@ flowchart TD
 `comment-policy.yml`、`security.yml` 和 `docs-check.yml` 均不使用 PR 级路径过滤；前五个工作流在工作流内部
 根据分类结果跳过或执行任务，`docs-check.yml` 始终执行一致性、验证策略和样本校验。`push` 事件的构建与格式
 工作流仍可使用文档忽略规则节省资源。
+
+### 正式版打包验收
+
+同仓库 `vX.Y`、`vX.Y.Z` 或 `fix/release-recovery-vX.Y[.Z]` 向 master 提交发布 PR 时，
+`release-preflight.yml` 从 PR 合并提交读取稳定版本号，调用三个平台的打包工作流。
+版本分支 PR 始终运行完整构建和测试。安装包验证使用正式发布共用的
+`verify-release-assets`，检查 16 个安装包、逐包 SHA256 与汇总清单。验收不创建标签、草稿或 Release。
+PR 验收产物保留三天，不用于公开发布。正式发布从标签重新构建。
+
+带注释标签的首行含 `[draft-only]` 时，标签推送流程止于草稿。缺少 `release-approval` 必需审核人或
+无法读取保护规则时也保留草稿并跳过公开任务。手动执行仍需同一标签引用、目标 SHA 和环境审批。
 
 ### 手动构建或测试
 

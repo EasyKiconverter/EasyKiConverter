@@ -85,6 +85,7 @@ jobs:
   stage-release:
     outputs:
       fingerprint: ${{ steps.assets.outputs.fingerprint }}
+      approval_ready: ${{ steps.approval.outputs.ready }}
     if: >-
       !cancelled() && needs.resolve-target.result == 'success' &&
       needs.package-linux.result == 'success' && needs.package-windows.result == 'success' &&
@@ -103,112 +104,11 @@ jobs:
           fetch-depth: 0
           ref: ${{ needs.resolve-target.outputs.target_sha }}
 
-      - name: Download packaging artifacts
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - name: Verify packages and SHA256
+        uses: ./.github/actions/verify-release-assets
         with:
-          path: artifact_downloads
-
-      - name: Flatten artifacts and reject collisions
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p release_assets
-          declare -A seen
-          while IFS= read -r -d '' file; do
-            artifact_path="${file#artifact_downloads/}"
-            artifact_name="${artifact_path%%/*}"
-            [[ "$artifact_name" == built-appdir-* ]] && continue
-            filename="$(basename "$file")"
-            if [[ -n "${seen[$filename]+x}" ]]; then
-              echo "Artifact filename collision: $filename"
-              exit 1
-            fi
-            seen["$filename"]="$file"
-            cp "$file" "release_assets/$filename"
-          done < <(find artifact_downloads -type f -print0)
-
-          if [[ -z "$(find release_assets -type f -print -quit)" ]]; then
-            echo "No release assets were downloaded"
-            exit 1
-          fi
-
-      - name: Validate expected assets and SHA256 files
-        shell: bash
-        env:
-          VERSION: ${{ needs.resolve-target.outputs.version }}
-          TARGET_SHA: ${{ needs.resolve-target.outputs.target_sha }}
-        run: |
-          set -euo pipefail
-          require_asset() {
-            local pattern="$1"
-            if ! compgen -G "release_assets/$pattern" >/dev/null; then
-              echo "Missing release asset: $pattern"
-              exit 1
-            fi
-          }
-
-          require_asset '*-windows-x86_64-portable.zip'
-          require_asset '*-windows-arm64-portable.zip'
-          require_asset '*-linux-x86_64.AppImage'
-          require_asset '*-linux-aarch64.AppImage'
-          if [[ "${{ needs.resolve-target.outputs.prerelease }}" == false ]]; then
-            test "$(find release_assets -type f ! -name '*.sha256sum' | wc -l)" -eq 16
-            require_asset '*-windows-x86_64-installer.exe'
-            require_asset '*-windows-arm64-installer.exe'
-            require_asset '*-linux-amd64.deb'
-            require_asset '*-linux-arm64.deb'
-            require_asset '*-linux-x86_64.rpm'
-            require_asset '*-linux-aarch64.rpm'
-            require_asset '*-linux-x86_64.pkg.tar.zst'
-            require_asset '*-linux-aarch64.pkg.tar.zst'
-            require_asset '*-macos-x86_64.dmg'
-            require_asset '*-macos-arm64.dmg'
-            require_asset '*-windows-x86_64.msix'
-            require_asset '*-windows-arm64.msix'
-          else
-            test "$(find release_assets -type f ! -name '*.sha256sum' | wc -l)" -eq 4
-          fi
-
-          while IFS= read -r asset; do
-            filename="$(basename "$asset")"
-            case "$filename" in
-              EasyKiConverter-${VERSION}-*) ;;
-              *)
-                echo "Asset version or commit mismatch: $filename"
-                exit 1
-                ;;
-            esac
-          done < <(find release_assets -maxdepth 1 -type f ! -name '*.sha256sum' ! -name 'SHA256SUMS' -print)
-
-          while IFS= read -r checksum; do
-            [[ -s "$checksum" ]] || { echo "Empty checksum file: $checksum"; exit 1; }
-            (cd release_assets && sha256sum -c "$(basename "$checksum")")
-            asset_name="${checksum%.sha256sum}"
-            [[ -f "$asset_name" ]] || { echo "Checksum has no matching asset: $checksum"; exit 1; }
-            referenced_asset="$(awk '{print $2}' "$checksum" | sed 's/^\*//' | tr -d '\r' | xargs -r basename)"
-            [[ "$referenced_asset" == "$(basename "$asset_name")" ]] || {
-              echo "Checksum file references an unexpected asset: $checksum"
-              exit 1
-            }
-          done < <(find release_assets -maxdepth 1 -type f -name '*.sha256sum' -print)
-
-          checksum_count="$(find release_assets -maxdepth 1 -type f -name '*.sha256sum' | wc -l)"
-          asset_count="$(find release_assets -maxdepth 1 -type f \! -name '*.sha256sum' \! -name 'SHA256SUMS' | wc -l)"
-          [[ "$checksum_count" -eq "$asset_count" ]] || {
-            echo "Every release asset must have exactly one .sha256sum file"
-            exit 1
-          }
-
-      - name: Generate aggregate SHA256 manifest
-        shell: bash
-        run: |
-          set -euo pipefail
-          manifest="release_assets/SHA256SUMS"
-          : > "$manifest"
-          while IFS= read -r asset; do
-            (cd release_assets && sha256sum "$asset") >> "$manifest"
-          done < <(find release_assets -maxdepth 1 -type f ! -name '*.sha256sum' ! -name 'SHA256SUMS' -printf '%f\n' | sort)
-          test -s "$manifest"
+          version: ${{ needs.resolve-target.outputs.version }}
+          prerelease: ${{ needs.resolve-target.outputs.prerelease }}
 
       - name: Generate structured release notes
         env:
@@ -389,13 +289,36 @@ jobs:
             gh release upload "$TAG_NAME" "$asset" --clobber
           done
 
+      - name: Require a protected release environment
+        id: approval
+        env:
+          RELEASE_TAG: ${{ needs.resolve-target.outputs.tag_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          subject="$(git for-each-ref --format='%(contents:subject)' "refs/tags/$RELEASE_TAG")"
+          if [[ "$GITHUB_EVENT_NAME" == push && "$subject" == *"[draft-only]"* ]]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Draft only, requested by tag annotation. No publication job will run." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if gh api "repos/$GITHUB_REPOSITORY/environments/release-approval" \
+            --jq '.protection_rules[] | select(.type == "required_reviewers" and (.reviewers | length) > 0) | .type' \
+            | grep -qx required_reviewers; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Cannot confirm required reviewers for release-approval. Release remains a draft."
+            echo "Draft only. Configure required reviewers and verify access before retrying staging." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   publish:
     concurrency:
       group: easyki-publish-latest
       cancel-in-progress: false
     name: Publish approved release
     needs: [resolve-target, stage-release]
-    if: "${{ !cancelled() && needs.stage-release.result == 'success' }}"
+    if: "${{ !cancelled() && needs.stage-release.result == 'success' && needs.stage-release.outputs.approval_ready == 'true' }}"
     runs-on: ubuntu-24.04
     environment:
       name: release-approval
