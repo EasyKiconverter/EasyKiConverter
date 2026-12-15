@@ -65,6 +65,8 @@ source .venv/bin/activate
 
 # Install Python build helpers into the project environment
 python -m pip install aqtinstall==3.2.1
+python -m pip install clang-format==21.1.8
+clang-format --version
 
 # Use the project-specific Qt (not /usr/lib system Qt)
 export Qt6_DIR=/home/dennis/software/QT/6.10.2/gcc_64/lib/cmake/Qt6

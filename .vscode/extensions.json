@@ -2,6 +2,7 @@
     "recommendations": [
         "ms-vscode.cmake-tools",
         "llvm-vs-code-extensions.vscode-clangd",
+        "xaver.clang-format",
         "TheQtCompany.qt-qml",
         "ms-python.python",
         "redhat.vscode-yaml",

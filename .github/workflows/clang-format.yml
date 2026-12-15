@@ -59,11 +59,18 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: 'Set up Python'
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+
       - name: 'Install clang-format'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y clang-format-18 python3
-          sudo ln -sf "$(command -v clang-format-18)" /usr/local/bin/clang-format
+          python -m pip install clang-format==21.1.8
+          clang-format --version
+
+      - name: 'Test formatter policy'
+        run: python -m unittest discover -s tests/python -p 'test_format_code.py'
 
       - name: 'Run clang-format check'
-        run: python3 tools/python/format_code.py --check --cpp --dirs src
+        run: python tools/python/format_code.py --check --cpp --dirs src

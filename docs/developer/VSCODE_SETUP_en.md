@@ -33,6 +33,12 @@ This guide defines the boundary between shared VS Code settings and developer-sp
 
 On Linux/macOS, set `Qt6_DIR`, `CMAKE_PREFIX_PATH`, and `PATH` to the project-specific Qt installation. On Windows, set the corresponding variables for the local Qt installation. Do not commit these paths.
 
+## C++ formatting
+
+Install the recommended `xaver.clang-format` extension. The workspace uses the `clang-format` executable on PATH and the repository's `.clang-format` file. clangd continues to provide language services.
+
+After activating the virtual environment, install `clang-format==21.1.8` with pip and check `clang-format --version`. Close all VS Code windows and launch `code .` from that shell so the extension inherits the same PATH. Run `python tools/python/format_code.py --check --cpp --dirs src` to reproduce CI.
+
 ## Machine-specific paths
 
 ### Environment variables

@@ -152,6 +152,10 @@ python tools/python/manage_translations.py --release
 
 统一的代码格式化工具，支持 C++ 和 QML 文件格式化。
 
+C++ 格式化固定使用 `clang-format 21.1.8`。激活虚拟环境后执行 `python -m pip install clang-format==21.1.8`。升级版本时请单独提交 PR，同步修改工具、CI 和文档。
+
+工具版本、配置文件摘要和源码内容完全一致时，格式化命令才会复用缓存。`--check` 跳过缓存。执行 `python tools/python/format_code.py --check --cpp --dirs src` 可复现 CI 检查。缺少 C++ 格式化工具或版本不匹配时，命令返回非零退出码。
+
 **快速用法:**
 ```bash
 # 格式化所有代码

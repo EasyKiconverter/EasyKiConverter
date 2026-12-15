@@ -63,7 +63,7 @@ sudo ./tools/linux/fix-desktop-icon.sh
 
 ### [format_code.bat](../windows/format_code.bat)
 
-Automatically formats C++ and QML source code using clang-format.
+Formats C++ files with the project Python wrapper.
 
 **Usage:**
 ```bash
@@ -72,7 +72,7 @@ format_code.bat
 ```
 
 **Requirements:**
-- clang-format must be installed and available in PATH
+- Install `clang-format==21.1.8` and make it available on PATH.
 
 ### [format_qml.bat](../windows/format_qml.bat)
 
@@ -167,9 +167,13 @@ python tools/python/manage_translations.py --update
 python tools/python/manage_translations.py --release
 ```
 
-### [format_code.py](../python/format_code.py)
+### [format_code.py](python/format_code.py)
 
 Unified code formatter supporting C++ and QML file formatting.
+
+Use `clang-format 21.1.8` for C++. Install it in the active virtual environment with `python -m pip install clang-format==21.1.8`. Upgrade the pin, CI and documentation together in a separate PR.
+
+Formatting reuses a result only when the tool version, configuration digest and file content match. `--check` bypasses the cache. Run the CI check with `python tools/python/format_code.py --check --cpp --dirs src`. A missing or mismatched C++ formatter returns a nonzero exit code.
 
 **Quick Usage:**
 ```bash

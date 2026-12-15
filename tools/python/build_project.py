@@ -745,18 +745,16 @@ class BuildManager:
             self.logger.info("")
             self.logger.info("[代码格式化工具]")
             # 8. clang-format
-            clang_format_path = shutil.which("clang-format")
-            if clang_format_path:
-                try:
-                    res = subprocess.run(
-                        ["clang-format", "--version"], capture_output=True, text=True
-                    )
-                    version = res.stdout.splitlines()[0] if res.stdout else "已安装"
-                    self.logger.info(f"  ✓ clang-format: {version}")
-                except:
-                    self.logger.info("  ✓ clang-format: 已安装")
+            from format_code import CLANG_FORMAT_VERSION, clang_format_version
+
+            version = clang_format_version()
+            if version == CLANG_FORMAT_VERSION:
+                self.logger.info(f"  ✓ clang-format: {version}")
             else:
-                self.logger.warning("  ⚠ clang-format: 未找到 (代码格式化需要)")
+                self.logger.warning(
+                    f"  ⚠ clang-format: {version or '未找到或无法识别'}，"
+                    f"格式化需要 clang-format=={CLANG_FORMAT_VERSION}"
+                )
 
             # 9. qmlformat
             qmlformat_path = self._find_qt_tool("qmlformat", qt_path)
