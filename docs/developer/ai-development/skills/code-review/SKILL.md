@@ -9,6 +9,10 @@ description: 对 EasyKiConverter 的工作区、提交或 Pull Request 进行只
 
 当用户要求审查工作区、暂存区、提交或 Pull Request 时使用。本 Skill 严格只读，不实现修复、不提交、不推送、不修改远端设置。
 
+## [版本管理](../../../VERSIONING.md)
+
+只读核对 VERSION.txt、实际标签目标、分支归属、手动 ref 和 target_sha。检查 RC 与 Nightly 不能进入商店、旧维护版不能成为 Latest、草稿摘要和审批不可绕过。核对修复是否遗漏后续版本。
+
 ## 必读资料
 
 - `AGENTS.md`

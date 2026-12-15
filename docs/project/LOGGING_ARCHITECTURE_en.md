@@ -1,5 +1,32 @@
 # EasyKiConverter Logging Architecture Design
 
+## Current flush and close semantics
+
+Async appenders enqueue a flush barrier; the writer acknowledges it after earlier messages not dropped by the queue limit
+have been written and flushed. `flushWithTimeout(ms)` and `closeWithTimeout(ms)` return `false` on timeout or detected
+write failure. Detected write and flush failures remain visible on close, including repeated close calls.
+The async file writer sends batches to an internal subprocess and waits for write and flush acknowledgments; the
+subprocess also performs the final close. Close can be retried after a timeout if the device recovers. After the
+destructor deadline, communication is cancelled and termination of the subprocess is attempted; unacknowledged records may be lost.
+Multiple rollovers in one second use increasing sequence numbers, and retention removes only the oldest matching log
+archives. Failures to flush, remove old archives, or rename are reported. When archives are retained, old ones are not
+removed before the new archive succeeds, and the current log file is preserved if renaming fails.
+The legacy `flush()` and `close()` interfaces remain available but do not return a status. Closing stops
+accepting async messages; after a timeout, close can be retried once the device recovers. Async console output starts
+subprocesses on demand, inheriting stdout or stderr as their respective log destinations and using the other channel for
+acknowledgments. Broken output pipes and abnormal subprocess exits cause flush and close to report failure. After the
+destructor deadline, communication is cancelled and termination of blocked subprocesses is attempted; unacknowledged records may be lost.
+If the operating system cannot promptly end a helper process, its request channel is closed and its controller is moved
+to the application thread for deferred cleanup when the process exits; the writer thread does not wait for it. After
+the device recovers, the helper can read EOF and exit. If the application event loop has stopped, the controller may
+remain until application exit. The helper may remain until the operating system completes the blocked I/O. For an actual
+Windows console, a separately packaged console-subsystem helper explicitly inherits the destination handle; this path
+has not been verified in a Windows runtime environment. Unix rejects named pipes as log files.
+On Linux, workers attempt to register a parent-death signal so that parent process or creating thread exit terminates them.
+This protection is unavailable if a sandbox rejects registration and has not been implemented on other platforms.
+Synchronous output may block inside device calls, so its timeout methods do not currently guarantee a deadline. Custom
+appenders without a timed implementation return failure without calling their potentially blocking legacy methods.
+
 ## 1. Design Goals
 
 ### 1.1 Core Requirements
@@ -12,7 +39,7 @@
 - **Runtime configuration**: Dynamically adjust log levels and output targets
 
 ### 1.2 Design Principles
-- **Zero overhead**: No performance loss when logging is disabled
+- **Lower overhead**: Minimize overhead when logging is disabled
 - **Easy migration**: Provide Qt logging compatible adapter
 - **Extensibility**: Support custom Formatter and Appender
 - **Type safety**: Use templates to avoid formatting errors
@@ -23,47 +50,24 @@
 
 ```mermaid
 flowchart TD
-    Code[Application code<br/>LOG_DEBUG / LOG_INFO] --> Logger[Logger facade/singleton<br/>global configuration and module routing]
-    Logger --> Console[ConsoleAppender<br/>colored console output]
-    Logger --> File[FileAppender<br/>rolling files and async writes]
-    Logger --> Callback[CallbackAppender<br/>UI/custom callback]
-    Console --> Formatter[PatternFormatter<br/>time / level / module / thread / message]
-    File --> Formatter
-    Callback --> Formatter
+    Code[Application code / LOG macros] --> Logger[Logger]
+    Qt[Qt messages] --> Adapter[QtLogAdapter] --> Logger
+    Logger --> Format[Per-appender formatter]
+    Format --> Console[ConsoleAppender]
+    Format --> File[FileAppender]
+    Progress[JSON human-readable progress] --> Console
+    Progress --> File
+    Console -->|synchronous| Streams[stdout / stderr]
+    Console -->|asynchronous| ConsoleWorker[Console worker process] --> Streams
+    File -->|synchronous| LogFile[Log file]
+    File -->|asynchronous| FileWorker[File worker process] --> LogFile
 ```
-<!-- Legacy ASCII diagram retained below for historical reference.
-┌─────────────────────────────────────────────────────────────────┐
-│                        User Code Layer                           │
-│   LOG_DEBUG(Module::Network, "Fetching data from {}", url)     │
-└─────────────────────────────────────────────────────────────────┘
-                                │
-                                ▼
-┌─────────────────────────────────────────────────────────────────┐
-│                      Logger (Facade/Singleton)                  │
-│  - Manages global configuration                                  │
-│  - Dispatches logs to each Appender                            │
-│  - Maintains module level mapping                              │
-└─────────────────────────────────────────────────────────────────┘
-                                │
-                ┌───────────────┼───────────────┐
-                ▼               ▼               ▼
-┌───────────────────┐ ┌───────────────────┐ ┌───────────────────┐
-│  ConsoleAppender │ │   FileAppender    │ │  CallbackAppender │
-│  - Colored output │ │  - Rotating files │ │  - Custom handling│
-│  - Formatting    │ │  - Async writes   │ │  - UI integration │
-└───────────────────┘ └───────────────────┘ └───────────────────┘
-                                │
-                                ▼
-┌─────────────────────────────────────────────────────────────────┐
-│                      Formatter                                   │
-│  PatternFormatter: [time] [level] [module] [thread] message    │
-└─────────────────────────────────────────────────────────────────┘
-```
--->
 
 ---
 
 ## 3. Core Component Design
+
+> Sections 3–5 and 7–11 retain an early design draft. Interfaces and examples may differ from the implementation; see the current behavior above and the source code. `CallbackAppender`, time-based rotation, and the JSON logging configuration below are planned and are not implemented.
 
 ### 3.1 Log Level (LogLevel)
 
@@ -168,12 +172,12 @@ class ConsoleAppender : public IAppender {
 class FileAppender : public IAppender {
     // Features:
     // - Size-based rotation (default 10MB)
-    // - Time-based rotation (daily/hourly)
+    // - Time-based rotation (daily/hourly, planned)
     // - History file count limit
     // - Async write queue
 };
 
-// Callback appender (for UI integration)
+// Callback appender (planned, not implemented)
 class CallbackAppender : public IAppender {
     // Supports forwarding logs to QML UI log viewer
 };
@@ -368,28 +372,19 @@ void setupLogging() {
 
 ---
 
-## 6. File Structure
+## 6. Current File Structure
 
-```
-src/utils/
-├── Logger.h              # Main header (includes macro definitions)
-├── Logger.cpp            # Logger implementation
-├── LogLevel.h           # Log level definitions
-├── LogModule.h          # Module definitions
-├── LogRecord.h          # Log record structure
-├── formatters/
-│   ├── IFormatter.h     # Formatter interface
-│   └── PatternFormatter.h/cpp
-└── appenders/
-    ├── IAppender.h       # Appender interface
-    ├── ConsoleAppender.h/cpp
-    ├── FileAppender.h/cpp
-    └── CallbackAppender.h/cpp
-```
+- `src/utils/logging/Log.h`, `LogMacros.h`: public entry point and logging macros.
+- `src/utils/logging/Logger.*`, `LogRecord.h`: dispatch, levels, and records.
+- `src/utils/logging/IFormatter.h`, `PatternFormatter.*`: formatter interface and implementation.
+- `src/utils/logging/IAppender.h`, `ConsoleAppender.*`, `FileAppender.*`: appenders and flush interfaces.
+- `src/utils/logging/FileLogProcess.*`, `FileLogWorker.*`, `ConsoleLogWorker.cpp`: internal process communication and device writes.
+- `src/utils/logging/QtLogAdapter.*`: Qt message adapter.
+- `tests/unit/test_logging.cpp`, `tests/unit/test_cli_converters.cpp`: logging and CLI process regression tests.
 
 ---
 
-## 7. Configuration File Support
+## 7. Planned Configuration File Support (Not Implemented)
 
 ```json
 // config/logging.json
@@ -421,7 +416,7 @@ src/utils/
 
 ## 8. Performance Considerations
 
-### 8.1 Zero Overhead Principle
+### 8.1 Minimizing Overhead
 - Use `shouldLog()` to check level before parameter evaluation
 - Compiler can completely remove specific level log code at compile time
 

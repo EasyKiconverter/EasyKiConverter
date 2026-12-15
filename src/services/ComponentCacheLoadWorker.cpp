@@ -103,6 +103,7 @@ ComponentCacheLoadResult ComponentCacheLoadWorker::load(const QString& component
             cache->loadModel3D(cachedData->model3DData()->uuid(), QStringLiteral("obj"));
         if (!objData.isEmpty()) {
             cachedData->setModel3DObjRaw(objData);
+            cachedData->setModelObjFromCache(true);
         }
     }
 

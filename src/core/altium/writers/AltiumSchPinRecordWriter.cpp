@@ -22,9 +22,12 @@ void AltiumSchPinRecordWriter::write(AltiumBinaryWriter& writer, const AltiumSch
 
     writer.writeInt32(2);  // Record type = 2
     writer.writeUInt8(0);  // Unknown
-    writer.writeInt16(static_cast<int16_t>(m_owner.normalizeOwnerPartId(pin.ownerPartId, QStringLiteral("引脚"))));
-    // OwnerPartId 为 -1 表示公共 Part Zero；当前符号只有一个显示模式。
-    writer.writeUInt8(1);  // OwnerPartDisplayMode
+    // 公共引脚写 0（Part Zero，始终可见）；Altium 中 OWNERPARTID=1 之类的
+    // 部件归属会把引脚限定到特定部件而在当前显示模式下完全不显示。
+    // 多部件符号的非公共引脚保留原部件归属。
+    writer.writeInt16(pin.ownerPartId < 0 ? 0 : static_cast<int16_t>(pin.ownerPartId));
+    // 单一显示模式记录使用 0 编号（与 Altium 生成的二进制记录一致）。
+    writer.writeUInt8(0);  // OwnerPartDisplayMode
 
     // Symbol edges / IEEE 装饰必须位于描述字符串之前。
     writer.writeUInt8(pin.symbolInnerEdge);

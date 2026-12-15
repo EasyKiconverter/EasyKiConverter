@@ -12,6 +12,7 @@
  */
 
 #include "core/altium/AltiumSchSymbolGeometryNormalizer.h"
+#include "core/altium/AltiumSymbolImplementationConverter.h"
 #include "core/altium/AltiumSymbolPinConverter.h"
 #include "core/altium/AltiumSymbolPinTextConverter.h"
 #include "core/altium/ExporterAltiumFootprint.h"
@@ -30,6 +31,7 @@
 #include "core/altium/writers/AltiumSchLibWriter.h"
 
 #include <QByteArray>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QMap>
@@ -517,6 +519,89 @@ int validateRedBlackSubtree(const QVector<CfbDirectoryEntry>& entries,
     return leftHeight + (entry.color == 1 ? 1 : 0);
 }
 
+/**
+ * @brief 构造带主体矩形的最小单部件组件（追加写入测试用）
+ * @param name 组件名称
+ * @return 通过写入器输入校验的组件
+ */
+AltiumSchComponent makeSimpleAppendComponent(const QString& name) {
+    AltiumSchComponent component;
+    component.name = name;
+    component.description = name + QStringLiteral("_DESC");
+    // body：组件主体矩形。
+    AltiumSchRectangle body;
+    body.locationX = -2000000;
+    body.locationY = -2000000;
+    body.cornerX = 2000000;
+    body.cornerY = 2000000;
+    body.ownerPartId = 1;
+    component.rectangles.append(body);
+    return component;
+}
+
+/**
+ * @brief 构造通过写入器输入校验的最小 PcbLib 封装（追加写入测试用）
+ * @param name 封装名称
+ * @return 无图元的最小封装
+ */
+AltiumPcbComponent makeSimpleAppendPcbComponent(const QString& name) {
+    AltiumPcbComponent component;
+    component.name = name;
+    return component;
+}
+
+/**
+ * @brief 读取文件全部字节（测试断言用）
+ * @param path 文件路径
+ * @return 文件内容；读取失败时为空
+ */
+QByteArray readFileBytes(const QString& path) {
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return QByteArray();
+    return file.readAll();
+}
+
+/**
+ * @brief 构造 PcbLib FileHeader 流字节（可选 Altium 尾部记录）
+ * @param withAltiumTail 是否追加 Altium 真实输出的版本浮点数与库标识尾部记录
+ * @return FileHeader 流字节
+ */
+QByteArray makePcbLibFileHeader(bool withAltiumTail) {
+    QByteArray fileHeader;
+    AltiumBinaryWriter headerWriter(fileHeader);
+    // version：格式版本字符串。
+    const QByteArray version = QByteArrayLiteral("PCB 6.0 Binary Library File");
+    headerWriter.writeInt32(version.size());
+    headerWriter.writePascalShortString(QString::fromLatin1(version));
+    if (withAltiumTail) {
+        headerWriter.writeDouble(5.01);
+        headerWriter.writeInt32(8);
+        headerWriter.writeUInt8(8);
+        headerWriter.writeBytes(QByteArrayLiteral("TESTID01"));
+    }
+    return fileHeader;
+}
+
+/**
+ * @brief 读取 OLE 容器全部流（测试断言用）
+ * @param path 容器文件路径
+ * @return 流路径到原始字节的映射；打开失败时为空
+ */
+QMap<QString, QByteArray> snapshotOleStreams(const QString& path) {
+    OLECompoundReader reader;
+    QMap<QString, QByteArray> streams;
+    if (!reader.open(path))
+        return streams;
+    for (const QString& streamPath : reader.streamPaths()) {
+        QByteArray data;
+        if (!reader.readStream(streamPath, &data))
+            continue;
+        streams.insert(streamPath, data);
+    }
+    return streams;
+}
+
 }  // namespace
 
 /**
@@ -576,7 +661,7 @@ private slots:
         QCOMPARE(positionedTexts.first().orientation, 0);
         QCOMPARE(positionedTexts.first().locationX, AltiumCoord::mmToRaw(1.0));
         QCOMPARE(positionedTexts.first().locationY, AltiumCoord::mmToRaw(2.0));
-        QVERIFY(!AltiumSymbolPinConverter::convert(positionedPin).showDesignator);
+        QVERIFY(AltiumSymbolPinConverter::convert(positionedPin).showDesignator);
 
         // fallbackPin：测试用引脚数据。
         IR::SymbolPinIR fallbackPin = positionedPin;
@@ -594,7 +679,7 @@ private slots:
         QCOMPARE(fallbackTexts.first().orientation, 0);
         QCOMPARE(fallbackTexts.first().locationX, AltiumCoord::mmToRaw(-4.0));
         QCOMPARE(fallbackTexts.first().locationY, AltiumCoord::mmToRaw(5.0));
-        QVERIFY(!AltiumSymbolPinConverter::convert(fallbackPin).showDesignator);
+        QVERIFY(AltiumSymbolPinConverter::convert(fallbackPin).showDesignator);
 
         // exportedSymbol：测试用符号数据。
         IR::SymbolComponentIR exportedSymbol;
@@ -612,23 +697,214 @@ private slots:
         // symbolData：测试使用的文本或数据内容。
         QByteArray symbolData;
         QVERIFY(readCfbStream(libraryPath, QStringLiteral("HORIZONTAL_PIN_NUMBERS/Data"), symbolData));
-        for (const QByteArray& designator : {QByteArrayLiteral("1"), QByteArrayLiteral("2")}) {
-            // textOffset：测试使用的文本或数据内容。
-            const int textOffset = symbolData.indexOf("Text=" + designator);
-            QVERIFY(textOffset > 0);
-            // textRecordOffset：测试使用的文本或数据内容。
-            const int textRecordOffset = symbolData.lastIndexOf("|RECORD=4|", textOffset);
-            QVERIFY(textRecordOffset >= 0);
-            // nextRecordOffset：下一个记录偏移量。
-            const int nextRecordOffset = symbolData.indexOf("|RECORD=", textOffset);
-            QVERIFY(nextRecordOffset > textOffset);
-            // textRecord：测试使用的文本或数据内容。
-            const QByteArray textRecord = symbolData.mid(textRecordOffset, nextRecordOffset - textRecordOffset);
-            QVERIFY(!textRecord.contains("Orientation=1"));
-            QVERIFY(!textRecord.contains("Orientation=2"));
-            QVERIFY(!textRecord.contains("Orientation=3"));
-        }
+        // 编号已并入引脚记录（conglomerate 位 0x10），不再产生独立的编号文本记录。
+        QVERIFY(!symbolData.contains("Text=1|"));
+        QVERIFY(!symbolData.contains("Text=2|"));
         QVERIFY(!symbolData.contains("ShowDesignator=T"));
+    }
+
+    /**
+     * @brief 验证简单被动元件的细矩形重绘为蓝色无填充轮廓，非被动元件保持主体填充。
+     * @details 电阻（2 引脚、Resistors 分类）的 20×8mil 矩形应写入蓝色 Color 且无 IsSolid；
+     *          MOSFET 的 50×40mil 矩形保持主体样式（AreaColor + IsSolid=T）。
+     */
+    void passiveSymbolThinRectangleBecomesBlueOutline() {
+        auto makeNumberedPin =
+            [](const QString& name, const QString& designator, double x, IR::PinDirection direction) {
+                IR::SymbolPinIR pin;
+                pin.name = name;
+                pin.designator = designator;
+                pin.position = QPointF(x, 0.0);
+                pin.direction = direction;
+                pin.length = 2.54;
+                return pin;
+            };
+        auto makeRect = [](double widthMil, double heightMil) {
+            IR::SymbolRectangleIR rect;
+            const double width = widthMil * 0.0254;  // 矩形宽度（mm）。
+            const double height = heightMil * 0.0254;  // 矩形高度（mm）。
+            rect.x0 = -width / 2.0;
+            rect.y0 = -height / 2.0;
+            rect.x1 = width / 2.0;
+            rect.y1 = height / 2.0;
+            return rect;
+        };
+
+        // resistor：测试用被动元件符号（细矩形为图形）。
+        IR::SymbolComponentIR resistor;
+        resistor.name = QStringLiteral("PASSIVE_RECT");
+        resistor.tags = {QStringLiteral("Resistors")};
+        resistor.pins = {makeNumberedPin(QStringLiteral("1"), QStringLiteral("1"), -2.54, IR::PinDirection::Left),
+                         makeNumberedPin(QStringLiteral("2"), QStringLiteral("2"), 2.54, IR::PinDirection::Right)};
+        resistor.rectangles.append(makeRect(20.0, 8.0));  // 电阻图形矩形（20×8mil）。
+        // 带填充的细矩形（模拟电容极板）也应去掉填充色。
+        IR::SymbolRectangleIR plate;
+        plate.x0 = -1.27;
+        plate.y0 = -0.0254;
+        plate.x1 = 1.27;
+        plate.y1 = 0.0254;
+        plate.fillColor = QColor(0x8D, 0x23, 0x23);
+        plate.isFilled = true;
+        resistor.rectangles.append(plate);
+
+        // mosfet：测试用非被动元件符号（细矩形仍为主体）。
+        IR::SymbolComponentIR mosfet;
+        mosfet.name = QStringLiteral("BODY_RECT");
+        mosfet.tags = {QStringLiteral("MOSFETs")};
+        mosfet.pins = {makeNumberedPin(QStringLiteral("G"), QStringLiteral("1"), -2.54, IR::PinDirection::Left),
+                       makeNumberedPin(QStringLiteral("D"), QStringLiteral("3"), 0.0, IR::PinDirection::Up),
+                       makeNumberedPin(QStringLiteral("S"), QStringLiteral("2"), 0.0, IR::PinDirection::Down)};
+        mosfet.rectangles.append(makeRect(50.0, 40.0));  // MOSFET 主体矩形（50×40mil）。
+
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // libraryPath：测试使用的文件系统路径。
+        const QString libraryPath = tempDir.filePath(QStringLiteral("thin-rect.SchLib"));
+        // exporter：负责生成测试输出的导出器实例。
+        ExporterAltiumSymbol exporter;
+        QVERIFY(
+            exporter.exportSymbolLibrary({resistor, mosfet}, QStringLiteral("thin-rect"), libraryPath, false, false));
+
+        // resistorData：测试使用的文本或数据内容。
+        QByteArray resistorData;
+        QVERIFY(readCfbStream(libraryPath, QStringLiteral("PASSIVE_RECT/Data"), resistorData));
+        // 蓝色 #0000F5 存储为 (B<<16)|(G<<8)|R = 0xF50000；图形矩形不写 AreaColor/IsSolid。
+        QVERIFY(resistorData.contains("Color=16056320"));
+        QVERIFY(!resistorData.contains("IsSolid=T"));
+        QVERIFY(!resistorData.contains("AreaColor="));
+
+        // mosfetData：测试使用的文本或数据内容。
+        QByteArray mosfetData;
+        QVERIFY(readCfbStream(libraryPath, QStringLiteral("BODY_RECT/Data"), mosfetData));
+        QVERIFY(mosfetData.contains("IsSolid=T"));
+        QVERIFY(mosfetData.contains("AreaColor=11599871"));
+    }
+
+    /**
+     * @brief 验证被动元件和主动元件均保留引脚编号显示状态。
+     * @details 电阻和 MOSFET 的源显示标志均应保留。
+     */
+    void passiveSymbolHidesPinDesignatorBit() {
+        auto makeNumberedPin =
+            [](const QString& name, const QString& designator, double x, IR::PinDirection direction) {
+                IR::SymbolPinIR pin;
+                pin.name = name;
+                pin.designator = designator;
+                pin.position = QPointF(x, 0.0);
+                pin.direction = direction;
+                pin.length = 2.54;
+                return pin;
+            };
+
+        // resistor：测试用被动元件符号。
+        IR::SymbolComponentIR resistor;
+        resistor.name = QStringLiteral("PASSIVE_R");
+        resistor.tags = {QStringLiteral("Resistors")};
+        resistor.pins = {makeNumberedPin(QStringLiteral("1"), QStringLiteral("1"), 0.0, IR::PinDirection::Left),
+                         makeNumberedPin(QStringLiteral("2"), QStringLiteral("2"), 5.08, IR::PinDirection::Right)};
+
+        // mosfet：测试用非被动元件符号。
+        IR::SymbolComponentIR mosfet;
+        mosfet.name = QStringLiteral("KEEP_MOSFET");
+        mosfet.tags = {QStringLiteral("MOSFETs")};
+        mosfet.pins = {makeNumberedPin(QStringLiteral("D"), QStringLiteral("3"), 0.0, IR::PinDirection::Up),
+                       makeNumberedPin(QStringLiteral("G"), QStringLiteral("1"), 0.0, IR::PinDirection::Left),
+                       makeNumberedPin(QStringLiteral("S"), QStringLiteral("2"), 0.0, IR::PinDirection::Down)};
+
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // libraryPath：测试使用的文件系统路径。
+        const QString libraryPath = tempDir.filePath(QStringLiteral("passive-hides.SchLib"));
+        // exporter：负责生成测试输出的导出器实例。
+        ExporterAltiumSymbol exporter;
+        QVERIFY(exporter.exportSymbolLibrary(
+            {resistor, mosfet}, QStringLiteral("passive-hides"), libraryPath, false, false));
+
+        // 解码二进制引脚记录的编号显示位（conglomerate 0x10）。
+        auto designatorVisible = [](const QByteArray& data) {
+            QList<bool> flags;
+            int pos = 0;
+            while (pos + 4 <= data.size()) {
+                const quint32 header = static_cast<quint32>(static_cast<unsigned char>(data.at(pos))) |
+                                       (static_cast<quint32>(static_cast<unsigned char>(data.at(pos + 1))) << 8) |
+                                       (static_cast<quint32>(static_cast<unsigned char>(data.at(pos + 2))) << 16) |
+                                       (static_cast<quint32>(static_cast<unsigned char>(data.at(pos + 3))) << 24);
+                const int size = static_cast<int>(header & 0xFFFFFF);
+                if (size <= 0)
+                    break;
+                if ((header >> 24) != 0 && size > 20)
+                    flags.append((static_cast<unsigned char>(data.at(pos + 4 + 15)) & 0x10) != 0);
+                pos += 4 + size;
+            }
+            return flags;
+        };
+
+        // resistorData：测试使用的文本或数据内容。
+        QByteArray resistorData;
+        QVERIFY(readCfbStream(libraryPath, QStringLiteral("PASSIVE_R/Data"), resistorData));
+        const QList<bool> resistorFlags = designatorVisible(resistorData);
+        QCOMPARE(resistorFlags.size(), 2);
+        QVERIFY(resistorFlags.at(0));
+        QVERIFY(resistorFlags.at(1));
+
+        // mosfetData：测试使用的文本或数据内容。
+        QByteArray mosfetData;
+        QVERIFY(readCfbStream(libraryPath, QStringLiteral("KEEP_MOSFET/Data"), mosfetData));
+        const QList<bool> mosfetFlags = designatorVisible(mosfetData);
+        QCOMPARE(mosfetFlags.size(), 3);
+        QVERIFY(mosfetFlags.at(0));
+        QVERIFY(mosfetFlags.at(1));
+        QVERIFY(mosfetFlags.at(2));
+    }
+
+    /**
+     * @brief 验证无矩形和多部件符号的引脚显示标志与源数据一致。
+     */
+    void altiumPinVisibilityFollowsSourceAcrossParts() {
+        IR::SymbolComponentIR symbol;  // 包含不同显示设置的多部件符号。
+        symbol.name = QStringLiteral("PIN_VISIBILITY");
+        symbol.partCount = 2;
+        for (int i = 0; i < 4; ++i) {
+            IR::SymbolPinIR pin;  // 当前显示组合的源引脚。
+            pin.name = i == 0 ? QStringLiteral("1") : QStringLiteral("NAME%1").arg(i);
+            pin.designator = QString::number(i + 1);
+            pin.position = QPointF(i * 2.54, 0);
+            pin.length = 2.54;
+            pin.partIndex = i / 2;
+            pin.display.showName = (i & 1) == 0;
+            pin.display.showDesignator = (i & 2) == 0;
+            symbol.pins.append(pin);
+        }
+        IR::SymbolRectangleIR body;  // 仅第二部件具有矩形主体。
+        body.x0 = 0;
+        body.y0 = 0;
+        body.x1 = 5.08;
+        body.y1 = 5.08;
+        body.partIndex = 1;
+        symbol.rectangles.append(body);
+        QTemporaryDir directory;  // 回读 SchLib 的隔离目录。
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("visibility.SchLib"));  // 待检查的导出文件。
+        ExporterAltiumSymbol exporter;  // 待验证的符号导出器。
+        QVERIFY(exporter.exportSymbolLibrary({symbol}, QStringLiteral("visibility"), path, false, false));
+        AltiumSchLibReader reader;  // 用于检查原生引脚记录。
+        QVERIFY(reader.open(path));
+        QVector<AltiumSchLibReader::Record> records;  // 组件中的全部原生记录。
+        QVERIFY(reader.readComponentRecords(0, &records));
+        int index = 0;  // 当前回读的引脚顺序。
+        for (const auto& record : records) {
+            if (record.recordType != AltiumConstants::SCH_RECORD_PIN)
+                continue;
+            QVERIFY(record.payload.size() > 15);
+            QVERIFY(index < symbol.pins.size());
+            const quint8 flags = static_cast<quint8>(record.payload.at(15));  // 原生引脚显示位。
+            QCOMPARE(bool(flags & 0x08), symbol.pins.at(index).display.showName);
+            QCOMPARE(bool(flags & 0x10), symbol.pins.at(index).display.showDesignator);
+            ++index;
+        }
+        QCOMPARE(index, symbol.pins.size());
     }
 
     /**
@@ -693,6 +969,281 @@ private slots:
     }
 
     /**
+     * @brief 验证多部件中的小圆图元保留与主体及引脚的相对位置。
+     * @details 覆盖靠近左上角的圆点、远处装饰圆、极性圆及第二部件图元。
+     */
+    void multipartSmallEllipsesKeepSourcePositions() {
+        AltiumSchComponent component;  // 两个部件的符号。
+        component.partCount = 2;
+        for (int part = 1; part <= 2; ++part) {
+            AltiumSchRectangle body;  // 当前部件的主体矩形。
+            body.ownerPartId = part;
+            body.locationX = part * 10000000;
+            body.locationY = 0;
+            body.cornerX = body.locationX + 4000000;
+            body.cornerY = 4000000;
+            component.rectangles.append(body);
+            AltiumSchPin pin;  // 当前部件的连接引脚。
+            pin.ownerPartId = part;
+            pin.locationX = body.locationX;
+            pin.locationY = 2000000;
+            pin.length = 1000000;
+            component.pins.append(pin);
+            for (const QPoint& offset :
+                 {QPoint(100000, -100000), QPoint(-4000000, 5000000), QPoint(200000, -2000000)}) {
+                AltiumSchEllipse ellipse;  // 可能表示标记、极性或装饰的圆。
+                ellipse.ownerPartId = part;
+                ellipse.centerX = body.locationX + offset.x();
+                ellipse.centerY = body.cornerY + offset.y();
+                ellipse.radiusX = ellipse.radiusY = 200000;
+                component.ellipses.append(ellipse);
+            }
+        }
+        const AltiumSchComponent original = component;  // 保存源几何用于比较相对坐标。
+        AltiumSchSymbolGeometryNormalizer::normalize(component);
+        for (int i = 0; i < component.ellipses.size(); ++i) {
+            const int partIndex = i / 3;  // 当前圆所属部件的索引。
+            QCOMPARE(component.ellipses.at(i).centerX - component.rectangles.at(partIndex).locationX,
+                     original.ellipses.at(i).centerX - original.rectangles.at(partIndex).locationX);
+            QCOMPARE(component.ellipses.at(i).centerY - component.rectangles.at(partIndex).cornerY,
+                     original.ellipses.at(i).centerY - original.rectangles.at(partIndex).cornerY);
+            QCOMPARE(component.ellipses.at(i).centerX - component.pins.at(partIndex).locationX,
+                     original.ellipses.at(i).centerX - original.pins.at(partIndex).locationX);
+        }
+    }
+
+    /**
+     * @brief 验证多部件符号的位号位于第一个部件主体的左上方。
+     * @details 位号由 SchLib 写入器独立生成，因此必须由几何归一化器显式提供位置，不能落到第二个部件或主体下方。
+     */
+    void multipartDesignatorIsPlacedAboveFirstPart() {
+        // component：测试使用的多部件符号。
+        AltiumSchComponent component;
+        component.name = QStringLiteral("MULTIPART_DESIGNATOR");
+        component.partCount = 2;
+        component.designatorPrefix = QStringLiteral("U");
+        // duplicateValueParameter：模拟来源数据重复提供的 Value 参数。
+        AltiumSchParameter duplicateValueParameter;
+        duplicateValueParameter.name = QStringLiteral("Value");
+        duplicateValueParameter.value = component.name + QStringLiteral(" (A)");
+        component.parameters.append(duplicateValueParameter);
+        // duplicateSecondPartValue：模拟第二部件带有后缀的重复 Value 参数。
+        AltiumSchParameter duplicateSecondPartValue;
+        duplicateSecondPartValue.name = QStringLiteral("Value");
+        duplicateSecondPartValue.value = component.name + QStringLiteral("(B)");
+        duplicateSecondPartValue.ownerPartId = 2;
+        component.parameters.append(duplicateSecondPartValue);
+        // firstPartBody：第一个部件的主体矩形。
+        AltiumSchRectangle firstPartBody;
+        firstPartBody.ownerPartId = 1;
+        firstPartBody.locationX = -2000000;
+        firstPartBody.locationY = -1000000;
+        firstPartBody.cornerX = 2000000;
+        firstPartBody.cornerY = 1000000;
+        component.rectangles.append(firstPartBody);
+        // secondPartBody：第二个部件的主体矩形。
+        AltiumSchRectangle secondPartBody = firstPartBody;
+        secondPartBody.ownerPartId = 2;
+        secondPartBody.locationX = 5000000;
+        secondPartBody.cornerX = 9000000;
+        component.rectangles.append(secondPartBody);
+
+        AltiumSchSymbolGeometryNormalizer::normalize(component);
+
+        // normalizedFirstPartBody：归一化后的第一个部件主体。
+        const AltiumSchRectangle& normalizedFirstPartBody = component.rectangles.first();
+        const int firstPartMinX =
+            qMin(normalizedFirstPartBody.locationX, normalizedFirstPartBody.cornerX);  // 第一个部件主体的左边界。
+        const int firstPartMaxY =
+            qMax(normalizedFirstPartBody.locationY, normalizedFirstPartBody.cornerY);  // 第一个部件主体的上边界。
+        QVERIFY(component.hasDesignatorLocation);
+        QCOMPARE(component.designatorLocationX, firstPartMinX + 500000);
+        QCOMPARE(component.designatorLocationY, firstPartMaxY + 300000);
+
+        // tempDir：测试生成的 SchLib 临时目录。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // outputPath：测试生成的多部件 SchLib 路径。
+        const QString outputPath = QDir(tempDir.path()).filePath(QStringLiteral("multipart-designator.SchLib"));
+        // writer：负责验证参数字段归属的 SchLib 写入器。
+        AltiumSchLibWriter writer;
+        QVERIFY(writer.write({component}, outputPath, QStringLiteral("multipart-designator")));
+        // reader：负责读取生成的 SchLib 记录。
+        AltiumSchLibReader reader;
+        QVERIFY2(reader.open(outputPath), qPrintable(reader.errorString()));
+        // records：读取到的多部件记录。
+        QVector<AltiumSchLibReader::Record> records;
+        QVERIFY(reader.readComponentRecords(component.name, &records));
+        // designatorCount：读取到的位号记录数量。
+        int designatorCount = 0;
+        for (const AltiumSchLibReader::Record& record : records) {
+            if (record.recordType == 34) {
+                ++designatorCount;
+                QCOMPARE(record.ownerPartId, 1);
+            }
+        }
+        QCOMPARE(designatorCount, 1);
+    }
+
+    /**
+     * @brief 验证多部件符号不写入额外的器件值几何文本。
+     * @details Altium 编辑器会自动显示各部件标题，库文件不再追加同值文本造成重复显示。
+     */
+    void multipartValueIsDisplayedOnlyOnFirstPart() {
+        // component：包含两个主体部件的测试符号。
+        AltiumSchComponent component;
+        component.name = QStringLiteral("MULTIPART_VALUE");
+        component.description = QStringLiteral("MULTIPART_VALUE");
+        component.sourceMetadata.insert(QStringLiteral("value"), QStringLiteral("MULTIPART_VALUE (A)"));
+        component.sourceMetadata.insert(QStringLiteral("description"), QStringLiteral("MULTIPART_VALUE"));
+        component.partCount = 2;
+        // firstBody：第一个部件的主体。
+        AltiumSchRectangle firstBody;
+        firstBody.locationX = -2000000;
+        firstBody.locationY = -2000000;
+        firstBody.cornerX = 2000000;
+        firstBody.cornerY = 2000000;
+        firstBody.ownerPartId = 1;
+        component.rectangles.append(firstBody);
+        // secondBody：第二个部件的主体。
+        AltiumSchRectangle secondBody = firstBody;
+        secondBody.ownerPartId = 2;
+        component.rectangles.append(secondBody);
+
+        AltiumSchSymbolGeometryNormalizer::normalize(component);
+
+        // visibleValueTexts：归一化后可见的器件值普通文本。
+        int visibleValueTexts = 0;
+        for (const AltiumSchText& text : component.texts) {
+            if (text.isDisplayed && !text.isHidden && text.text == QStringLiteral("MULTIPART_VALUE")) {
+                ++visibleValueTexts;
+                QCOMPARE(text.ownerPartId, 1);
+            }
+        }
+        QCOMPARE(visibleValueTexts, 0);
+
+        // tempDir：测试生成的 SchLib 临时目录。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // outputPath：测试生成的 SchLib 文件路径。
+        const QString outputPath = QDir(tempDir.path()).filePath(QStringLiteral("multipart-value.SchLib"));
+        // writer：负责写入测试 SchLib 的写入器。
+        AltiumSchLibWriter writer;
+        QVERIFY(writer.write({component}, outputPath, QStringLiteral("multipart-value")));
+        // reader：负责读取生成 SchLib 记录的读取器。
+        AltiumSchLibReader reader;
+        QVERIFY2(reader.open(outputPath), qPrintable(reader.errorString()));
+        // records：读取到的多部件记录。
+        QVector<AltiumSchLibReader::Record> records;
+        QVERIFY(reader.readComponentRecords(component.name, &records));
+        // visibleRecordCount：SchLib 中器件值普通文本记录数量。
+        int visibleRecordCount = 0;
+        for (const auto& record : records) {
+            if (record.recordType == 4 &&
+                record.parameters.value(QStringLiteral("Text")) == QStringLiteral("MULTIPART_VALUE")) {
+                ++visibleRecordCount;
+            }
+            if (record.recordType == 41 &&
+                record.parameters.value(QStringLiteral("TEXT")) == QStringLiteral("MULTIPART_VALUE"))
+                QFAIL("多部件符号不应写入与器件值相同的参数字段");
+        }
+        QCOMPARE(visibleRecordCount, 0);
+    }
+
+    /**
+     * @brief 验证源值文本与生成的 Comment 字段不会重复显示。
+     * @details 保留 SchLib 的语义化 Comment 字段，并隐藏内容完全相同的普通文本图元。
+     */
+    void duplicateCommentTextIsHidden() {
+        // component：包含重复值文本的测试符号。
+        AltiumSchComponent component;
+        component.name = QStringLiteral("STM32H743XI");
+        component.sourceMetadata.insert(QStringLiteral("value"), QStringLiteral("STM32H743XI (A)"));
+        // body：测试使用的主体矩形。
+        AltiumSchRectangle body;
+        body.locationX = -2000000;
+        body.locationY = -2000000;
+        body.cornerX = 2000000;
+        body.cornerY = 2000000;
+        component.rectangles.append(body);
+        // sourceValueText：来源符号中与 Comment 相同的普通文本。
+        AltiumSchText sourceValueText;
+        sourceValueText.text = QStringLiteral("STM32H743XI(A)");
+        sourceValueText.isDisplayed = true;
+        sourceValueText.ownerPartId = 1;
+        component.texts.append(sourceValueText);
+
+        AltiumSchSymbolGeometryNormalizer::normalize(component);
+
+        QVERIFY(component.texts.first().isHidden);
+        QVERIFY(!component.texts.first().isDisplayed);
+    }
+
+    /**
+     * @brief 验证来源元数据默认隐藏，器件值位于符号主体下方。
+     * @details 保留 Datasheet、供应商和料号字段供参数编辑器使用，但避免长 URL 和机器字段污染符号画面。
+     */
+    void sourceMetadataFieldsUseReadableVisibility() {
+        // tempDir：测试生成文件所在的临时目录。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+
+        // component：包含来源元数据和主体轮廓的测试元件。
+        AltiumSchComponent component;
+        component.name = QStringLiteral("LM5164DDAR");
+        component.designatorPrefix = QStringLiteral("U");
+        component.sourceMetadata.insert(QStringLiteral("datasheet"),
+                                        QStringLiteral("https://example.com/LM5164DDAR_C477928.html"));
+        component.sourceMetadata.insert(QStringLiteral("manufacturerPart"), QStringLiteral("LM5164DDAR"));
+        component.sourceMetadata.insert(QStringLiteral("lcscId"), QStringLiteral("C477928"));
+        // body：测试用主体矩形。
+        AltiumSchRectangle body;
+        body.locationX = -1000000;
+        body.locationY = -1000000;
+        body.cornerX = 1000000;
+        body.cornerY = 1000000;
+        component.rectangles.append(body);
+
+        // outputPath：测试生成的 SchLib 文件路径。
+        const QString outputPath = QDir(tempDir.path()).filePath(QStringLiteral("metadata-visibility.SchLib"));
+        // writer：负责写入测试 SchLib 的写入器。
+        AltiumSchLibWriter writer;
+        QVERIFY(writer.write({component}, outputPath, QStringLiteral("metadata-visibility")));
+
+        // reader：负责读取生成文件的记录读取器。
+        AltiumSchLibReader reader;
+        QVERIFY2(reader.open(outputPath), qPrintable(reader.errorString()));
+        // records：读取到的元件记录。
+        QVector<AltiumSchLibReader::Record> records;
+        QVERIFY(reader.readComponentRecords(QStringLiteral("LM5164DDAR"), &records));
+        // foundComment：是否找到可见的器件值字段。
+        bool foundComment = false;
+        // foundHiddenDatasheet：是否找到隐藏的数据手册字段。
+        bool foundHiddenDatasheet = false;
+        // foundHiddenManufacturerPart：是否找到隐藏的制造商料号字段。
+        bool foundHiddenManufacturerPart = false;
+        for (const AltiumSchLibReader::Record& record : records) {
+            if (record.recordType != 41)
+                continue;
+            const QString name = record.parameters.value(QStringLiteral("NAME"));  // 当前参数的名称。
+            if (name == QStringLiteral("Comment")) {
+                foundComment = true;
+                QVERIFY(!record.parameters.contains(QStringLiteral("IsHidden")));
+                QVERIFY(record.parameters.contains(QStringLiteral("LOCATION.X")));
+                QVERIFY(record.parameters.contains(QStringLiteral("LOCATION.Y")));
+            } else if (name == QStringLiteral("Datasheet")) {
+                foundHiddenDatasheet = record.parameters.value(QStringLiteral("IsHidden")) == QStringLiteral("T");
+            } else if (name == QStringLiteral("Manufacturer Part Number")) {
+                foundHiddenManufacturerPart =
+                    record.parameters.value(QStringLiteral("IsHidden")) == QStringLiteral("T");
+            }
+        }
+        QVERIFY(foundComment);
+        QVERIFY(foundHiddenDatasheet);
+        QVERIFY(foundHiddenManufacturerPart);
+    }
+
+    /**
      * @brief 验证缺少源编号坐标时编号文本跟随投影后的引脚主体端。
      * @details 覆盖水平和垂直引脚，确保主体边界投影及连接点量化不会造成编号错位。
      */
@@ -719,6 +1270,7 @@ private slots:
         horizontalNumber.locationX = 4500000;
         horizontalNumber.locationY = 250000;
         horizontalNumber.isPinLabel = true;
+        horizontalNumber.isPinNumber = true;
         horizontalNumber.isFallbackPinNumber = true;
         horizontalNumber.sourcePinIndex = 0;
         component.texts.append(horizontalNumber);
@@ -735,14 +1287,362 @@ private slots:
         verticalNumber.locationX = -250000;
         verticalNumber.locationY = 4500000;
         verticalNumber.sourcePinIndex = 1;
+        verticalNumber.isPinNumber = true;
         component.texts.append(verticalNumber);
 
         AltiumSchSymbolGeometryNormalizer::normalize(component);
 
-        QCOMPARE(component.texts.at(0).locationX, component.pins.at(0).locationX);
+        QCOMPARE(component.texts.at(0).locationX, component.pins.at(0).locationX + 350000 + 200000);
         QCOMPARE(component.texts.at(0).locationY, component.pins.at(0).locationY);
         QCOMPARE(component.texts.at(1).locationX, component.pins.at(1).locationX);
+        QCOMPARE(component.texts.at(1).locationY, component.pins.at(1).locationY + 350000 + 200000);
+    }
+
+    /**
+     * @brief 验证四个方向的引脚连接端均位于主体外侧。
+     * @details 异常长度会被提升到最小可走线长度，主体端和连接端仍保持明确的方向关系。
+     */
+    void pinsRemainRoutableOutsideBodyForAllOrientations() {
+        // component：包含四个方向引脚的测试符号。
+        AltiumSchComponent component;
+        // body：四方向引脚共用的主体矩形。
+        AltiumSchRectangle body;
+        body.locationX = -2000000;
+        body.locationY = -2000000;
+        body.cornerX = 2000000;
+        body.cornerY = 2000000;
+        component.rectangles.append(body);
+
+        // rightPin：长度为零的右侧引脚，验证会被修正为最小长度。
+        AltiumSchPin rightPin;
+        rightPin.locationX = 3000000;
+        rightPin.locationY = 0;
+        rightPin.length = 0;
+        rightPin.orientation = AltiumModels::PinOrientation::Right;
+        component.pins.append(rightPin);
+        // leftPin：负长度的左侧引脚，验证不会反向侵入主体。
+        AltiumSchPin leftPin = rightPin;
+        leftPin.locationX = -3000000;
+        leftPin.locationY = 1000000;
+        leftPin.length = -100000;
+        leftPin.orientation = AltiumModels::PinOrientation::Left;
+        component.pins.append(leftPin);
+        // upPin：长度为零的上侧引脚。
+        AltiumSchPin upPin = rightPin;
+        upPin.locationX = 0;
+        upPin.locationY = 3000000;
+        upPin.orientation = AltiumModels::PinOrientation::Up;
+        component.pins.append(upPin);
+        // downPin：负长度的下侧引脚。
+        AltiumSchPin downPin = rightPin;
+        downPin.locationX = 1000000;
+        downPin.locationY = -3000000;
+        downPin.length = -100000;
+        downPin.orientation = AltiumModels::PinOrientation::Down;
+        component.pins.append(downPin);
+
+        AltiumSchSymbolGeometryNormalizer::normalize(component);
+
+        // normalizedBody：归一化后的主体边界。
+        const AltiumSchRectangle& normalizedBody = component.rectangles.first();
+        // bodyMinX：主体左边界。
+        const int bodyMinX = qMin(normalizedBody.locationX, normalizedBody.cornerX);
+        // bodyMaxX：主体右边界。
+        const int bodyMaxX = qMax(normalizedBody.locationX, normalizedBody.cornerX);
+        // bodyMinY：主体下边界。
+        const int bodyMinY = qMin(normalizedBody.locationY, normalizedBody.cornerY);
+        // bodyMaxY：主体上边界。
+        const int bodyMaxY = qMax(normalizedBody.locationY, normalizedBody.cornerY);
+        // minimumLength：归一化器保证的最小引脚长度。
+        constexpr int minimumLength = 100000;
+        for (const AltiumSchPin& pin : component.pins)
+            QCOMPARE(pin.length, minimumLength);
+
+        // rightConnectionX：右侧引脚连接端 X 坐标。
+        const int rightConnectionX = component.pins.at(0).locationX + component.pins.at(0).length;
+        // leftConnectionX：左侧引脚连接端 X 坐标。
+        const int leftConnectionX = component.pins.at(1).locationX - component.pins.at(1).length;
+        // upConnectionY：上侧引脚连接端 Y 坐标。
+        const int upConnectionY = component.pins.at(2).locationY + component.pins.at(2).length;
+        // downConnectionY：下侧引脚连接端 Y 坐标。
+        const int downConnectionY = component.pins.at(3).locationY - component.pins.at(3).length;
+        QVERIFY(rightConnectionX > bodyMaxX);
+        QVERIFY(leftConnectionX < bodyMinX);
+        QVERIFY(upConnectionY > bodyMaxY);
+        QVERIFY(downConnectionY < bodyMinY);
+    }
+
+    /**
+     * @brief 验证原生折线顶点按原始坐标保护主体高度。
+     */
+    void nativePolylineDoesNotExpandBodyByThousandfold() {
+        AltiumSchComponent component;  // 包含矩形主体、引脚和内部折线的符号。
+        AltiumSchRectangle body;  // 待调整的矩形主体。
+        body.ownerPartId = 1;
+        body.locationX = -2000000;
+        body.cornerX = 2000000;
+        body.locationY = -2000000;
+        body.cornerY = 2000000;
+        component.rectangles.append(body);
+        AltiumSchPin pin;  // 布局时需要保留的侧向引脚。
+        pin.ownerPartId = 1;
+        pin.orientation = AltiumModels::PinOrientation::Right;
+        pin.locationX = 2000000;
+        pin.length = 500000;
+        component.pins.append(pin);
+        AltiumSchPolyline line;  // 使用原始单位表示的内部折线。
+        line.ownerPartId = 1;
+        line.vertices = {QPointF(-500000, -1000000), QPointF(500000, 1000000)};
+        component.polylines.append(line);
+
+        AltiumSchSymbolGeometryNormalizer::normalize(component);
+
+        const auto& result = component.rectangles.first();  // 布局后的主体边界。
+        const int height = qAbs(result.cornerY - result.locationY);  // 主体高度。
+        QVERIFY(height >= 2000000);
+        QVERIFY(height < 10000000);
+    }
+
+    /**
+     * @brief 验证多部件符号按部件独立计算主体、引脚和字段布局。
+     * @details 一个部件的主体宽度、引脚间距和字段位置不得推动另一个部件，公共部件仍保持独立归属。
+     */
+    void multipartGeometryUsesIndependentPartBounds() {
+        // component：包含两个几何尺寸不同部件的测试符号。
+        AltiumSchComponent component;
+        component.partCount = 2;
+
+        // firstBody：第一个部件的窄主体。
+        AltiumSchRectangle firstBody;
+        firstBody.locationX = -1000000;
+        firstBody.locationY = -1000000;
+        firstBody.cornerX = 1000000;
+        firstBody.cornerY = 1000000;
+        firstBody.ownerPartId = 1;
+        component.rectangles.append(firstBody);
+
+        // secondBody：第二个部件的宽主体，故意使用不同的源位置。
+        AltiumSchRectangle secondBody;
+        secondBody.locationX = -5000000;
+        secondBody.locationY = 2000000;
+        secondBody.cornerX = 5000000;
+        secondBody.cornerY = 4000000;
+        secondBody.ownerPartId = 2;
+        component.rectangles.append(secondBody);
+
+        // firstPin：第一个部件的右侧引脚。
+        AltiumSchPin firstPin;
+        firstPin.ownerPartId = 1;
+        firstPin.locationX = 3000000;
+        firstPin.locationY = 0;
+        firstPin.length = 500000;
+        firstPin.orientation = AltiumModels::PinOrientation::Right;
+        component.pins.append(firstPin);
+
+        // secondPin：第二个部件的右侧引脚。
+        AltiumSchPin secondPin = firstPin;
+        secondPin.ownerPartId = 2;
+        secondPin.locationY = 3000000;
+        component.pins.append(secondPin);
+
+        // firstLabel：第一个部件的引脚名称。
+        AltiumSchText firstLabel;
+        firstLabel.text = QStringLiteral("P1");
+        firstLabel.isPinLabel = true;
+        firstLabel.sourcePinIndex = 0;
+        firstLabel.ownerPartId = 1;
+        component.texts.append(firstLabel);
+
+        // secondLabel：第二个部件的引脚名称。
+        AltiumSchText secondLabel = firstLabel;
+        secondLabel.text = QStringLiteral("P2");
+        secondLabel.sourcePinIndex = 1;
+        secondLabel.ownerPartId = 2;
+        component.texts.append(secondLabel);
+
+        // firstField：第一个部件的可见参数字段。
+        AltiumSchParameter firstField;
+        firstField.name = QStringLiteral("Comment");
+        firstField.value = QStringLiteral("PART1");
+        firstField.ownerPartId = 1;
+        firstField.isHidden = false;
+        component.parameters.append(firstField);
+
+        // secondField：第二个部件的可见参数字段。
+        AltiumSchParameter secondField = firstField;
+        secondField.value = QStringLiteral("PART2");
+        secondField.ownerPartId = 2;
+        component.parameters.append(secondField);
+
+        AltiumSchSymbolGeometryNormalizer::normalize(component);
+
+        // normalizedFirstBody：归一化后的第一个部件主体。
+        const AltiumSchRectangle& normalizedFirstBody = component.rectangles.at(0);
+        // normalizedSecondBody：归一化后的第二个部件主体。
+        const AltiumSchRectangle& normalizedSecondBody = component.rectangles.at(1);
+        QCOMPARE(qAbs(normalizedFirstBody.cornerX - normalizedFirstBody.locationX), 2000000);
+        QCOMPARE(qAbs(normalizedSecondBody.cornerX - normalizedSecondBody.locationX), 10000000);
+        QCOMPARE(component.pins.at(0).locationX - qMax(normalizedFirstBody.locationX, normalizedFirstBody.cornerX),
+                 2000000);
+        QCOMPARE(component.pins.at(1).locationX - qMax(normalizedSecondBody.locationX, normalizedSecondBody.cornerX),
+                 -2000000);
+        QCOMPARE(component.texts.at(0).locationY, component.pins.at(0).locationY);
         QCOMPARE(component.texts.at(1).locationY, component.pins.at(1).locationY);
+        QVERIFY(component.parameters.at(0).locationY <
+                qMin(normalizedFirstBody.locationY, normalizedFirstBody.cornerY));
+        QVERIFY(component.parameters.at(1).locationY <
+                qMin(normalizedSecondBody.locationY, normalizedSecondBody.cornerY));
+    }
+
+    /**
+     * @brief 验证高引脚数多部件符号不会跨部件混合引脚布局。
+     * @details 使用接近 C114407 的 134/131 引脚规模，检查引脚数量、归属、编号、方向和主体连接边界均保持独立。
+     */
+    void highPinCountMultipartGeometryKeepsPartOwnership() {
+        // component：包含两个高引脚数部件的合成测试符号。
+        AltiumSchComponent component;
+        component.partCount = 2;
+
+        // firstBody：第一个部件的主体边界。
+        AltiumSchRectangle firstBody;
+        firstBody.locationX = -5000000;
+        firstBody.locationY = -70000000;
+        firstBody.cornerX = 5000000;
+        firstBody.cornerY = 70000000;
+        firstBody.ownerPartId = 1;
+        component.rectangles.append(firstBody);
+
+        // secondBody：第二个部件的主体边界，使用不同宽度和垂直位置。
+        AltiumSchRectangle secondBody;
+        secondBody.locationX = -8000000;
+        secondBody.locationY = 300000000;
+        secondBody.cornerX = 8000000;
+        secondBody.cornerY = 440000000;
+        secondBody.ownerPartId = 2;
+        component.rectangles.append(secondBody);
+
+        // firstPartPinCount：第一个部件的高引脚数规模。
+        constexpr int firstPartPinCount = 134;
+        // secondPartPinCount：第二个部件的高引脚数规模。
+        constexpr int secondPartPinCount = 131;
+        // firstPartPinIndex：第一个部件的引脚循环索引。
+        for (int firstPartPinIndex = 0; firstPartPinIndex < firstPartPinCount; ++firstPartPinIndex) {
+            // firstPartPin：当前第一个部件的右侧引脚。
+            AltiumSchPin firstPartPin;
+            firstPartPin.name = QStringLiteral("A%1").arg(firstPartPinIndex);
+            firstPartPin.designator = QString::number(firstPartPinIndex + 1);
+            firstPartPin.locationX = 15000000;
+            firstPartPin.locationY = -66000000 + firstPartPinIndex * 1000000;
+            firstPartPin.length = 500000;
+            firstPartPin.orientation = AltiumModels::PinOrientation::Right;
+            firstPartPin.ownerPartId = 1;
+            component.pins.append(firstPartPin);
+        }
+
+        // secondPartPinIndex：第二个部件的引脚循环索引。
+        for (int secondPartPinIndex = 0; secondPartPinIndex < secondPartPinCount; ++secondPartPinIndex) {
+            // secondPartPin：当前第二个部件的右侧引脚。
+            AltiumSchPin secondPartPin;
+            secondPartPin.name = QStringLiteral("B%1").arg(secondPartPinIndex);
+            secondPartPin.designator = QString::number(200 + secondPartPinIndex);
+            secondPartPin.locationX = 17900000;
+            secondPartPin.locationY = 304000000 + secondPartPinIndex * 1000000;
+            secondPartPin.length = 500000;
+            secondPartPin.orientation = AltiumModels::PinOrientation::Right;
+            secondPartPin.ownerPartId = 2;
+            component.pins.append(secondPartPin);
+        }
+
+        AltiumSchSymbolGeometryNormalizer::normalize(component);
+
+        // firstPartDesignators：收集第一个部件的编号，检查导出过程中没有丢失或重复。
+        QSet<QString> firstPartDesignators;
+        // secondPartDesignators：收集第二个部件的编号，检查导出过程中没有丢失或重复。
+        QSet<QString> secondPartDesignators;
+        // normalizedFirstBody：归一化后的第一个部件主体。
+        const AltiumSchRectangle& normalizedFirstBody = component.rectangles.at(0);
+        // normalizedSecondBody：归一化后的第二个部件主体。
+        const AltiumSchRectangle& normalizedSecondBody = component.rectangles.at(1);
+        // firstBodyMinY：第一个部件归一化主体的最小 Y 坐标。
+        const int firstBodyMinY = qMin(normalizedFirstBody.locationY, normalizedFirstBody.cornerY);
+        // firstBodyMaxY：第一个部件归一化主体的最大 Y 坐标。
+        const int firstBodyMaxY = qMax(normalizedFirstBody.locationY, normalizedFirstBody.cornerY);
+        // secondBodyMinY：第二个部件归一化主体的最小 Y 坐标。
+        const int secondBodyMinY = qMin(normalizedSecondBody.locationY, normalizedSecondBody.cornerY);
+        // secondBodyMaxY：第二个部件归一化主体的最大 Y 坐标。
+        const int secondBodyMaxY = qMax(normalizedSecondBody.locationY, normalizedSecondBody.cornerY);
+        for (const AltiumSchPin& pin : component.pins) {
+            if (pin.ownerPartId == 1) {
+                firstPartDesignators.insert(pin.designator);
+                QCOMPARE(pin.orientation, AltiumModels::PinOrientation::Right);
+                QCOMPARE(pin.locationX - qMax(normalizedFirstBody.locationX, normalizedFirstBody.cornerX), 10000000);
+                QVERIFY(pin.locationY >= firstBodyMinY);
+                QVERIFY(pin.locationY <= firstBodyMaxY);
+            } else if (pin.ownerPartId == 2) {
+                secondPartDesignators.insert(pin.designator);
+                QCOMPARE(pin.orientation, AltiumModels::PinOrientation::Right);
+                QCOMPARE(pin.locationX - qMax(normalizedSecondBody.locationX, normalizedSecondBody.cornerX), 9900000);
+                QVERIFY(pin.locationY >= secondBodyMinY);
+                QVERIFY(pin.locationY <= secondBodyMaxY);
+            } else {
+                QFAIL("高引脚数测试发现未知部件归属");
+            }
+        }
+        QCOMPARE(firstPartDesignators.size(), firstPartPinCount);
+        QCOMPARE(secondPartDesignators.size(), secondPartPinCount);
+        QCOMPARE(firstPartDesignators.size() + secondPartDesignators.size(), component.pins.size());
+        // firstCompactSpacing：源绘制间距必须原样保留（不重排）。
+        const int firstCompactSpacing = qAbs(component.pins.at(1).locationY - component.pins.at(0).locationY);
+        // secondCompactSpacing：第二个部件的源绘制间距同样保留。
+        const int secondCompactSpacing =
+            qAbs(component.pins.at(firstPartPinCount + 1).locationY - component.pins.at(firstPartPinCount).locationY);
+        QCOMPARE(firstCompactSpacing, 1000000);
+        QCOMPARE(secondCompactSpacing, 1000000);
+    }
+
+    /**
+     * @brief 验证两引脚被动元件的主体尺寸保持源绘制比例。
+     * @details 电阻类符号的主体是矮矩形且引脚位于主体内部，归一化不得按引脚
+     *          范围改写主体边界。
+     */
+    void twoPinBodyKeepsSourceProportions() {
+        // component：两引脚被动元件符号（矮矩形主体）。
+        AltiumSchComponent component;
+
+        // body：源绘制的 20×8 电阻主体（宽 2000000、高 800000 原始单位）。
+        AltiumSchRectangle body;
+        body.locationX = -1000000;
+        body.locationY = 400000;
+        body.cornerX = 1000000;
+        body.cornerY = -400000;
+        body.ownerPartId = 1;
+        component.rectangles.append(body);
+
+        // rightPin：右侧引脚，主体端贴在主体右边界。
+        AltiumSchPin rightPin;
+        rightPin.ownerPartId = 1;
+        rightPin.locationX = 1000000;
+        rightPin.locationY = 0;
+        rightPin.length = 500000;
+        rightPin.orientation = AltiumModels::PinOrientation::Right;
+        component.pins.append(rightPin);
+
+        // leftPin：左侧引脚，主体端贴在主体左边界。
+        AltiumSchPin leftPin;
+        leftPin.ownerPartId = 1;
+        leftPin.locationX = -1000000;
+        leftPin.locationY = 0;
+        leftPin.length = 500000;
+        leftPin.orientation = AltiumModels::PinOrientation::Left;
+        component.pins.append(leftPin);
+
+        AltiumSchSymbolGeometryNormalizer::normalize(component);
+
+        // 主体尺寸必须保持源绘制比例：按引脚范围拉伸会把矮矩形变成方形，
+        // 越过导出端 thinGraphic 阈值后蓝色轮廓图形会被重绘为带填充的主体样式。
+        const AltiumSchRectangle& result = component.rectangles.first();
+        QCOMPARE(qAbs(result.cornerY - result.locationY), 800000);
+        QCOMPARE(qAbs(result.cornerX - result.locationX), 2000000);
     }
 
     /**
@@ -1042,7 +1942,6 @@ private slots:
         invalidPartCount.textFrames.append(invalidFontSizeTextFrame);
         QVERIFY(writer.write({invalidPartCount}, outputPath));
         QVERIFY(writer.diagnostics().join('\n').contains(QStringLiteral("partCount 无效")));
-        QVERIFY(writer.diagnostics().join('\n').contains(QStringLiteral("引脚 OWNERPARTID=0 无效")));
         QVERIFY(writer.diagnostics().join('\n').contains(QStringLiteral("图元 OWNERPARTID=0 无效")));
         QVERIFY(writer.diagnostics().join('\n').contains(QStringLiteral("文本字体大小无效")));
         QVERIFY(writer.diagnostics().join('\n').contains(QStringLiteral("文本框字体大小无效")));
@@ -1193,7 +2092,10 @@ private slots:
         QVERIFY(invalidWeightOk);
         QCOMPARE(invalidOwnerRecords.size(), invalidHeaderWeight);
         for (const auto& record : invalidOwnerRecords) {
-            if (record.recordType == 2 || record.recordType == 9)
+            // 引脚 OWNERPARTID=0 现在是有效的 Part Zero 归属。
+            if (record.recordType == 2)
+                QCOMPARE(record.ownerPartId, 0);
+            if (record.recordType == 9)
                 QCOMPARE(record.ownerPartId, 1);
             if (record.recordType == 4 && record.parameters.value(QStringLiteral("Text")) == "invalid font size")
                 QCOMPARE(record.parameters.value(QStringLiteral("TextAnchor")), QStringLiteral("middle"));
@@ -1969,7 +2871,8 @@ private slots:
         QVERIFY(schData.contains("LibReference=C2040"));
         QVERIFY(schData.contains("RECORD=14"));
         QVERIFY(!schData.contains("|IndexInSheet=0|"));
-        QVERIFY(schData.contains("OWNERPARTDISPLAYMODE=1"));
+        // 图元记录不再携带 OWNERPARTDISPLAYMODE（写入不存在的显示模式会使图元不可见）。
+        QVERIFY(!schData.contains("OWNERPARTDISPLAYMODE"));
         QVERIFY(schData.contains("LineStyleExt=1"));
         QVERIFY(schData.contains("RECORD=10"));
         QVERIFY(schData.contains("CornerXRadius=1"));
@@ -3577,9 +4480,10 @@ private slots:
                                                          {QStringLiteral("Location.Y"), QStringLiteral("2")},
                                                          {QStringLiteral("Corner.X"), QStringLiteral("1")},
                                                          {QStringLiteral("Corner.Y"), QStringLiteral("3")}};
+        // RECORD=13 线段不在拒绝之列：Altium 实际库中水平/垂直线（单轴零跨度）
+        // 是常态，读取器只校验坐标格式，不校验跨度。
         for (const auto& testCase : {
                  std::pair{QStringLiteral("10"), QStringLiteral("圆角矩形边界尺寸无效")},
-                 std::pair{QStringLiteral("13"), QStringLiteral("线段边界尺寸无效")},
                  std::pair{QStringLiteral("14"), QStringLiteral("矩形边界尺寸无效")},
                  std::pair{QStringLiteral("28"), QStringLiteral("文本框边界尺寸无效")},
              }) {
@@ -3599,6 +4503,12 @@ private slots:
                                    {QStringLiteral("TextMargin_Frac"), QStringLiteral("-1")}};
         verifyRejectedRecord(
             negativeFractionalMargin, QStringLiteral("TextMargin 无效"), QStringLiteral("NEGATIVE_FRACTIONAL_MARGIN"));
+
+        // 线段坐标字段存在时仍校验格式：坐标值必须可解析。
+        verifyRejectedRecord(
+            {{QStringLiteral("RECORD"), QStringLiteral("13")}, {QStringLiteral("Location.X"), QStringLiteral("abc")}},
+            QStringLiteral("线段坐标无效"),
+            QStringLiteral("INVALID_LINE_COORDS"));
     }
 
     /**
@@ -3969,9 +4879,11 @@ private slots:
     }
 
     /**
-     * @brief 验证 Altium 不会静默覆盖已有库
+     * @brief 验证追加失败不会破坏既有库，更新模式仍被显式拒绝
+     * @details 既有文件不是有效 SchLib 时，追加写入必须失败且保持文件原样；
+     *          更新模式会覆盖既有组件的手工修改，保持显式拒绝。
      */
-    void rejectsUnsupportedAltiumLibraryMerge() {
+    void appendFailureAndUpdateRejectionKeepLibraryIntact() {
         // tempDir：测试使用的文件系统路径。
         QTemporaryDir tempDir;
         QVERIFY(tempDir.isValid());
@@ -3990,16 +4902,842 @@ private slots:
         symbol.name = QStringLiteral("NEW_SYMBOL");
         // exporter：负责生成测试输出的导出器实例。
         ExporterAltiumSymbol exporter;
+        // 向非 SchLib 文件追加必须失败，且既有文件保持原样。
         QVERIFY(!exporter.exportSymbolLibrary({symbol}, QStringLiteral("existing"), outputPath, true, false));
         QVERIFY(!exporter.diagnostics().isEmpty());
-        QVERIFY(exporter.diagnostics().first().contains(QStringLiteral("暂不支持")));
+        QVERIFY(exporter.diagnostics().first().contains(QStringLiteral("追加写入失败")));
 
         QVERIFY(existingFile.open(QIODevice::ReadOnly));
         QCOMPARE(existingFile.readAll(), originalData);
         existingFile.close();
 
+        // 更新模式覆盖既有组件，保持显式拒绝。
         QVERIFY(!exporter.exportSymbolLibrary({symbol}, QStringLiteral("existing"), outputPath, false, true));
         QVERIFY(!exporter.diagnostics().isEmpty());
+        QVERIFY(exporter.diagnostics().first().contains(QStringLiteral("暂不支持")));
+    }
+
+    /**
+     * @brief 验证追加合并只添加缺失组件，既有组件 Data 流保持原始字节
+     * @details 同名组件被跳过；既有组件顺序保持在前；FileHeader 的 COMPCOUNT
+     *          与 WEIGHT 和合并后的实际记录数一致。
+     */
+    void appendMergesMissingComponentsAndPreservesExistingBytes() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // outputPath：测试使用的 SchLib 路径。
+        const QString outputPath = QDir(tempDir.path()).filePath(QStringLiteral("append-merge.SchLib"));
+
+        // writer：负责写入初始库的 SchLib 写入器。
+        AltiumSchLibWriter writer;
+        QVERIFY(writer.write({makeSimpleAppendComponent(QStringLiteral("APPEND_BASE_A")),
+                              makeSimpleAppendComponent(QStringLiteral("APPEND_BASE_B"))},
+                             outputPath,
+                             QStringLiteral("append-merge")));
+
+        // readerBefore：合并前读取既有 Data 流。
+        AltiumSchLibReader readerBefore;
+        QVERIFY(readerBefore.open(outputPath));
+        // dataBeforeA：组件 APPEND_BASE_A 的原始 Data 流。
+        QByteArray dataBeforeA;
+        QVERIFY(readerBefore.readComponentData(QStringLiteral("APPEND_BASE_A"), &dataBeforeA));
+        // dataBeforeB：组件 APPEND_BASE_B 的原始 Data 流。
+        QByteArray dataBeforeB;
+        QVERIFY(readerBefore.readComponentData(QStringLiteral("APPEND_BASE_B"), &dataBeforeB));
+        QVERIFY(!dataBeforeA.isEmpty());
+        QVERIFY(!dataBeforeB.isEmpty());
+
+        // duplicate：与既有组件同名，应被跳过。
+        AltiumSchComponent duplicate = makeSimpleAppendComponent(QStringLiteral("APPEND_BASE_A"));
+        duplicate.description = QStringLiteral("SHOULD_NOT_REPLACE_EXISTING");
+        // fresh：新组件，应被追加。
+        AltiumSchComponent fresh = makeSimpleAppendComponent(QStringLiteral("APPEND_FRESH_C"));
+
+        // appendWriter：负责追加合并的 SchLib 写入器。
+        AltiumSchLibWriter appendWriter;
+        QVERIFY(appendWriter.writeAppending(outputPath, {duplicate, fresh}, QStringLiteral("append-merge")));
+        // diagnostics：追加产生的诊断信息。
+        const QString diagnostics = appendWriter.diagnostics().join(QLatin1Char('\n'));
+        QVERIFY(diagnostics.contains(QStringLiteral("新增 1 个组件")));
+        QVERIFY(diagnostics.contains(QStringLiteral("跳过 1 个已存在组件")));
+
+        // reader：合并后的库读取器。
+        AltiumSchLibReader reader;
+        QVERIFY2(reader.open(outputPath), qPrintable(reader.errorString()));
+        QCOMPARE(reader.components().size(), 3);
+        QCOMPARE(reader.components().at(0).name, QStringLiteral("APPEND_BASE_A"));
+        QCOMPARE(reader.components().at(1).name, QStringLiteral("APPEND_BASE_B"));
+        QCOMPARE(reader.components().at(2).name, QStringLiteral("APPEND_FRESH_C"));
+        // 原库带尾部名称块，合并结果沿用原结构。
+        QVERIFY(reader.headerHasNameTail());
+
+        // dataAfterA：合并后组件 APPEND_BASE_A 的 Data 流。
+        QByteArray dataAfterA;
+        QVERIFY(reader.readComponentData(QStringLiteral("APPEND_BASE_A"), &dataAfterA));
+        // dataAfterB：合并后组件 APPEND_BASE_B 的 Data 流。
+        QByteArray dataAfterB;
+        QVERIFY(reader.readComponentData(QStringLiteral("APPEND_BASE_B"), &dataAfterB));
+        QCOMPARE(dataAfterA, dataBeforeA);
+        QCOMPARE(dataAfterB, dataBeforeB);
+
+        // headerParameters：合并后的 FileHeader 参数。
+        const QMap<QString, QString> headerParameters = reader.headerParameters();
+        QCOMPARE(headerParameters.value(QStringLiteral("COMPCOUNT")), QStringLiteral("3"));
+        int totalRecords = 0;  // 全部组件的记录数总和。
+        for (const auto& info : reader.components()) {
+            // records：当前组件的记录列表。
+            QVector<AltiumSchLibReader::Record> records;
+            QVERIFY(reader.readComponentRecords(info.name, &records));
+            QVERIFY(!records.isEmpty());
+            totalRecords += records.size();
+        }
+        QCOMPARE(headerParameters.value(QStringLiteral("WEIGHT")).toInt(), totalRecords);
+    }
+
+    /**
+     * @brief 验证追加时同名组件按大小写不敏感跳过，全部已存在时文件保持字节不变
+     */
+    void appendSkipsExistingNamesCaseInsensitivelyAndKeepsFileUntouched() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // outputPath：测试使用的 SchLib 路径。
+        const QString outputPath = QDir(tempDir.path()).filePath(QStringLiteral("append-case.SchLib"));
+
+        // writer：负责写入初始库的 SchLib 写入器。
+        AltiumSchLibWriter writer;
+        QVERIFY(writer.write({makeSimpleAppendComponent(QStringLiteral("MiXeD_CaSe_Append"))},
+                             outputPath,
+                             QStringLiteral("append-case")));
+
+        // fileBefore：合并前的完整文件字节。
+        QFile fileBefore(outputPath);
+        QVERIFY(fileBefore.open(QIODevice::ReadOnly));
+        // bytesBefore：合并前的完整文件字节。
+        const QByteArray bytesBefore = fileBefore.readAll();
+        fileBefore.close();
+
+        // sameNameDifferentCase：仅大小写不同的同名组件。
+        AltiumSchComponent sameNameDifferentCase = makeSimpleAppendComponent(QStringLiteral("mixed_case_append"));
+        // appendWriter：负责追加合并的 SchLib 写入器。
+        AltiumSchLibWriter appendWriter;
+        QVERIFY(appendWriter.writeAppending(outputPath, {sameNameDifferentCase}, QStringLiteral("append-case")));
+        // diagnostics：追加产生的诊断信息。
+        const QString diagnostics = appendWriter.diagnostics().join(QLatin1Char('\n'));
+        QVERIFY(diagnostics.contains(QStringLiteral("跳过 1 个已存在组件")));
+        QVERIFY(diagnostics.contains(QStringLiteral("文件未修改")));
+
+        // fileAfter：合并后的完整文件字节。
+        QFile fileAfter(outputPath);
+        QVERIFY(fileAfter.open(QIODevice::ReadOnly));
+        QCOMPARE(fileAfter.readAll(), bytesBefore);
+        fileAfter.close();
+    }
+
+    /**
+     * @brief 验证追加保留既有字体表顺序，新字体追加在表尾，UniqueID 避开既有值
+     */
+    void appendPreservesFontTableAndExtendsUniqueIds() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // outputPath：测试使用的 SchLib 路径。
+        const QString outputPath = QDir(tempDir.path()).filePath(QStringLiteral("append-fonts.SchLib"));
+
+        // base：使用默认字体的既有组件。
+        AltiumSchComponent base = makeSimpleAppendComponent(QStringLiteral("FONT_BASE"));
+        // baseText：既有组件的文本图元。
+        AltiumSchText baseText;
+        baseText.text = QStringLiteral("BASE");
+        baseText.locationX = 3000000;
+        baseText.locationY = 0;
+        base.texts.append(baseText);
+
+        // fresh：使用新字体的追加组件。
+        AltiumSchComponent fresh = makeSimpleAppendComponent(QStringLiteral("FONT_FRESH"));
+        // freshText：追加组件的文本图元。
+        AltiumSchText freshText;
+        freshText.text = QStringLiteral("FRESH");
+        freshText.fontName = QStringLiteral("Append Test Font");
+        freshText.fontSizeMm = 25.4 / 72.0 * 12.0;
+        freshText.locationX = 3000000;
+        freshText.locationY = 0;
+        fresh.texts.append(freshText);
+
+        // writer：负责写入初始库的 SchLib 写入器。
+        AltiumSchLibWriter writer;
+        QVERIFY(writer.write({base}, outputPath, QStringLiteral("append-fonts")));
+
+        // readerBefore：合并前的库读取器。
+        AltiumSchLibReader readerBefore;
+        QVERIFY(readerBefore.open(outputPath));
+        // fontsBefore：合并前的字体表。
+        const QVector<AltiumSchLibReader::FontInfo> fontsBefore = readerBefore.fonts();
+        QVERIFY(!fontsBefore.isEmpty());
+        // maxUniqueIdBefore：既有组件记录中的最大 UniqueID。
+        int maxUniqueIdBefore = 0;
+        {
+            // records：既有组件的记录列表。
+            QVector<AltiumSchLibReader::Record> records;
+            QVERIFY(readerBefore.readComponentRecords(QStringLiteral("FONT_BASE"), &records));
+            for (const auto& record : records) {
+                bool ok = false;
+                const int uniqueId = record.parameters.value(QStringLiteral("UniqueID")).toInt(&ok);
+                if (ok && uniqueId > maxUniqueIdBefore)
+                    maxUniqueIdBefore = uniqueId;
+            }
+        }
+        QVERIFY(maxUniqueIdBefore > 0);
+
+        // appendWriter：负责追加合并的 SchLib 写入器。
+        AltiumSchLibWriter appendWriter;
+        QVERIFY(appendWriter.writeAppending(outputPath, {fresh}, QStringLiteral("append-fonts")));
+
+        // reader：合并后的库读取器。
+        AltiumSchLibReader reader;
+        QVERIFY2(reader.open(outputPath), qPrintable(reader.errorString()));
+        // fonts：合并后的字体表。
+        const QVector<AltiumSchLibReader::FontInfo> fonts = reader.fonts();
+        QCOMPARE(fonts.size(), fontsBefore.size() + 1);
+        for (int i = 0; i < fontsBefore.size(); ++i) {
+            QCOMPARE(fonts.at(i).name, fontsBefore.at(i).name);
+            QCOMPARE(fonts.at(i).size, fontsBefore.at(i).size);
+        }
+        QCOMPARE(fonts.last().name, QStringLiteral("Append Test Font"));
+        QCOMPARE(fonts.last().size, 12);
+
+        // maxUniqueIdAfter：追加组件记录中的最大 UniqueID。
+        int maxUniqueIdAfter = 0;
+        {
+            // records：追加组件的记录列表。
+            QVector<AltiumSchLibReader::Record> records;
+            QVERIFY(reader.readComponentRecords(QStringLiteral("FONT_FRESH"), &records));
+            for (const auto& record : records) {
+                bool ok = false;
+                const int uniqueId = record.parameters.value(QStringLiteral("UniqueID")).toInt(&ok);
+                if (ok && uniqueId > maxUniqueIdAfter)
+                    maxUniqueIdAfter = uniqueId;
+            }
+        }
+        QVERIFY2(
+            maxUniqueIdAfter > maxUniqueIdBefore,
+            qPrintable(QStringLiteral("UniqueID %1 未避开既有最大值 %2").arg(maxUniqueIdAfter).arg(maxUniqueIdBefore)));
+    }
+
+    /**
+     * @brief 验证追加组件的存储键避开既有键，不产生 CFB 名称冲突
+     */
+    void appendAvoidsSectionKeyCollisions() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // outputPath：测试使用的 SchLib 路径。
+        const QString outputPath = QDir(tempDir.path()).filePath(QStringLiteral("append-keys.SchLib"));
+
+        // base：名称归一化后为 KEY_COLLIDE 的既有组件。
+        AltiumSchComponent base = makeSimpleAppendComponent(QStringLiteral("KEY/COLLIDE"));
+        // writer：负责写入初始库的 SchLib 写入器。
+        AltiumSchLibWriter writer;
+        QVERIFY(writer.write({base}, outputPath, QStringLiteral("append-keys")));
+
+        // readerBefore：合并前的库读取器。
+        AltiumSchLibReader readerBefore;
+        QVERIFY(readerBefore.open(outputPath));
+        QCOMPARE(readerBefore.components().at(0).sectionKey, QStringLiteral("KEY_COLLIDE"));
+
+        // fresh：名称与既有存储键相同的追加组件。
+        AltiumSchComponent fresh = makeSimpleAppendComponent(QStringLiteral("KEY_COLLIDE"));
+        // appendWriter：负责追加合并的 SchLib 写入器。
+        AltiumSchLibWriter appendWriter;
+        QVERIFY(appendWriter.writeAppending(outputPath, {fresh}, QStringLiteral("append-keys")));
+
+        // reader：合并后的库读取器；存储键重复时 open 会失败。
+        AltiumSchLibReader reader;
+        QVERIFY2(reader.open(outputPath), qPrintable(reader.errorString()));
+        QCOMPARE(reader.components().size(), 2);
+        QCOMPARE(reader.components().at(0).name, QStringLiteral("KEY/COLLIDE"));
+        QCOMPARE(reader.components().at(0).sectionKey, QStringLiteral("KEY_COLLIDE"));
+        QCOMPARE(reader.components().at(1).name, QStringLiteral("KEY_COLLIDE"));
+        QVERIFY(reader.components().at(1).sectionKey != QStringLiteral("KEY_COLLIDE"));
+    }
+
+    /**
+     * @brief 验证追加合并图片 Storage：既有条目字节保留，新图片重名时自动改名
+     */
+    void appendMergesImageStoragePreservingExistingEntries() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // outputPath：测试使用的 SchLib 路径。
+        const QString outputPath = QDir(tempDir.path()).filePath(QStringLiteral("append-images.SchLib"));
+        // imageData：测试使用的嵌入图片数据。
+        const QByteArray imageData = QByteArrayLiteral("append-image-payload");
+
+        const auto makeImageComponent = [&](const QString& name) {
+            // component：带嵌入图片的测试组件。
+            AltiumSchComponent component = makeSimpleAppendComponent(name);
+            // image：测试用图像数据。
+            AltiumSchImage image;
+            image.fileName = QStringLiteral("append_logo.png");
+            image.data = imageData;
+            image.embedImage = true;
+            image.cornerX = 100000;
+            image.cornerY = 100000;
+            component.images.append(image);
+            return component;
+        };
+
+        // writer：负责写入初始库的 SchLib 写入器。
+        AltiumSchLibWriter writer;
+        QVERIFY(writer.write(
+            {makeImageComponent(QStringLiteral("IMAGE_BASE"))}, outputPath, QStringLiteral("append-images")));
+
+        // readerBefore：合并前的库读取器。
+        AltiumSchLibReader readerBefore;
+        QVERIFY(readerBefore.open(outputPath));
+        // imagesBefore：合并前的图片 Storage 条目。
+        QVector<AltiumSchLibReader::ImageStorageEntry> imagesBefore;
+        QVERIFY(readerBefore.readImageStorage(&imagesBefore));
+        QCOMPARE(imagesBefore.size(), 1);
+        QCOMPARE(imagesBefore.at(0).name, QStringLiteral("append_logo.png"));
+        // dataBefore：既有组件的原始 Data 流。
+        QByteArray dataBefore;
+        QVERIFY(readerBefore.readComponentData(QStringLiteral("IMAGE_BASE"), &dataBefore));
+
+        // appendWriter：负责追加合并的 SchLib 写入器；图片与既有 Storage 重名。
+        AltiumSchLibWriter appendWriter;
+        QVERIFY(appendWriter.writeAppending(
+            outputPath, {makeImageComponent(QStringLiteral("IMAGE_FRESH"))}, QStringLiteral("append-images")));
+
+        // reader：合并后的库读取器。
+        AltiumSchLibReader reader;
+        QVERIFY2(reader.open(outputPath), qPrintable(reader.errorString()));
+        // images：合并后的图片 Storage 条目。
+        QVector<AltiumSchLibReader::ImageStorageEntry> images;
+        QVERIFY(reader.readImageStorage(&images));
+        QCOMPARE(images.size(), 2);
+        QCOMPARE(images.at(0).name, QStringLiteral("append_logo.png"));
+        QCOMPARE(images.at(0).compressedData, imagesBefore.at(0).compressedData);
+        QCOMPARE(images.at(1).name, QStringLiteral("append_logo_2.png"));
+
+        // dataAfter：既有组件合并后的 Data 流。
+        QByteArray dataAfter;
+        QVERIFY(reader.readComponentData(QStringLiteral("IMAGE_BASE"), &dataAfter));
+        QCOMPARE(dataAfter, dataBefore);
+    }
+
+    /**
+     * @brief 验证追加合并兼容 Altium 实际保存的 FileHeader 拼写与结构
+     * @details Altium 保存的库使用混合大小写字段（Weight、CompCount、LibRef0）、
+     *          字符串 UniqueID，且 FileHeader 没有尾部名称块；合并结果必须沿用
+     *          既有拼写原位更新，不得产生大小写重复字段，既有 Data 流保持原始字节。
+     */
+    void appendMergesAltiumStyledLibraryKeepingHeaderSpelling() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // outputPath：测试使用的 SchLib 路径。
+        const QString outputPath = QDir(tempDir.path()).filePath(QStringLiteral("altium-style.SchLib"));
+
+        // ole：构造 Altium 拼写库的 OLE 写入器。
+        OLECompoundWriter ole;
+        QVERIFY(ole.create());
+        // headerData：混合大小写、无尾部名称块的 FileHeader。
+        QByteArray headerData;
+        AltiumBinaryWriter headerWriter(headerData);
+        QMap<QString, QString> headerParams;
+        headerParams[QStringLiteral("HEADER")] =
+            QStringLiteral("Protel for Windows - Schematic Library Editor Binary File Version 5.0");
+        headerParams[QStringLiteral("Weight")] = QStringLiteral("1");
+        headerParams[QStringLiteral("MinorVersion")] = QStringLiteral("9");
+        headerParams[QStringLiteral("UniqueID")] = QStringLiteral("ALTSTYLE01");
+        headerParams[QStringLiteral("FontIdCount")] = QStringLiteral("1");
+        headerParams[QStringLiteral("FontName1")] = QStringLiteral("Times New Roman");
+        headerParams[QStringLiteral("Size1")] = QStringLiteral("10");
+        headerParams[QStringLiteral("UseMBCS")] = QStringLiteral("T");
+        headerParams[QStringLiteral("IsBOC")] = QStringLiteral("T");
+        headerParams[QStringLiteral("SheetStyle")] = QStringLiteral("9");
+        headerParams[QStringLiteral("BorderOn")] = QStringLiteral("T");
+        headerParams[QStringLiteral("CompCount")] = QStringLiteral("1");
+        headerParams[QStringLiteral("LibRef0")] = QStringLiteral("ALT_STYLE_COMP");
+        headerParams[QStringLiteral("CompDescr0")] = QStringLiteral("Altium styled component");
+        headerParams[QStringLiteral("PartCount0")] = QStringLiteral("2");
+        headerWriter.writeCStringParameterBlock(headerParams);
+        QVERIFY(ole.writeStream(QStringLiteral("FileHeader"), headerData));
+        // Altium 无图片时的占位 Storage 流（头部块、无 Weight）：合并必须原样保留。
+        QByteArray placeholderData;
+        AltiumBinaryWriter placeholderWriter(placeholderData);
+        placeholderWriter.writeCStringParameterBlock({{QStringLiteral("HEADER"), QStringLiteral("Icon storage")}});
+        QVERIFY(ole.writeStream(QStringLiteral("Storage"), placeholderData));
+        QVERIFY(ole.addStorage(QStringLiteral("ALT_STYLE_COMP")));
+
+        // componentData：带字符串 UniqueID 的单记录 Data 流。
+        QByteArray componentData;
+        AltiumBinaryWriter componentWriter(componentData);
+        QMap<QString, QString> recordParams;
+        recordParams[QStringLiteral("RECORD")] = QStringLiteral("1");
+        recordParams[QStringLiteral("LibReference")] = QStringLiteral("ALT_STYLE_COMP");
+        recordParams[QStringLiteral("ComponentDescription")] = QStringLiteral("Altium styled component");
+        recordParams[QStringLiteral("PartCount")] = QStringLiteral("2");
+        recordParams[QStringLiteral("OwnerPartId")] = QStringLiteral("-1");
+        recordParams[QStringLiteral("IndexInSheet")] = QStringLiteral("-1");
+        recordParams[QStringLiteral("UniqueID")] = QStringLiteral("ALTSTYLEID");
+        componentWriter.writeCStringParameterBlock(recordParams);
+        QVERIFY(ole.writeStream(QStringLiteral("ALT_STYLE_COMP"), QStringLiteral("Data"), componentData));
+        QVERIFY(ole.saveToFile(outputPath));
+
+        // readerBefore：合并前读取既有 Data 流与占位 Storage。
+        AltiumSchLibReader readerBefore;
+        QVERIFY2(readerBefore.open(outputPath), qPrintable(readerBefore.errorString()));
+        QVERIFY(!readerBefore.headerHasNameTail());
+        // dataBefore：既有组件的原始 Data 流。
+        QByteArray dataBefore;
+        QVERIFY(readerBefore.readComponentData(QStringLiteral("ALT_STYLE_COMP"), &dataBefore));
+        QVERIFY(!dataBefore.isEmpty());
+        // storageBefore：既有占位 Storage 流的原始字节。
+        QByteArray storageBefore;
+        QVERIFY(readerBefore.readImageStorageRawStream(&storageBefore));
+        QVERIFY(!storageBefore.isEmpty());
+
+        // appendWriter：负责追加合并的 SchLib 写入器。
+        AltiumSchLibWriter appendWriter;
+        QVERIFY(appendWriter.writeAppending(
+            outputPath, {makeSimpleAppendComponent(QStringLiteral("ALT_FRESH_COMP"))}, QStringLiteral("altium-style")));
+
+        // reader：合并后的库读取器。
+        AltiumSchLibReader reader;
+        QVERIFY2(reader.open(outputPath), qPrintable(reader.errorString()));
+        QCOMPARE(reader.components().size(), 2);
+        // 原库没有尾部名称块，合并结果沿用原结构。
+        QVERIFY(!reader.headerHasNameTail());
+        // dataAfter：既有组件合并后的 Data 流。
+        QByteArray dataAfter;
+        QVERIFY(reader.readComponentData(QStringLiteral("ALT_STYLE_COMP"), &dataAfter));
+        QCOMPARE(dataAfter, dataBefore);
+        // 无新图片时占位 Storage 流按原始字节保留。
+        QByteArray storageAfter;
+        QVERIFY(reader.readImageStorageRawStream(&storageAfter));
+        QCOMPARE(storageAfter, storageBefore);
+
+        // header：合并后的 FileHeader 参数。
+        const QMap<QString, QString> header = reader.headerParameters();
+        // 不得产生大小写重复字段：全部沿用既有拼写原位更新。
+        QVERIFY(!header.contains(QStringLiteral("COMPCOUNT")));
+        QVERIFY(!header.contains(QStringLiteral("WEIGHT")));
+        QVERIFY(!header.contains(QStringLiteral("LIBREF0")));
+        QCOMPARE(header.value(QStringLiteral("CompCount")), QStringLiteral("2"));
+        QCOMPARE(header.value(QStringLiteral("LibRef0")), QStringLiteral("ALT_STYLE_COMP"));
+        QCOMPARE(header.value(QStringLiteral("LibRef1")), QStringLiteral("ALT_FRESH_COMP"));
+        QCOMPARE(header.value(QStringLiteral("CompDescr1")), QStringLiteral("ALT_FRESH_COMP_DESC"));
+        QCOMPARE(header.value(QStringLiteral("PartCount1")), QStringLiteral("2"));
+        // 未触及的字段原样保留：库标识、版本与页面设置不变。
+        QCOMPARE(header.value(QStringLiteral("UniqueID")), QStringLiteral("ALTSTYLE01"));
+        QCOMPARE(header.value(QStringLiteral("MinorVersion")), QStringLiteral("9"));
+        QCOMPARE(header.value(QStringLiteral("SheetStyle")), QStringLiteral("9"));
+        QCOMPARE(header.value(QStringLiteral("BorderOn")), QStringLiteral("T"));
+
+        // totalRecords：合并后全部组件的记录数，Weight 必须按原拼写键更新为该值。
+        int totalRecords = 0;
+        for (const auto& info : reader.components()) {
+            QVector<AltiumSchLibReader::Record> records;
+            QVERIFY(reader.readComponentRecords(info.name, &records));
+            QVERIFY(!records.isEmpty());
+            totalRecords += records.size();
+        }
+        QCOMPARE(header.value(QStringLiteral("Weight")).toInt(), totalRecords);
+    }
+
+    /**
+     * @brief 验证追加合并保留既有组件 Storage 的全部子流
+     * @details Altium 实际保存在组件 Storage 中除 Data 外还有逐引脚显示设置
+     *          （PinTextData、PinVerticalMarginData 等）；合并结果必须原样保留
+     *          这些流，新增组件只应包含 Data 流。
+     */
+    void appendPreservesAllComponentStorageStreams() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // outputPath：测试使用的 SchLib 路径。
+        const QString outputPath = QDir(tempDir.path()).filePath(QStringLiteral("storage-streams.SchLib"));
+
+        // ole：构造基础库的 OLE 写入器。
+        OLECompoundWriter ole;
+        QVERIFY(ole.create());
+        // headerData：带尾部名称块的 FileHeader。
+        QByteArray headerData;
+        AltiumBinaryWriter headerWriter(headerData);
+        QMap<QString, QString> headerParams;
+        headerParams[QStringLiteral("HEADER")] =
+            QStringLiteral("Protel for Windows - Schematic Library Editor Binary File Version 5.0");
+        headerParams[QStringLiteral("WEIGHT")] = QStringLiteral("1");
+        headerParams[QStringLiteral("UNIQUEID")] = QStringLiteral("STREAM001");
+        headerParams[QStringLiteral("COMPCOUNT")] = QStringLiteral("1");
+        headerParams[QStringLiteral("LIBREF0")] = QStringLiteral("STREAM_BASE");
+        headerParams[QStringLiteral("COMPDESCR0")] = QStringLiteral("Base with pin streams");
+        headerParams[QStringLiteral("PARTCOUNT0")] = QStringLiteral("2");
+        headerWriter.writeCStringParameterBlock(headerParams);
+        headerWriter.writeInt32(1);
+        headerWriter.writeStringBlock(QStringLiteral("STREAM_BASE"));
+        QVERIFY(ole.writeStream(QStringLiteral("FileHeader"), headerData));
+        QVERIFY(ole.addStorage(QStringLiteral("STREAM_BASE")));
+
+        // componentData：单记录的 Data 流。
+        QByteArray componentData;
+        AltiumBinaryWriter componentWriter(componentData);
+        QMap<QString, QString> recordParams;
+        recordParams[QStringLiteral("RECORD")] = QStringLiteral("1");
+        recordParams[QStringLiteral("LibReference")] = QStringLiteral("STREAM_BASE");
+        recordParams[QStringLiteral("OwnerPartId")] = QStringLiteral("-1");
+        recordParams[QStringLiteral("IndexInSheet")] = QStringLiteral("-1");
+        componentWriter.writeCStringParameterBlock(recordParams);
+        QVERIFY(ole.writeStream(QStringLiteral("STREAM_BASE"), QStringLiteral("Data"), componentData));
+
+        // pinTextData/pinMarginData：Altium 的逐引脚显示设置流（任意字节）。
+        const QByteArray pinTextData("PIN_TEXT_BLOB" + QByteArray(64, '\xA7'));
+        const QByteArray pinMarginData("PIN_MARGIN_BLOB" + QByteArray(32, '\x5A'));
+        QVERIFY(ole.addStorage("STREAM_BASE", "Extension"));
+        QVERIFY(ole.writeStream("STREAM_BASE/Extension", "Data", componentData));
+        QVERIFY(ole.writeStream("UnknownRoot", headerData));
+        QVERIFY(ole.addStorage("Unlisted"));
+        QVERIFY(ole.addStorage("Unlisted", "Empty"));
+        QVERIFY(ole.setStorageTimes("", {0, 123456789012345ULL}));
+        QVERIFY(ole.setStorageTimes("Unlisted/Empty", {123456789012345ULL, 123456789012346ULL}));
+        QVERIFY(ole.writeStream("Unlisted", "Blob", pinMarginData));
+        QVERIFY(ole.writeStream(QStringLiteral("STREAM_BASE"), QStringLiteral("PinTextData"), pinTextData));
+        QVERIFY(ole.writeStream(QStringLiteral("STREAM_BASE"), QStringLiteral("PinVerticalMarginData"), pinMarginData));
+        QVERIFY(ole.saveToFile(outputPath));
+
+        OLECompoundReader before;  ///< 追加前的完整流路径和数据。
+        QVERIFY(before.open(outputPath));
+        // 为原始目录设置非零 CLSID，检查不支持的目录信息不会被静默抹去。
+        QByteArray unsupported = readFileBytes(outputPath);  ///< 带扩展目录元数据的文件内容。
+        const qsizetype directory = (qsizetype(readU32(unsupported, 48)) + 1) * 512;  ///< V3 首个目录扇区。
+        QVERIFY(directory + 80 < unsupported.size());
+        unsupported[directory + 80] = 1;
+        QFile protectedFile(tempDir.filePath("protected.SchLib"));  ///< 必须拒绝写回的测试库。
+        QVERIFY(protectedFile.open(QIODevice::WriteOnly));
+        QCOMPARE(protectedFile.write(unsupported), unsupported.size());
+        protectedFile.close();
+        AltiumSchLibWriter appendWriter;  ///< 负责追加合并的 SchLib 写入器。
+        QVERIFY(
+            !appendWriter.writeAppending(protectedFile.fileName(), {makeSimpleAppendComponent("NEW")}, "protected"));
+        QCOMPARE(readFileBytes(protectedFile.fileName()), unsupported);
+        QVERIFY(appendWriter.writeAppending(outputPath,
+                                            {makeSimpleAppendComponent(QStringLiteral("STREAM_FRESH"))},
+                                            QStringLiteral("storage-streams")));
+
+        // reader：合并后的库读取器。
+        AltiumSchLibReader reader;
+        QVERIFY2(reader.open(outputPath), qPrintable(reader.errorString()));
+        QCOMPARE(reader.components().size(), 2);
+
+        const auto& snapshot = reader.sourceDocument();  ///< 合并后的扩展流和目录。
+        QCOMPARE(snapshot.storageTimes(""), before.storageTimes(""));
+        QVERIFY(before.storageTimes("Unlisted/Empty").first != 0);
+        for (const QString& path : before.storagePaths()) {  // 包括空目录。
+            QVERIFY2(snapshot.storagePaths().contains(path), qPrintable(path));
+            QCOMPARE(snapshot.storageTimes(path), before.storageTimes(path));
+        }
+        for (const QString& path : before.streamPaths()) {  // 仅库索引需重建。
+            if (path == "FileHeader" || path == "SectionKeys")
+                continue;
+            QByteArray original, merged;  ///< 同一路径追加前后的原始流。
+            QVERIFY2(before.readStream(path, &original), qPrintable(path));
+            QVERIFY2(snapshot.readStream(path, &merged), qPrintable(path));
+            QCOMPARE(QCryptographicHash::hash(merged, QCryptographicHash::Sha256),
+                     QCryptographicHash::hash(original, QCryptographicHash::Sha256));
+        }
+        QVERIFY(snapshot.storagePaths().contains("Unlisted/Empty"));
+        QByteArray preserved;  ///< 合并后回读的原始内容。
+        QVERIFY(snapshot.readStream("UnknownRoot", &preserved));
+        QCOMPARE(preserved, headerData);
+        QVERIFY(snapshot.readStream("STREAM_BASE/Extension/Data", &preserved));
+        QCOMPARE(preserved, componentData);
+        QVERIFY(snapshot.readStream("Unlisted/Blob", &preserved));
+        QCOMPARE(preserved, pinMarginData);
+
+        // existingStreams：既有组件合并后的直接子流。
+        QVector<QPair<QString, QByteArray>> existingStreams;
+        QVERIFY(reader.readComponentStorageStreams(0, &existingStreams));
+        QCOMPARE(existingStreams.size(), 3);
+        QMap<QString, QByteArray> streamsByName;
+        for (const auto& stream : existingStreams)
+            streamsByName[stream.first] = stream.second;
+        QCOMPARE(streamsByName.value(QStringLiteral("Data")), componentData);
+        QCOMPARE(streamsByName.value(QStringLiteral("PinTextData")), pinTextData);
+        QCOMPARE(streamsByName.value(QStringLiteral("PinVerticalMarginData")), pinMarginData);
+
+        // freshStreams：新增组件只应有 Data 流。
+        QVector<QPair<QString, QByteArray>> freshStreams;
+        QVERIFY(reader.readComponentStorageStreams(1, &freshStreams));
+        QCOMPARE(freshStreams.size(), 1);
+        QCOMPARE(freshStreams.at(0).first, QStringLiteral("Data"));
+    }
+
+    /**
+     * @brief 验证追加合并能解析全大写记录参数键并省略序号的库
+     * @details Altium 实际保存的图元参数键可能为全大写（LOCATIONCOUNT、
+     *          INDEXINSHEET 等），且部分记录（如 RECORD=14）会省略 IndexInSheet；
+     *          读取器必须大小写不敏感地校验，并容忍省略序号的记录占位但不做断言，
+     *          否则追加合并会误拒合法库。
+     */
+    void appendParsesUpperCaseRecordParametersWithOmittedIndexes() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // outputPath：测试使用的 SchLib 路径。
+        const QString outputPath = QDir(tempDir.path()).filePath(QStringLiteral("upper-case-records.SchLib"));
+
+        // ole：构造基础库的 OLE 写入器。
+        OLECompoundWriter ole;
+        QVERIFY(ole.create());
+        // headerData：Altium 风格 FileHeader（混合大小写、无尾部名称块）。
+        QByteArray headerData;
+        AltiumBinaryWriter headerWriter(headerData);
+        QMap<QString, QString> headerParams;
+        headerParams[QStringLiteral("HEADER")] =
+            QStringLiteral("Protel for Windows - Schematic Library Editor Binary File Version 5.0");
+        headerParams[QStringLiteral("Weight")] = QStringLiteral("5");
+        headerParams[QStringLiteral("UniqueID")] = QStringLiteral("UPPER001");
+        headerParams[QStringLiteral("CompCount")] = QStringLiteral("1");
+        headerParams[QStringLiteral("LibRef0")] = QStringLiteral("UPPER_BASE");
+        headerParams[QStringLiteral("CompDescr0")] = QStringLiteral("Base with upper-case record keys");
+        headerParams[QStringLiteral("PartCount0")] = QStringLiteral("2");
+        headerWriter.writeCStringParameterBlock(headerParams);
+        QVERIFY(ole.writeStream(QStringLiteral("FileHeader"), headerData));
+        QVERIFY(ole.addStorage(QStringLiteral("UPPER_BASE")));
+
+        // componentData：全大写参数键的 Data 流；其中第二条 RECORD=14 省略序号。
+        QByteArray componentData;
+        {
+            AltiumBinaryWriter componentWriter(componentData);
+            QMap<QString, QString> params;
+            params[QStringLiteral("RECORD")] = QStringLiteral("1");
+            params[QStringLiteral("LIBREFERENCE")] = QStringLiteral("UPPER_BASE");
+            params[QStringLiteral("OWNERPARTID")] = QStringLiteral("-1");
+            params[QStringLiteral("INDEXINSHEET")] = QStringLiteral("-1");
+            componentWriter.writeCStringParameterBlock(params);
+        }
+        {
+            AltiumBinaryWriter componentWriter(componentData);
+            QMap<QString, QString> params;
+            params[QStringLiteral("RECORD")] = QStringLiteral("6");
+            params[QStringLiteral("ISNOTACCESIBLE")] = QStringLiteral("T");
+            params[QStringLiteral("INDEXINSHEET")] = QStringLiteral("0");
+            params[QStringLiteral("OWNERPARTID")] = QStringLiteral("1");
+            params[QStringLiteral("LINEWIDTH")] = QStringLiteral("1");
+            params[QStringLiteral("COLOR")] = QStringLiteral("0");
+            params[QStringLiteral("LOCATIONCOUNT")] = QStringLiteral("2");
+            params[QStringLiteral("X1")] = QStringLiteral("-10");
+            params[QStringLiteral("Y1")] = QStringLiteral("0");
+            params[QStringLiteral("X2")] = QStringLiteral("-6");
+            params[QStringLiteral("Y2")] = QStringLiteral("0");
+            componentWriter.writeCStringParameterBlock(params);
+        }
+        {
+            AltiumBinaryWriter componentWriter(componentData);
+            QMap<QString, QString> params;
+            params[QStringLiteral("RECORD")] = QStringLiteral("14");
+            params[QStringLiteral("ISNOTACCESIBLE")] = QStringLiteral("T");
+            params[QStringLiteral("OWNERPARTID")] = QStringLiteral("1");
+            componentWriter.writeCStringParameterBlock(params);
+        }
+        {
+            AltiumBinaryWriter componentWriter(componentData);
+            QMap<QString, QString> params;
+            params[QStringLiteral("RECORD")] = QStringLiteral("6");
+            params[QStringLiteral("INDEXINSHEET")] = QStringLiteral("2");
+            params[QStringLiteral("OWNERPARTID")] = QStringLiteral("1");
+            params[QStringLiteral("LOCATIONCOUNT")] = QStringLiteral("2");
+            params[QStringLiteral("X1")] = QStringLiteral("0");
+            params[QStringLiteral("Y1")] = QStringLiteral("0");
+            params[QStringLiteral("X2")] = QStringLiteral("10");
+            params[QStringLiteral("Y2")] = QStringLiteral("10");
+            componentWriter.writeCStringParameterBlock(params);
+        }
+        {
+            AltiumBinaryWriter componentWriter(componentData);
+            QMap<QString, QString> params;
+            params[QStringLiteral("RECORD")] = QStringLiteral("34");
+            params[QStringLiteral("OWNERPARTID")] = QStringLiteral("-1");
+            params[QStringLiteral("INDEXINSHEET")] = QStringLiteral("-1");
+            params[QStringLiteral("NAME")] = QStringLiteral("Designator");
+            params[QStringLiteral("TEXT")] = QStringLiteral("R?");
+            componentWriter.writeCStringParameterBlock(params);
+        }
+        QVERIFY(ole.writeStream(QStringLiteral("UPPER_BASE"), QStringLiteral("Data"), componentData));
+        QVERIFY(ole.saveToFile(outputPath));
+
+        // reader：基础库读取器；记录解析必须成功。
+        AltiumSchLibReader reader;
+        QVERIFY2(reader.open(outputPath), qPrintable(reader.errorString()));
+        QCOMPARE(reader.components().size(), 1);
+        QVector<AltiumSchLibReader::Record> records;
+        QVERIFY2(reader.readComponentRecords(0, &records), qPrintable(reader.errorString()));
+        QCOMPARE(records.size(), 5);
+
+        // appendWriter：追加合并写入器；不得误拒该库。
+        AltiumSchLibWriter appendWriter;
+        QVERIFY2(appendWriter.writeAppending(outputPath,
+                                             {makeSimpleAppendComponent(QStringLiteral("UPPER_FRESH"))},
+                                             QStringLiteral("upper-case-records")),
+                 qPrintable(appendWriter.diagnostics().join(QStringLiteral("; "))));
+
+        // mergedReader：既有 Data 流字节保持，且新增组件已加入。
+        AltiumSchLibReader mergedReader;
+        QVERIFY2(mergedReader.open(outputPath), qPrintable(mergedReader.errorString()));
+        QCOMPARE(mergedReader.components().size(), 2);
+        QByteArray mergedData;
+        QVERIFY(mergedReader.readComponentData(QStringLiteral("UPPER_BASE"), &mergedData));
+        QCOMPARE(mergedData, componentData);
+    }
+
+    /**
+     * @brief 验证追加合并原样保留既有字体表中的重复项，新字体追加在表尾
+     * @details 既有组件记录按 FontID 引用字体表；若合并时对既有表去重，
+     *          表长度缩短会让既有引用越界或错位，因此必须逐条原样保留。
+     */
+    void appendKeepsDuplicateFontEntriesVerbatim() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // outputPath：测试使用的 SchLib 路径。
+        const QString outputPath = QDir(tempDir.path()).filePath(QStringLiteral("append-dup-fonts.SchLib"));
+
+        // ole：构造基础库的 OLE 写入器。
+        OLECompoundWriter ole;
+        QVERIFY(ole.create());
+        // headerData：含重复字体表项（Arial10 出现两次）的 FileHeader。
+        QByteArray headerData;
+        AltiumBinaryWriter headerWriter(headerData);
+        QMap<QString, QString> headerParams;
+        headerParams[QStringLiteral("HEADER")] =
+            QStringLiteral("Protel for Windows - Schematic Library Editor Binary File Version 5.0");
+        headerParams[QStringLiteral("Weight")] = QStringLiteral("4");
+        headerParams[QStringLiteral("UniqueID")] = QStringLiteral("DUPFONT1");
+        headerParams[QStringLiteral("CompCount")] = QStringLiteral("1");
+        headerParams[QStringLiteral("LibRef0")] = QStringLiteral("FONT_DUP_BASE");
+        headerParams[QStringLiteral("CompDescr0")] = QStringLiteral("Base with duplicated font entries");
+        headerParams[QStringLiteral("PartCount0")] = QStringLiteral("2");
+        headerParams[QStringLiteral("FontIdCount")] = QStringLiteral("2");
+        headerParams[QStringLiteral("FontName1")] = QStringLiteral("Arial");
+        headerParams[QStringLiteral("Size1")] = QStringLiteral("10");
+        headerParams[QStringLiteral("FontName2")] = QStringLiteral("Arial");
+        headerParams[QStringLiteral("Size2")] = QStringLiteral("10");
+        headerWriter.writeCStringParameterBlock(headerParams);
+        QVERIFY(ole.writeStream(QStringLiteral("FileHeader"), headerData));
+        QVERIFY(ole.addStorage(QStringLiteral("FONT_DUP_BASE")));
+
+        // componentData：既有组件记录，设计符 FontID=2 指向第二个重复项。
+        QByteArray componentData;
+        {
+            AltiumBinaryWriter componentWriter(componentData);
+            QMap<QString, QString> params;
+            params[QStringLiteral("RECORD")] = QStringLiteral("1");
+            params[QStringLiteral("LIBREFERENCE")] = QStringLiteral("FONT_DUP_BASE");
+            params[QStringLiteral("OWNERPARTID")] = QStringLiteral("-1");
+            params[QStringLiteral("INDEXINSHEET")] = QStringLiteral("-1");
+            componentWriter.writeCStringParameterBlock(params);
+        }
+        {
+            AltiumBinaryWriter componentWriter(componentData);
+            QMap<QString, QString> params;
+            params[QStringLiteral("RECORD")] = QStringLiteral("6");
+            params[QStringLiteral("INDEXINSHEET")] = QStringLiteral("0");
+            params[QStringLiteral("OWNERPARTID")] = QStringLiteral("1");
+            params[QStringLiteral("LINEWIDTH")] = QStringLiteral("1");
+            params[QStringLiteral("COLOR")] = QStringLiteral("0");
+            params[QStringLiteral("LOCATIONCOUNT")] = QStringLiteral("2");
+            params[QStringLiteral("X1")] = QStringLiteral("-10");
+            params[QStringLiteral("Y1")] = QStringLiteral("0");
+            params[QStringLiteral("X2")] = QStringLiteral("-6");
+            params[QStringLiteral("Y2")] = QStringLiteral("0");
+            componentWriter.writeCStringParameterBlock(params);
+        }
+        {
+            AltiumBinaryWriter componentWriter(componentData);
+            QMap<QString, QString> params;
+            params[QStringLiteral("RECORD")] = QStringLiteral("14");
+            params[QStringLiteral("ISNOTACCESIBLE")] = QStringLiteral("T");
+            params[QStringLiteral("OWNERPARTID")] = QStringLiteral("1");
+            componentWriter.writeCStringParameterBlock(params);
+        }
+        {
+            AltiumBinaryWriter componentWriter(componentData);
+            QMap<QString, QString> params;
+            params[QStringLiteral("RECORD")] = QStringLiteral("34");
+            params[QStringLiteral("NAME")] = QStringLiteral("Designator");
+            params[QStringLiteral("TEXT")] = QStringLiteral("R?");
+            params[QStringLiteral("OWNERPARTID")] = QStringLiteral("-1");
+            params[QStringLiteral("INDEXINSHEET")] = QStringLiteral("-1");
+            params[QStringLiteral("FontID")] = QStringLiteral("2");
+            componentWriter.writeCStringParameterBlock(params);
+        }
+        QVERIFY(ole.writeStream(QStringLiteral("FONT_DUP_BASE"), QStringLiteral("Data"), componentData));
+        QVERIFY(ole.saveToFile(outputPath));
+
+        // fresh：使用新字体的追加组件。
+        AltiumSchComponent fresh = makeSimpleAppendComponent(QStringLiteral("FONT_DUP_FRESH"));
+        // freshText：追加组件的文本图元。
+        AltiumSchText freshText;
+        freshText.text = QStringLiteral("FRESH");
+        freshText.fontName = QStringLiteral("Dup Test Font");
+        freshText.fontSizeMm = 25.4 / 72.0 * 12.0;
+        freshText.locationX = 3000000;
+        freshText.locationY = 0;
+        fresh.texts.append(freshText);
+
+        // appendWriter：追加合并写入器。
+        AltiumSchLibWriter appendWriter;
+        QVERIFY2(appendWriter.writeAppending(outputPath, {fresh}, QStringLiteral("append-dup-fonts")),
+                 qPrintable(appendWriter.diagnostics().join(QStringLiteral("; "))));
+
+        // mergedReader：合并后的库读取器。
+        AltiumSchLibReader mergedReader;
+        QVERIFY2(mergedReader.open(outputPath), qPrintable(mergedReader.errorString()));
+        QCOMPARE(mergedReader.components().size(), 2);
+        // fonts：重复项原样保留，新字体追加在表尾。
+        const QVector<AltiumSchLibReader::FontInfo> fonts = mergedReader.fonts();
+        QCOMPARE(fonts.size(), 3);
+        QCOMPARE(fonts.at(0).name, QStringLiteral("Arial"));
+        QCOMPARE(fonts.at(0).size, 10);
+        QCOMPARE(fonts.at(1).name, QStringLiteral("Arial"));
+        QCOMPARE(fonts.at(1).size, 10);
+        QCOMPARE(fonts.at(2).name, QStringLiteral("Dup Test Font"));
+        QCOMPARE(fonts.at(2).size, 12);
+        // 既有组件记录（FontID=2 指向第二个重复项）必须仍可解析。
+        QVector<AltiumSchLibReader::Record> mergedRecords;
+        QVERIFY2(mergedReader.readComponentRecords(QStringLiteral("FONT_DUP_BASE"), &mergedRecords),
+                 qPrintable(mergedReader.errorString()));
+        // mergedData：既有 Data 流字节保持。
+        QByteArray mergedData;
+        QVERIFY(mergedReader.readComponentData(QStringLiteral("FONT_DUP_BASE"), &mergedData));
+        QCOMPARE(mergedData, componentData);
+    }
+
+    /**
+     * @brief 验证追加写入显式拒绝不存在的目标文件
+     * @details 追加只面向既有库；目标文件缺失属于调用方错误，必须显式失败，
+     *          空组件列表也不能掩盖缺失文件。
+     */
+    void appendRejectsMissingTargetFile() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // missingPath：不存在的目标 SchLib 路径。
+        const QString missingPath = QDir(tempDir.path()).filePath(QStringLiteral("append-missing.SchLib"));
+
+        // writer：追加写入器。
+        AltiumSchLibWriter writer;
+        QVERIFY(!writer.writeAppending(missingPath,
+                                       {makeSimpleAppendComponent(QStringLiteral("APPEND_MISSING"))},
+                                       QStringLiteral("append-missing")));
+        QVERIFY(!QFile::exists(missingPath));
+        QVERIFY(writer.diagnostics().join(QStringLiteral("\n")).contains(QStringLiteral("目标文件不存在")));
+
+        // 空组件列表同样不能掩盖缺失文件。
+        QVERIFY(!writer.writeAppending(missingPath, QList<AltiumSchComponent>(), QStringLiteral("append-missing")));
     }
 
     /**
@@ -4137,8 +5875,22 @@ private slots:
         // symbolData：测试使用的文本或数据内容。
         QByteArray symbolData;
         QVERIFY(readCfbStream(schPath, QStringLiteral("MULTIPART/Data"), symbolData));
-        // pinOffset：测试用引脚数据。
-        const int pinOffset = 4 + static_cast<int>(readU32(symbolData, 0) & 0x00FFFFFFU);
+        // pinOffset：第一个二进制引脚记录的偏移（图形先写入，需扫描记录流）。
+        int pinOffset = -1;
+        for (int offset = 0; offset + 13 <= symbolData.size();) {
+            // payloadSize：测试使用的数量或索引值。
+            const int payloadSize = static_cast<int>(readU32(symbolData, offset) & 0x00FFFFFFU);
+            // nextOffset：下一个测试偏移量。
+            const int nextOffset = offset + 4 + payloadSize;
+            if (payloadSize < 9 || nextOffset > symbolData.size())
+                break;
+            if (readU32(symbolData, offset + 4) == 2) {
+                pinOffset = offset;
+                break;
+            }
+            offset = nextOffset;
+        }
+        QVERIFY(pinOffset >= 0);
         QCOMPARE(readU32(symbolData, pinOffset + 4), quint32(2));
         QCOMPARE(readU16(symbolData, pinOffset + 9), quint16(2));
         QCOMPARE(static_cast<uint8_t>(symbolData.at(pinOffset + 15)), static_cast<uint8_t>(5));
@@ -4155,7 +5907,8 @@ private slots:
                 orderedPinOwners.append(readU16(symbolData, offset + 9));
             offset = nextOffset;
         }
-        QCOMPARE(orderedPinOwners, QList<quint16>({quint16(2), quint16(0xFFFF), quint16(1)}));
+        // 公共引脚（OWNERPARTID=-1）写入 0（Part Zero，始终可见）；其余部件归属保留原值。
+        QCOMPARE(orderedPinOwners, QList<quint16>({quint16(2), quint16(0), quint16(1)}));
         QVERIFY(symbolData.contains("OWNERPARTID=2"));
         QVERIFY(symbolData.contains("OWNERPARTID=-1"));
         QVERIFY(symbolData.contains("IndexInSheet=1"));
@@ -4208,7 +5961,7 @@ private slots:
         const QByteArray partParameterRecord =
             symbolData.mid(partParameterRecordOffset, nextParameterRecordOffset - partParameterRecordOffset);
         QVERIFY(partParameterRecord.contains("OWNERPARTID=2"));
-        QVERIFY(partParameterRecord.contains("OWNERPARTDISPLAYMODE=1"));
+        QVERIFY(!partParameterRecord.contains("OWNERPARTDISPLAYMODE="));
 
         // multipartReader：测试使用的元器件标识或名称。
         AltiumSchLibReader multipartReader;
@@ -4228,12 +5981,14 @@ private slots:
         bool sawPartPin = false;
         for (const auto& record : multipartRecords) {
             if (record.recordType == 2) {
-                QCOMPARE(record.ownerPartDisplayMode, 1);
-                sawCommonPin |= record.ownerPartId == -1;
+                // 二进制引脚记录显示模式编号为 0；公共引脚归属写 0（Part Zero）。
+                QCOMPARE(record.ownerPartDisplayMode, 0);
+                sawCommonPin |= record.ownerPartId == 0;
                 sawPartPin |= record.ownerPartId == 1 || record.ownerPartId == 2;
             } else if (record.hasParameters && (record.recordType == 14 || record.recordType == 4) &&
                        record.ownerPartId == -1) {
-                QCOMPARE(record.ownerPartDisplayMode, 1);
+                // 图元记录不再携带 OWNERPARTDISPLAYMODE。
+                QCOMPARE(record.ownerPartDisplayMode, -1);
                 sawCommonRectangle |= record.recordType == 14;
                 sawCommonText |= record.recordType == 4;
             }
@@ -4499,7 +6254,9 @@ private slots:
         QVERIFY2(invalidTextAnchorExporter.diagnostics().join('\n').contains(
                      QStringLiteral("符号 INVALID_TEXT_ANCHOR 文本图元 0 的对齐锚点无效")),
                  qPrintable(invalidTextAnchorExporter.diagnostics().join('\n')));
-        QVERIFY(invalidTextAnchorExporter.diagnostics().join('\n').contains(
+        // 引脚名称/编号文本已并入引脚记录，名称锚点不再参与文本排布，
+        // 无效的引脚名称文本锚点不再产生诊断。
+        QVERIFY(!invalidTextAnchorExporter.diagnostics().join('\n').contains(
             QStringLiteral("符号 INVALID_TEXT_ANCHOR 引脚 7 名称文本 的对齐锚点无效")));
 
         // invalidParameterFont：测试使用的元器件标识或名称。
@@ -4883,9 +6640,9 @@ private slots:
     }
 
     /**
-     * @brief 验证 Altium 3D 元件体保留 STEP 原点补偿。
+     * @brief 验证 Altium 3D 元件体把模型网格中心对齐到封装中心放置。
      */
-    void altiumFootprintPreservesStepOffsetInComponentBody() {
+    void altiumFootprintAlignsModelToPadCenter() {
         // tempDir：测试使用的文件系统路径。
         QTemporaryDir tempDir;
         QVERIFY(tempDir.isValid());
@@ -4939,24 +6696,359 @@ private slots:
             // params：测试用参数集合。
             const auto& params = object.componentBody.parameters;
             const auto expectedMil = [](double millimeters) {
-                return QString::number(AltiumCoord::mmToRaw(millimeters) / 10000.0, 'f', 4) + QStringLiteral("mil");
+                // Altium 的 mil 字符串省略末尾多余的 0（如 "0mil"、"0.5mil"）。
+                QString s = QString::number(AltiumCoord::mmToRaw(millimeters) / 10000.0, 'f', 4);
+                while (s.endsWith('0'))
+                    s.chop(1);
+                if (s.endsWith('.'))
+                    s.chop(1);
+                return s + QStringLiteral("mil");
             };
             // modelName：测试使用的元器件标识或名称。
             const QString modelName = params.value(QStringLiteral("MODEL.NAME"));
             if (modelName == QStringLiteral("offset.step")) {
-                QCOMPARE(params.value(QStringLiteral("MODEL.2D.X")), expectedMil(5.0));
-                QCOMPARE(params.value(QStringLiteral("MODEL.2D.Y")), expectedMil(7.0));
-                QCOMPARE(params.value(QStringLiteral("MODEL.3D.DZ")), expectedMil(9.0));
+                // XY = −网格中心（STEP 无可测顶点时为 0，模型对齐封装中心）；DZ 固定为 0。
+                QCOMPARE(params.value(QStringLiteral("MODEL.2D.X")), expectedMil(0.0));
+                QCOMPARE(params.value(QStringLiteral("MODEL.2D.Y")), expectedMil(0.0));
+                QCOMPARE(params.value(QStringLiteral("MODEL.3D.DZ")), expectedMil(0.0));
             } else if (modelName == QStringLiteral("second.step")) {
-                QCOMPARE(params.value(QStringLiteral("MODEL.2D.X")), expectedMil(11.0));
-                QCOMPARE(params.value(QStringLiteral("MODEL.2D.Y")), expectedMil(13.0));
-                QCOMPARE(params.value(QStringLiteral("MODEL.3D.DZ")), expectedMil(15.0));
+                QCOMPARE(params.value(QStringLiteral("MODEL.2D.X")), expectedMil(0.0));
+                QCOMPARE(params.value(QStringLiteral("MODEL.2D.Y")), expectedMil(0.0));
+                QCOMPARE(params.value(QStringLiteral("MODEL.3D.DZ")), expectedMil(0.0));
             } else {
                 QFAIL("unexpected 3D model name");
             }
             bodyIds.insert(params.value(QStringLiteral("MODELID")));
         }
         QCOMPARE(bodyIds.size(), 2);
+    }
+
+    /**
+     * @brief ISO 10303-21 的合法空名 `$` 必须与引号空名解析出同一几何：
+     *        带顶点的 STEP 分别以 `CARTESIAN_POINT($,(...))` 与
+     *        `CARTESIAN_POINT('',(...))` 写出，两份封装的 ComponentBody 放置
+     *        偏移必须相等且非零——非零证明顶点真的被读到（解析失败时
+     *        meshCenter 退化为 (0,0)、偏移为 0，旧正则对 `$` 文件正是如此）。
+     */
+    void altiumFootprintParsesDollarNamedStep() {
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+
+        // 网格 [2,6]×[2,4]×z[0,3]：中心 (4,3,·)，明显不在模型原点。
+        QByteArray body =
+            "\n#1=CARTESIAN_POINT(%1,(2.0,2.0,0.0));\n"
+            "#2=CARTESIAN_POINT(%1,(6.0,2.0,0.0));\n"
+            "#3=CARTESIAN_POINT(%1,(6.0,4.0,3.0));\n"
+            "#4=CARTESIAN_POINT(%1,(2.0,4.0,3.0));\n"
+            "#5=VERTEX_POINT(%1,#1);\n#6=VERTEX_POINT(%1,#2);\n"
+            "#7=VERTEX_POINT(%1,#3);\n#8=VERTEX_POINT(%1,#4);\n"
+            "ENDSEC;\nEND-ISO-10303-21;\n";
+        QByteArray dollarTemplate = body;
+        dollarTemplate.replace("%1", "$");
+        QByteArray quotedTemplate = body;
+        quotedTemplate.replace("%1", "''");
+        const QByteArray dollar = QByteArrayLiteral("ISO-10303-21;\nDATA;") + dollarTemplate;
+        const QByteArray quoted = QByteArrayLiteral("ISO-10303-21;\nDATA;") + quotedTemplate;
+
+        const auto makeFootprint = [](const QString& name, const QByteArray& step) {
+            IR::FootprintComponentIR footprint;
+            footprint.name = name;
+            IR::FootprintPadIR pad;
+            pad.number = QStringLiteral("1");
+            pad.position = QPointF(0.0, 0.0);
+            pad.size = QSizeF(1.0, 1.0);
+            footprint.pads.append(pad);
+            IR::Model3DIR model;
+            model.setName(name + QStringLiteral(".step"));
+            model.setStepData(step);
+            footprint.models3d.append(model);
+            return footprint;
+        };
+        IR::FootprintComponentIR dollarFp = makeFootprint(QStringLiteral("STEP_DOLLAR"), dollar);
+        IR::FootprintComponentIR quotedFp = makeFootprint(QStringLiteral("STEP_QUOTED"), quoted);
+
+        const QString pcbPath = QDir(tempDir.path()).filePath(QStringLiteral("dollar-step.PcbLib"));
+        ExporterAltiumFootprint exporter;
+        QVERIFY(exporter.exportFootprintLibrary({dollarFp, quotedFp}, QStringLiteral("dollar-step"), pcbPath));
+
+        AltiumPcbLibReader reader;
+        QVERIFY2(reader.open(pcbPath), qPrintable(reader.errorString()));
+        QMap<QString, QMap<QString, QString>> bodyParams;
+        for (const QString& fp : {QStringLiteral("STEP_DOLLAR"), QStringLiteral("STEP_QUOTED")}) {
+            QVector<AltiumPcbLibReader::PrimitiveRecord> objects;
+            QVERIFY2(reader.readFootprintObjects(fp, &objects), qPrintable(reader.errorString()));
+            for (const auto& object : objects) {
+                if (object.objectId == AltiumConstants::PCB_OBJECT_COMPONENT_BODY) {
+                    bodyParams.insert(fp, object.componentBody.parameters);
+                }
+            }
+        }
+        QVERIFY(bodyParams.contains(QStringLiteral("STEP_DOLLAR")));
+        QVERIFY(bodyParams.contains(QStringLiteral("STEP_QUOTED")));
+        const QMap<QString, QString>& dollarBody = bodyParams.value(QStringLiteral("STEP_DOLLAR"));
+        const QMap<QString, QString>& quotedBody = bodyParams.value(QStringLiteral("STEP_QUOTED"));
+        // 两种写法的放置偏移一致。
+        QCOMPARE(dollarBody.value(QStringLiteral("MODEL.2D.X")), quotedBody.value(QStringLiteral("MODEL.2D.X")));
+        QCOMPARE(dollarBody.value(QStringLiteral("MODEL.2D.Y")), quotedBody.value(QStringLiteral("MODEL.2D.Y")));
+        // 且非零：XY = −meshCenter = (−4,−3)mm（对称单焊盘 → padOffset=0）。
+        const auto expectedMil = [](double millimeters) {
+            QString s = QString::number(AltiumCoord::mmToRaw(millimeters) / 10000.0, 'f', 4);
+            while (s.endsWith('0'))
+                s.chop(1);
+            if (s.endsWith('.'))
+                s.chop(1);
+            return s + QStringLiteral("mil");
+        };
+        QVERIFY2(dollarBody.value(QStringLiteral("MODEL.2D.X")) != expectedMil(0.0), "顶点未被解析：偏移退化为 0");
+    }
+
+    /**
+     * @brief normalizeStepHeader：EasyEDA 头（level '1' + 裸 AP203 schema）改写后
+     *        每条语句恰好一个终止 `;`（旧版正则不含 `;` 而替换串自带，产出
+     *        ISO-10303-21 非法的 `;;`——已验收库里每个模型都带着它），
+     *        description 原组保留（旧版硬写 ('model') 销毁作者元数据），
+     *        改写只发生在首个 DATA; 之前——数据段同名字符串原样。
+     */
+    void altiumStepHeaderNormalization() {
+        const QByteArray easyda = QByteArrayLiteral(
+            "ISO-10303-21;\n"
+            "HEADER;\n"
+            "FILE_DESCRIPTION(('ORIGIN: SW 2020',''), '1');\n"
+            "FILE_NAME('part.step','2026-01-01',( 'A' ),(' '),'SwSTEP',' ','');\n"
+            "FILE_SCHEMA(('AUTOMOTIVE_DESIGN'));\n"
+            "ENDSEC;\n"
+            "DATA;\n"
+            "#1=PRODUCT('','','X',( 'FILE_DESCRIPTION(decoy,1)' ));\n"
+            "ENDSEC;\n"
+            "END-ISO-10303-21;\n");
+        const QByteArray out = ExporterAltiumFootprint::normalizeStepHeader(easyda);
+        // 改写生效。
+        QVERIFY(out.contains("'2;1'"));
+        QVERIFY(out.contains("AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }"));
+        // 终止符恰好一个：不允许出现 `;;`。
+        QVERIFY2(!out.contains(");;"), out.left(400).constData());
+        // description 原组保留，不再是固定 'model'。
+        QVERIFY(out.contains("ORIGIN: SW 2020"));
+        QVERIFY(!out.contains("/* description */ ('model')"));
+        // 数据段诱饵原样。
+        QVERIFY(out.contains("decoy"));
+        // 幂等：再跑一次不变（level 已不是 '1'，schema 已带 '{'）。
+        QCOMPARE(ExporterAltiumFootprint::normalizeStepHeader(out), out);
+        // 无 DATA 边界（桩/畸形文件）原样返回。
+        const QByteArray stub = QByteArrayLiteral("ISO-10303-21;");
+        QCOMPARE(ExporterAltiumFootprint::normalizeStepHeader(stub), stub);
+        // 已是 OCCT 形式（含无终止符变体）不动：level '2;1' + 完整 schema。
+        const QByteArray occt = QByteArrayLiteral(
+            "ISO-10303-21;\nHEADER;\n"
+            "FILE_DESCRIPTION(('x'),'2;1')\n"
+            "FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'))\n"
+            "ENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n");
+        QCOMPARE(ExporterAltiumFootprint::normalizeStepHeader(occt), occt);
+        for (const QByteArray& schema : {QByteArrayLiteral("CONFIG_CONTROL_DESIGN"),
+                                         QByteArrayLiteral("AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF")}) {
+            QByteArray other = easyda;  ///< 使用不同 schema 的完整源模型。
+            other.replace("AUTOMOTIVE_DESIGN", schema);
+            QCOMPARE(ExporterAltiumFootprint::normalizeStepHeader(other), other);
+        }
+    }
+
+    /**
+     * @brief 验证无法整体对齐的连接端产生网格诊断。
+     */
+    void altiumReportsPinsOffWireGrid() {
+        QTemporaryDir directory;  // 符号库输出目录。
+        QVERIFY(directory.isValid());
+        IR::SymbolComponentIR symbol;  // 含不同网格偏移引脚的符号。
+        symbol.name = QStringLiteral("OFF_GRID");
+        for (int i = 0; i < 2; ++i) {
+            IR::SymbolPinIR pin;  // 当前待导出的引脚。
+            pin.designator = QString::number(i + 1);
+            pin.position = QPointF(0, i * 1.27);
+            pin.length = 2.54;
+            symbol.pins.append(pin);
+        }
+        ExporterAltiumSymbol exporter;  // 符号库导出器。
+        QVERIFY(exporter.exportSymbolLibrary(
+            {symbol}, QStringLiteral("grid"), directory.filePath(QStringLiteral("grid.SchLib")), false, false));
+        QVERIFY(exporter.diagnostics().join(QLatin1Char(' ')).contains(QStringLiteral("100 mil")));
+    }
+
+    /**
+     * @brief 验证默认导出时 SchLib 引脚写为 Passive 电气类型。
+     * @details EasyEDA 目录数据的引脚类型没有统一标准，默认全部 Passive，
+     *          此处验证用户选择统一类型时的输出。
+     */
+    void altiumSchLibDefaultsToPassivePinTypes() {
+        QTemporaryDir directory;  ///< 用于回读 SchLib 的隔离目录。
+        QVERIFY(directory.isValid());
+        IR::SymbolComponentIR symbol;  ///< 源数据带多种电气类型的符号。
+        symbol.name = QStringLiteral("PASSIVE_DEFAULT");
+        const QList<IR::PinElectricalType> types = {IR::PinElectricalType::Input,
+                                                    IR::PinElectricalType::Output,
+                                                    IR::PinElectricalType::Power};  ///< 按写入顺序排列的源类型。
+        for (int index = 0; index < types.size(); ++index) {
+            IR::SymbolPinIR pin;  ///< 源类型应被 Passive 覆盖的引脚。
+            pin.designator = QString::number(index + 1);
+            pin.position = QPointF(0, index * 2.54);
+            pin.length = 2.54;
+            pin.electricalType = types.at(index);
+            symbol.pins.append(pin);
+        }
+        const QString path = directory.filePath(QStringLiteral("passive.SchLib"));  ///< 待回读的符号库。
+        ExporterAltiumSymbol exporter;  ///< SchLib 导出器。
+        // 验证默认采用 Passive。
+        QVERIFY(exporter.exportSymbolLibrary({symbol}, QStringLiteral("passive"), path, false, false));
+        AltiumSchLibReader reader;  ///< SchLib 记录读取器。
+        QVERIFY(reader.open(path));
+        QVector<AltiumSchLibReader::Record> records;  ///< 符号的原生记录。
+        QVERIFY(reader.readComponentRecords(0, &records));
+        QList<quint8> actual;  ///< 回读出的电气类型字节。
+        for (const auto& record : records) {
+            if (record.recordType == AltiumConstants::SCH_RECORD_PIN) {
+                // 二进制记录含 12 字节头、空短字符串和 FormalType。
+                QVERIFY(record.payload.size() > 14);
+                actual.append(static_cast<quint8>(record.payload.at(14)));
+            }
+        }
+        const quint8 passive = static_cast<quint8>(AltiumModels::PinElectricalType::Passive);
+        QCOMPARE(actual, QList<quint8>({passive, passive, passive}));
+    }
+
+    /**
+     * @brief 验证显式选择后 SchLib 引脚保留源电气类型。
+     * @details 供需要 ERC 检查的主动器件使用：类型字节按源映射写入。
+     */
+    void altiumSchLibPreservesElectricalTypesWithFlag() {
+        QTemporaryDir directory;  ///< 用于回读 SchLib 的隔离目录。
+        QVERIFY(directory.isValid());
+        IR::SymbolComponentIR symbol;  ///< 同时拥有不同电气类型的符号。
+        symbol.name = QStringLiteral("PIN_TYPES");
+        const QList<IR::PinElectricalType> types = {IR::PinElectricalType::Input,
+                                                    IR::PinElectricalType::Output,
+                                                    IR::PinElectricalType::Power};  ///< 按写入顺序排列的引脚类型。
+        for (int index = 0; index < types.size(); ++index) {
+            IR::SymbolPinIR pin;  ///< 需要保留电气类型的引脚。
+            pin.designator = QString::number(index + 1);
+            pin.position = QPointF(0, index * 2.54);
+            pin.length = 2.54;
+            pin.electricalType = types.at(index);
+            symbol.pins.append(pin);
+        }
+        const QString path = directory.filePath(QStringLiteral("types.SchLib"));  ///< 待回读的符号库。
+        ExporterAltiumSymbol exporter;  ///< SchLib 导出器。
+        exporter.setPreserveSourcePinTypes(true);  // 显式保留源类型。
+        QVERIFY(exporter.exportSymbolLibrary({symbol}, QStringLiteral("types"), path, false, false));
+        AltiumSchLibReader reader;  ///< SchLib 记录读取器。
+        QVERIFY(reader.open(path));
+        QVector<AltiumSchLibReader::Record> records;  ///< 符号的原生记录。
+        QVERIFY(reader.readComponentRecords(0, &records));
+        QList<quint8> actual;  ///< 回读出的电气类型字节。
+        for (const auto& record : records) {
+            if (record.recordType == AltiumConstants::SCH_RECORD_PIN) {
+                // 二进制记录含 12 字节头、空短字符串和 FormalType。
+                QVERIFY(record.payload.size() > 14);
+                actual.append(static_cast<quint8>(record.payload.at(14)));
+            }
+        }
+        QCOMPARE(actual, QList<quint8>({0, 2, 7}));
+    }
+
+    /**
+     * @brief 验证双轴半周旋转后的模型最低点仍贴合板面。
+     */
+    void altiumDoubleHalfTurnSeatsAtTransformedBottom() {
+        QTemporaryDir directory;  ///< 隔离的回读输出目录。
+        QVERIFY(directory.isValid());
+        IR::FootprintComponentIR footprint;  ///< 含旋转模型的表贴封装。
+        footprint.name = QStringLiteral("DUAL_ROTATION");
+        IR::FootprintPadIR pad;  ///< 提供封装边界的铜焊盘。
+        pad.number = QStringLiteral("1");
+        pad.size = QSizeF(1, 1);
+        footprint.pads.append(pad);
+        IR::Model3DIR model;  ///< 原始 Z 范围为 1 至 4 毫米的模型。
+        model.setName(QStringLiteral("dual-rotation"));
+        model.setRotation(IR::Model3DVec3(180, 180, 0));
+        model.setStepData(
+            QByteArrayLiteral("ISO-10303-21;\nDATA;\n"
+                              "#1=CARTESIAN_POINT('',(0,0,1));#2=CARTESIAN_POINT('',(1,1,4));\n"
+                              "#3=VERTEX_POINT('',#1);#4=VERTEX_POINT('',#2);\n"
+                              "ENDSEC;\nEND-ISO-10303-21;\n"));
+        footprint.models3d.append(model);
+        const QString path = directory.filePath(QStringLiteral("rotation.PcbLib"));  ///< 要回读的库文件。
+        ExporterAltiumFootprint exporter;  ///< PcbLib 导出器。
+        QVERIFY(exporter.exportFootprintLibrary({footprint}, QStringLiteral("rotation"), path));
+        AltiumPcbLibReader reader;  ///< 库图元读取器。
+        QVERIFY(reader.open(path));
+        QVector<AltiumPcbLibReader::PrimitiveRecord> records;  ///< 封装中写出的图元。
+        QVERIFY(reader.readFootprintObjects(0, &records));
+        QString lift;  ///< 读取到的模型 Z 平移量。
+        for (const auto& record : records) {
+            if (record.hasComponentBodyFields) {
+                lift = record.componentBody.parameters.value(QStringLiteral("MODEL.3D.DZ"));
+            }
+        }
+        QCOMPARE(lift, QStringLiteral("-39.37mil"));
+    }
+
+    /**
+     * @brief PCBLIB 实现记录的 MODELNAME 必须与 PcbLib 中写出的封装名同一折算：
+     *        封装名走 toAltiumLatin1（456ed815），实现名此前只 trim——含非
+     *        Latin-1 的封装名会链到库里不存在的记录，符号↔封装断链。折算后
+     *        同名的候选（如 U+2212 与 '-'）也必须去重成一条。
+     */
+    void altiumImplementationLinkFoldsFootprintName() {
+        IR::SymbolComponentIR symbol;
+        symbol.name = QStringLiteral("FOLD_LINK");
+        symbol.footprintNames = {QStringLiteral("R−5%"),  // U+2212 减号
+                                 QStringLiteral("R-5%"),  // ASCII 减号——折算后同名
+                                 QStringLiteral("Клеммa"),  // 西里尔 → '?' 折叠
+                                 QStringLiteral("  ")};  // 空候选被忽略
+        const auto impls = AltiumSymbolImplementationConverter::convert(symbol);
+        QCOMPARE(impls.size(), 2);
+        QCOMPARE(impls.at(0).modelName, QStringLiteral("R-5%"));
+        QCOMPARE(impls.at(0).modelType, QStringLiteral("PCBLIB"));
+        QVERIFY(impls.at(1).modelName.startsWith(QStringLiteral("К")) == false);  // 非 Latin-1 已折叠
+        QCOMPARE(impls.at(1).modelName.length(), 6);
+    }
+
+    /**
+     * @brief Color 一律写入，包括 0（黑色）。官方 Altium 库中凡带颜色的记录
+     *        无一例外都带 Color 字段（实测三张标准库共 37/37），而缺省该字段时
+     *        Altium 按记录类型套默认色——黑色图形因此被画成蓝色。测试在模型层
+     *        直写：导出管线会把图形重染为风格色，黑色只可能来自直接构造组件。
+     */
+    void altiumWritesExplicitBlackColor() {
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+
+        AltiumSchComponent component;
+        component.name = QStringLiteral("BLACK_LINE");
+        AltiumSchPolyline black;  // color 默认即 0x000000
+        black.vertices = {QPointF(0, 0), QPointF(10, 0)};
+        component.polylines.append(black);
+        AltiumSchPolyline blue;
+        blue.color = 0x0000FF;
+        blue.vertices = {QPointF(0, 10), QPointF(10, 10)};
+        component.polylines.append(blue);
+
+        AltiumSchLibWriter writer;
+        const QString path = QDir(tempDir.path()).filePath(QStringLiteral("black-line.SchLib"));
+        QVERIFY(writer.write({component}, path));
+
+        AltiumSchLibReader reader;
+        QVERIFY2(reader.open(path), qPrintable(reader.errorString()));
+        QVector<AltiumSchLibReader::Record> records;
+        QVERIFY2(reader.readComponentRecords(0, &records), qPrintable(reader.errorString()));
+        QStringList colors;
+        for (const AltiumSchLibReader::Record& record : records) {
+            if (record.recordType == 6) {  // Polyline
+                colors << record.parameters.value(QStringLiteral("Color"), QStringLiteral("<missing>"));
+            }
+        }
+        QCOMPARE(colors.size(), 2);
+        QVERIFY2(colors.contains(QStringLiteral("0")), qPrintable(colors.join(',')));
+        QVERIFY2(colors.contains(QStringLiteral("255")), qPrintable(colors.join(',')));  // 0x0000FF
+        QVERIFY2(!colors.contains(QStringLiteral("<missing>")), qPrintable(colors.join(',')));
     }
 
     /**
@@ -5340,11 +7432,13 @@ private slots:
         QVERIFY(readCfbStream(path, QStringLiteral("CONTENT_INDEX/Data"), data));
         QVERIFY(!data.contains("IndexInSheet=0"));
         QVERIFY(data.contains("RECORD=14"));
-        QVERIFY(data.contains("IndexInSheet=1"));
-        QVERIFY(data.contains("OWNERPARTDISPLAYMODE=1"));
+        // 内容索引在图形与参数记录间共享：图形先写入并占用索引 1（矩形不写出索引），
+        // 部件参数从索引 2 开始编号。
+        QVERIFY(data.contains("IndexInSheet=2"));
+        QVERIFY(!data.contains("OWNERPARTDISPLAYMODE="));
         QVERIFY(data.contains("OWNERPARTID=1"));
         QVERIFY(data.contains("RECORD=41"));
-        QVERIFY(data.contains("IndexInSheet=2"));
+        QVERIFY(data.contains("IndexInSheet=3"));
         // customParameterOffset：自定义参数偏移量。
         const int customParameterOffset = data.indexOf("NAME=Custom");
         // parameterOffset：参数偏移量。
@@ -5407,12 +7501,13 @@ private slots:
                 continue;
             if (record.recordType == 14) {
                 QCOMPARE(record.ownerPartId, 1);
-                QCOMPARE(record.ownerPartDisplayMode, 1);
+                // 图元记录不再携带 OWNERPARTDISPLAYMODE。
+                QCOMPARE(record.ownerPartDisplayMode, -1);
                 foundGraphic = true;
             } else if (record.recordType == 41 &&
                        record.parameters.value(QStringLiteral("NAME")) == QStringLiteral("Custom")) {
                 QCOMPARE(record.ownerPartId, 1);
-                QCOMPARE(record.ownerPartDisplayMode, 1);
+                QCOMPARE(record.ownerPartDisplayMode, -1);
                 foundParameter = true;
             } else if (record.recordType == 41 &&
                        record.parameters.value(QStringLiteral("NAME")) == QStringLiteral("Common")) {
@@ -5430,6 +7525,86 @@ private slots:
         QVERIFY(foundParameter);
         QVERIFY(foundCommonParameter);
         QVERIFY(foundPartSpecificParameter);
+    }
+
+    /**
+     * @brief 验证 C477928 类单显示模式符号使用 Altium 默认显示模式。
+     * @details 使用从 C477928 导出结果提取的九引脚和矩形轮廓结构，避免测试访问网络。
+     */
+    void issue227SingleDisplayModeUsesDefault() {
+        // tempDir：测试输出所在的临时目录。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+
+        // component：C477928 类单部件符号模型。
+        AltiumSchComponent component;
+        component.name = QStringLiteral("LM5164DDAR");
+        component.designatorPrefix = QStringLiteral("U");
+        // pinNames：用于覆盖 C477928 结构的九个引脚名称。
+        const QStringList pinNames = {QStringLiteral("GND"),
+                                      QStringLiteral("VIN"),
+                                      QStringLiteral("EN/UVLO"),
+                                      QStringLiteral("RON"),
+                                      QStringLiteral("FB"),
+                                      QStringLiteral("PGOOD"),
+                                      QStringLiteral("BST"),
+                                      QStringLiteral("SW"),
+                                      QStringLiteral("EP")};
+        for (int index = 0; index < pinNames.size(); ++index) {  // index：当前引脚在结构样本中的序号。
+            // pin：当前符号引脚模型。
+            AltiumSchPin pin;
+            pin.name = pinNames.at(index);
+            pin.designator = QString::number(index + 1);
+            pin.ownerPartId = 1;
+            pin.locationX = -450000 + index * 100000;
+            pin.locationY = 290000;
+            pin.length = 100000;
+            component.pins.append(pin);
+        }
+        // outline：表示器件主体的矩形轮廓。
+        AltiumSchRectangle outline;
+        outline.locationX = -450000;
+        outline.locationY = 400000;
+        outline.cornerX = 450000;
+        outline.cornerY = -200000;
+        outline.ownerPartId = 1;
+        component.rectangles.append(outline);
+
+        // outputPath：测试生成的 SchLib 文件路径。
+        const QString outputPath = QDir(tempDir.path()).filePath(QStringLiteral("C477928.SchLib"));
+        // writer：负责生成 SchLib 的写入器。
+        AltiumSchLibWriter writer;
+        QVERIFY(writer.write({component}, outputPath, QStringLiteral("C477928")));
+
+        // data：生成的符号数据流。
+        QByteArray data;
+        QVERIFY(readCfbStream(outputPath, QStringLiteral("LM5164DDAR/Data"), data));
+        QVERIFY(data.contains("DisplayModeCount=1"));
+        QVERIFY(!data.contains("OWNERPARTDISPLAYMODE="));
+
+        // reader：负责验证生成文件的记录级结构。
+        AltiumSchLibReader reader;
+        QVERIFY2(reader.open(outputPath), qPrintable(reader.errorString()));
+        // records：读取到的 SchLib 记录集合。
+        QVector<AltiumSchLibReader::Record> records;
+        QVERIFY2(reader.readComponentRecords(QStringLiteral("LM5164DDAR"), &records), qPrintable(reader.errorString()));
+        // pinCount：读取到的引脚记录数量。
+        int pinCount = 0;
+        // foundOutline：是否读取到主体矩形记录。
+        bool foundOutline = false;
+        for (const AltiumSchLibReader::Record& record : records) {  // record：当前读取到的 SchLib 记录。
+            if (record.recordType == 2) {
+                QCOMPARE(record.ownerPartId, 1);
+                QCOMPARE(record.ownerPartDisplayMode, 0);
+                ++pinCount;
+            } else if (record.recordType == 14) {
+                QCOMPARE(record.ownerPartId, 1);
+                QCOMPARE(record.ownerPartDisplayMode, -1);
+                foundOutline = true;
+            }
+        }
+        QCOMPARE(pinCount, pinNames.size());
+        QVERIFY(foundOutline);
     }
 
     /**
@@ -5568,6 +7743,32 @@ private slots:
         QMap<QString, QString> duplicateParameters;
         QVERIFY(!duplicateReader.readCStringParameterBlock(&duplicateParameters));
         QVERIFY(duplicateReader.errorString().contains(QStringLiteral("重复键")));
+    }
+
+    /**
+     * @brief 验证普通键与 UTF-8 覆盖键的顺序及重复键处理。
+     */
+    void binaryReaderPrefersUtf8RegardlessOfFieldOrder() {
+        const QByteArray empty;  // 参数解析不需要底层二进制流。
+        const QByteArray unicode = QStringLiteral("新值").toUtf8();  // 覆盖普通编码字段的多字节内容。
+        for (const QByteArray& data :
+             {QByteArray("|KEY=old|%UTF8%KEY=") + unicode + '|', QByteArray("|%UTF8%KEY=") + unicode + "|KEY=old|"}) {
+            AltiumBinaryReader reader(empty);  // 用于解析参数块的读取器。
+            QMap<QString, QString> values;  // 参数解析结果。
+            QVERIFY(reader.parseCStringParameterData(data, &values));
+            QCOMPARE(values.value(QStringLiteral("KEY")), QStringLiteral("新值"));
+        }
+        for (const QByteArray& data : {QByteArray("|KEY=a|KEY=b|"),
+                                       QByteArray("|%UTF8%KEY=a|%UTF8%KEY=b|"),
+                                       QByteArray("|%UTF8%KEY=u|KEY=a|KEY=b|")}) {
+            AltiumBinaryReader reader(empty);  // 用于验证严格重复检测的读取器。
+            QMap<QString, QString> values;  // 参数解析结果。
+            QVERIFY(!reader.parseCStringParameterData(data, &values));
+        }
+        AltiumBinaryReader reader(empty);  // 允许重复键的读取器。
+        QMap<QString, QString> values;  // 宽松模式参数解析结果。
+        QVERIFY(reader.parseCStringParameterData(QByteArray("|%UTF8%KEY=u|KEY=a|KEY=b|"), &values, true));
+        QCOMPARE(values.value(QStringLiteral("KEY")), QStringLiteral("u"));
     }
 
     /**
@@ -5743,6 +7944,787 @@ private slots:
         QVERIFY(!caseMismatchedReader.open(
             QDir(tempDir.path()).filePath(QStringLiteral("case-mismatched-pcb-section-key.PcbLib"))));
         QVERIFY(caseMismatchedReader.errorString().contains(QStringLiteral("SectionKeys 包含未知封装")));
+    }
+
+    /**
+     * @brief 验证 PcbLib 读取器容忍 FileHeader 尾部记录，并解析纯字符串块编码的 SectionKeys
+     */
+    void pcbLibReaderToleratesFileHeaderTailAndStringBlockSectionKeys() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+
+        // writer：负责构造测试用 OLE 容器。
+        OLECompoundWriter writer;
+        QVERIFY2(writer.create(), "OLE 容器创建失败");
+
+        // fileHeader：模拟 Altium 真实输出的带尾部记录文件头。
+        const QByteArray fileHeader = makePcbLibFileHeader(true);
+        QVERIFY(writer.writeStream(QStringLiteral("FileHeader"), fileHeader));
+
+        // libraryData：元数据块加封装目录。
+        QByteArray libraryData;
+        AltiumBinaryWriter libraryWriter(libraryData);
+        libraryWriter.beginBlock();
+        libraryWriter.writeBytes(QByteArrayLiteral("metadata"));
+        libraryWriter.endBlock();
+        libraryWriter.writeUInt32(1);
+        libraryWriter.writeStringBlock(QStringLiteral("FP-1"));
+        QVERIFY(writer.addStorage(QStringLiteral("Library")));
+        QVERIFY(writer.writeStream(QStringLiteral("Library"), QStringLiteral("Data"), libraryData));
+
+        // sectionKeyData：名称与键均为纯字符串块的真实编码。
+        QByteArray sectionKeyData;
+        AltiumBinaryWriter sectionKeyWriter(sectionKeyData);
+        sectionKeyWriter.writeUInt32(1);
+        sectionKeyWriter.writeStringBlock(QStringLiteral("FP-1"));
+        sectionKeyWriter.writeStringBlock(QStringLiteral("FP_1"));
+        QVERIFY(writer.writeStream(QStringLiteral("SectionKeys"), sectionKeyData));
+
+        // footprintData：封装 Data 流内容。
+        QVERIFY(writer.addStorage(QStringLiteral("FP_1")));
+        QVERIFY(
+            writer.writeStream(QStringLiteral("FP_1"), QStringLiteral("Data"), QByteArrayLiteral("footprint-data")));
+        QVERIFY(writer.saveToFile(QDir(tempDir.path()).filePath(QStringLiteral("tolerant.PcbLib"))));
+
+        // reader：负责回读生成内容的 reader 实例。
+        AltiumPcbLibReader reader;
+        QVERIFY2(reader.open(QDir(tempDir.path()).filePath(QStringLiteral("tolerant.PcbLib"))),
+                 qPrintable(reader.errorString()));
+        QCOMPARE(reader.fileVersion(), QStringLiteral("PCB 6.0 Binary Library File"));
+        // components：测试使用的缓存或元器件对象。
+        const auto components = reader.components();
+        QCOMPARE(components.size(), 1);
+        QCOMPARE(components.first().name, QStringLiteral("FP-1"));
+        QCOMPARE(components.first().sectionKey, QStringLiteral("FP_1"));
+    }
+
+    /**
+     * @brief 验证 PcbLib 读取器在没有 SectionKeys 记录时回退推导存储键
+     */
+    void pcbLibReaderFallsBackToDerivedStorageKey() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+
+        // writer：负责构造测试用 OLE 容器。
+        OLECompoundWriter writer;
+        QVERIFY2(writer.create(), "OLE 容器创建失败");
+
+        // fileHeader：标准 32 字节文件头。
+        const QByteArray fileHeader = makePcbLibFileHeader(false);
+        QVERIFY(writer.writeStream(QStringLiteral("FileHeader"), fileHeader));
+
+        // libraryData：目录名含冒号，存储键为字符替换后的形式。
+        QByteArray libraryData;
+        AltiumBinaryWriter libraryWriter(libraryData);
+        libraryWriter.beginBlock();
+        libraryWriter.writeBytes(QByteArrayLiteral("metadata"));
+        libraryWriter.endBlock();
+        libraryWriter.writeUInt32(1);
+        libraryWriter.writeStringBlock(QStringLiteral("CON: WAGO 734"));
+        QVERIFY(writer.addStorage(QStringLiteral("Library")));
+        QVERIFY(writer.writeStream(QStringLiteral("Library"), QStringLiteral("Data"), libraryData));
+
+        // footprintData：封装存储使用推导后的键名。
+        QVERIFY(writer.addStorage(QStringLiteral("CON_ WAGO 734")));
+        QVERIFY(writer.writeStream(
+            QStringLiteral("CON_ WAGO 734"), QStringLiteral("Data"), QByteArrayLiteral("footprint-data")));
+        QVERIFY(writer.saveToFile(QDir(tempDir.path()).filePath(QStringLiteral("derived-key.PcbLib"))));
+
+        // reader：负责回读生成内容的 reader 实例。
+        AltiumPcbLibReader reader;
+        QVERIFY2(reader.open(QDir(tempDir.path()).filePath(QStringLiteral("derived-key.PcbLib"))),
+                 qPrintable(reader.errorString()));
+        // components：测试使用的缓存或元器件对象。
+        const auto components = reader.components();
+        QCOMPARE(components.size(), 1);
+        QCOMPARE(components.first().name, QStringLiteral("CON: WAGO 734"));
+        QCOMPARE(components.first().sectionKey, QStringLiteral("CON_ WAGO 734"));
+    }
+
+    /**
+     * @brief 验证 PcbLib 读取器通过连字符归一化解析 Unicode 连字符存储键
+     */
+    void pcbLibReaderResolvesUnicodeHyphenStorageKey() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+
+        // writer：负责构造测试用 OLE 容器。
+        OLECompoundWriter writer;
+        QVERIFY2(writer.create(), "OLE 容器创建失败");
+
+        // fileHeader：标准 32 字节文件头。
+        const QByteArray fileHeader = makePcbLibFileHeader(false);
+        QVERIFY(writer.writeStream(QStringLiteral("FileHeader"), fileHeader));
+
+        // libraryData：目录名使用 ASCII 连字符。
+        QByteArray libraryData;
+        AltiumBinaryWriter libraryWriter(libraryData);
+        libraryWriter.beginBlock();
+        libraryWriter.writeBytes(QByteArrayLiteral("metadata"));
+        libraryWriter.endBlock();
+        libraryWriter.writeUInt32(1);
+        libraryWriter.writeStringBlock(QStringLiteral("TDK ICS-40740"));
+        QVERIFY(writer.addStorage(QStringLiteral("Library")));
+        QVERIFY(writer.writeStream(QStringLiteral("Library"), QStringLiteral("Data"), libraryData));
+
+        // storageName：存储名使用 U+2010 连字符，与目录名码位不同。
+        const QString storageName = QStringLiteral("TDK ICS\u201040740");
+        QVERIFY(writer.addStorage(storageName));
+        QVERIFY(writer.writeStream(storageName, QStringLiteral("Data"), QByteArrayLiteral("footprint-data")));
+        QVERIFY(writer.saveToFile(QDir(tempDir.path()).filePath(QStringLiteral("hyphen-key.PcbLib"))));
+
+        // reader：负责回读生成内容的 reader 实例。
+        AltiumPcbLibReader reader;
+        QVERIFY2(reader.open(QDir(tempDir.path()).filePath(QStringLiteral("hyphen-key.PcbLib"))),
+                 qPrintable(reader.errorString()));
+        // components：测试使用的缓存或元器件对象。
+        const auto components = reader.components();
+        QCOMPARE(components.size(), 1);
+        QCOMPARE(components.first().name, QStringLiteral("TDK ICS-40740"));
+        QCOMPARE(components.first().sectionKey, storageName);
+    }
+
+    /**
+     * @brief 验证 PcbLib 读取器在缺少 SectionKeys 时回退到重新生成的存储键
+     */
+    void pcbLibReaderFallsBackToRegeneratedStorageKeys() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+
+        // names：截断后基础键冲突的长名称。
+        const QStringList names = {QStringLiteral("CAP-SMD_BD6.3-L6.6-W6.6-LS7.2-FD"),
+                                   QStringLiteral("CAP-SMD_BD6.3-L6.6-W6.6-LS7.2-FD_4"),
+                                   QStringLiteral("R0402")};
+        // keys：与写入端一致的重新生成存储键。
+        const QStringList keys = AltiumWriterUtils::makeUniqueSectionKeys(names);
+        QVERIFY(keys.at(0) != keys.at(1));
+
+        // writer：负责构造测试用 OLE 容器。
+        OLECompoundWriter writer;
+        QVERIFY2(writer.create(), "OLE 容器创建失败");
+
+        // fileHeader：标准 32 字节文件头。
+        const QByteArray fileHeader = makePcbLibFileHeader(false);
+        QVERIFY(writer.writeStream(QStringLiteral("FileHeader"), fileHeader));
+
+        // libraryData：元数据块加封装目录，无 SectionKeys。
+        QByteArray libraryData;
+        AltiumBinaryWriter libraryWriter(libraryData);
+        libraryWriter.beginBlock();
+        libraryWriter.writeBytes(QByteArrayLiteral("metadata"));
+        libraryWriter.endBlock();
+        libraryWriter.writeUInt32(static_cast<quint32>(names.size()));
+        for (const QString& name : names)
+            libraryWriter.writeStringBlock(name);
+        QVERIFY(writer.addStorage(QStringLiteral("Library")));
+        QVERIFY(writer.writeStream(QStringLiteral("Library"), QStringLiteral("Data"), libraryData));
+
+        // 封装存储：按重新生成的键建立。
+        for (const QString& key : keys) {
+            QVERIFY(writer.addStorage(key));
+            QVERIFY(writer.writeStream(key, QStringLiteral("Data"), QByteArrayLiteral("footprint-data")));
+        }
+        QVERIFY(writer.saveToFile(QDir(tempDir.path()).filePath(QStringLiteral("regenerated-keys.PcbLib"))));
+
+        // reader：负责回读生成内容的 reader 实例。
+        AltiumPcbLibReader reader;
+        QVERIFY2(reader.open(QDir(tempDir.path()).filePath(QStringLiteral("regenerated-keys.PcbLib"))),
+                 qPrintable(reader.errorString()));
+        // components：测试使用的缓存或元器件对象。
+        const auto components = reader.components();
+        QCOMPARE(components.size(), 3);
+        for (int i = 0; i < components.size(); ++i) {
+            QCOMPARE(components.at(i).name, names.at(i));
+            QCOMPARE(components.at(i).sectionKey, keys.at(i));
+        }
+    }
+
+    /**
+     * @brief 构造追加合并测试用的真实风格 PcbLib 源库
+     * @param path 输出文件路径
+     * @param catalogNames 目录中的封装名称列表
+     * @param storageKeys 封装存储键列表；为空时使用 catalogNames
+     * @param withNestedStorages 是否写入嵌套 PrimitiveGuids 与大写 UniqueIDPrimitiveInformation
+     * @param withModels 是否写入两个内嵌 3D 模型
+     * @param sectionKeyRefs SectionKeys 名称到键映射；为空时不写该流
+     * @param withOrphan 是否写入目录之外的孤儿存储 MANUAL_EDIT
+     * @return 构造成功时返回 true
+     */
+    bool createAppendFixturePcbLib(const QString& path,
+                                   const QStringList& catalogNames,
+                                   const QStringList& storageKeys,
+                                   bool withNestedStorages,
+                                   bool withModels,
+                                   const QVector<QPair<QString, QString>>& sectionKeyRefs,
+                                   bool withOrphan) {
+        // keys：实际使用的存储键列表。
+        const QStringList keys = storageKeys.isEmpty() ? catalogNames : storageKeys;
+        // writer：负责构造测试用 OLE 容器。
+        OLECompoundWriter writer;
+        if (!writer.create())
+            return false;
+
+        // fileHeader：版本前缀加 Altium 尾部记录（版本浮点数与库标识）。
+        const QByteArray fileHeader = makePcbLibFileHeader(true);
+        if (!writer.writeStream(QStringLiteral("FileHeader"), fileHeader))
+            return false;
+
+        // sectionKeyData：名称与键均为纯字符串块的真实编码。
+        if (!sectionKeyRefs.isEmpty()) {
+            QByteArray sectionKeyData;
+            AltiumBinaryWriter sectionKeyWriter(sectionKeyData);
+            sectionKeyWriter.writeUInt32(static_cast<quint32>(sectionKeyRefs.size()));
+            for (const auto& ref : sectionKeyRefs) {
+                sectionKeyWriter.writeStringBlock(ref.first);
+                sectionKeyWriter.writeStringBlock(ref.second);
+            }
+            if (!writer.writeStream(QStringLiteral("SectionKeys"), sectionKeyData))
+                return false;
+        }
+
+        // libraryHeader：库 Header 流。
+        if (!writer.addStorage(QStringLiteral("Library")))
+            return false;
+        QByteArray libraryHeader;
+        AltiumBinaryWriter libraryHeaderWriter(libraryHeader);
+        libraryHeaderWriter.writeUInt32(1);
+        if (!writer.writeStream(QStringLiteral("Library"), QStringLiteral("Header"), libraryHeader))
+            return false;
+
+        // libraryData：参数块加封装目录。
+        QByteArray libraryData;
+        AltiumBinaryWriter libraryWriter(libraryData);
+        libraryWriter.beginBlock();
+        libraryWriter.writeBytes(QByteArrayLiteral("|FILENAME=fixture|KIND=Protel_Advanced_PCB_Library"));
+        libraryWriter.endBlock();
+        libraryWriter.writeUInt32(static_cast<quint32>(catalogNames.size()));
+        for (const QString& name : catalogNames)
+            libraryWriter.writeStringBlock(name);
+        if (!writer.writeStream(QStringLiteral("Library"), QStringLiteral("Data"), libraryData))
+            return false;
+
+        // embeddedFonts：嵌入字体流，合并时原样保留。
+        if (!writer.writeStream(
+                QStringLiteral("Library"), QStringLiteral("EmbeddedFonts"), QByteArrayLiteral("font-blob")))
+            return false;
+
+        // modelsStorage：两个既有内嵌模型（编号流 0 和 1）。
+        if (withModels) {
+            if (!writer.addStorage(QStringLiteral("Library"), QStringLiteral("Models")))
+                return false;
+            QByteArray modelsHeader;
+            AltiumBinaryWriter modelsHeaderWriter(modelsHeader);
+            modelsHeaderWriter.writeUInt32(2);
+            if (!writer.writeStream(QStringLiteral("Library/Models"), QStringLiteral("Header"), modelsHeader))
+                return false;
+            QByteArray modelsData;
+            AltiumBinaryWriter modelsWriter(modelsData);
+            for (int i = 0; i < 2; ++i) {
+                QByteArray metadata = QByteArray("EMBED=TRUE|ID=EXISTING-") + QByteArray::number(i);
+                metadata.append('\0');
+                modelsWriter.writeInt32(metadata.size());
+                modelsWriter.writeBytes(metadata);
+            }
+            if (!writer.writeStream(QStringLiteral("Library/Models"), QStringLiteral("Data"), modelsData))
+                return false;
+            for (int i = 0; i < 2; ++i) {
+                // stepExisting：既有模型的压缩 STEP 数据。
+                const QByteArray stepExisting = QByteArray("step-existing-") + QByteArray::number(i);
+                if (!writer.writeStream(
+                        QStringLiteral("Library/Models"), QString::number(i), qCompress(stepExisting, 6).mid(4)))
+                    return false;
+            }
+        }
+
+        // footprintStorages：核心四条流与可选嵌套存储。
+        for (int i = 0; i < keys.size(); ++i) {
+            const QString& key = keys.at(i);
+            if (!writer.addStorage(key))
+                return false;
+            QByteArray footprintHeader;
+            AltiumBinaryWriter footprintHeaderWriter(footprintHeader);
+            footprintHeaderWriter.writeUInt32(1);
+            if (!writer.writeStream(key, QStringLiteral("Header"), footprintHeader) ||
+                !writer.writeStream(key, QStringLiteral("Parameters"), QByteArrayLiteral("params-blob")) ||
+                !writer.writeStream(key, QStringLiteral("WideStrings"), QByteArrayLiteral("wide-blob")) ||
+                !writer.writeStream(key, QStringLiteral("Data"), QByteArrayLiteral("existing-footprint-data")))
+                return false;
+            if (withNestedStorages) {
+                if (!writer.addStorage(key, QStringLiteral("PrimitiveGuids")) ||
+                    !writer.addStorage(key, QStringLiteral("UniqueIDPrimitiveInformation")))
+                    return false;
+                if (!writer.writeStream(key + QStringLiteral("/PrimitiveGuids"),
+                                        QStringLiteral("Header"),
+                                        QByteArrayLiteral("guid-hdr")) ||
+                    !writer.writeStream(key + QStringLiteral("/PrimitiveGuids"),
+                                        QStringLiteral("Data"),
+                                        QByteArrayLiteral("guid-data")) ||
+                    !writer.writeStream(key + QStringLiteral("/UniqueIDPrimitiveInformation"),
+                                        QStringLiteral("Header"),
+                                        QByteArrayLiteral("uid-hdr")) ||
+                    !writer.writeStream(key + QStringLiteral("/UniqueIDPrimitiveInformation"),
+                                        QStringLiteral("Data"),
+                                        QByteArrayLiteral("uid-data")))
+                    return false;
+            }
+        }
+
+        // fileVersionInfo：系统存储，合并时原样保留。
+        if (!writer.addStorage(QStringLiteral("FileVersionInfo")) ||
+            !writer.writeStream(
+                QStringLiteral("FileVersionInfo"), QStringLiteral("Header"), QByteArrayLiteral("fvi-hdr")) ||
+            !writer.writeStream(
+                QStringLiteral("FileVersionInfo"), QStringLiteral("Data"), QByteArrayLiteral("fvi-data")))
+            return false;
+
+        // orphanStorage：目录之外的根存储，模拟手工添加。
+        if (withOrphan &&
+            (!writer.addStorage(QStringLiteral("MANUAL_EDIT")) ||
+             !writer.writeStream(
+                 QStringLiteral("MANUAL_EDIT"), QStringLiteral("Data"), QByteArrayLiteral("manual-data"))))
+            return false;
+        return writer.saveToFile(path);
+    }
+
+    /**
+     * @brief 验证 PcbLib 追加逐字节保留既有封装流、文件头与 Library 资源，并扩展目录
+     */
+    void appendPreservesExistingStreamsAndExtendsCatalog() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // path：测试使用的 PcbLib 路径。
+        const QString path = QDir(tempDir.path()).filePath(QStringLiteral("preserve.PcbLib"));
+        QVERIFY(createAppendFixturePcbLib(
+            path, {QStringLiteral("OLD1"), QStringLiteral("OLD2")}, {}, true, true, {}, false));
+
+        // beforeStreams：合并前全部流的原始字节。
+        const QMap<QString, QByteArray> beforeStreams = snapshotOleStreams(path);
+        QVERIFY(!beforeStreams.isEmpty());
+        QVERIFY(beforeStreams.contains(QStringLiteral("OLD1/UniqueIDPrimitiveInformation/Data")));
+
+        // writer：负责追加合并的写入器。
+        AltiumPcbLibWriter writer;
+        QVERIFY(writer.writeAppending(path, {makeSimpleAppendPcbComponent(QStringLiteral("NEW1"))}));
+
+        // afterStreams：合并后全部流的原始字节。
+        const QMap<QString, QByteArray> afterStreams = snapshotOleStreams(path);
+        QVERIFY(!afterStreams.isEmpty());
+        // 除 Library/Data（目录扩展属合法变更）外，全部既有流字节一致。
+        for (auto it = beforeStreams.constBegin(); it != beforeStreams.constEnd(); ++it) {
+            if (it.key() == QLatin1String("Library/Data"))
+                continue;
+            QVERIFY2(afterStreams.contains(it.key()), qPrintable(it.key()));
+            QCOMPARE(afterStreams.value(it.key()), it.value());
+        }
+
+        // afterLibraryData：合并后的库目录流。
+        const QByteArray afterLibraryData = afterStreams.value(QStringLiteral("Library/Data"));
+        QVERIFY(!afterLibraryData.isEmpty());
+        // beforeLibraryData：合并前的库目录流。
+        const QByteArray beforeLibraryData = beforeStreams.value(QStringLiteral("Library/Data"));
+        AltiumBinaryReader beforeLibraryReader(beforeLibraryData);
+        QByteArray metadata;
+        QVERIFY(beforeLibraryReader.readBlock(&metadata));
+        quint32 beforeCount = 0;
+        QVERIFY(beforeLibraryReader.readUInt32(&beforeCount));
+        const int beforeNamesOffset = beforeLibraryData.size() - beforeLibraryReader.remaining();
+        QCOMPARE(beforeCount, quint32(2));
+        // 参数块字节一致，既有目录名称原样保留，计数与新名称扩展。
+        AltiumBinaryReader afterLibraryReader(afterLibraryData);
+        QByteArray afterMetadata;
+        QVERIFY(afterLibraryReader.readBlock(&afterMetadata));
+        QCOMPARE(afterMetadata, metadata);
+        quint32 afterCount = 0;
+        QVERIFY(afterLibraryReader.readUInt32(&afterCount));
+        QCOMPARE(afterCount, quint32(3));
+        const int afterNamesOffset = afterLibraryData.size() - afterLibraryReader.remaining();
+        QVERIFY(afterLibraryData.mid(afterNamesOffset).startsWith(beforeLibraryData.mid(beforeNamesOffset)));
+        QVERIFY(afterLibraryData.endsWith(QByteArrayLiteral("NEW1")));
+
+        // reader：合并后的库读取器。
+        AltiumPcbLibReader reader;
+        QVERIFY2(reader.open(path), qPrintable(reader.errorString()));
+        // components：测试使用的缓存或元器件对象。
+        const auto components = reader.components();
+        QCOMPARE(components.size(), 3);
+        QCOMPARE(components.at(2).name, QStringLiteral("NEW1"));
+        QByteArray newData;
+        QVERIFY(reader.readFootprintStream(QStringLiteral("NEW1"), QStringLiteral("Data"), &newData));
+        // 新封装镜像源库的大写唯一标识嵌套存储拼写。
+        QVERIFY(afterStreams.contains(QStringLiteral("NEW1/UniqueIDPrimitiveInformation/Data")));
+        QVERIFY(!afterStreams.contains(QStringLiteral("NEW1/UniqueIdPrimitiveInformation/Data")));
+    }
+
+    /**
+     * @brief 验证 PcbLib 追加按大小写不敏感跳过同名封装且全部存在时不重写文件
+     */
+    void appendSkipsExistingNamesCaseInsensitivelyWithoutRewrite() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // path：测试使用的 PcbLib 路径。
+        const QString path = QDir(tempDir.path()).filePath(QStringLiteral("skip.PcbLib"));
+        QVERIFY(createAppendFixturePcbLib(path, {QStringLiteral("Alpha")}, {}, false, false, {}, false));
+        // beforeBytes：合并前的文件字节。
+        const QByteArray beforeBytes = readFileBytes(path);
+
+        // writer：负责追加合并的写入器。
+        AltiumPcbLibWriter writer;
+        QVERIFY(writer.writeAppending(path,
+                                      {makeSimpleAppendPcbComponent(QStringLiteral("alpha")),
+                                       makeSimpleAppendPcbComponent(QStringLiteral("ALPHA"))}));
+        QCOMPARE(readFileBytes(path), beforeBytes);
+        QVERIFY(writer.diagnostics().join(QStringLiteral("; ")).contains(QStringLiteral("文件未修改")));
+
+        // emptyWriter：空列表追加写入器。
+        AltiumPcbLibWriter emptyWriter;
+        QVERIFY(emptyWriter.writeAppending(path, {}));
+        QCOMPARE(readFileBytes(path), beforeBytes);
+    }
+
+    /**
+     * @brief 验证 PcbLib 追加拒绝不存在的目标文件
+     */
+    void appendPcbLibRejectsMissingTargetFile() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // path：测试使用的 PcbLib 路径。
+        const QString path = QDir(tempDir.path()).filePath(QStringLiteral("missing.PcbLib"));
+        // writer：负责追加合并的写入器。
+        AltiumPcbLibWriter writer;
+        QVERIFY(!writer.writeAppending(path, {makeSimpleAppendPcbComponent(QStringLiteral("X"))}));
+        QVERIFY(writer.diagnostics().join(QStringLiteral("; ")).contains(QStringLiteral("目标文件不存在")));
+        QVERIFY(!QFile::exists(path));
+    }
+
+    /**
+     * @brief 验证 PcbLib 追加在目标库损坏时失败且不修改文件
+     */
+    void appendFailsafeOnCorruptLibrary() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // path：测试使用的 PcbLib 路径。
+        const QString path = QDir(tempDir.path()).filePath(QStringLiteral("corrupt.PcbLib"));
+        QFile corruptFile(path);
+        QVERIFY(corruptFile.open(QIODevice::WriteOnly));
+        corruptFile.write(QByteArrayLiteral("this-is-not-a-library"));
+        corruptFile.close();
+        // beforeBytes：损坏前的文件字节。
+        const QByteArray beforeBytes = readFileBytes(path);
+
+        // writer：负责追加合并的写入器。
+        AltiumPcbLibWriter writer;
+        QVERIFY(!writer.writeAppending(path, {makeSimpleAppendPcbComponent(QStringLiteral("X"))}));
+        QCOMPARE(readFileBytes(path), beforeBytes);
+    }
+
+    /**
+     * @brief 验证 PcbLib 追加合并 SectionKeys：既有条目字节保留，新映射追加
+     */
+    void appendMergesSectionKeysPreservingExistingEntries() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // path：测试使用的 PcbLib 路径。
+        const QString path = QDir(tempDir.path()).filePath(QStringLiteral("section-keys-merge.PcbLib"));
+        QVERIFY(createAppendFixturePcbLib(path,
+                                          {QStringLiteral("A/B"), QStringLiteral("FP1")},
+                                          {QStringLiteral("A_B"), QStringLiteral("FP1")},
+                                          false,
+                                          false,
+                                          {{QStringLiteral("A/B"), QStringLiteral("A_B")}},
+                                          false));
+
+        // sourceReader：源库读取器，验证映射可解析。
+        AltiumPcbLibReader sourceReader;
+        QVERIFY2(sourceReader.open(path), qPrintable(sourceReader.errorString()));
+        QCOMPARE(sourceReader.components().at(0).sectionKey, QStringLiteral("A_B"));
+        // beforeSectionKeys：源库 SectionKeys 原始字节。
+        OLECompoundReader beforeReader;
+        QVERIFY2(beforeReader.open(path), qPrintable(beforeReader.errorString()));
+        QByteArray beforeSectionKeys;
+        QVERIFY(beforeReader.readStream(QStringLiteral("SectionKeys"), &beforeSectionKeys));
+
+        // writer：负责追加合并的写入器。
+        AltiumPcbLibWriter writer;
+        QVERIFY(writer.writeAppending(path, {makeSimpleAppendPcbComponent(QStringLiteral("C:D"))}));
+
+        // reader：合并后的库读取器。
+        AltiumPcbLibReader reader;
+        QVERIFY2(reader.open(path), qPrintable(reader.errorString()));
+        // components：测试使用的缓存或元器件对象。
+        const auto components = reader.components();
+        QCOMPARE(components.size(), 3);
+        QCOMPARE(components.at(0).sectionKey, QStringLiteral("A_B"));
+        QCOMPARE(components.at(2).name, QStringLiteral("C:D"));
+        QCOMPARE(components.at(2).sectionKey, QStringLiteral("C_D"));
+
+        // afterReader：合并后的 OLE 读取器。
+        OLECompoundReader afterReader;
+        QVERIFY2(afterReader.open(path), qPrintable(afterReader.errorString()));
+        QVERIFY(afterReader.containsStream(QStringLiteral("C_D/Data")));
+        // SectionKeys：计数扩展且既有条目原始块字节保留。
+        QByteArray afterSectionKeys;
+        QVERIFY(afterReader.readStream(QStringLiteral("SectionKeys"), &afterSectionKeys));
+        AltiumBinaryReader sectionReader(afterSectionKeys);
+        quint32 count = 0;
+        QVERIFY(sectionReader.readUInt32(&count));
+        QCOMPARE(count, quint32(2));
+        QVERIFY(afterSectionKeys.mid(4).startsWith(beforeSectionKeys.mid(4)));
+        QVERIFY(afterSectionKeys.contains(QByteArrayLiteral("C:D")));
+        QVERIFY(afterSectionKeys.contains(QByteArrayLiteral("C_D")));
+    }
+
+    /**
+     * @brief 验证 PcbLib 追加内嵌 3D 模型时编号自既有基线延续
+     */
+    void appendEmbeds3DModelsContinuingExistingNumbering() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // path：测试使用的 PcbLib 路径。
+        const QString path = QDir(tempDir.path()).filePath(QStringLiteral("models-merge.PcbLib"));
+        QVERIFY(createAppendFixturePcbLib(path, {QStringLiteral("MODEL_FP")}, {}, false, true, {}, false));
+
+        // beforeReader：合并前的 OLE 读取器。
+        OLECompoundReader beforeReader;
+        QVERIFY2(beforeReader.open(path), qPrintable(beforeReader.errorString()));
+        QByteArray beforeModelsData;
+        QVERIFY(beforeReader.readStream(QStringLiteral("Library/Models/Data"), &beforeModelsData));
+
+        // component：带一个新 3D 模型的追加封装。
+        AltiumPcbComponent component = makeSimpleAppendPcbComponent(QStringLiteral("MODEL_NEW"));
+        AltiumPcbComponent::Model3D model;
+        model.name = QStringLiteral("NEW_MODEL.STEP");
+        model.stepData = QByteArray("step-new");
+        component.models.append(model);
+
+        // writer：负责追加合并的写入器。
+        AltiumPcbLibWriter writer;
+        QVERIFY(writer.writeAppending(path, {component}));
+
+        // reader：合并后的 OLE 读取器。
+        OLECompoundReader reader;
+        QVERIFY2(reader.open(path), qPrintable(reader.errorString()));
+        // modelsHeader：合并后的模型计数。
+        QByteArray modelsHeader;
+        QVERIFY(reader.readStream(QStringLiteral("Library/Models/Header"), &modelsHeader));
+        AltiumBinaryReader headerReader(modelsHeader);
+        quint32 modelCount = 0;
+        QVERIFY(headerReader.readUInt32(&modelCount));
+        QCOMPARE(modelCount, quint32(3));
+        // modelsData：既有元数据字节保留，新条目追加。
+        QByteArray modelsData;
+        QVERIFY(reader.readStream(QStringLiteral("Library/Models/Data"), &modelsData));
+        QVERIFY(modelsData.startsWith(beforeModelsData));
+        QVERIFY(modelsData.contains(QByteArrayLiteral("NEW_MODEL.STEP")));
+        // 既有编号流字节一致。
+        QByteArray numbered;
+        QVERIFY(reader.readStream(QStringLiteral("Library/Models/0"), &numbered));
+        QCOMPARE(numbered, qCompress(QByteArrayLiteral("step-existing-0"), 6).mid(4));
+        QVERIFY(reader.readStream(QStringLiteral("Library/Models/1"), &numbered));
+        QCOMPARE(numbered, qCompress(QByteArrayLiteral("step-existing-1"), 6).mid(4));
+        // 新模型编号延续为 2，解压后与源数据一致。
+        QByteArray newNumbered;
+        QVERIFY(reader.readStream(QStringLiteral("Library/Models/2"), &newNumbered));
+        QByteArray sizeHeader(4, '\0');
+        const quint32 stepSize = 8;  // "step-new" 的字节数。
+        sizeHeader[0] = static_cast<char>((stepSize >> 24) & 0xff);
+        sizeHeader[1] = static_cast<char>((stepSize >> 16) & 0xff);
+        sizeHeader[2] = static_cast<char>((stepSize >> 8) & 0xff);
+        sizeHeader[3] = static_cast<char>(stepSize & 0xff);
+        QCOMPARE(qUncompress(sizeHeader + newNumbered), QByteArray("step-new"));
+    }
+
+    /**
+     * @brief 验证 PcbLib 追加保留目录之外的孤儿存储
+     */
+    void appendPreservesOrphanStorage() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // path：测试使用的 PcbLib 路径。
+        const QString path = QDir(tempDir.path()).filePath(QStringLiteral("orphan.PcbLib"));
+        QVERIFY(createAppendFixturePcbLib(path, {QStringLiteral("FP1")}, {}, false, false, {}, true));
+
+        // writer：负责追加合并的写入器。
+        AltiumPcbLibWriter writer;
+        QVERIFY(writer.writeAppending(path, {makeSimpleAppendPcbComponent(QStringLiteral("NEW1"))}));
+
+        // reader：合并后的 OLE 读取器。
+        OLECompoundReader reader;
+        QVERIFY2(reader.open(path), qPrintable(reader.errorString()));
+        QByteArray orphanData;
+        QVERIFY(reader.readStream(QStringLiteral("MANUAL_EDIT/Data"), &orphanData));
+        QCOMPARE(orphanData, QByteArrayLiteral("manual-data"));
+    }
+
+    /**
+     * @brief 验证 PcbLib 追加的新封装存储键避开既有键冲突
+     */
+    void appendAvoidsStorageKeyCollisions() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // path：测试使用的 PcbLib 路径。
+        const QString path = QDir(tempDir.path()).filePath(QStringLiteral("key-collision.PcbLib"));
+        QVERIFY(createAppendFixturePcbLib(path, {QStringLiteral("SHORT")}, {}, false, false, {}, false));
+
+        // fresh：名称归一化后与既有存储键冲突的追加封装（尾随空格）。
+        AltiumPcbLibWriter writer;
+        QVERIFY(writer.writeAppending(path, {makeSimpleAppendPcbComponent(QStringLiteral("SHORT "))}));
+
+        // reader：合并后的库读取器。
+        AltiumPcbLibReader reader;
+        QVERIFY2(reader.open(path), qPrintable(reader.errorString()));
+        // components：测试使用的缓存或元器件对象。
+        const auto components = reader.components();
+        QCOMPARE(components.size(), 2);
+        QCOMPARE(components.at(0).sectionKey, QStringLiteral("SHORT"));
+        QVERIFY(components.at(1).sectionKey != QStringLiteral("SHORT"));
+    }
+
+    /**
+     * @brief 验证向全新写入器生成的库追加时 SectionKeys 按同一编码合并
+     * @details 全新写入路径以带终止字节的 Pascal 块记录名称、字符串块记录存储键；
+     *          追加后既有条目保持原始字节，新映射采用相同编码，读取端可解析全部映射。
+     */
+    void appendMergesSectionKeysWrittenByFreshWriter() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // path：测试使用的 PcbLib 路径。
+        const QString path = QDir(tempDir.path()).filePath(QStringLiteral("fresh-keys.PcbLib"));
+
+        // base：名称含空格、存储键与名称不同的既有封装。
+        AltiumPcbComponent base = makeSimpleAppendPcbComponent(QStringLiteral("FP ONE"));
+        // writer：负责生成测试输出的写入器实例。
+        AltiumPcbLibWriter writer;
+        QVERIFY(writer.write({base}, path, QStringLiteral("fresh-keys")));
+
+        // beforeOle：追加前的 OLE 读取器，用于提取 SectionKeys 原始字节。
+        OLECompoundReader beforeOle;
+        QVERIFY2(beforeOle.open(path), qPrintable(beforeOle.errorString()));
+        QByteArray beforeKeys;
+        QVERIFY2(beforeOle.readStream(QStringLiteral("SectionKeys"), &beforeKeys),
+                 qPrintable(QStringLiteral("SectionKeys 流缺失")));
+
+        // appended：名称同样需要显式映射的新封装。
+        QVERIFY(writer.writeAppending(path, {makeSimpleAppendPcbComponent(QStringLiteral("FP TWO"))}));
+
+        // afterOle：追加后的 OLE 读取器。
+        OLECompoundReader afterOle;
+        QVERIFY2(afterOle.open(path), qPrintable(afterOle.errorString()));
+        QByteArray afterKeys;
+        QVERIFY(afterOle.readStream(QStringLiteral("SectionKeys"), &afterKeys));
+        // 既有条目字节原样保留：跳过计数头后，新流以旧条目字节开头。
+        QVERIFY(afterKeys.mid(4).startsWith(beforeKeys.mid(4)));
+
+        // reader：合并后的库读取器，验证全部名称到存储键的映射可解析。
+        AltiumPcbLibReader reader;
+        QVERIFY2(reader.open(path), qPrintable(reader.errorString()));
+        // components：测试使用的缓存或元器件对象。
+        const auto components = reader.components();
+        QCOMPARE(components.size(), 2);
+        QCOMPARE(components.at(0).name, QStringLiteral("FP ONE"));
+        QCOMPARE(components.at(0).sectionKey, QStringLiteral("FP_ONE"));
+        QCOMPARE(components.at(1).name, QStringLiteral("FP TWO"));
+        QCOMPARE(components.at(1).sectionKey, QStringLiteral("FP_TWO"));
+    }
+
+    /**
+     * @brief 验证 Altium 封装导出器在追加模式下合并新封装并保留既有封装原始字节
+     */
+    void exportFootprintLibraryAppendModeMergesIntoExistingLibrary() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // pcbPath：测试使用的 PcbLib 路径。
+        const QString pcbPath = QDir(tempDir.path()).filePath(QStringLiteral("export-append.PcbLib"));
+
+        // base：首次创建的既有封装 IR。
+        IR::FootprintComponentIR base;
+        base.name = QStringLiteral("BASE_FP");
+        // exporter：负责生成测试输出的导出器实例。
+        ExporterAltiumFootprint exporter;
+        QVERIFY(exporter.exportFootprintLibrary({base}, QStringLiteral("export-append"), pcbPath, true, false));
+
+        // beforeStreams：合并前全部流的原始字节。
+        const QMap<QString, QByteArray> beforeStreams = snapshotOleStreams(pcbPath);
+        QVERIFY(!beforeStreams.isEmpty());
+
+        // added：追加的新封装 IR；duplicate：与既有封装同名的 IR（应跳过）。
+        IR::FootprintComponentIR added;
+        added.name = QStringLiteral("NEW_FP");
+        IR::FootprintComponentIR duplicate;
+        duplicate.name = QStringLiteral("base_fp");
+        QVERIFY(exporter.exportFootprintLibrary(
+            {added, duplicate}, QStringLiteral("export-append"), pcbPath, true, false, true, false));
+        QVERIFY(exporter.diagnostics().join(QStringLiteral("; ")).contains(QStringLiteral("跳过")));
+
+        // reader：合并后的库读取器。
+        AltiumPcbLibReader reader;
+        QVERIFY2(reader.open(pcbPath), qPrintable(reader.errorString()));
+        // components：测试使用的缓存或元器件对象。
+        const auto components = reader.components();
+        QCOMPARE(components.size(), 2);
+        QCOMPARE(components.at(0).name, QStringLiteral("BASE_FP"));
+        QCOMPARE(components.at(1).name, QStringLiteral("NEW_FP"));
+
+        // afterStreams：合并后全部流的原始字节。
+        const QMap<QString, QByteArray> afterStreams = snapshotOleStreams(pcbPath);
+        QVERIFY(!afterStreams.isEmpty());
+        // 除 Library/Data（目录扩展属合法变更）外，全部既有流字节一致。
+        for (auto it = beforeStreams.constBegin(); it != beforeStreams.constEnd(); ++it) {
+            if (it.key() == QLatin1String("Library/Data"))
+                continue;
+            QVERIFY2(afterStreams.contains(it.key()), qPrintable(it.key()));
+            QCOMPARE(afterStreams.value(it.key()), it.value());
+        }
+    }
+
+    /**
+     * @brief 验证 Altium 封装导出器追加失败不破坏既有库，更新模式仍被显式拒绝
+     */
+    void exportFootprintLibraryAppendFailureAndUpdateRejectionKeepLibraryIntact() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // pcbPath：测试使用的 PcbLib 路径。
+        const QString pcbPath = QDir(tempDir.path()).filePath(QStringLiteral("corrupt.PcbLib"));
+        QFile corruptFile(pcbPath);
+        QVERIFY(corruptFile.open(QIODevice::WriteOnly));
+        // originalData：测试使用的文本或数据内容。
+        const QByteArray originalData = QByteArrayLiteral("not-a-library");
+        QCOMPARE(corruptFile.write(originalData), originalData.size());
+        corruptFile.close();
+
+        // footprint：测试用封装 IR。
+        IR::FootprintComponentIR footprint;
+        footprint.name = QStringLiteral("NEW_FP");
+        // exporter：负责生成测试输出的导出器实例。
+        ExporterAltiumFootprint exporter;
+        // 向非 PcbLib 文件追加必须失败，且既有文件保持原样。
+        QVERIFY(!exporter.exportFootprintLibrary(
+            {footprint}, QStringLiteral("corrupt"), pcbPath, true, false, true, false));
+        QVERIFY(!exporter.diagnostics().isEmpty());
+
+        QFile checkFile(pcbPath);
+        QVERIFY(checkFile.open(QIODevice::ReadOnly));
+        QCOMPARE(checkFile.readAll(), originalData);
+        checkFile.close();
+
+        // 更新模式覆盖既有封装，保持显式拒绝。
+        QVERIFY(!exporter.exportFootprintLibrary(
+            {footprint}, QStringLiteral("corrupt"), pcbPath, true, false, false, true));
+        QVERIFY(exporter.diagnostics().join(QStringLiteral("; ")).contains(QStringLiteral("暂不支持")));
     }
 };
 

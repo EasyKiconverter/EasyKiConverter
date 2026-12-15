@@ -1,5 +1,7 @@
 #include "SystemTrayManager.h"
 
+#include "utils/logging/Logger.h"
+
 #include <QAction>
 #include <QApplication>
 #include <QDebug>
@@ -73,7 +75,8 @@ void SystemTrayManager::initialize() {
         qWarning() << "Failed to load icon from all paths, using default icon";
         appIcon = QApplication::style()->standardIcon(QStyle::SP_ComputerIcon);
         if (appIcon.isNull()) {
-            qCritical() << "Failed to load even default icon";
+            Logger::instance()->logError(
+                LogModule::UI, ErrorDiagnostic::Event::TrayIcon, QStringLiteral("Failed to load even default icon"));
             return;
         }
     }

@@ -104,6 +104,8 @@ struct ComponentExportStatus {
         int retryCount = 0;  ///< 已重试次数。
         qint64 latencyMs = 0;  ///< 请求延迟毫秒数。
         bool wasRateLimited = false;  ///< 是否被明确识别为限流响应。
+        int errorType = 0;  ///< 网络层枚举值，仅供失败诊断使用。
+        bool wasCancelled = false;  ///< 请求取消标志。
         bool hasRateLimitHint = false;  ///< 是否出现限流相关响应头。
     };
 

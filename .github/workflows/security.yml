@@ -1,8 +1,6 @@
 name: Security
 
 on:
-  schedule:
-    - cron: '0 0 * * 0'  # 每周日运行
   pull_request:
     branches: [ master, dev, 'v*' ]
 

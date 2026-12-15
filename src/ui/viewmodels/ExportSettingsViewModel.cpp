@@ -13,6 +13,7 @@
 #include "services/export/ParallelExportService.h"
 #include "utils/FileUtils.h"
 #include "utils/PathSecurity.h"
+#include "utils/TargetCapabilities.h"
 
 #include <QCoreApplication>
 #include <QDebug>
@@ -295,10 +296,11 @@ void ExportSettingsViewModel::setWeakNetworkSupport(bool enabled) {
 void ExportSettingsViewModel::setExportMode(int mode) {
     if (mode < 0 || mode > 2)
         mode = 0;
-    if (requiresFullReplacement() && mode != 2) {
-        qWarning() << "The selected target only supports full replacement export";
+    // 切换到仅支持追加的目标时，更新请求降为追加，避免覆盖已有库。
+    if (mode == 1 && !supportsUpdate())
+        mode = 0;
+    if (mode == 0 && !supportsAppend())
         mode = 2;
-    }
     if (m_exportMode != mode) {
         m_exportMode = mode;
         m_configService->setExportMode(mode);
@@ -312,15 +314,23 @@ void ExportSettingsViewModel::setExportMode(int mode) {
  * @return 当前目标不支持追加和更新时返回 true。
  */
 bool ExportSettingsViewModel::requiresFullReplacement() const {
-    if (!m_targetModel)
-        return false;
+    return !supportsAppend() && !supportsUpdate();
+}
 
-    const auto target =  // 当前目标格式枚举值。
-        static_cast<TargetEdaFormat>(m_targetModel->currentTargetFormat());
-    return target == TargetEdaFormat::Xpedition || target == TargetEdaFormat::Allegro ||
-           target == TargetEdaFormat::Pads || target == TargetEdaFormat::Eagle || target == TargetEdaFormat::Pcad ||
-           target == TargetEdaFormat::Cadstar || target == TargetEdaFormat::Orcad ||
-           target == TargetEdaFormat::LibrePcb;
+/**
+ * @brief 通过目标能力表判断是否允许追加。
+ */
+bool ExportSettingsViewModel::supportsAppend() const {
+    return !m_targetModel || supportsWriteMode(static_cast<TargetEdaFormat>(m_targetModel->currentTargetFormat()),
+                                               QStringLiteral("append"));
+}
+
+/**
+ * @brief 通过目标能力表判断是否允许更新。
+ */
+bool ExportSettingsViewModel::supportsUpdate() const {
+    return !m_targetModel || supportsWriteMode(static_cast<TargetEdaFormat>(m_targetModel->currentTargetFormat()),
+                                               QStringLiteral("update"));
 }
 
 /**
@@ -354,8 +364,7 @@ void ExportSettingsViewModel::setTargetModel(ExportTargetModel* model) {
     m_targetModel = model;
     if (m_targetModel) {
         connect(m_targetModel, &ExportTargetModel::currentTargetChanged, this, [this]() {
-            if (requiresFullReplacement() && m_exportMode != 2)
-                setExportMode(2);
+            setExportMode(m_exportMode);
             // 读取目标格式，以应用目标格式专属导出限制。
             const auto targetFormat = static_cast<TargetEdaFormat>(m_targetModel->currentTargetFormat());
             if (targetFormat == TargetEdaFormat::Allegro) {
@@ -373,8 +382,7 @@ void ExportSettingsViewModel::setTargetModel(ExportTargetModel* model) {
             }
             emit requiresFullReplacementChanged();
         });
-        if (requiresFullReplacement() && m_exportMode != 2)
-            setExportMode(2);
+        setExportMode(m_exportMode);
         // 初始化当前目标格式对应的导出限制。
         const auto targetFormat = static_cast<TargetEdaFormat>(m_targetModel->currentTargetFormat());
         if (targetFormat == TargetEdaFormat::Allegro) {
@@ -401,6 +409,18 @@ void ExportSettingsViewModel::setExportSymbolDescription(bool enabled) {
     if (m_exportSymbolDescription != enabled) {
         m_exportSymbolDescription = enabled;
         emit exportSymbolDescriptionChanged();
+    }
+}
+
+/**
+ * @brief 设置 Altium 引脚电气类型保留开关。
+ * @param enabled 是否保留源引脚电气类型。
+ */
+void ExportSettingsViewModel::setPreserveAltiumPinTypes(bool enabled) {
+    if (m_preserveAltiumPinTypes != enabled) {
+        m_preserveAltiumPinTypes = enabled;
+        emit preserveAltiumPinTypesChanged();
+        m_configService->setPreserveAltiumPinTypes(enabled);
     }
 }
 
@@ -715,6 +735,8 @@ void ExportSettingsViewModel::loadFromConfig() {
     const int oldExportMode = m_exportMode;
     // 保存加载配置前的调试模式开关。
     const bool oldDebugMode = m_debugMode;
+    // 保存加载配置前的 Altium 引脚电气类型保留开关。
+    const bool oldPreserveAltiumPinTypes = m_preserveAltiumPinTypes;
     // 保存加载配置前的缓存目录路径。
     const QString oldCacheDir = m_cacheDir;
     // 保存加载配置前的磁盘缓存上限。
@@ -731,7 +753,12 @@ void ExportSettingsViewModel::loadFromConfig() {
     m_exportDatasheet = m_configService->getExportDatasheet();
     m_overwriteExistingFiles = m_configService->getOverwriteExistingFiles();
     m_weakNetworkSupport = m_configService->getWeakNetworkSupport();
+    m_preserveAltiumPinTypes = m_configService->getPreserveAltiumPinTypes();
     m_exportMode = qBound(0, m_configService->getExportMode(), 2);
+    if (m_exportMode == 1 && !supportsUpdate())
+        m_exportMode = 0;
+    if (m_exportMode == 0 && !supportsAppend())
+        m_exportMode = 2;
     // 读取配置文件中保存的缓存目录路径。
     const QString configuredCacheDir = m_configService->getCacheDir();
     // 保存安全校验返回的规范化缓存目录路径。
@@ -786,6 +813,8 @@ void ExportSettingsViewModel::loadFromConfig() {
         emit exportModeChanged();
     if (m_debugMode != oldDebugMode)
         emit debugModeChanged();
+    if (m_preserveAltiumPinTypes != oldPreserveAltiumPinTypes)
+        emit preserveAltiumPinTypesChanged();
     // 非持久化字段始终发射（首次加载时需要通知 QML）
     emit exportSymbolDescriptionChanged();
     emit exportFootprintDescriptionChanged();
@@ -820,8 +849,9 @@ void ExportSettingsViewModel::resetConfig() {
     m_exportDatasheet = false;
     m_overwriteExistingFiles = false;
     m_weakNetworkSupport = false;
-    m_exportMode = 0;
+    m_exportMode = supportsAppend() ? 0 : 2;
     m_debugMode = false;
+    m_preserveAltiumPinTypes = false;
     m_exportSymbolDescription = true;
     m_exportFootprintDescription = true;
     m_symbolLibraryDescription.clear();
@@ -856,6 +886,7 @@ void ExportSettingsViewModel::resetConfig() {
     m_configService->setWeakNetworkSupport(m_weakNetworkSupport);
     m_configService->setExportMode(m_exportMode);
     m_configService->setDebugMode(m_debugMode);
+    m_configService->setPreserveAltiumPinTypes(m_preserveAltiumPinTypes);
     m_configService->setCacheDir(m_cacheDir);
     m_configService->setDiskCacheLimitMB(m_diskCacheLimitMB);
     m_configService->endBatchUpdate();
@@ -879,6 +910,7 @@ void ExportSettingsViewModel::resetConfig() {
     emit weakNetworkSupportChanged();
     emit exportModeChanged();
     emit debugModeChanged();
+    emit preserveAltiumPinTypesChanged();
     emit exportSymbolDescriptionChanged();
     emit exportFootprintDescriptionChanged();
     emit symbolLibraryDescriptionChanged();

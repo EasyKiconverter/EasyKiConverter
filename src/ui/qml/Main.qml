@@ -9,7 +9,7 @@ ApplicationWindow {
     property alias windowController: appWindowController
     property int defaultWidth: Math.max(900, Screen.desktopAvailableWidth * 0.68)
     property int defaultHeight: Math.max(680, Screen.desktopAvailableHeight * 0.72)
-    property int windowRadius: visibility === Window.Maximized ? 0 : AppStyle.radius.lg
+    property int windowRadius: (visibility === Window.Maximized || visibility === Window.FullScreen) ? 0 : AppStyle.radius.lg
     property int dynamicMinimumWidth: 855
     width: defaultWidth
     height: defaultHeight
@@ -18,7 +18,7 @@ ApplicationWindow {
     minimumWidth: dynamicMinimumWidth
     minimumHeight: 620
     visible: false
-    title: qsTr("EasyKiConverter - 元器件转换工具")
+    title: Qt.application.name === "EasyKiConverter Nightly" ? Qt.application.name + " " + Qt.application.version : qsTr("EasyKiConverter - 元器件转换工具")
     color: "transparent"
     flags: Qt.Window | Qt.FramelessWindowHint | Qt.CustomizeWindowHint | Qt.WindowMinimizeButtonHint | Qt.WindowMaximizeButtonHint
     // 将 context property 显式绑定到 ApplicationWindow 属性，避免 WindowController 内同名属性自引用

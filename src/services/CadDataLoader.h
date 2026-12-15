@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/network/INetworkClient.h"
 #include "models/ComponentData.h"
 #include "models/FootprintData.h"
 #include "models/Model3DData.h"
@@ -24,6 +25,8 @@ struct CadFetchTaskResult {
     QString componentId;  ///< 获取任务对应的元器件编号。
     CadParseResult parsed;  ///< 网络响应解析结果。
     QString errorMessage;  ///< 获取或解析失败时的可读错误信息。
+    NetworkDiagnostic networkDiagnostic;  ///< CAD 网络请求失败的结构化诊断。
+    bool hasNetworkDiagnostic = false;  ///< 是否有可信的网络诊断。
     bool success = false;  ///< 获取和解析是否均成功。
 };
 
@@ -43,6 +46,16 @@ public:
      * @return 包含获取和解析状态的任务结果
      */
     static CadFetchTaskResult fetchAndParseCadData(const QString& componentId, INetworkClient* networkClient = nullptr);
+
+    /**
+     * @brief 为 Altium 符号补充可用的 LCSC 目录分类。
+     * @param info 待补充分类和描述的符号元数据。
+     * @param componentId LCSC 元件编号。
+     * @param networkClient 可选网络客户端，为空时使用默认客户端。
+     */
+    static void enrichAltiumSymbol(SymbolInfo& info,
+                                   const QString& componentId,
+                                   INetworkClient* networkClient = nullptr);
 };
 
 }  // namespace EasyKiConverter

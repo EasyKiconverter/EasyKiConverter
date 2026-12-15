@@ -74,13 +74,16 @@ QtObject {
         window.raise();
         window.requestActivate();
         if (windowState.maximized) {
+            // 上次以最大化/全屏关闭：本次启动恢复为全屏，并保留 normal 几何供退出时还原
             persistenceManager.beginStateTransition();
+            persistenceManager.expandedState = true;
             Qt.callLater(function () {
                 if (window) {
-                    window.showMaximized();
+                    window.showFullScreen();
                 }
             });
         } else {
+            persistenceManager.expandedState = false;
             persistenceManager.persistGeometry();
         }
     }

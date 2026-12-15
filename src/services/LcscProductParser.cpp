@@ -149,4 +149,106 @@ std::optional<LcscProductInfo> LcscProductParser::parse(const QString& component
     return info;
 }
 
+/**
+ * @brief 从 JSON-LD Product 对象中提取英文描述与数据手册地址。
+ * @param product JSON-LD Product 对象
+ * @param info 输出产品信息
+ * @return 提取到非空描述时返回 true
+ */
+bool fillFromJsonLdProduct(const QJsonObject& product, LcscProductInfo* info) {
+    // 读取 JSON-LD 描述：LCSC 页面对外展示英文规格短语，可直接用作元件描述。
+    info->description = product.value(QStringLiteral("description")).toString().trimmed();
+    // 部分页面的描述字段是序列化残渣（nan/inf 等数值序列化失败产物），视为无效。
+    static const QStringList invalidValues = {QStringLiteral("nan"),
+                                              QStringLiteral("NaN"),
+                                              QStringLiteral("inf"),
+                                              QStringLiteral("Infinity"),
+                                              QStringLiteral("null"),
+                                              QStringLiteral("undefined"),
+                                              QStringLiteral("-")};
+    if (info->description.isEmpty() || invalidValues.contains(info->description, Qt::CaseInsensitive)) {
+        return false;
+    }
+
+    // 英文分类用于导出层识别简单被动元件（如 Resistors/Chip Resistor - Surface Mount）。
+    info->category = product.value(QStringLiteral("category")).toString().trimmed();
+
+    // 数据手册地址在 subjectOf 中，可能是单个对象或对象数组。
+    const QJsonValue subjectOf = product.value(QStringLiteral("subjectOf"));
+    const auto readDatasheet = [](const QJsonObject& document) {
+        if (document.value(QStringLiteral("@type")).toString() != QLatin1String("DigitalDocument")) {
+            return QString();
+        }
+        return document.value(QStringLiteral("url")).toString();
+    };
+    if (subjectOf.isObject()) {
+        info->datasheetUrl = readDatasheet(subjectOf.toObject());
+    } else if (subjectOf.isArray()) {
+        for (const QJsonValue& entry : subjectOf.toArray()) {
+            const QString url = readDatasheet(entry.toObject());
+            if (!url.isEmpty()) {
+                info->datasheetUrl = url;
+                break;
+            }
+        }
+    }
+    return true;
+}
+
+/**
+ * @brief 在页面 HTML 中查找 JSON-LD Product 结构。
+ * @param html 页面 HTML 字节串
+ * @param info 输出产品信息
+ * @return 找到时返回 true
+ */
+bool findJsonLdProductInHtml(const QByteArray& html, LcscProductInfo* info) {
+    const QString page = QString::fromUtf8(html);
+    // 逐个扫描内嵌的 application/ld+json 脚本块。
+    int searchFrom = 0;
+    while (true) {
+        const int scriptStart = page.indexOf(QStringLiteral("application/ld+json"), searchFrom);
+        if (scriptStart < 0) {
+            return false;
+        }
+        const int jsonStart = page.indexOf(QLatin1Char('>'), scriptStart);
+        const int jsonEnd = page.indexOf(QStringLiteral("</script>"), jsonStart);
+        if (jsonStart < 0 || jsonEnd < 0) {
+            return false;
+        }
+        searchFrom = jsonEnd;
+
+        const QJsonDocument document =
+            QJsonDocument::fromJson(page.mid(jsonStart + 1, jsonEnd - jsonStart - 1).toUtf8());
+        if (document.isObject()) {
+            const QJsonObject object = document.object();
+            if (object.value(QStringLiteral("@type")).toString() == QLatin1String("Product") &&
+                fillFromJsonLdProduct(object, info)) {
+                return true;
+            }
+        } else if (document.isArray()) {
+            // schema.org @graph 或顶层数组场景。
+            for (const QJsonValue& entry : document.array()) {
+                const QJsonObject object = entry.toObject();
+                if (object.value(QStringLiteral("@type")).toString() == QLatin1String("Product") &&
+                    fillFromJsonLdProduct(object, info)) {
+                    return true;
+                }
+            }
+        }
+    }
+}
+
+/**
+ * @brief 从 LCSC 产品详情页面 HTML 中提取 JSON-LD 产品信息。
+ * @param html 产品详情页面 HTML 字节串
+ * @return 解析到 Product 结构时返回产品信息，否则返回空值
+ */
+std::optional<LcscProductInfo> LcscProductParser::parseProductPage(const QByteArray& html) {
+    LcscProductInfo info;
+    if (!findJsonLdProductInHtml(html, &info)) {
+        return std::nullopt;
+    }
+    return info;
+}
+
 }  // namespace EasyKiConverter

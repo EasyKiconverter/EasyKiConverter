@@ -120,6 +120,12 @@ QStringList BomParser::extractIdsFromText(const QString& text) {
  * @return 去重后的元件编号列表。
  */
 QStringList BomParser::parse(const QString& filePath) {
+    m_invalid = QJsonArray();
+    m_duplicates = QJsonArray();
+    m_received = 0;
+    m_accepted = 0;
+    m_hasDesignatedColumn = false;
+    m_allSheetsHaveColumn = true;
     qDebug() << "BomParser: Parsing file:" << filePath;
 
     QStringList componentIds;  // 解析得到的元件编号。
@@ -145,6 +151,21 @@ QStringList BomParser::parse(const QString& filePath) {
 }
 
 /**
+ * @brief 返回最近一次 BOM 解析的编号单元格诊断。
+ * @return 包含数量、来源与完整性标记的对象。
+ */
+QJsonObject BomParser::inputDiagnostics() const {
+    return {{QStringLiteral("unit"), QStringLiteral("candidate_cells")},
+            {QStringLiteral("received_count"), m_received},
+            {QStringLiteral("accepted_count"), m_accepted},
+            {QStringLiteral("invalid_count"), m_invalid.size()},
+            {QStringLiteral("duplicate_count"), m_duplicates.size()},
+            {QStringLiteral("counts_complete"), m_hasDesignatedColumn && m_allSheetsHaveColumn},
+            {QStringLiteral("invalid"), m_invalid},
+            {QStringLiteral("duplicates"), m_duplicates}};
+}
+
+/**
  * @brief 读取 UTF-8 CSV/TXT 文件并提取元件编号。
  * @param filePath CSV 或 TXT 文件路径。
  * @return 去重后的元件编号列表。
@@ -162,8 +183,36 @@ QStringList BomParser::parseCsv(const QString& filePath) {
     in.setEncoding(QStringConverter::Utf8);
 
     QString record;  // 当前可能跨行的 CSV 记录。
+    int lineNumber = 0;  ///< 当前物理行号。
+    int recordStart = 1;  ///< 当前 CSV 记录的起始行号。
+    int idColumn = -1;  ///< 识别到的 LCSC 编号列。
+    bool firstRecord = true;  ///< 是否正在处理首条 CSV 记录。
+    const auto handleRecord = [&](const QString& raw) {
+        const QStringList cells = splitCsvLine(raw);  ///< 当前 CSV 记录的单元格。
+        if (firstRecord) {
+            for (int column = 0; column < cells.size(); ++column) {
+                if (cells.at(column).contains(QStringLiteral("LCSC"), Qt::CaseInsensitive) ||
+                    cells.at(column).contains(QStringLiteral("立创编号"))) {
+                    idColumn = column;
+                    m_hasDesignatedColumn = true;
+                    break;
+                }
+            }
+            if (idColumn < 0)
+                m_allSheetsHaveColumn = false;
+        }
+        for (int column = 0; column < cells.size(); ++column) {
+            if (firstRecord && column == idColumn)
+                continue;
+            processCellText(cells.at(column), componentIds, QString(), recordStart, column + 1, column == idColumn);
+        }
+        firstRecord = false;
+    };
     while (!in.atEnd()) {
         QString line = in.readLine();  // 当前输入行。
+        ++lineNumber;
+        if (record.isEmpty())
+            recordStart = lineNumber;
         if (!record.isEmpty())
             record.append('\n');
         record.append(line);
@@ -171,17 +220,12 @@ QStringList BomParser::parseCsv(const QString& filePath) {
         if (csvRecordHasOpenQuote(record))
             continue;
 
-        const QStringList cells = splitCsvLine(record);  // 当前记录的单元格。
-        for (const QString& cell : cells) {
-            processCellText(cell, componentIds);
-        }
+        handleRecord(record);
         record.clear();
     }
 
     if (!record.isEmpty()) {
-        const QStringList cells = splitCsvLine(record);  // 文件尾部记录的单元格。
-        for (const QString& cell : cells)
-            processCellText(cell, componentIds);
+        handleRecord(record);
     }
 
     file.close();
@@ -205,11 +249,27 @@ QStringList BomParser::parseExcel(const QString& filePath) {
     for (const QString& sheetName : xlsx.sheetNames()) {  // 遍历工作表。
         xlsx.selectSheet(sheetName);
         QXlsx::CellRange range = xlsx.dimension();  // 当前工作表有效单元格范围。
+        int idColumn = -1;  ///< 当前工作表识别到的编号列。
+        for (int col = range.firstColumn(); col <= range.lastColumn(); ++col) {
+            if (auto cell = xlsx.cellAt(range.firstRow(), col)) {
+                const QString header = cell->readValue().toString();  ///< 首行列标题。
+                if (header.contains(QStringLiteral("LCSC"), Qt::CaseInsensitive) ||
+                    header.contains(QStringLiteral("立创编号"))) {
+                    idColumn = col;
+                    m_hasDesignatedColumn = true;
+                    break;
+                }
+            }
+        }
+        if (idColumn < 0)
+            m_allSheetsHaveColumn = false;
 
         for (int row = range.firstRow(); row <= range.lastRow(); ++row) {
             for (int col = range.firstColumn(); col <= range.lastColumn(); ++col) {
                 if (auto cell = xlsx.cellAt(row, col)) {
-                    processCellText(cell->readValue().toString(), componentIds);
+                    if (row != range.firstRow() || col != idColumn)
+                        processCellText(
+                            cell->readValue().toString(), componentIds, sheetName, row, col, col == idColumn);
                 }
             }
         }
@@ -222,8 +282,17 @@ QStringList BomParser::parseExcel(const QString& filePath) {
  * @brief 清理单元格文本、校验编号并追加规范化结果。
  * @param text 单元格文本。
  * @param result 接收元件编号的输出列表。
+ * @param sheet 工作表名称；CSV 时为空。
+ * @param row 单元格行号。
+ * @param column 单元格列号。
+ * @param designatedColumn 是否属于明确的编号列。
  */
-void BomParser::processCellText(const QString& text, QStringList& result) {
+void BomParser::processCellText(const QString& text,
+                                QStringList& result,
+                                const QString& sheet,
+                                int row,
+                                int column,
+                                bool designatedColumn) {
     QString trimmedCell = text.trimmed();  // 去除空白后的单元格文本。
 
     // 去除可能的引号
@@ -231,11 +300,27 @@ void BomParser::processCellText(const QString& text, QStringList& result) {
         trimmedCell = trimmedCell.mid(1, trimmedCell.length() - 2);
     }
 
-    if (validateId(trimmedCell)) {
+    if (trimmedCell.isEmpty())
+        return;
+    const bool valid = validateId(trimmedCell);  ///< 单元格是否包含有效编号。
+    if (!valid && !designatedColumn)
+        return;
+    ++m_received;
+    QJsonObject location{{QStringLiteral("value"), trimmedCell},
+                         {QStringLiteral("row"), row},
+                         {QStringLiteral("column"), column}};  ///< 单元格来源信息。
+    if (!sheet.isEmpty())
+        location.insert(QStringLiteral("sheet"), sheet);
+    if (valid) {
         QString id = trimmedCell.toUpper();  // 规范化后的元件编号。
         if (!result.contains(id)) {
             result.append(id);
+            ++m_accepted;
+        } else {
+            m_duplicates.append(location);
         }
+    } else {
+        m_invalid.append(location);
     }
 }
 

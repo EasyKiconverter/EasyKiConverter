@@ -16,6 +16,8 @@ namespace EasyKiConverter {
 static QString resolveOutputPath(const QString& configuredPath, const QString& libName) {
     // 保存待解析的输出路径。
     QString outputPath = configuredPath;
+    if (QDir::isAbsolutePath(configuredPath))
+        return QDir::cleanPath(configuredPath);
     // 获取用户文档目录作为相对路径的默认根目录。
     const QString documentsPath = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
     QDir exportRoot(documentsPath);
@@ -26,9 +28,6 @@ static QString resolveOutputPath(const QString& configuredPath, const QString& l
     if (outputPath.isEmpty())
         return exportRoot.absoluteFilePath(libName);
 
-    QDir outputDir(outputPath);
-    if (outputDir.isAbsolute())
-        return outputDir.cleanPath(outputPath);
     return exportRoot.absoluteFilePath(outputPath);
 }
 
@@ -87,6 +86,7 @@ ExportOptions ExportOptionsBuilder::build(const ExportSettingsViewModel& viewMod
     options.weakNetworkSupport = viewModel.m_weakNetworkSupport;
     options.debugMode = viewModel.m_debugMode;
     options.exportSymbolDescription = viewModel.m_exportSymbolDescription;
+    options.preserveAltiumPinTypes = viewModel.m_preserveAltiumPinTypes;
     options.exportFootprintDescription = viewModel.m_exportFootprintDescription;
     options.symbolLibraryDescription = viewModel.m_symbolLibraryDescription;
     options.footprintLibraryDescription = viewModel.m_footprintLibraryDescription;
@@ -94,31 +94,12 @@ ExportOptions ExportOptionsBuilder::build(const ExportSettingsViewModel& viewMod
     options.targetFormat = viewModel.m_targetModel
                                ? static_cast<TargetEdaFormat>(viewModel.m_targetModel->currentTargetFormat())
                                : TargetEdaFormat::KiCad;
-    // Xpedition ZIP 只能完整替换，界面的“覆盖”选项不能被误传成更新模式。
-    // 标记各类目标格式是否需要特殊的完整替换策略。
-    const bool xpeditionTarget = options.targetFormat == TargetEdaFormat::Xpedition;
-    // 标记是否选择 Allegro 目标格式。
-    const bool allegroTarget = options.targetFormat == TargetEdaFormat::Allegro;
-    // 标记是否选择 PADS 目标格式。
-    const bool padsTarget = options.targetFormat == TargetEdaFormat::Pads;
-    // 标记是否选择 Eagle 目标格式。
-    const bool eagleTarget = options.targetFormat == TargetEdaFormat::Eagle;
-    // 标记是否选择 P-CAD 目标格式。
-    const bool pcadTarget = options.targetFormat == TargetEdaFormat::Pcad;
-    // 标记是否选择 OrCAD 目标格式。
-    const bool orcadTarget = options.targetFormat == TargetEdaFormat::Orcad;
-    // 标记是否选择 LibrePCB 目标格式。
-    const bool librePcbTarget = options.targetFormat == TargetEdaFormat::LibrePcb;
-    // 汇总所有仅支持完整替换的目标格式。
-    const bool requiresFullReplacement = xpeditionTarget || allegroTarget || padsTarget || eagleTarget || pcadTarget ||
-                                         orcadTarget || librePcbTarget ||
-                                         options.targetFormat == TargetEdaFormat::Cadstar;
-    if (allegroTarget)
+    if (options.targetFormat == TargetEdaFormat::Allegro)
         options.exportSymbol = false;
-    if (orcadTarget)
+    if (options.targetFormat == TargetEdaFormat::Orcad)
         options.exportFootprint = false;
-    options.overwriteExistingFiles = viewModel.m_overwriteExistingFiles || viewModel.m_exportMode == 2;
-    options.updateMode = viewModel.m_exportMode == 1 && !requiresFullReplacement;
+    options.overwriteExistingFiles = viewModel.m_exportMode == 2 || viewModel.requiresFullReplacement();
+    options.updateMode = viewModel.m_exportMode == 1 && viewModel.supportsUpdate();
 
     qInfo() << "Export options:" << "OutputPath:" << options.outputPath << "LibName:" << options.libName
             << "TargetFormat:" << targetFormatName(options.targetFormat) << "Symbol:" << options.exportSymbol
@@ -128,6 +109,7 @@ ExportOptions ExportOptionsBuilder::build(const ExportSettingsViewModel& viewMod
             << "Preview Images:" << options.exportPreviewImages << "Datasheet:" << options.exportDatasheet
             << "Client Weak Network Adaptation:" << options.weakNetworkSupport << "Update Mode:" << options.updateMode
             << "Debug Mode:" << options.debugMode << "Symbol Description:" << options.exportSymbolDescription
+            << "Preserve Altium Pin Types:" << options.preserveAltiumPinTypes
             << "Footprint Description:" << options.exportFootprintDescription
             << "Symbol Library Description:" << options.symbolLibraryDescription
             << "Footprint Library Description:" << options.footprintLibraryDescription;

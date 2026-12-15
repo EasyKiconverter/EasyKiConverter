@@ -23,7 +23,7 @@
 
 ## 主要特性
 
-*   **多目标转换**：支持 KiCad、Altium、Xpedition、PADS、Eagle、P-CAD 和 CADSTAR 的已实现库导出能力；各目标的符号、封装、器件关联和 3D 模型范围以对应文档为准，不能表达的数据会报告诊断。
+*   **多目标导出**：可将 EasyEDA 元器件数据导出为 KiCad、Altium Designer、LibrePCB、Horizon EDA、Xpedition、Allegro PCB、PADS、Eagle、P-CAD、CADSTAR 和 OrCAD Capture 等目标格式。不同格式支持的符号、封装、器件关联和 3D 模型范围有所不同；实际可用功能请参阅对应版本的发布说明。
 *   **分体式符号**：支持分体式符号转换
 *   **高效批量处理**：支持多线程并行转换与 BOM 文件导入，充分利用多核性能。
 *   **现代化体验**：基于 Qt Quick 的流畅 UI，支持深色/浅色主题切换。

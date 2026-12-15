@@ -173,6 +173,8 @@ bool ExporterFootprint::exportFootprintLibrary(const QList<IR::FootprintComponen
                                                const QString& filePath,
                                                bool preferWrl,
                                                bool exportStep,
+                                               bool,
+                                               bool,
                                                const QString& libraryDescription,
                                                const QString& libraryKeywords,
                                                bool useAbsolutePaths,

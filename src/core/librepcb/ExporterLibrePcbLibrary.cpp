@@ -1792,6 +1792,8 @@ bool ExporterLibrePcbLibrary::exportFootprintLibrary(const QList<IR::FootprintCo
                                                      const QString& filePath,
                                                      bool preferWrl,
                                                      bool exportStep,
+                                                     bool,
+                                                     bool,
                                                      const QString& libraryDescription,
                                                      const QString& libraryKeywords,
                                                      bool useAbsolutePaths,

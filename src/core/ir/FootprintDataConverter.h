@@ -330,6 +330,7 @@ inline FootprintComponentIR toFootprintIR(const FootprintData& data) {
         rir.layer = EasyedaLayerMap::toLayerType(region.layerId);
         rir.isKeepOut = region.isKeepOut || (region.layerId == 99);
         rir.isLocked = region.isLocked;
+        rir.ambiguousKeepOut = region.layerId == 99;
         ir.regions.append(rir);
     }
 

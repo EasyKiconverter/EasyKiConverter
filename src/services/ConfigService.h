@@ -106,6 +106,20 @@ public:
     void setExportSymbol(bool enabled);
 
     /**
+     * @brief 是否保留 Altium 引脚源电气类型
+     *
+     * @return bool 默认false：引脚一律Passive
+     */
+    bool getPreserveAltiumPinTypes() const;
+
+    /**
+     * @brief 设置是否保留 Altium 引脚源电气类型
+     *
+     * @param enabled 是否启用
+     */
+    void setPreserveAltiumPinTypes(bool enabled);
+
+    /**
      * @brief 是否导出封装
      *
      * @return bool 是否导出封装
@@ -230,6 +244,18 @@ public:
      * @param mode 导出模式: 0=追加模式, 1=更新模式
      */
     void setExportMode(int mode);
+
+    /**
+     * @brief 获取上次选择的导出目标格式 ID。
+     * @return QString 目标格式稳定 ID，例如 "kicad" 或 "altium"。
+     */
+    QString getTargetFormatId() const;
+
+    /**
+     * @brief 保存当前选择的导出目标格式 ID。
+     * @param targetId 目标格式稳定 ID。
+     */
+    void setTargetFormatId(const QString& targetId);
 
     /**
      * @brief 获取验证阶段的并发数
@@ -443,6 +469,17 @@ public:
      * @return 默认缓存目录路径。
      */
     static QString defaultCacheDir();
+
+    /**
+     * @brief 只计算默认配置文件路径，不创建目录。
+     * @return 默认配置文件路径。
+     */
+    static QString defaultConfigPath();
+
+    /**
+     * @brief 返回当前发行渠道独立的便携配置文件路径。
+     */
+    static QString portableConfigPath();
 
 private:
     static constexpr int DEFAULT_WINDOW_WIDTH = -1;  ///< 默认窗口宽度，负值表示使用系统默认值。

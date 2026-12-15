@@ -2,6 +2,7 @@
 
 #include "export/ExportProgress.h"
 
+#include <QCoreApplication>
 #include <QDebug>
 #include <QDir>
 #include <QFile>
@@ -15,6 +16,25 @@ namespace EasyKiConverter {
  */
 QString ConfigService::defaultCacheDir() {
     return QDir::cleanPath(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/cache");
+}
+
+/**
+ * @brief 计算默认配置文件路径，不进行文件系统写入。
+ * @return 默认配置文件路径。
+ */
+QString ConfigService::defaultConfigPath() {
+    return QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + QStringLiteral("/config.json");
+}
+
+/**
+ * @brief 预检和实际启动共用同一便携路径，避免夜间版加载正式版缓存设置。
+ */
+QString ConfigService::portableConfigPath() {
+    const bool nightly =
+        QCoreApplication::applicationName() == QStringLiteral("EasyKiConverter Nightly");  ///< 当前发行渠道。
+    return QDir(QCoreApplication::applicationDirPath())
+        .filePath(nightly ? QStringLiteral("easykiconverter_nightly_config.json")
+                          : QStringLiteral("easykiconverter_config.json"));
 }
 
 // 静态成员初始化
@@ -245,6 +265,27 @@ void ConfigService::setExportSymbol(bool enabled) {
 }
 
 /**
+ * @brief 读取 Altium 引脚电气类型保留开关。
+ */
+bool ConfigService::getPreserveAltiumPinTypes() const {
+    QMutexLocker locker(&m_configMutex);
+    return m_config["preserveAltiumPinTypes"].toBool(false);
+}
+
+/**
+ * @brief 保存 Altium 引脚电气类型保留开关。
+ * @param enabled 是否保留源引脚电气类型（默认 Passive）
+ */
+void ConfigService::setPreserveAltiumPinTypes(bool enabled) {
+    {
+        QMutexLocker locker(&m_configMutex);  // 保护配置数据的互斥锁。
+        m_config["preserveAltiumPinTypes"] = enabled;
+    }
+    emit configChanged();
+    saveIfNotBatching();
+}
+
+/**
  * @brief 读取封装导出开关。
  */
 bool ConfigService::getExportFootprint() const {
@@ -456,6 +497,30 @@ void ConfigService::setExportMode(int mode) {
 }
 
 /**
+ * @brief 读取上次选择的导出目标格式 ID。
+ */
+QString ConfigService::getTargetFormatId() const {
+    QMutexLocker locker(&m_configMutex);  ///< 保护目标格式配置读取的互斥锁。
+    return m_config["targetFormatId"].toString(QStringLiteral("kicad"));
+}
+
+/**
+ * @brief 保存当前选择的导出目标格式 ID。
+ * @param targetId 目标格式稳定 ID。
+ */
+void ConfigService::setTargetFormatId(const QString& targetId) {
+    if (targetId.isEmpty())
+        return;
+
+    QMutexLocker locker(&m_configMutex);  ///< 保护目标格式配置写入的互斥锁。
+    m_config["targetFormatId"] = targetId;
+    locker.unlock();
+
+    emit configChanged();
+    saveIfNotBatching();
+}
+
+/**
  * @brief 读取深色主题开关。
  */
 bool ConfigService::getDarkMode() const {
@@ -576,6 +641,7 @@ void ConfigService::initializeDefaultConfig() {
     m_config["outputPath"] = QStandardPaths::writableLocation(QStandardPaths::DesktopLocation);
     m_config["libName"] = "easyeda_convertlib";
     m_config["exportSymbol"] = true;
+    m_config["preserveAltiumPinTypes"] = false;  // 默认将 Altium 引脚设为 Passive。
     m_config["exportFootprint"] = true;
     m_config["exportModel3D"] = true;
     m_config["exportModel3DFormat"] = 3;  // 默认 3=Both (WRL+STEP)
@@ -584,6 +650,7 @@ void ConfigService::initializeDefaultConfig() {
     m_config["exportDatasheet"] = false;
     m_config["overwriteExistingFiles"] = false;
     m_config["exportMode"] = 0;  // 默认 0=追加模式
+    m_config["targetFormatId"] = QStringLiteral("kicad");  // 默认目标格式为 KiCad。
     m_config["weakNetworkSupport"] = false;
     m_config["darkMode"] = false;
     // 注意：debugMode 不在这里设置，因为它不应该保存在配置文件中
@@ -622,7 +689,7 @@ QString ConfigService::getDefaultConfigPath() const {
         dir.mkpath(".");
     }
 
-    return configDir + "/config.json";
+    return defaultConfigPath();
 }
 
 /**

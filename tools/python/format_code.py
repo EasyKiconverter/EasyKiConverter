@@ -18,8 +18,8 @@ EasyKiConverter 代码格式化工具
 
 环境要求:
     - Python: 3.6+
-    - clang-format: 13+ (推荐 18+)
-    - qmlformat: Qt 6.6+ (推荐 6.10.2)
+    - clang-format: 21.1.8 (python -m pip install clang-format==21.1.8)
+    - qmlformat: Qt 6.8+ (推荐 6.10.2)
 
 =========================================================================
 使用方法:
@@ -76,11 +76,11 @@ EasyKiConverter 代码格式化工具
 =========================================================================
 
 哈希缓存:
-    本工具使用 MD5 哈希缓存避免重复格式化未变更的文件。
+    缓存按工具版本、格式配置及文件内容的 SHA-256 摘要匹配。
     缓存文件位于: build/.cache/format_cache.json
 
     首次运行后会生成缓存，之后运行时会自动跳过未变更的文件。
-    如果需要强制重新格式化，可以删除缓存文件。
+    --check 始终检查所有选定文件，不读写格式化缓存。
 
 CI/CD 集成:
     在 CI 环境中使用 --check 模式：
@@ -98,6 +98,7 @@ CI/CD 集成:
 """
 
 import os
+import re
 import sys
 import subprocess
 import argparse
@@ -108,8 +109,23 @@ import hashlib
 import json
 from datetime import datetime
 from pathlib import Path
-from typing import Optional, List, Tuple, Dict
+from typing import Callable, Optional, List, Tuple, Dict
 from concurrent.futures import ThreadPoolExecutor, as_completed
+
+
+CLANG_FORMAT_VERSION = "21.1.8"  # 项目固定版本，升级时与工作流同步修改。
+
+
+def clang_format_version() -> Optional[str]:
+    """读取 PATH 中 clang-format 的完整版本，兼容发行版前缀。"""
+    try:
+        result = subprocess.run(
+            ["clang-format", "--version"], capture_output=True, text=True, timeout=10, check=True
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    match = re.search(r"clang-format version\s+(\S+)", result.stdout)
+    return match.group(1) if match else None
 
 # ============================================================================
 # ANSI 颜色支持
@@ -228,16 +244,17 @@ class CodeFormatter:
         self.project_root = Path(__file__).parent.parent.parent.absolute()
         self.build_dir = self.project_root / "build"
         self.build_cache_dir = self.build_dir / ".cache"
+        self.cpp_style = f"--style=file:{self.project_root / '.clang-format'}"
         self.check_mode = check_mode
         self.verbose = verbose
         self.stats = FormatStatistics()
         self.logger = self._setup_logging()
 
         self._ensure_build_dirs()
-        self.clang_format_version = self._get_tool_version("clang-format")
+        self.clang_format_version = clang_format_version()
         self.qmlformat_path = self._find_qmlformat()
         self.qmlformat_version = self._get_tool_version(self.qmlformat_path) if self.qmlformat_path else None
-        self.hash_cache = self._load_cache()
+        self.hash_cache = {} if check_mode else self._load_cache()
         self.cache_updated = False
 
     def _ensure_build_dirs(self) -> None:
@@ -306,28 +323,19 @@ class CodeFormatter:
             if result.returncode == 0:
                 # 提取版本号
                 output = result.stdout.strip()
-                if tool == "clang-format":
-                    # clang-format version 21.1.0
-                    import re
-
-                    match = re.search(r"version\s+(\d+\.\d+\.\d+)", output)
-                    return match.group(1) if match else output.split("\n")[0]
-                elif Path(tool).name == "qmlformat":
-                    # qmlformat 6.10.2
-                    import re
-
-                    match = re.search(r"(\d+\.\d+\.\d+)", output)
-                    return match.group(1) if match else output.split("\n")[0]
+                match = re.search(r"(\d+\.\d+\.\d+)", output)
+                if match:
+                    return match.group(1)
                 return output.split("\n")[0]
         except Exception:
             pass
         return None
 
     def _get_file_hash(self, file_path: Path) -> str:
-        """计算文件 MD5 哈希"""
+        """计算文件 SHA-256 哈希"""
         try:
             with open(file_path, "rb") as f:
-                return hashlib.md5(f.read()).hexdigest()
+                return hashlib.sha256(f.read()).hexdigest()
         except Exception:
             return ""
 
@@ -337,7 +345,8 @@ class CodeFormatter:
         if cache_file.exists():
             try:
                 with open(cache_file, "r", encoding="utf-8") as f:
-                    return json.load(f)
+                    data = json.load(f)
+                    return data if isinstance(data, dict) else {}
             except Exception:
                 pass
         return {}
@@ -351,11 +360,6 @@ class CodeFormatter:
                 json.dump(cache, f, indent=2)
         except Exception as e:
             self.logger.warning(f"缓存保存失败: {e}")
-
-    def _is_file_changed(self, file_path: Path, cached_hash: str) -> bool:
-        """检查文件是否已变更"""
-        current_hash = self._get_file_hash(file_path)
-        return current_hash != cached_hash
 
     def _find_files(self, directories: List[str], extensions: List[str]) -> List[Path]:
         """查找文件"""
@@ -377,7 +381,7 @@ class CodeFormatter:
         """检查文件是否需要格式化"""
         try:
             result = subprocess.run(
-                [tool, "--dry-run", "--Werror", str(file_path)],
+                [tool, self.cpp_style, "--dry-run", "--Werror", str(file_path)],
                 capture_output=True,
                 text=True,
                 timeout=30,
@@ -411,7 +415,7 @@ class CodeFormatter:
 
                 # 执行格式化
                 result = subprocess.run(
-                    [tool, "-i", str(file_path)],
+                    [tool, self.cpp_style, "-i", str(file_path)],
                     capture_output=True,
                     text=True,
                     timeout=30,
@@ -490,114 +494,58 @@ class CodeFormatter:
         except Exception as e:
             return False, False, str(e)
 
-    def _process_qml_files_parallel(
-        self, files: List[Path], config_file: Path, max_workers: int = 4
-    ) -> None:
-        """并行处理 QML 文件列表"""
-        cache_key_prefix = "qmlformat_"
-
-        files_to_process = []
-        for file_path in files:
-            relative_path = str(file_path.relative_to(self.project_root))
-            cache_key = f"{cache_key_prefix}{relative_path}"
-            cached_hash = self.hash_cache.get(cache_key, "")
-
-            if cached_hash and not self._is_file_changed(file_path, cached_hash):
-                self.stats.unchanged_files.append(relative_path)
-                if self.verbose:
-                    self.logger.debug(f"    ✓ {relative_path} - 无变化 (缓存命中)")
-                continue
-            files_to_process.append((file_path, relative_path, cache_key))
-
-        if not files_to_process:
-            return
-
-        def format_with_config(file_path: Path) -> Tuple[bool, bool, Optional[str]]:
-            return self._format_qml_file(file_path, config_file)
-
-        with ThreadPoolExecutor(max_workers=max_workers) as executor:
-            future_to_info = {
-                executor.submit(format_with_config, f): (f, rel, ck)
-                for f, rel, ck in files_to_process
-            }
-            for future in as_completed(future_to_info):
-                file_path, relative_path, cache_key = future_to_info[future]
-                self.stats.total_files += 1
-                try:
-                    success, was_modified, error = future.result()
-                    if not success:
-                        self.stats.failed_files.append((relative_path, error))
-                        self.logger.error(f"    ✗ {relative_path} - {error}")
-                    elif was_modified:
-                        self.stats.modified_files.append(relative_path)
-                        self.hash_cache[cache_key] = self._get_file_hash(file_path)
-                        self.cache_updated = True
-                        if self.check_mode:
-                            self.logger.warning(f"    ⚡ {relative_path} - 需要格式化")
-                        else:
-                            self.logger.info(f"    ⚡ {relative_path} - 已修改")
-                    else:
-                        self.stats.unchanged_files.append(relative_path)
-                        self.hash_cache[cache_key] = self._get_file_hash(file_path)
-                        self.cache_updated = True
-                        if self.verbose:
-                            self.logger.debug(f"    ✓ {relative_path} - 无变化")
-                except Exception as e:
-                    self.stats.failed_files.append((relative_path, str(e)))
-                    self.logger.error(f"    ✗ {relative_path} - {e}")
-
     def _process_files_parallel(
-        self, files: List[Path], tool: str, max_workers: int = 4
+        self,
+        files: List[Path],
+        tool: str,
+        version: str,
+        config_file: Path,
+        format_file: Callable[[Path], Tuple[bool, bool, Optional[str]]],
+        max_workers: int = 4,
     ) -> None:
-        """并行处理文件列表"""
-        cache_key_prefix = f"{tool}_"
-        files_to_process = []
+        """在相同工具、版本和配置下复用上次成功格式化后的内容摘要。"""
+        config_hash = self._get_file_hash(config_file) if config_file.exists() else "default"
+        cacheable = not self.check_mode and bool(config_hash)
 
-        for file_path in files:
-            relative_path = str(file_path.relative_to(self.project_root))
-            cache_key = f"{cache_key_prefix}{relative_path}"
-            cached_hash = self.hash_cache.get(cache_key, "")
-
-            if cached_hash and not self._is_file_changed(file_path, cached_hash):
-                self.stats.unchanged_files.append(relative_path)
-                if self.verbose:
-                    self.logger.debug(f"    ✓ {relative_path} - 无变化 (缓存命中)")
-                continue
-            files_to_process.append((file_path, relative_path, cache_key))
-
-        if not files_to_process:
-            return
+        def fingerprint(path: Path) -> str:
+            digest = self._get_file_hash(path)
+            return f"{version}:{config_hash}:{digest}" if digest else ""
 
         with ThreadPoolExecutor(max_workers=max_workers) as executor:
-            future_to_info = {
-                executor.submit(self._format_file, f, tool): (f, rel, ck)
-                for f, rel, ck in files_to_process
-            }
-            for future in as_completed(future_to_info):
-                file_path, relative_path, cache_key = future_to_info[future]
+            pending = {}
+            for path in files:
+                relative = str(path.relative_to(self.project_root))
+                key = f"{tool}_{relative}"
                 self.stats.total_files += 1
+                cached = self.hash_cache.get(key)
+                if cacheable and cached and cached == fingerprint(path):
+                    self.stats.unchanged_files.append(relative)
+                    self.logger.debug(f"    ✓ {relative} - 无变化 (缓存命中)")
+                    continue
+                pending[executor.submit(format_file, path)] = (path, relative, key)
+
+            for future in as_completed(pending):
+                path, relative, key = pending[future]
                 try:
-                    success, was_modified, error = future.result()
-                    if not success:
-                        self.stats.failed_files.append((relative_path, error))
-                        self.logger.error(f"    ✗ {relative_path} - {error}")
-                    elif was_modified:
-                        self.stats.modified_files.append(relative_path)
-                        self.hash_cache[cache_key] = self._get_file_hash(file_path)
-                        self.cache_updated = True
-                        if self.check_mode:
-                            self.logger.warning(f"    ⚡ {relative_path} - 需要格式化")
-                        else:
-                            self.logger.info(f"    ⚡ {relative_path} - 已修改")
+                    success, modified, error = future.result()
+                except Exception as exc:
+                    success, modified, error = False, False, str(exc)
+                if not success:
+                    self.stats.failed_files.append((relative, error))
+                    self.logger.error(f"    ✗ {relative} - {error}")
+                    continue
+                if cacheable:
+                    self.hash_cache[key] = fingerprint(path)
+                    self.cache_updated = True
+                if modified:
+                    self.stats.modified_files.append(relative)
+                    if self.check_mode:
+                        self.logger.warning(f"    ⚡ {relative} - 需要格式化")
                     else:
-                        self.stats.unchanged_files.append(relative_path)
-                        self.hash_cache[cache_key] = self._get_file_hash(file_path)
-                        self.cache_updated = True
-                        if self.verbose:
-                            self.logger.debug(f"    ✓ {relative_path} - 无变化")
-                except Exception as e:
-                    self.stats.failed_files.append((relative_path, str(e)))
-                    self.logger.error(f"    ✗ {relative_path} - {e}")
+                        self.logger.info(f"    ⚡ {relative} - 已修改")
+                else:
+                    self.stats.unchanged_files.append(relative)
+                    self.logger.debug(f"    ✓ {relative} - 无变化")
 
     def format_cpp(self, directories: List[str] = None) -> bool:
         """格式化 C++ 文件"""
@@ -612,14 +560,19 @@ class CodeFormatter:
         self.logger.info(f"  模式: {'检查' if self.check_mode else '格式化'}")
         self.logger.info(f"  目录: {', '.join(directories)}")
 
-        if not self.clang_format_version:
-            self.logger.error("  错误: 未找到 clang-format")
+        if self.clang_format_version != CLANG_FORMAT_VERSION:
+            self.logger.error(
+                f"  需要 clang-format {CLANG_FORMAT_VERSION}，"
+                f"当前为 {self.clang_format_version or '未找到或无法识别'}。"
+                f"请运行 python -m pip install clang-format=={CLANG_FORMAT_VERSION} 并检查 PATH。"
+            )
             return False
 
         # 检查 .clang-format 配置文件
         config_file = self.project_root / ".clang-format"
-        if not config_file.exists():
-            self.logger.warning("  警告: 未找到 .clang-format 配置文件")
+        if not config_file.is_file():
+            self.logger.error("  错误: 未找到项目根目录的 .clang-format 配置文件")
+            return False
 
         # 查找文件
         files = self._find_files(directories, [".h", ".cpp"])
@@ -630,7 +583,10 @@ class CodeFormatter:
             self.logger.info("  没有找到 C++ 文件")
             return True
 
-        self._process_files_parallel(files, "clang-format")
+        self._process_files_parallel(
+            files, "clang-format", self.clang_format_version, config_file,
+            lambda path: self._format_file(path, "clang-format"),
+        )
         if self.cache_updated and not self.check_mode:
             self._save_cache(self.hash_cache)
         return len(self.stats.failed_files) == 0
@@ -664,7 +620,10 @@ class CodeFormatter:
             self.logger.info("  没有找到 QML 文件")
             return True
 
-        self._process_qml_files_parallel(files, config_file)
+        self._process_files_parallel(
+            files, "qmlformat", self.qmlformat_version, config_file,
+            lambda path: self._format_qml_file(path, config_file),
+        )
         if self.cache_updated and not self.check_mode:
             self._save_cache(self.hash_cache)
         return len(self.stats.failed_files) == 0
@@ -902,6 +861,9 @@ def main():
     # 显示结果
     formatter.logger.info("")
     if formatter.check_mode:
+        if not success:
+            formatter.logger.error(colorize("✗ 格式检查未成功执行，请检查上方错误。", Colors.RED))
+            sys.exit(1)
         if formatter.stats.modified_files:
             formatter.logger.error(colorize("✗ 代码格式检查失败！", Colors.RED))
             formatter.logger.info("")

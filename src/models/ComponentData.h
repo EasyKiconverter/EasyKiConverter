@@ -22,6 +22,67 @@ public:
     ComponentData();
     ~ComponentData() = default;
 
+    /**
+     * @brief 判断本次 CAD 数据是否从缓存读取。
+     * @return 从缓存获取时返回 true。
+     */
+    bool cadFromCache() const {
+        return m_cadFromCache;
+    }
+
+    /**
+     * @brief 标记本次 CAD 数据的读取来源，不写入持久化缓存。
+     * @param fromCache 是否从缓存读取。
+     */
+    void setCadFromCache(bool fromCache) {
+        m_cadFromCache = fromCache;
+    }
+
+    /**
+     * @brief 判断预加载 OBJ 是否来自模型缓存。
+     * @return 来自缓存时返回 true。
+     */
+    bool modelObjFromCache() const {
+        return m_modelObjFromCache;
+    }
+
+    /**
+     * @brief 标记预加载 OBJ 的来源。
+     * @param fromCache 是否来自缓存。
+     */
+    void setModelObjFromCache(bool fromCache) {
+        m_modelObjFromCache = fromCache;
+    }
+
+    /**
+     * @brief 标记本次请求复用了内存中已有的组件数据。
+     */
+    void markMemoryReuse();
+
+    /**
+     * @brief 判断数据手册是否来自内存缓存。
+     * @return 来自缓存时返回 true。
+     */
+    bool datasheetFromCache() const {
+        return m_datasheetFromCache;
+    }
+
+    /**
+     * @brief 判断预览图是否来自内存缓存。
+     * @return 来自缓存时返回 true。
+     */
+    bool previewFromCache() const {
+        return m_previewFromCache;
+    }
+
+    /**
+     * @brief 判断预加载 STEP 是否来自内存缓存。
+     * @return 来自缓存时返回 true。
+     */
+    bool modelStepFromCache() const {
+        return m_modelStepFromCache;
+    }
+
     // Getter 和 Setter 方法
     /**
      * @brief 返回 LCSC 元件编号。
@@ -175,6 +236,7 @@ public:
      */
     void setPreviewImageData(const QList<QByteArray>& data) {
         m_previewImageData = data;
+        m_previewFromCache = false;
     }
 
     /**
@@ -183,6 +245,7 @@ public:
      * @param imageIndex 目标索引；为负数时追加到列表末尾。
      */
     void addPreviewImageData(const QByteArray& data, int imageIndex = -1) {
+        m_previewFromCache = false;
         qDebug() << "ComponentData::addPreviewImageData called - data size:" << data.size()
                  << "bytes, index:" << imageIndex << "current count:" << m_previewImageData.size();
 
@@ -229,6 +292,7 @@ public:
      */
     void setDatasheetData(const QByteArray& data) {
         m_datasheetData = data;
+        m_datasheetFromCache = false;
     }
 
     /**
@@ -293,6 +357,7 @@ public:
      */
     void setModel3DData(const QSharedPointer<Model3DData>& data) {
         m_model3DData = data;
+        m_modelStepFromCache = false;
     }
 
     // Debug 导出用的原始数据访问器
@@ -342,6 +407,7 @@ public:
      */
     void setModel3DObjRaw(const QByteArray& data) {
         m_model3DObjRaw = data;
+        m_modelObjFromCache = false;
     }
 
     /**
@@ -375,6 +441,11 @@ public:
     void clear();
 
 private:
+    bool m_cadFromCache = false;  ///< 本次 CAD 数据是否来自缓存。
+    bool m_modelObjFromCache = false;  ///< 预加载 OBJ 是否来自缓存。
+    bool m_modelStepFromCache = false;  ///< 预加载 STEP 是否来自内存缓存。
+    bool m_datasheetFromCache = false;  ///< 预加载数据手册是否来自内存缓存。
+    bool m_previewFromCache = false;  ///< 预加载图片是否来自内存缓存。
     QString m_lcscId;  // LCSC 元件编号
     QString m_name;  // 元件名称
     QString m_prefix;  // 元件前缀

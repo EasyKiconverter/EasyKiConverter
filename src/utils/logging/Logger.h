@@ -1,6 +1,7 @@
 #ifndef LOGGER_H
 #define LOGGER_H
 
+#include "ErrorDiagnostic.h"
 #include "IAppender.h"
 #include "IFormatter.h"
 #include "LogLevel.h"
@@ -107,13 +108,35 @@ public:
      * @param file 源文件名（可选）
      * @param function 函数名（可选）
      * @param line 行号（可选）
+     * @param diagnostic 与原始消息分离的受控诊断。
      */
     void log(LogLevel level,
              LogModule module,
              const QString& message,
              const char* file = nullptr,
              const char* function = nullptr,
-             int line = 0);
+             int line = 0,
+             const QSharedPointer<const ErrorDiagnostic>& diagnostic = {});
+
+    /**
+     * @brief 记录内部错误事件，常规输出可保留细节，默认文件只接收受控快照。
+     * @param module 所属模块。
+     * @param event 内部错误事件。
+     * @param message 常规日志使用的消息。
+     * @param stage 写入阶段。
+     * @param component 器件编号。
+     */
+    void logError(LogModule module,
+                  ErrorDiagnostic::Event event,
+                  const QString& message,
+                  const QString& stage = {},
+                  const QString& component = {});
+
+    /**
+     * @brief 将 CLI 人读进度原样发送到已配置的输出器，不受日志级别过滤。
+     * @param message 已格式化的进度或状态文本。
+     */
+    void writeProgress(const QString& message);
 
     /**
      * @brief 检查是否应该记录日志（用于条件求值优化）
@@ -130,9 +153,23 @@ public:
     void flush();
 
     /**
+     * @brief 在总时限内刷新全部输出器并报告失败。
+     * @param timeoutMs 最长等待时间（毫秒）。
+     * @return 所有输出器均成功刷新时返回 true。
+     */
+    bool flushWithTimeout(int timeoutMs);
+
+    /**
      * @brief 关闭所有 Appender
      */
     void close();
+
+    /**
+     * @brief 在总时限内关闭全部输出器并报告失败。
+     * @param timeoutMs 最长等待时间（毫秒）。
+     * @return 所有输出器均成功关闭时返回 true。
+     */
+    bool closeWithTimeout(int timeoutMs);
 
     /**
      * @brief 设置线程名称（用于日志输出）
@@ -158,6 +195,13 @@ signals:
     void logRecord(const LogRecord& record);
 
 private:
+    /**
+     * @brief 按全局和模块配置检查日志级别，不考虑独立输出器。
+     * @param level 待检查的日志级别。
+     * @param module 待检查的日志模块。
+     * @return 配置允许输出时返回 true。
+     */
+    bool passesConfiguredLevel(LogLevel level, LogModule module) const;
     Logger();
     ~Logger();
 

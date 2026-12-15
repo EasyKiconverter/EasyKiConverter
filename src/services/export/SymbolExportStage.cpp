@@ -1,11 +1,15 @@
 #include "SymbolExportStage.h"
 
+#include "AltiumFootprintNames.h"
 #include "DebugExportHelper.h"
 #include "KiCadLibraryTableManager.h"
 #include "core/ExporterFactory.h"
+#include "core/altium/ExporterAltiumSymbol.h"
 #include "core/horizon/HorizonPoolIntegration.h"
 #include "core/ir/SymbolDataConverter.h"
+#include "core/kicad/ExporterSymbol.h"
 #include "models/ComponentData.h"
+#include "services/CadDataLoader.h"
 
 #include <QDateTime>
 #include <QDebug>
@@ -121,6 +125,13 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
     qDebug() << "SymbolExportStage: Starting library export in worker thread for" << componentIds.size()
              << "components";
 
+    const bool altium = m_options.targetFormat == TargetEdaFormat::Altium;  ///< 是否输出 SchLib。
+    QMap<QString, QString> footprintNames = m_altiumFootprintNames;  ///< 组合导出时与 PcbLib 共用的名称。
+    if (altium && footprintNames.isEmpty() && (m_options.exportFootprint || m_options.exportModel3D)) {
+        // 独立调用阶段时仍使用与 PcbLib 相同的分配规则。
+        footprintNames = altiumFootprintNames(componentIds, cachedData, m_options.needsEmbeddedModel3DStep());
+    }
+    QHash<QString, SymbolInfo> catalogInfo;  ///< 当前批次已查询的 LCSC 元数据。
     QList<SymbolData> symbolList;  ///< 已收集的符号数据列表。
     QStringList collectedIds;  ///< 已成功收集符号的元器件编号。
     QStringList failedIds;  ///< 收集或导出失败的元器件编号。
@@ -156,6 +167,10 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
             }
             progressSnapshot = m_progress;
         }
+        for (const QString& componentId : componentIds) {
+            const auto status = progressSnapshot.itemStatus.value(componentId);  ///< 当前元器件的最终状态。
+            emit itemStatusChanged(componentId, status);
+        }
         emit progressChanged(progressSnapshot);
     };
 
@@ -188,15 +203,34 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
             continue;
         }
 
-        symbolList.append(*data->symbolData());
+        SymbolData symbol = *data->symbolData();  ///< 当前输出的符号副本。
+        if (altium && !symbol.isMultiPart() && symbol.pins().size() == 2 && symbol.info().tags.isEmpty()) {
+            if (!catalogInfo.contains(componentId)) {
+                SymbolInfo info = symbol.info();  ///< 待从 LCSC 补充的符号元数据。
+                CadDataLoader::enrichAltiumSymbol(info, componentId);
+                catalogInfo.insert(componentId, info);
+            }
+            symbol.setInfo(catalogInfo.value(componentId));
+        }
+        const QString footprintName = footprintNames.value(componentId);  ///< 当前符号对应的最终封装名称。
+        if (!footprintName.isEmpty()) {
+            SymbolInfo info = symbol.info();  ///< 包含最终封装引用的符号元数据。
+            info.package = footprintName;
+            symbol.setInfo(info);
+        }
+        symbolList.append(symbol);
         collectedIds.append(componentId);
         successCount++;
 
         ExportItemStatus status;  ///< 当前元器件收集完成状态。
-        status.status = ExportItemStatus::Status::Success;
+        status.status = ExportItemStatus::Status::InProgress;
         status.diagnostics = data->symbolData()->validationErrors();
         if (!status.diagnostics.isEmpty()) {
             qWarning() << "SymbolExportStage: Input diagnostics for" << componentId << status.diagnostics;
+        }
+        {
+            QMutexLocker locker(&m_progressMutex);
+            m_progress.itemStatus[componentId].diagnostics = status.diagnostics;
         }
         emit itemStatusChanged(componentId, status);
 
@@ -224,20 +258,24 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
         return;
     }
 
-    const auto failCollectedSymbols = [this, &collectedIds, &failedIds, &successCount](const QString& errorMessage) {
-        for (const QString& componentId : collectedIds) {  // 当前已收集元器件编号。
-            failedIds.append(componentId);
-            ExportItemStatus status;  ///< 当前元器件的最终失败状态。
-            status.status = ExportItemStatus::Status::Failed;
-            status.errorMessage = errorMessage;
-            status.endTime = QDateTime::currentDateTime();
-            emit itemStatusChanged(componentId, status);
-        }
-        successCount = 0;
-    };
+    auto failure = ExportItemStatus::Failure::Export;  ///< 在具体失败分支指定分类，不分析原始错误。
+    const auto failCollectedSymbols =
+        [this, &failure, &collectedIds, &failedIds, &successCount](const QString& errorMessage) {
+            for (const QString& componentId : collectedIds) {  // 当前已收集元器件编号。
+                failedIds.append(componentId);
+                ExportItemStatus status;  ///< 当前元器件的最终失败状态。
+                status.status = ExportItemStatus::Status::Failed;
+                status.errorMessage = errorMessage;
+                status.failure = failure;
+                status.endTime = QDateTime::currentDateTime();
+                emit itemStatusChanged(componentId, status);
+            }
+            successCount = 0;
+        };
 
     const auto abortExport = [&](const QString& errorMessage) {
-        qCritical() << "SymbolExportStage:" << errorMessage;
+        // 每个已收集器件的失败由导出服务集中记录，避免多层重复 ERROR。
+        qWarning() << "SymbolExportStage:" << errorMessage;
         failCollectedSymbols(errorMessage);
         finalizeProgress(false, errorMessage);
         {
@@ -263,6 +301,11 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
         abortExport(QStringLiteral("Failed to create symbol exporter for target format"));
         return;
     }
+    // Altium 专属策略：默认设为 Passive，用户可选择保留源电气类型。
+    if (m_options.targetFormat == TargetEdaFormat::Altium) {
+        if (auto* altiumExporter = dynamic_cast<ExporterAltiumSymbol*>(exporter.get()))
+            altiumExporter->setPreserveSourcePinTypes(m_options.preserveAltiumPinTypes);
+    }
 
     // 从导出器获取文件扩展名
     const QString fileExt = exporter->libraryFileExtension();  ///< 导出库文件扩展名。
@@ -275,6 +318,7 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
 
     QDir dir;  ///< 用于创建输出目录的目录对象。
     if (!dir.mkpath(outputDir)) {
+        failure = ExportItemStatus::Failure::Directory;
         abortExport(QStringLiteral("Failed to create output directory: %1").arg(outputDir));
         return;
     }
@@ -350,6 +394,7 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
                     break;
                 }
                 if (tempFile.write(buf, bytesRead) != bytesRead) {
+                    failure = ExportItemStatus::Failure::Write;
                     abortExport(QStringLiteral("Failed to write temp symbol library copy: %1").arg(tempPath));
                     copyError = true;
                     break;
@@ -369,8 +414,8 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
     ISymbolExporter::CompanionFiles companionFiles;  ///< 导出器生成的伴随文件内容。
     QString libraryDescription = m_options.symbolLibraryDescription;  ///< 符号库描述。
     {
-        // 只有目标库已经存在且禁止覆盖时才表示追加；首次创建空库不能被误判为追加模式。
-        const bool appendMode = finalOutputExists && !m_options.overwriteExistingFiles;  ///< 是否在已有库上追加内容。
+        // 已有 Altium 库的部分重试必须保留同批已成功的组件。
+        const bool appendMode = finalOutputExists && m_options.appendToExistingLibrary();  ///< 是否在已有库上追加内容。
         // 转换旧类型列表到 IR 类型
         QList<IR::SymbolComponentIR> irSymbolList;  ///< 转换后的符号 IR 列表。
         irSymbolList.reserve(symbolList.size());
@@ -402,6 +447,7 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
     }
 
     if (!exportSuccess) {
+        failure = ExportItemStatus::Failure::Write;
         abortExport(QStringLiteral("Failed to export symbol library"));
         return;
     }
@@ -439,6 +485,7 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
         QFile companionFile(companionTempPath);  ///< 伴随文件临时写入对象。
         if (!companionFile.open(QIODevice::WriteOnly | QIODevice::Truncate) ||
             companionFile.write(it.value()) != it.value().size()) {
+            failure = ExportItemStatus::Failure::Write;
             abortExport(QStringLiteral("Failed to write symbol companion file: %1").arg(companionName));
             return;
         }
@@ -450,6 +497,7 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
     const bool commitSuccess = isDirOutput ? m_tempManager.commitDirectoryWithBackup(tempPath, finalPath)
                                            : m_tempManager.commitBatch(commitItems);  ///< 库文件是否已提交成功。
     if (!commitSuccess) {
+        failure = ExportItemStatus::Failure::Commit;
         abortExport(QStringLiteral("Failed to commit symbol library files"));
         return;
     }
@@ -473,7 +521,37 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
 
     qDebug() << "SymbolExportStage: Completed. Success:" << successCount << "Failed:" << failedIds.size();
 
+    QStringList committedPaths;  ///< 本次成功提交的主库和伴随文件路径。
+    for (const auto& commitItem : commitItems)
+        committedPaths.append(commitItem.finalPath);
+    {
+        QMutexLocker locker(&m_progressMutex);
+        for (const QString& componentId : collectedIds) {
+            auto item = m_progress.itemStatus.find(componentId);  ///< 已提交符号的进度记录。
+            if (item != m_progress.itemStatus.end()) {
+                item->filePath = finalPath;
+                item->generatedPaths = committedPaths;
+            }
+        }
+    }
     finalizeProgress(true, QString());
+
+    // 仅在库提交成功后发布实际保留的已有符号。
+    if (auto* kicadExporter = dynamic_cast<ExporterSymbol*>(exporter.get())) {
+        const QSet<QString> reusedNames = kicadExporter->reusedSymbolNames();  ///< 导出器保留的符号名称。
+        for (const QString& componentId : collectedIds) {
+            const auto data = cachedData.value(componentId);  ///< 当前元器件的预加载数据。
+            if (!data || !data->symbolData() || !reusedNames.contains(data->symbolData()->info().name))
+                continue;
+            ExportItemStatus status;  ///< 已保留的符号最终状态。
+            status.status = ExportItemStatus::Status::Success;
+            status.reusedOutput = true;
+            status.filePath = finalPath;
+            status.reusedPaths = {finalPath};
+            status.endTime = QDateTime::currentDateTime();
+            emit itemStatusChanged(componentId, status);
+        }
+    }
 
     m_isExporting.store(false);
     m_isRunning.store(false);

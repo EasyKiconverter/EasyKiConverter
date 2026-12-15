@@ -83,7 +83,11 @@ using TempFileTransaction::writeManifest;
 /**
  * @brief 初始化临时文件管理器。
  */
-TempFileManager::TempFileManager(QObject* parent) : QObject(parent) {}
+TempFileManager::TempFileManager(QObject* parent) : QObject(parent) {
+    // 两个渠道同时导出到同一目录时，隔离临时文件与清理范围。
+    if (QCoreApplication::applicationName() == QStringLiteral("EasyKiConverter Nightly"))
+        m_tempDirName = QStringLiteral(".tmp-nightly");
+}
 
 TempFileManager::~TempFileManager() {
     /**
@@ -422,8 +426,19 @@ bool TempFileManager::commitBatchLocked(const QVector<CommitItem>& items) {
     }
 
     const QString transactionId = createTransactionId();  ///< 当前提交事务标识。
-    const QString transactionDirPath = QDir(backupRootPath()).filePath(transactionId);  ///< 事务备份目录。
-    if (!QDir().mkpath(transactionDirPath)) {
+    const QDir root(backupRootPath());  ///< 同一渠道各阶段共用的备份根目录。
+    const QString transactionDirPath = root.filePath(transactionId);  ///< 当前事务独占的目录。
+    {
+        // Windows 上并行递归创建同一父目录可能失败。锁只覆盖共享根目录的初始化。
+        static QMutex initialization;  ///< 跨管理器实例的目录初始化锁。
+        QMutexLocker guard(&initialization);  ///< 串行化首次建目录操作。
+        if (!root.exists() && !QDir().mkpath(root.path()) && !QFileInfo(root.path()).isDir()) {
+            qWarning() << "TempFileManager: Failed to create backup root:" << root.path();
+            return false;
+        }
+    }
+    // 不复用已存在的事务目录，防止意外覆盖其他事务的清单。
+    if (!root.mkdir(transactionId)) {
         qWarning() << "TempFileManager: Failed to create backup transaction directory:" << transactionDirPath;
         return false;
     }
@@ -699,6 +714,16 @@ bool TempFileManager::cleanupEmptyTempDirectoryLocked() const {
 
     // 多个导出阶段共享同一个 .tmp 根目录，不能由其中一个阶段提前删除。
     if (hasOtherTempDirectoryUsers(tempDir)) {
+        return false;
+    }
+
+    /**
+     * @brief 本实例仍有未提交的临时路径时同样不能删除。
+     * @details createTempFilePath()/createSymbolTempPath() 只登记路径而不创建文件，同一阶段的多个
+     * @details 元器件会先批量登记、再逐个写入并提交。首个元器件提交后目录会暂时为空，此时删除
+     * @details .tmp 会让其余元器件后续写入因父目录缺失而失败。
+     */
+    if (!m_tempFiles.isEmpty()) {
         return false;
     }
 

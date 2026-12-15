@@ -61,6 +61,7 @@ quint64 readU64(const QByteArray& data, qsizetype offset) {
 }
 
 struct DirectoryEntry {
+    QPair<quint64, quint64> times;  ///< 创建和修改时间。
     quint8 type = 0;  ///< 类型。
     quint32 left = kNoStream;  ///< 左子节点索引。
     quint32 right = kNoStream;  ///< 右子节点索引。
@@ -81,8 +82,11 @@ OLECompoundReader::~OLECompoundReader() = default;
  */
 void OLECompoundReader::clear() {
     m_opened = false;
+    m_rebuildable = true;
     m_errorMessage.clear();
     m_streams.clear();
+    m_storagePaths.clear();
+    m_storageTimes.clear();
 }
 
 /**
@@ -250,6 +254,11 @@ bool OLECompoundReader::open(const QString& filePath) {
         entry.type = static_cast<quint8>(directoryData.at(offset + 66));
         if (entry.type != 0 && entry.type != 1 && entry.type != 2 && entry.type != 5)
             return fail(QStringLiteral("目录对象类型无效"));
+        // 创建、修改时间按原值传递，不能重建的类标识及状态标志禁止静默清零。
+        entry.times = {readU64(directoryData, offset + 100), readU64(directoryData, offset + 108)};
+        if (entry.type != 0 && (directoryData.mid(offset + 80, 20) != QByteArray(20, '\0') ||
+                                (entry.type == 2 && (entry.times.first || entry.times.second))))
+            m_rebuildable = false;
         entry.left = readU32(directoryData, offset + 68);
         entry.right = readU32(directoryData, offset + 72);
         entry.child = readU32(directoryData, offset + 76);
@@ -260,6 +269,7 @@ bool OLECompoundReader::open(const QString& filePath) {
     if (entries.isEmpty() || entries.at(0).type != 5)
         return fail(QStringLiteral("OLE 根目录条目无效"));
 
+    m_storageTimes.insert(QString(), entries.first().times);
     QByteArray miniStreamData;  ///< Mini-Stream 数据。
     if (entries.at(0).streamSize > 0 &&
         !readChain(entries.at(0).startSector, entries.at(0).streamSize, fat, kSectorSize, &miniStreamData))
@@ -302,8 +312,12 @@ bool OLECompoundReader::open(const QString& filePath) {
             return false;
         if (entry.type != 1 && entry.type != 2)
             return false;
+        if (entry.name.isEmpty() || entry.name.contains('/') || (entry.type == 2 && entry.child != kNoStream))
+            m_rebuildable = false;
         const QString path = parentPath.isEmpty() ? entry.name : parentPath + "/" + entry.name;  ///< 路径。
         if (entry.type == 1) {
+            m_storageTimes.insert(path, entry.times);
+            m_storagePaths.append(path);
             if (!visitSiblings(entry.child, path, depth + 1))
                 return false;
         } else {
@@ -322,6 +336,10 @@ bool OLECompoundReader::open(const QString& filePath) {
     if (!visitSiblings(entries.at(0).child, QString(), 0))
         return fail(QStringLiteral("OLE 目录树无效"));
 
+    for (int index = 1; index < entries.size(); ++index) {  // 所有使用中的目录项必须可从根节点遍历。
+        if (entries.at(index).type != 0 && !visitedEntries.contains(index))
+            m_rebuildable = false;
+    }
     m_opened = true;
     return true;
 }

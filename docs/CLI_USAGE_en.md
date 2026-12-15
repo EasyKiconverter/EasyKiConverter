@@ -23,9 +23,13 @@ easykiconverter convert batch -i <component_list_file> -o <output_dir> [options]
 | `--output` | `-o` | Output directory path | - |
 | `--lib-name` | | Export library name | EasyKiConverter |
 | `--component` | `-c` | LCSC component ID | - |
-| `--target-format` | | Target format (kicad/altium/xpedition/allegro/pads/eagle/pcad/cadstar) | kicad |
+| `--target-format` | | Target format (kicad/altium/xpedition/allegro/pads/eagle/pcad/cadstar/orcad/librepcb/horizon) | kicad |
 | `--symbol` | | Export symbol library | true |
 | `--footprint` | | Export footprint library | true |
+| `--no-symbol` | | Disable symbol library export | false |
+| `--no-footprint` | | Disable footprint library export | false |
+| `--json-report` | | Write per-component output status outside the export directory; respects `--no-overwrite` | - |
+| `--timeout` | | Total export time limit in seconds; 0 disables the total limit | 0 |
 | `--3d-model` | | Export 3D models (default WRL format) | false |
 | `--3d-model-format` | | 3D model format (wrl/step/both) | wrl |
 | `--datasheet` | | Export datasheets | false |
@@ -43,6 +47,8 @@ easykiconverter convert batch -i <component_list_file> -o <output_dir> [options]
 | `--debug` | `-d` | Debug mode (generate detailed reports) | false |
 | `--completion` | | Generate shell completion script | - |
 
+The JSON report records per-component output status, errors, and cache/reuse flags. `path` is `null` when the export stage does not provide a final path. A missing model UUID is reported as `reason: "no_model_uuid"`. The report is written atomically.
+
 ## Default Export Options
 
 CLI mode exports the following by default:
@@ -52,6 +58,7 @@ CLI mode exports the following by default:
 **Note**:
 - 3D models, preview images, and datasheets are not exported by default
 - Use `--3d-model` when needed; KiCad defaults to WRL, while Altium automatically converges to STEP and embeds it in PcbLib
+- Altium overwrites libraries by default. Use `--no-overwrite` to append new components to existing SchLib and PcbLib files. Existing same-name components are retained. Altium does not support `--update-mode`.
 - Xpedition exports symbol and footprint ZIP packages and can emit standalone WRL/STEP model files through the independent stage; native Xpedition 3D associations are not written
 - PADS currently exports ASCII Schematic Decal symbols, Part Type device associations, and PCB Decal footprints; `--3d-model` emits WRL/STEP files through the independent model stage, while update, append, and retry modes are rejected
 - Eagle exports XML `.lbr` libraries containing symbols, packages, DeviceSets, and pin-to-pad connections; `--3d-model` emits WRL/STEP files through the independent model stage but does not fabricate managed `package3d` associations, while update, append, and retry modes are rejected
@@ -189,3 +196,60 @@ The CLI module uses a loosely coupled design with the following components:
 - `BatchConverter` - Batch converter
 - `CliConverter` - Main coordinator
 - `CompletionGenerator` - Shell completion script generator
+
+## Machine calls and local preflight
+
+Use `easykiconverter capabilities --json` to inspect stable target IDs, output types, model formats, and write modes. An `experimental` target has an exporter entry point; it does not imply validation in the target EDA application.
+
+```bash
+easykiconverter capabilities --json
+easykiconverter convert bom -i bom.xlsx -o ./output --dry-run --json
+easykiconverter convert bom -i bom.xlsx -o ./output --3d-model --json > result.json
+```
+
+Preflight reads local inputs and checks known output paths without downloading or creating output directories, caches, or configuration. Checks requiring upstream data are marked `not_checked`. For actual exports, JSON mode writes one object to stdout and sends logs and progress to stderr. The object includes `schema_version`, overall status, counts, and per-component output statuses, paths, diagnostics, `reason_code`, and `retryable`. For directory-based footprints, the path identifies the library directory, not necessarily an individual footprint file.
+
+For actual exports, `--log-level` filters project and Qt logs, and `--log-file` also writes logs to the specified file.
+In JSON mode, human-readable status and progress use the same appenders without level filtering; `--quiet` suppresses them.
+`--sync-logging` uses synchronous console and explicit file output; the default error log keeps a bounded asynchronous queue, including when an explicit file shares its path. If an explicit log file cannot be opened, JSON returns
+`reason_code: log_file_error` with exit code 4; human-readable CLI reports the error on stderr and exits 1. A log flush
+or close failure returns `log_write_error` and exit code 4 in JSON mode, preserving the original result in `export_result`;
+cancellation and timeout still return 130 and 124. Capability queries reject logging options.
+on Unix, a named pipe cannot be used as a log file.
+`--dry-run` does not create log files even when logging options are supplied.
+
+Actual exports also append ERROR and FATAL to `logs/error.log` in the local application data directory, independently of `--log-level`; the file rotates by size. An unavailable default error log is reported to the console without changing the export result. When `--log-file` names the same path, one appender serves both purposes: configured messages are retained, ERROR and FATAL are always retained, and duplicate records are avoided. The combined file retains validated export and network diagnostics and omits unverified message bodies and raw progress text. A separate path uses normal logging. Check that file for sensitive information before sharing. A hard-link alias to the default file is rejected because it would point to the old file after rotation. See the [FAQ](user/FAQ_en.md) for finding and sharing logs.
+
+Preflight checks both ancestor and descendant paths, including the default log lock file and rotated backups. For example, combining `--json-report report.json` with `--log-file report.json/run.log` fails before any directory is created. JSON mode returns `preflight_failed` and exit code 2. The check also covers automatically generated debug log paths.
+
+To protect inputs and existing outputs, preflight rejects an explicit log path that resolves to the input, effective configuration file, or JSON report, overlaps the output, effective cache or default cache directory, or is an existing file with multiple hard links. It reads the configuration without writing it and resolves symbolic links before comparison. If the default error log overlaps a path used by the current task, it is disabled with a diagnostic instead of changing that file.
+
+An existing configuration path must point to a regular file. Preflight rejects directories, named pipes and other special files to avoid blocking while reading them.
+
+Use `--component` for a single component and `--input` for BOM or list mode. Mixing these input options is rejected so an input cannot be silently ignored.
+
+Batch lists can be read as UTF-8 from standard input with `-i -`, one ID per non-empty line. `input_diagnostics` reports received, accepted, invalid, and duplicate counts, including line numbers for invalid list entries. `--strict-input` rejects invalid IDs before export. BOM counts use candidate cells; invalid values are recognized only when the first row identifies an LCSC or “立创编号” column. `counts_complete: false` means not all invalid entries can be identified.
+
+```sh
+printf 'C2994781\nwrong\nc2994781\n' | easykiconverter convert batch -i - -o ./output --dry-run --json
+printf 'C2994781\n' | easykiconverter convert batch -i - -o ./output --offline --json > result.json
+easykiconverter retry-plan --from-report result.json --json > retry-plan.json
+```
+
+`retry-plan` only reads the report and does not export. `retry_items` lists retryable outputs and `existing_outputs` lists successful or reused outputs; an empty retry list does not establish that the original task succeeded. The current plan does not declare in-place retries safe: inspect the plan and use a new directory. Older reports without a target return `insufficient_information`. Do not overwrite a full-rebuild library with only failed IDs.
+
+`in_place_strategy` distinguishes a required full rebuild, incremental operation requiring review, and insufficient information. `input_components` lists only the original request and does not prove the existing library is complete; `replacement_scope: unknown` means the full impact of writing in place cannot be confirmed.
+
+For targets that embed 3D models in footprint output, a successful model's `path` points to the committed library or directory containing it, rather than a separate STEP file.
+
+When the source has no model UUID, the 3D output is `skipped` with reason `no_model_uuid` and is not retryable. `--require symbol,footprint,3d` makes selected outputs mandatory; a missing required model makes the task fail. `--offline` disables network requests and uses the existing cache. `--no-symbol` and `--no-footprint` disable the corresponding default outputs. `--timeout` specifies a total timeout in seconds; 0 means no limit.
+
+A model download returning HTTP 404 uses `http_not_found` and is not retryable. HTTP 429 uses `http_rate_limited`, the network retry policy's 500, 502, 503 and 504 statuses use `http_server_error`, and a timeout uses `timeout`; these temporary errors are retryable. Component data failures use `component_data_unavailable`, with `retryable` set according to the same policy.
+
+JSON exit codes: 0 success (including allowed skips), 2 invalid arguments or preflight failure, 3 partial failure, 4 complete failure, 124 timeout, and 130 cancellation. Human-readable commands retain their existing success/failure exit codes. For targets that only rebuild whole libraries, inspect the supported write mode and existing library before retrying; individual-item updates are not guaranteed.
+
+Partial failure means a failure occurred while at least one output was generated or reused. Even a single component counted in `failed_count` due to a missing required output can therefore return 3.
+
+The report path must not be a symbolic link; an existing target must be a regular file and its parent directory must exist and be writable. The filesystem can still change after preflight: if writing the report fails, JSON has `status: report_failed` and exit code 5; `export_status` preserves the export outcome, `report` contains the report error, and component results and counts remain unchanged. Cancellation and timeout still return 130 and 124 respectively.
+
+Each output's `diagnostics` array contains non-fatal component diagnostics. The top-level `stage_diagnostics` object records diagnostics by export type. Successful exports can also have warnings.

@@ -24,18 +24,18 @@ struct FootprintInfo {
     QString uuid;  ///< 源对象唯一标识。
     QString docType;  ///< 源文档类型。
     QString datastrid;  ///< 源数据串标识。
-    bool writable;  ///< 是否允许编辑。
-    qint64 updateTime;  ///< 更新时间戳。
+    bool writable = false;  ///< 是否允许编辑。
+    qint64 updateTime = 0;  ///< 更新时间戳。
 
     // 编辑器信
     QString editorVersion;  ///< 编辑器版本。
 
     // 项目信息
     QString puuid;  ///< 父对象标识。
-    qint64 utime;  ///< 更新时间戳。
-    bool importFlag;  ///< 是否由导入生成。
-    bool hasIdFlag;  ///< 是否包含有效编号。
-    bool newgId;  ///< 是否为新生成对象。
+    qint64 utime = 0;  ///< 更新时间戳。
+    bool importFlag = false;  ///< 是否由导入生成。
+    bool hasIdFlag = false;  ///< 是否包含有效编号。
+    bool newgId = false;  ///< 是否为新生成对象。
 
     // 附加参数
     QString link;  ///< 源链接。

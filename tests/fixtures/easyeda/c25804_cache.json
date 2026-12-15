@@ -1,0 +1,27 @@
+{
+    "cacheEntryVersion": 1,
+    "cacheOwner": "EasyKiConverter",
+    "cachedAt": "2026-12-11T14:53:42",
+    "datasheet": "https://item.szlcsc.com/datasheet/0603WAF1002T5E/26547.html",
+    "datasheetFormat": "html",
+    "lcscId": "C25804",
+    "manufacturerPart": "0603WAF1002T5E",
+    "model3dName": "R0603",
+    "model3dRotation": {
+        "x": 0,
+        "y": 0,
+        "z": 90
+    },
+    "model3dTranslation": {
+        "x": 4000,
+        "y": 3000,
+        "z": 0
+    },
+    "model3duuid": "6bd5cd867e9542ebae21caaf5d2d4c4d",
+    "name": "0603WAF1002T5E",
+    "previewImages": [
+        "https://alimg.szlcsc.com/upload/public/product/middle/20250618/A8DD5FF53E8BE3A05CC533FBBE26BF71.jpg",
+        "https://alimg.szlcsc.com/upload/public/product/middle/20250618/1B3ADCA1625133CB7385F86A757D65AE.jpg",
+        "https://alimg.szlcsc.com/upload/public/product/middle/20250618/73A97AC378FF9A16364B957DC38328F5.jpg"
+    ]
+}

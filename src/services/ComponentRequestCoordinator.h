@@ -20,8 +20,12 @@ public:
      * @param service 所属元件服务。
      * @param componentId 原始元件编号。
      * @param fetch3DModel 是否同时获取三维模型。
+     * @param forceNetwork 是否绕过磁盘缓存并重新获取。
      */
-    static void start(ComponentService& service, const QString& componentId, bool fetch3DModel);
+    static void start(ComponentService& service,
+                      const QString& componentId,
+                      bool fetch3DModel,
+                      bool forceNetwork = false);
 };
 
 }  // namespace EasyKiConverter

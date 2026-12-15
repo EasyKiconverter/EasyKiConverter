@@ -5,10 +5,13 @@
 #include "LogModule.h"
 
 #include <QDateTime>
+#include <QSharedPointer>
 #include <QString>
 #include <QtGlobal>
 
 namespace EasyKiConverter {
+
+struct ErrorDiagnostic;
 
 /**
  * @brief 日志记录结构
@@ -24,6 +27,7 @@ struct LogRecord {
     int line = 0;  ///< 行号
     Qt::HANDLE threadId = nullptr;  ///< 线程 ID
     qint64 timestamp = 0;  ///< 毫秒级时间戳
+    QSharedPointer<const ErrorDiagnostic> diagnostic;  ///< 可选的只读诊断，普通消息不分配对象。
     QString threadName;  ///< 可选：线程名称
 
     /**

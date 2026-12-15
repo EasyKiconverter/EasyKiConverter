@@ -1,12 +1,17 @@
+#include "core/network/BlockingRequestContext.h"
 #include "core/network/INetworkClient.h"
 #include "core/network/NetworkClient.h"
 #include "core/utils/GzipUtils.h"
 #include "tests/common/MockNetworkClient.hpp"
 
+#include <QHostAddress>
 #include <QSignalSpy>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QtTest>
 
 #include <memory>
+#include <thread>
 #include <zlib.h>
 
 using namespace EasyKiConverter;
@@ -21,6 +26,66 @@ class TestNetworkClient : public QObject {
     Q_OBJECT
 
 private slots:
+
+    /**
+     * @brief 验证同步适配器能收取连接信号之前已经完成的请求。
+     */
+    void testBlockingContextReceivesAlreadyFinishedResult() {
+        NetworkResult expected;  ///< 在连接前完成的模拟网络结果。
+        expected.success = false;
+        expected.statusCode = 404;
+        expected.diagnostic.errorType = NetworkErrorType::NotFound;
+        auto* request = AsyncNetworkRequest::createFinished(expected);  ///< 已完成且尚未处理事件的请求。
+        const auto context = BlockingRequestContext::observe(request);  ///< 用于收取结果的同步适配器。
+        QVERIFY(context->isComplete());
+        const NetworkResult actual = context->wait();  ///< 同步适配器保存的网络结果。
+        QCOMPARE(actual.statusCode, 404);
+        QCOMPARE(actual.diagnostic.errorType, NetworkErrorType::NotFound);
+        delete request;
+    }
+
+    /**
+     * @brief 验证未完成的同步请求能在总时限内退出等待。
+     */
+    void testBlockingContextHonorsDeadline() {
+        BlockingRequestContext context;  ///< 尚未收到结果的等待上下文。
+        NetworkResult result;  ///< 等待结果输出对象。
+        QVERIFY(!context.waitFor(25, &result));
+        QVERIFY(!context.isComplete());
+    }
+
+    /**
+     * @brief 验证请求完成与同步订阅并发时不会遗漏或读取未发布的结果。
+     */
+    void testBlockingContextConcurrentCompletion() {
+        for (int attempt = 0; attempt < 100; ++attempt) {  ///< 当前竞争测试轮次。
+            auto* request = m_mockClient->createUnstarted();  ///< 尚未启动的模拟请求。
+            NetworkResult expected;  ///< 需要交付的 HTTP 错误结果。
+            expected.statusCode = 404;
+            expected.diagnostic.errorType = NetworkErrorType::NotFound;
+            /**
+             * @brief 向被观察请求并发发布预设结果。
+             */
+            const auto finish = [&]() { m_mockClient->completeRequest(request, expected); };  ///< 发布结果的任务。
+            std::thread finisher(finish);  ///< 并发完成线程。
+            const auto context = BlockingRequestContext::observe(request);  ///< 同步结果接收上下文。
+            NetworkResult actual;  ///< 等待结束时取得的结果。
+            const bool received = context->waitFor(1000, &actual);  ///< 结果是否在时限内收到。
+            finisher.join();
+            QVERIFY(received);
+            QCOMPARE(actual.statusCode, 404);
+            QCOMPARE(actual.diagnostic.errorType, NetworkErrorType::NotFound);
+            delete request;
+        }
+    }
+
+    /**
+     * @brief 验证明确缺失的资源不因底层网络错误分类而被反复请求。
+     */
+    void testMissingResourceDoesNotRetry() {
+        QVERIFY(!m_mockClient->shouldRetry(404, QNetworkReply::UnknownNetworkError));
+        QVERIFY(m_mockClient->shouldRetry(503, QNetworkReply::UnknownNetworkError));
+    }
 
     // 为每个测试重置网络单例和 Mock 客户端。
     /**
@@ -703,6 +768,84 @@ private slots:
         QVERIFY(request->isFinished());
 
         // 删除已完成的请求不应崩溃
+        delete request;
+    }
+
+    /**
+     * @brief 验证挂起请求取消时会在不持有回复锁的情况下完成。
+     */
+    void testAsyncRequest_Cancel_PendingReplyCompletes() {
+        QTcpServer server;  ///< 接受连接但不发送响应的本地测试服务器。
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        const QUrl url(QStringLiteral("http://127.0.0.1:%1/pending").arg(server.serverPort()));  // 挂起请求地址。
+
+        AsyncNetworkRequest* request = m_mockClient->createPending(url);  // 等待服务端响应的异步请求。
+        QSignalSpy finishedSpy(request, &AsyncNetworkRequest::finished);  // 请求完成信号监视器。
+        QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections(), 1000);
+
+        request->cancel();
+
+        QCOMPARE(finishedSpy.count(), 1);
+        QVERIFY(request->isCancelled());
+        QVERIFY(request->isFinished());
+        QVERIFY(finishedSpy.at(0).at(0).value<NetworkResult>().wasCancelled);
+        delete request;
+    }
+
+    /**
+     * @brief 验证真实响应正文的下载进度计入累计字节。
+     */
+    void testAsyncRequest_DownloadBytesCountDeltas() {
+        QTcpServer server;  ///< 模拟挂起的本地请求服务。
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        const QUrl url(QStringLiteral("http://127.0.0.1:%1/progress").arg(server.serverPort()));  ///< 测试地址。
+        AsyncNetworkRequest* request = m_mockClient->createPending(url);  ///< 待验证的网络请求。
+        QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections(), 1000);
+        const quint64 before = AsyncNetworkRequest::totalReceivedBytes();  ///< 测试前累计字节数。
+        QTcpSocket* socket = server.nextPendingConnection();  ///< 服务器端连接。
+        QVERIFY(socket);
+        socket->write("HTTP/1.1 200 OK\r\nContent-Length: 250\r\nConnection: close\r\n\r\n" + QByteArray(250, 'x'));
+        socket->flush();
+        QTRY_VERIFY_WITH_TIMEOUT(request->isFinished(), 2000);
+        QCOMPARE(AsyncNetworkRequest::totalReceivedBytes() - before, quint64(250));
+        delete request;
+    }
+
+    /**
+     * @brief 验证挂起请求超时中止后会发布最终结果并退出。
+     */
+    void testAsyncRequest_Timeout_PendingReplyCompletes() {
+        QTcpServer server;  ///< 接受连接但不发送响应的本地测试服务器。
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        const QUrl url(QStringLiteral("http://127.0.0.1:%1/timeout").arg(server.serverPort()));  // 超时请求地址。
+
+        AsyncNetworkRequest* request = m_mockClient->createPending(url, 50);  // 使用短超时的异步请求。
+        QSignalSpy timeoutSpy(request, &AsyncNetworkRequest::timeout);  // 超时信号监视器。
+        QSignalSpy finishedSpy(request, &AsyncNetworkRequest::finished);  // 请求完成信号监视器。
+        QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections(), 1000);
+        QTRY_VERIFY_WITH_TIMEOUT(request->isFinished(), 2000);
+
+        QCOMPARE(timeoutSpy.count(), 1);
+        QCOMPARE(finishedSpy.count(), 1);
+        QVERIFY(!request->isCancelled());
+        const NetworkResult result = finishedSpy.at(0).at(0).value<NetworkResult>();  ///< 超时信号携带的最终网络结果。
+        QCOMPARE(result.diagnostic.errorType, NetworkErrorType::Timeout);
+        QVERIFY(!result.wasCancelled);
+        QVERIFY(!result.success);
+        delete request;
+    }
+
+    /**
+     * @brief 验证析构挂起请求时会安全中止底层回复。
+     */
+    void testAsyncRequest_Destructor_PendingReplyCompletes() {
+        QTcpServer server;  ///< 接受连接但不发送响应的本地测试服务器。
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        const QUrl url(
+            QStringLiteral("http://127.0.0.1:%1/destructor-pending").arg(server.serverPort()));  // 待析构请求地址。
+
+        AsyncNetworkRequest* request = m_mockClient->createPending(url);  // 尚未完成的异步请求。
+        QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections(), 1000);
         delete request;
     }
 

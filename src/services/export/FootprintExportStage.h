@@ -8,6 +8,8 @@
 
 namespace EasyKiConverter {
 
+class INetworkClient;
+
 /**
  * @brief 封装库导出阶段
  *
@@ -37,8 +39,9 @@ public:
     /**
      * @brief 构造函数
      * @param parent 父对象指针
+     * @param networkClient 可选的模型下载客户端，由调用方持有至阶段结束。
      */
-    explicit FootprintExportStage(QObject* parent = nullptr);
+    explicit FootprintExportStage(QObject* parent = nullptr, INetworkClient* networkClient = nullptr);
 
     /**
      * @brief 析构函数
@@ -51,6 +54,14 @@ public:
      */
     void setOptions(const ExportOptions& options) {
         m_options = options;
+    }
+
+    /**
+     * @brief 接收本次导出共用的 Altium 封装名称。
+     * @param names 元器件编号到实际库封装名称的映射。
+     */
+    void setAltiumFootprintNames(const QMap<QString, QString>& names) {
+        m_altiumFootprintNames = names;
     }
 
     /**
@@ -94,7 +105,9 @@ private:
     void doLibraryExport(const QStringList& componentIds,
                          const QMap<QString, QSharedPointer<ComponentData>>& cachedData);
 
+    INetworkClient* m_networkClient;  ///< 封装模型下载客户端，空指针使用默认网络服务。
     struct ExportOptions m_options;  ///< 导出选项（库级别）
+    QMap<QString, QString> m_altiumFootprintNames;  ///< 批次内 SchLib 与 PcbLib 共用的名称分配。
     TempFileManager m_tempManager;  ///< 临时文件管理器
     QThread* m_workerThread = nullptr;  ///< 工作线程指针
 };

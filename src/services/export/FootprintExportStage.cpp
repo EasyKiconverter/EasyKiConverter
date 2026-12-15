@@ -1,5 +1,6 @@
 #include "FootprintExportStage.h"
 
+#include "AltiumFootprintNames.h"
 #include "FootprintModel3DPreparation.h"
 #include "KiCadLibraryTableManager.h"
 #include "core/ExporterFactory.h"
@@ -14,6 +15,8 @@
 #include <QDebug>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
+#include <QMap>
 #include <QMutexLocker>
 #include <QSet>
 #include <QThread>
@@ -142,10 +145,11 @@ bool mergeLibrePcbLibrary(const QString& generatedPath, const QString& projectLi
 /**
  * @brief 初始化封装导出阶段，限制并发以保证库级写入顺序稳定。
  * @param parent QObject 父对象。
+ * @param networkClient 可选的模型下载客户端。
  */
-FootprintExportStage::FootprintExportStage(QObject* parent)
+FootprintExportStage::FootprintExportStage(QObject* parent, INetworkClient* networkClient)
     // 使用单并发写入，避免同一库文件的并发修改。
-    : ExportTypeStage("Footprint", 1, parent) {  // maxConcurrent=1 因为是库级别导出
+    : ExportTypeStage("Footprint", 1, parent), m_networkClient(networkClient) {  // maxConcurrent=1 因为是库级别导出
 }
 
 FootprintExportStage::~FootprintExportStage() {
@@ -247,6 +251,16 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
     QList<IR::ComponentIR> componentIrList;  ///< 已收集的组合器件 IR 列表。
     QList<IR::SymbolComponentIR> symbolList;  ///< 已收集的符号 IR 列表。
     QStringList collectedIds;  ///< 已成功收集数据的元器件编号。
+    QMap<QString, ExportItemStatus> embeddedResults;  ///< 等待库事务提交的嵌入式模型状态。
+    const bool altium = m_options.targetFormat == TargetEdaFormat::Altium;  ///< 是否输出 PcbLib。
+    const bool embedStep = m_options.needsEmbeddedModel3DStep();  ///< 是否嵌入 STEP 模型。
+    QMap<QString, QString> footprintNames = m_altiumFootprintNames;  ///< 与 SchLib 共用的封装名称映射。
+    if (altium && footprintNames.isEmpty()) {
+        // 单独运行封装阶段时由本阶段分配名称。
+        footprintNames = altiumFootprintNames(componentIds, cachedData, embedStep);
+    }
+    QMap<QString, qsizetype> footprintIndices;  ///< 已收集的 Altium 变体在输出列表中的位置。
+    QString modelConflict;  ///< 同一模型来源返回不一致内容时的诊断。
     QStringList failedIds;  ///< 收集或导出失败的元器件编号。
     int successCount = 0;  ///< 已成功完成导出的元器件数量。
     int skippedCount = 0;  ///< 被跳过的元器件数量。
@@ -293,6 +307,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         }
         ExportItemStatus modelStatus;  ///< 嵌入式三维模型的失败状态。
         modelStatus.status = ExportItemStatus::Status::Failed;
+        modelStatus.propagatedFromFootprint = true;
         modelStatus.errorMessage = errorMessage;
         modelStatus.endTime = QDateTime::currentDateTime();
         emit embeddedModel3DStatusChanged(componentId, modelStatus);
@@ -350,12 +365,39 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         if (data->footprintData()) {
             footprint = *data->footprintData();
         }
+        ExportItemStatus modelStatus;  ///< 仅关联当前器件的嵌入式模型诊断和最终结果。
+        bool modelUsedCache = false;  ///< 模型准备是否使用了有效缓存。
         if (needsFootprint && m_options.needsEmbeddedModel3DStep()) {
-            FootprintModel3DPreparation::prepare(footprint, data, componentId, gen);
+            FootprintModel3DPreparation::prepare(
+                footprint, data, componentId, gen, &modelUsedCache, &modelStatus, m_networkClient);
         }
 
-        if (data->footprintData())
-            footprintList.append(footprint);
+        if (data->footprintData()) {
+            const QString name = footprintNames.value(componentId);  ///< 当前封装的最终库名称。
+            if (altium && !embedStep) {
+                footprint.setModel3D(Model3DData());
+            }
+            if (!name.isEmpty()) {
+                FootprintInfo info = footprint.info();  ///< 含最终库名称的封装元数据。
+                info.name = name;
+                footprint.setInfo(info);
+            }
+            if (name.isEmpty() || !footprintIndices.contains(name)) {
+                if (!name.isEmpty()) {
+                    footprintIndices.insert(name, footprintList.size());
+                }
+                footprintList.append(footprint);
+            } else {
+                FootprintData& existing = footprintList[footprintIndices.value(name)];  ///< 已收集的等价封装。
+                const QByteArray previous = existing.model3D().step();  ///< 已收集的 STEP 数据。
+                const QByteArray current = footprint.model3D().step();  ///< 当前获得的 STEP 数据。
+                if (previous.isEmpty() && !current.isEmpty()) {
+                    existing = footprint;
+                } else if (!previous.isEmpty() && !current.isEmpty() && previous != current) {
+                    modelConflict = QStringLiteral("同一 Altium 封装 %1 的 STEP 来源返回了不同内容").arg(name);
+                }
+            }
+        }
         if (combinedTarget && data->symbolData()) {
             // 组合库必须使用完成 STEP 准备后的封装副本，否则模型准备结果会在重新转换组件时丢失。
             IR::ComponentIR componentIr = IR::toComponentIR(*data);  ///< 当前元器件的组合 IR。
@@ -368,7 +410,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         successCount++;
 
         ExportItemStatus status;  ///< 当前元器件收集完成状态。
-        status.status = ExportItemStatus::Status::Success;
+        status.status = ExportItemStatus::Status::InProgress;
         if (data->symbolData())
             status.diagnostics.append(data->symbolData()->validationErrors());
         if (data->footprintData())
@@ -381,9 +423,14 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
              m_options.targetFormat == TargetEdaFormat::LibrePcb ||
              m_options.targetFormat == TargetEdaFormat::Horizon) &&
             m_options.exportModel3D && data->footprintData()) {
-            ExportItemStatus modelStatus;  ///< 当前元器件的嵌入式模型状态。
             if (!footprint.model3D().step().isEmpty()) {
                 modelStatus.status = ExportItemStatus::Status::Success;
+                modelStatus.usedCachedSource = modelUsedCache;
+            } else if (footprint.model3D().uuid().isEmpty() &&
+                       (!data->model3DData() || data->model3DData()->uuid().isEmpty())) {
+                modelStatus.status = ExportItemStatus::Status::Skipped;
+                modelStatus.noModelAvailable = true;
+                modelStatus.errorMessage = QStringLiteral("No 3D model");
             } else {
                 modelStatus.status = ExportItemStatus::Status::Failed;
                 modelStatus.errorMessage = m_options.targetFormat == TargetEdaFormat::Allegro
@@ -394,39 +441,13 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
                                                ? QStringLiteral("Horizon Pool 缺少 STEP 3D 模型")
                                                : QStringLiteral("STEP 3D model was not embedded in PcbLib");
             }
-            emit embeddedModel3DStatusChanged(componentId, modelStatus);
+            if (modelStatus.status == ExportItemStatus::Status::Success)
+                embeddedResults.insert(componentId, modelStatus);
+            else
+                emit embeddedModel3DStatusChanged(componentId, modelStatus);
         }
 
         qDebug() << "FootprintExportStage: Collected footprint for" << componentId;
-    }
-
-    if (m_options.targetFormat == TargetEdaFormat::Altium) {
-        // Altium PcbLib 要求封装名称（不区分大小写）唯一。实际 BOM 中多个
-        // 元件经常共用同一个封装，例如多个 C0603，但它们仍可能关联不同
-        // 的元件数据或三维模型，因此不能简单丢弃重复项。
-        QSet<QString> usedNames;  ///< 已使用的 Altium 封装名称集合。
-        for (int index = 0; index < footprintList.size(); ++index) {  // 当前封装索引。
-            FootprintData& footprint = footprintList[index];  ///< 当前待处理的封装。
-            FootprintInfo info = footprint.info();  ///< 当前封装基本信息。
-            const QString baseName = info.name.trimmed();  ///< 当前封装的原始名称。
-            QString uniqueName = baseName;  ///< 当前封装的候选唯一名称。
-            int suffix = 1;  ///< 名称冲突时使用的后缀序号。
-            while (usedNames.contains(uniqueName.toCaseFolded())) {
-                const QString componentId = collectedIds.value(index);  ///< 用于区分重名封装的元器件编号。
-                uniqueName = QStringLiteral("%1_%2").arg(baseName, componentId);
-                if (suffix > 1)
-                    uniqueName += QStringLiteral("_%1").arg(suffix);
-                ++suffix;
-            }
-
-            if (uniqueName != info.name) {
-                info.name = uniqueName;
-                footprint.setInfo(info);
-                qWarning() << "FootprintExportStage: Renamed duplicate Altium footprint" << baseName << "to"
-                           << uniqueName;
-            }
-            usedNames.insert(uniqueName.toCaseFolded());
-        }
     }
 
     if (m_cancelled.load()) {
@@ -445,13 +466,15 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
     }
 
     // 标记所有已收集的封装为失败（参照 SymbolExportStage 的 failCollectedSymbols 模式）
-    const auto failCollectedFootprints = [this, &collectedIds, &failedIds, &successCount, &publishItemStatus](
+    auto failure = ExportItemStatus::Failure::Export;  ///< 在具体失败分支指定分类，不分析原始错误。
+    const auto failCollectedFootprints = [this, &failure, &collectedIds, &failedIds, &successCount, &publishItemStatus](
                                              const QString& errorMessage) {
         for (const QString& componentId : collectedIds) {  // 当前已收集元器件编号。
             failedIds.append(componentId);
             ExportItemStatus status;  ///< 当前元器件的最终失败状态。
             status.status = ExportItemStatus::Status::Failed;
             status.errorMessage = errorMessage;
+            status.failure = failure;
             status.endTime = QDateTime::currentDateTime();
             publishItemStatus(componentId, status);
 
@@ -471,6 +494,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
                                            : m_options.targetFormat == TargetEdaFormat::Horizon
                                                ? QStringLiteral("Horizon Pool 导出失败，3D 模型未写入最终库")
                                                : QStringLiteral("Altium PcbLib 导出失败，3D 模型未写入最终库");
+                modelStatus.propagatedFromFootprint = true;
                 modelStatus.endTime = status.endTime;
                 emit embeddedModel3DStatusChanged(componentId, modelStatus);
             }
@@ -480,7 +504,11 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
 
     // 统一的中止导出 lambda
     const auto abortExport = [&](const QString& errorMessage) {
-        qCritical() << "FootprintExportStage:" << errorMessage;
+        // 有器件时由导出服务记录逐项失败；无器件时保留阶段级错误。
+        if (collectedIds.isEmpty())
+            emit startFailed({}, errorMessage);
+        else
+            qWarning() << "FootprintExportStage:" << errorMessage;
         failCollectedFootprints(errorMessage);
         {
             QMutexLocker locker(&m_progressMutex);
@@ -519,11 +547,17 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
 
     QDir dir;  ///< 用于创建输出目录的目录对象。
     if (!dir.mkpath(effectiveOutputDir)) {
+        failure = ExportItemStatus::Failure::Directory;
         abortExport(QStringLiteral("Failed to create output directory: %1").arg(outputDir));
         return;
     }
 
     // 创建导出器（提前创建以获取格式自描述信息）
+    if (!modelConflict.isEmpty()) {
+        abortExport(modelConflict);
+        return;
+    }
+
     auto exporter = ExporterFactory::createFootprintExporter(m_options.targetFormat);  ///< 当前目标格式的封装导出器。
     if (!exporter) {
         abortExport(QStringLiteral("Failed to create footprint exporter for target format"));
@@ -544,12 +578,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         finalPath = outputDir + QDir::separator() + libName + fileExt;
         tempPath = m_tempManager.createSymbolTempPath(libName, fileExt);
     }
-
-    if (m_options.targetFormat == TargetEdaFormat::Altium && QFile::exists(finalPath) &&
-        (!m_options.overwriteExistingFiles || m_options.updateMode)) {
-        abortExport(QStringLiteral("Altium PcbLib 暂不支持在已有库上追加或更新，已拒绝覆盖: %1").arg(finalPath));
-        return;
-    }
+    const bool finalOutputExists = QFileInfo::exists(finalPath);  ///< 最终库是否已存在。
 
     if (m_options.targetFormat == TargetEdaFormat::Xpedition && (m_options.updateMode || m_options.retryMode)) {
         abortExport(QStringLiteral("Xpedition 封装 ZIP 暂不支持更新或重试模式，请选择覆盖导出"));
@@ -631,6 +660,58 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         return;
     }
 
+    // 单文件输出且目标库已存在时，先把最终文件复制到临时文件，再在临时文件上执行合并。
+    if (!isDirOutput && finalOutputExists &&
+        (!m_options.overwriteExistingFiles || m_options.updateMode || m_options.retryMode)) {
+        const QString tempDirPath = QFileInfo(tempPath).absolutePath();  ///< 临时库文件所在目录。
+        if (!QDir().mkpath(tempDirPath)) {
+            abortExport(QStringLiteral("Failed to create temp footprint library directory: %1").arg(tempDirPath));
+            return;
+        }
+
+        QFile tempFile(tempPath);  ///< 临时封装库文件对象。
+        if (tempFile.exists() && !tempFile.remove()) {
+            abortExport(QStringLiteral("Failed to remove stale temp footprint library: %1").arg(tempPath));
+            return;
+        }
+
+        QFile sourceFile(finalPath);  ///< 现有封装库文件对象。
+        if (!sourceFile.open(QIODevice::ReadOnly)) {
+            if (!QFileInfo::exists(finalPath)) {
+                qWarning()
+                    << "FootprintExportStage: Existing footprint library disappeared before copy, creating new library:"
+                    << finalPath;
+            } else {
+                abortExport(QStringLiteral("Failed to open existing footprint library for copy: %1").arg(finalPath));
+                return;
+            }
+        } else if (!tempFile.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            abortExport(QStringLiteral("Failed to create temp footprint library for copy: %1").arg(tempPath));
+            return;
+        } else {
+            constexpr qint64 kChunkSize = 65536;  ///< 分块复制的缓冲区大小。
+            char buf[kChunkSize];  ///< 封装库分块复制缓冲区。
+            bool copyError = false;  ///< 复制过程中是否发生错误。
+            while (!sourceFile.atEnd()) {
+                qint64 bytesRead = sourceFile.read(buf, kChunkSize);  ///< 本轮读取的字节数。
+                if (bytesRead < 0) {
+                    abortExport(QStringLiteral("Failed to read existing footprint library: %1").arg(finalPath));
+                    copyError = true;
+                    break;
+                }
+                if (tempFile.write(buf, bytesRead) != bytesRead) {
+                    abortExport(QStringLiteral("Failed to write temp footprint library copy: %1").arg(tempPath));
+                    copyError = true;
+                    break;
+                }
+            }
+            if (copyError) {
+                return;
+            }
+            tempFile.close();
+        }
+    }
+
     // 目录输出时：追加/更新封装库，先将已有文件复制到临时目录
     if (isDirOutput) {
         if (m_options.targetFormat == TargetEdaFormat::Horizon && QDir(finalPath).exists() &&
@@ -654,7 +735,8 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
                     QDir(finalPath).entryList({"*.kicad_mod"}, QDir::Files);  ///< 已存在的 KiCad 封装文件名。
                 for (const QString& file : existingFiles) {  // 当前既有封装文件名。
                     if (!QFile::copy(finalPath + QDir::separator() + file, tempPath + QDir::separator() + file)) {
-                        qWarning() << "FootprintExportStage: Failed to copy existing footprint:" << file;
+                        abortExport(QStringLiteral("Failed to preserve existing footprint: %1").arg(file));
+                        return;
                     }
                 }
                 qDebug() << "FootprintExportStage: Preserved" << existingFiles.size() << "existing footprints";
@@ -665,6 +747,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
     qDebug() << "FootprintExportStage: Exporting" << footprintList.size() << "footprints to temp:" << tempPath;
     qDebug() << "FootprintExportStage: fileExt:" << fileExt << "isDirOutput:" << isDirOutput;
 
+    QSet<QString> reusedFootprintNames;  ///< 本次保留的 KiCad 封装名称。
     bool exportSuccess = false;  ///< 目标导出器是否成功生成库内容。
     QStringList exporterDiagnostics;  ///< 导出器产生的诊断信息。
     QString libraryDescription = m_options.footprintLibraryDescription;  ///< 封装库描述。
@@ -678,7 +761,13 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         QList<IR::FootprintComponentIR> irFootprintList;  ///< 转换后的封装 IR 列表。
         irFootprintList.reserve(footprintList.size());
         for (const FootprintData& fd : footprintList) {  // 当前封装数据。
-            irFootprintList.append(IR::toFootprintIR(fd));
+            const IR::FootprintComponentIR footprint = IR::toFootprintIR(fd);  ///< 当前封装的中间表示。
+            if (m_options.targetFormat == TargetEdaFormat::KiCad && !m_options.overwriteExistingFiles &&
+                !m_options.updateMode && QFileInfo::exists(QDir(finalPath).filePath(footprint.name + ".kicad_mod"))) {
+                reusedFootprintNames.insert(footprint.name);
+                continue;
+            }
+            irFootprintList.append(footprint);
         }
         const bool combinedTarget =
             m_options.targetFormat == TargetEdaFormat::Eagle || m_options.targetFormat == TargetEdaFormat::Cadstar ||
@@ -696,12 +785,17 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
                     symbolList, libName, tempPath, false, m_options.updateMode, libraryDescription);
             }
         } else {
+            // 已有 Altium 库的部分重试必须保留同批已成功的组件。
+            const bool appendMode =
+                finalOutputExists && m_options.appendToExistingLibrary();  ///< 是否在已有库上追加内容。
             exportSuccess = exporter->exportFootprintLibrary(
                 irFootprintList,
                 libName,
                 tempPath,
                 preferWrl,
                 exportStep,
+                appendMode,
+                m_options.updateMode,
                 libraryDescription,
                 libraryKeywords,
                 m_options.exportModel3DPathMode == ExportOptions::MODEL_3D_PATH_ABSOLUTE,
@@ -734,6 +828,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         QString errorMessage = QStringLiteral("Failed to export footprint library");  ///< 面向用户的导出失败摘要。
         if (!exporterDiagnostics.isEmpty())
             errorMessage += QStringLiteral(": ") + exporterDiagnostics.join(QStringLiteral("; "));
+        failure = ExportItemStatus::Failure::Write;
         abortExport(errorMessage);
         return;
     }
@@ -788,6 +883,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         if (!librePcbWorkspaceLibrary.isEmpty())
             qDebug() << "FootprintExportStage: Installed LibrePCB workspace library to:" << librePcbWorkspaceLibrary;
     } else {
+        failure = ExportItemStatus::Failure::Commit;
         abortExport(QStringLiteral("Failed to commit temp path"));
         return;
     }
@@ -821,6 +917,31 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
     // 注意：不在这里清理临时目录，由 ParallelExportService 统一管理
 
     qDebug() << "FootprintExportStage: Completed. Success:" << successCount << "Failed:" << failedIds.size();
+
+    // 模型已经随封装提交后再发布嵌入结果，避免提前显示完成。
+    for (auto it = embeddedResults.cbegin(); it != embeddedResults.cend(); ++it) {
+        ExportItemStatus modelStatus = it.value();  ///< 已随库提交的嵌入式模型状态。
+        modelStatus.filePath = finalPath;
+        modelStatus.generatedPaths = {finalPath};
+        emit embeddedModel3DStatusChanged(it.key(), modelStatus);
+    }
+
+    // 只有事务提交成功后才发布封装成功状态。
+    for (const QString& componentId : collectedIds) {
+        ExportItemStatus status = getProgress().itemStatus.value(componentId);  ///< 当前元器件的最终状态。
+        status.status = ExportItemStatus::Status::Success;
+        const auto component = cachedData.value(componentId);  ///< 当前元器件的源数据。
+        if (component && component->footprintData() &&
+            reusedFootprintNames.contains(component->footprintData()->info().name))
+            status.reusedOutput = true;
+        status.filePath = finalPath;
+        if (status.reusedOutput)
+            status.reusedPaths = {finalPath};
+        else
+            status.generatedPaths = {finalPath};
+        status.endTime = QDateTime::currentDateTime();
+        publishItemStatus(componentId, status);
+    }
 
     m_isExporting.store(false);
     m_isRunning.store(false);

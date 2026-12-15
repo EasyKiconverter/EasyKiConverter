@@ -56,17 +56,26 @@ bool readOptionalParameterInt(const QMap<QString, QString>& parameters, const QS
  * @return 参数有效时返回 true
  */
 bool validateGraphicParameters(const QMap<QString, QString>& parameters, int recordType, QString* error) {
-    const auto readInt = [&parameters](const QString& name, bool required, int fallback, int* value) {
+    // Altium 实际保存的图元参数键大小写不统一（如 LOCATIONCOUNT 与 LocationCount、
+    // LOCATION.X 与 Location.X），统一建立大小写折叠索引后再校验，避免误拒合法库。
+    QMap<QString, QString> foldedParameters;  // 大小写折叠后的参数索引。
+    for (auto it = parameters.constBegin(); it != parameters.constEnd(); ++it) {
+        const QString foldedKey = it.key().toCaseFolded();
+        if (!foldedParameters.contains(foldedKey))
+            foldedParameters.insert(foldedKey, it.value());
+    }
+    const auto readInt = [&foldedParameters](const QString& name, bool required, int fallback, int* value) {
         if (value == nullptr)
             return false;
-        if (!parameters.contains(name)) {
+        auto it = foldedParameters.constFind(name.toCaseFolded());
+        if (it == foldedParameters.constEnd()) {
             if (required)
                 return false;
             *value = fallback;
             return true;
         }
         bool ok = false;  // 参数转换是否成功。
-        const int parsed = parameters.value(name).toInt(&ok);  // 转换后的整数值。
+        const int parsed = it.value().toInt(&ok);  // 转换后的整数值。
         if (!ok)
             return false;
         *value = parsed;
@@ -77,32 +86,39 @@ bool validateGraphicParameters(const QMap<QString, QString>& parameters, int rec
             *error = message;
         return false;
     };
-    const auto readCoordinate = [&readInt](const QString& name, qint64* value) {
+    const auto readCoordinate = [&readInt, &foldedParameters](const QString& name, qint64* value) {
         if (value == nullptr)
             return false;
         int integer = 0;  // 坐标整数部分。
         int fraction = 0;  // 坐标小数部分。
-        if (!readInt(name, true, 0, &integer) || !readInt(name + QStringLiteral("_Frac"), false, 0, &fraction) ||
-            fraction <= -100000 || fraction >= 100000)
+        // Altium 实际保存会省略值为 0 的整数坐标字段，但小数部分可能单独出现
+        // （如 Location.Y_Frac=-50000 表示 -0.5）；缺失的整数部分按 0 处理。
+        if (!readInt(name, false, 0, &integer))
+            return false;
+        if (!readInt(name + QStringLiteral("_Frac"), false, 0, &fraction) || fraction <= -100000 || fraction >= 100000)
             return false;
         *value = static_cast<qint64>(integer) * 100000 + fraction;
         return true;
     };
-    const auto readFiniteDouble = [&parameters](const QString& name) {
-        if (!parameters.contains(name))
+    const auto readFiniteDouble = [&foldedParameters](const QString& name) {
+        auto it = foldedParameters.constFind(name.toCaseFolded());
+        if (it == foldedParameters.constEnd())
             return true;
         bool ok = false;  // 浮点转换是否成功。
-        const double value = parameters.value(name).toDouble(&ok);  // 转换后的浮点值。
+        const double value = it.value().toDouble(&ok);  // 转换后的浮点值。
         return ok && std::isfinite(value);
     };
-    const auto validateBounds = [&]() {
+    // 校验边界坐标字段：坐标存在时先校验格式（整数/小数部分可解析且在范围内）；
+    // requireNonDegenerate 为 true 时还要求两个轴都有非零跨度（矩形/文本框等图元），
+    // 线段（RECORD=13）传 false，允许水平/垂直线的单轴零跨度。
+    const auto validateBounds = [&readCoordinate, &foldedParameters](bool requireNonDegenerate = true) {
         const QStringList coordinateNames = {QStringLiteral("Location.X"),  // 边界坐标字段名称。
                                              QStringLiteral("Location.Y"),
                                              QStringLiteral("Corner.X"),
                                              QStringLiteral("Corner.Y")};
         bool hasCoordinate = false;  // 是否存在任一边界坐标字段。
         for (const QString& name : coordinateNames)
-            hasCoordinate = hasCoordinate || parameters.contains(name);
+            hasCoordinate = hasCoordinate || foldedParameters.contains(name.toCaseFolded());
         if (!hasCoordinate)
             return true;
 
@@ -115,7 +131,7 @@ bool validateGraphicParameters(const QMap<QString, QString>& parameters, int rec
             !readCoordinate(QStringLiteral("Corner.X"), &cornerX) ||
             !readCoordinate(QStringLiteral("Corner.Y"), &cornerY))
             return false;
-        return locationX != cornerX && locationY != cornerY;
+        return !requireNonDegenerate || (locationX != cornerX && locationY != cornerY);
     };
 
     if (recordType == 5 || recordType == 6 || recordType == 7) {
@@ -136,16 +152,21 @@ bool validateGraphicParameters(const QMap<QString, QString>& parameters, int rec
     }
 
     if (recordType == 8 || recordType == 9 || recordType == 11 || recordType == 12) {
-        int radius = 0;  // 主半径。
-        if (!readInt(QStringLiteral("Radius"), true, 0, &radius) || radius <= 0)
+        // 半径与坐标采用相同编码：整数部分与小数部分合成；Altium 实际保存可能
+        // 省略值为 0 的整数部分，只保留 Radius_Frac。
+        qint64 radius = 0;  // 主半径（整数*100000+分数的合成值）。
+        if (!readCoordinate(QStringLiteral("Radius"), &radius) || radius <= 0)
             return failValidation(QStringLiteral("Radius 无效"));
         if (recordType == 8 || recordType == 11) {
-            int secondaryRadius = 0;  // 第二半径。
-            const bool required = recordType == 11;  // 是否必须存在第二半径。
-            if (!readInt(QStringLiteral("SecondaryRadius"), required, 0, &secondaryRadius) ||
-                (parameters.contains(QStringLiteral("SecondaryRadius")) && secondaryRadius <= 0)) {
+            const QString secondaryBase = QStringLiteral("SecondaryRadius");  // 第二半径字段基名。
+            const bool hasSecondary =
+                foldedParameters.contains(secondaryBase.toCaseFolded()) ||
+                foldedParameters.contains((secondaryBase + QStringLiteral("_Frac")).toCaseFolded());
+            qint64 secondaryRadius = 0;  // 第二半径（合成值）。
+            if (!readCoordinate(secondaryBase, &secondaryRadius))
                 return failValidation(QStringLiteral("SecondaryRadius 无效"));
-            }
+            if ((recordType == 11 && !hasSecondary) || (hasSecondary && secondaryRadius <= 0))
+                return failValidation(QStringLiteral("SecondaryRadius 无效"));
         }
     }
 
@@ -177,8 +198,10 @@ bool validateGraphicParameters(const QMap<QString, QString>& parameters, int rec
                 return failValidation(QStringLiteral("%1 无效").arg(name));
         }
     }
-    if (recordType == 13 && !validateBounds())
-        return failValidation(QStringLiteral("线段边界尺寸无效"));
+    // RECORD=13 线段允许单轴零跨度（水平/垂直线是常态），不做边界尺寸校验；
+    // 坐标字段存在时仍校验格式。
+    if (recordType == 13 && !validateBounds(false))
+        return failValidation(QStringLiteral("线段坐标无效"));
     if (recordType == 30 && !validateBounds())
         return failValidation(QStringLiteral("图片边界尺寸无效"));
     if (recordType == 30 && !readFiniteDouble(QStringLiteral("Rotation")))
@@ -298,6 +321,7 @@ bool AltiumSchLibReader::open(const QString& filePath) {
     m_components.clear();
     m_headerParameters.clear();
     m_fonts.clear();
+    m_headerHasNameTail = false;
     m_errorMessage.clear();
 
     if (!m_oleReader.open(filePath))
@@ -312,19 +336,23 @@ bool AltiumSchLibReader::open(const QString& filePath) {
         return fail(QStringLiteral("SchLib FileHeader 参数块无效: %1").arg(headerReader.errorString()));
 
     bool fontCountOk = true;  // 字体数量转换是否成功。
-    const int fontCount = m_headerParameters.contains(QStringLiteral("FontIdCount"))  // 字体表条目数量。
-                              ? m_headerParameters.value(QStringLiteral("FontIdCount")).toInt(&fontCountOk)
-                              : 0;
+    const QString fontCountText =
+        AltiumWriterUtils::parameterValueIgnoreCase(m_headerParameters, QStringLiteral("FontIdCount"));
+    const int fontCount = fontCountText.isEmpty() ? 0 : fontCountText.toInt(&fontCountOk);  // 字体表条目数量。
     if (!fontCountOk || fontCount < 0)
         return fail(QStringLiteral("SchLib FileHeader 的 FontIdCount 无效"));
     m_fonts.reserve(fontCount);
     for (int i = 1; i <= fontCount; ++i) {
         FontInfo font;  // 当前字体表条目。
-        font.name = m_headerParameters.value(QStringLiteral("FontName%1").arg(i));
-        font.size = parameterInt(m_headerParameters, QStringLiteral("Size%1").arg(i), 0);
-        font.bold = m_headerParameters.value(QStringLiteral("Bold%1").arg(i)) == QStringLiteral("T");
-        font.italic = m_headerParameters.value(QStringLiteral("Italic%1").arg(i)) == QStringLiteral("T");
-        font.underline = m_headerParameters.value(QStringLiteral("Underline%1").arg(i)) == QStringLiteral("T");
+        font.name =
+            AltiumWriterUtils::parameterValueIgnoreCase(m_headerParameters, QStringLiteral("FontName%1").arg(i));
+        font.size = AltiumWriterUtils::parameterIntIgnoreCase(m_headerParameters, QStringLiteral("Size%1").arg(i), 0);
+        font.bold = AltiumWriterUtils::parameterValueIgnoreCase(m_headerParameters, QStringLiteral("Bold%1").arg(i)) ==
+                    QStringLiteral("T");
+        font.italic = AltiumWriterUtils::parameterValueIgnoreCase(
+                          m_headerParameters, QStringLiteral("Italic%1").arg(i)) == QStringLiteral("T");
+        font.underline = AltiumWriterUtils::parameterValueIgnoreCase(
+                             m_headerParameters, QStringLiteral("Underline%1").arg(i)) == QStringLiteral("T");
         if (font.name.isEmpty() || font.size <= 0)
             return fail(QStringLiteral("SchLib FileHeader 的字体 %1 无效").arg(i));
         m_fonts.append(font);
@@ -332,29 +360,45 @@ bool AltiumSchLibReader::open(const QString& filePath) {
 
     bool componentCountOk = false;  // 组件数量转换是否成功。
     const int componentCount =
-        m_headerParameters.value(QStringLiteral("COMPCOUNT")).toInt(&componentCountOk);  // 组件数量。
+        AltiumWriterUtils::parameterValueIgnoreCase(m_headerParameters, QStringLiteral("COMPCOUNT"))
+            .toInt(&componentCountOk);  // 组件数量。
     if (!componentCountOk || componentCount < 0)
         return fail(QStringLiteral("SchLib FileHeader 的 COMPCOUNT 无效"));
 
     int32_t serializedCount = 0;  // FileHeader 序列化的组件数量。
-    if (!headerReader.readInt32(&serializedCount) || serializedCount != componentCount)
-        return fail(QStringLiteral("SchLib FileHeader 的组件数量不一致"));
-
     QVector<QString> names;  // 组件名称列表。
     names.reserve(componentCount);
     QSet<QString> componentNames;  // 大小写折叠后的组件名称集合。
-    for (int i = 0; i < componentCount; ++i) {
-        QString name;  // 当前组件名称。
-        if (!headerReader.readStringBlock(&name) || name.isEmpty())
-            return fail(QStringLiteral("SchLib FileHeader 的组件名称无效"));
-        const QString foldedName = name.toCaseFolded();  // 用于重复检查的折叠名称。
-        if (componentNames.contains(foldedName))
-            return fail(QStringLiteral("SchLib FileHeader 的组件名称重复: %1").arg(name));
-        componentNames.insert(foldedName);
-        names.append(name);
+    if (headerReader.remaining() >= 4 && headerReader.readInt32(&serializedCount) &&
+        serializedCount == componentCount) {
+        // 尾部名称块存在且数量一致：按块读取（本写入器与旧版 Protel 的格式）。
+        for (int i = 0; i < componentCount; ++i) {
+            QString name;  // 当前组件名称。
+            if (!headerReader.readStringBlock(&name) || name.isEmpty())
+                return fail(QStringLiteral("SchLib FileHeader 的组件名称无效"));
+            const QString foldedName = name.toCaseFolded();  // 用于重复检查的折叠名称。
+            if (componentNames.contains(foldedName))
+                return fail(QStringLiteral("SchLib FileHeader 的组件名称重复: %1").arg(name));
+            componentNames.insert(foldedName);
+            names.append(name);
+        }
+        if (headerReader.hasError() || headerReader.remaining() != 0)
+            return fail(QStringLiteral("SchLib FileHeader 末尾包含无效数据"));
+        m_headerHasNameTail = true;
+    } else {
+        // Altium 实际保存的 FileHeader 没有尾部名称块，组件名称只存在于 LibRefN 参数。
+        for (int i = 0; i < componentCount; ++i) {
+            const QString name =
+                AltiumWriterUtils::parameterValueIgnoreCase(m_headerParameters, QStringLiteral("LIBREF%1").arg(i));
+            if (name.isEmpty())
+                return fail(QStringLiteral("SchLib FileHeader 缺少组件名称参数 LIBREF%1").arg(i));
+            const QString foldedName = name.toCaseFolded();  // 用于重复检查的折叠名称。
+            if (componentNames.contains(foldedName))
+                return fail(QStringLiteral("SchLib FileHeader 的组件名称重复: %1").arg(name));
+            componentNames.insert(foldedName);
+            names.append(name);
+        }
     }
-    if (headerReader.hasError() || headerReader.remaining() != 0)
-        return fail(QStringLiteral("SchLib FileHeader 末尾包含无效数据"));
 
     QMap<QString, QString> sectionKeys;  // 组件名称到 OLE 节名称的映射。
     if (m_oleReader.containsStream(QStringLiteral("SectionKeys"))) {
@@ -366,16 +410,22 @@ bool AltiumSchLibReader::open(const QString& filePath) {
         if (!sectionKeyReader.readCStringParameterBlock(&parameters))
             return fail(QStringLiteral("SchLib SectionKeys 参数块无效: %1").arg(sectionKeyReader.errorString()));
         bool keyCountOk = false;  // 映射数量转换是否成功。
-        const int keyCount = parameters.value(QStringLiteral("KeyCount")).toInt(&keyCountOk);  // 映射数量。
+        const QString keyCountText =
+            AltiumWriterUtils::parameterValueIgnoreCase(parameters, QStringLiteral("KeyCount"));
+        const int keyCount = keyCountText.isEmpty() ? -1 : keyCountText.toInt(&keyCountOk);  // 映射数量。
         if (!keyCountOk || keyCount < 0)
             return fail(QStringLiteral("SchLib SectionKeys 的 KeyCount 无效"));
         QSet<QString> mappedComponents;  // 已映射的组件名称集合。
         QSet<QString> mappedSectionKeys;  // 已使用的节名称集合。
         for (int i = 0; i < keyCount; ++i) {
-            const QString libRef = parameters.value(QStringLiteral("LibRef%1").arg(i));  // 组件名称。
-            const QString sectionKey = parameters.value(QStringLiteral("SectionKey%1").arg(i));  // OLE 节名称。
+            const QString libRef = AltiumWriterUtils::parameterValueIgnoreCase(
+                parameters, QStringLiteral("LibRef%1").arg(i));  // 组件名称。
+            const QString sectionKey = AltiumWriterUtils::parameterValueIgnoreCase(
+                parameters, QStringLiteral("SectionKey%1").arg(i));  // OLE 节名称。
             if (libRef.isEmpty() || sectionKey.isEmpty())
                 return fail(QStringLiteral("SchLib SectionKeys 映射不完整"));
+            // SectionKeys 的组件名称必须与组件列表精确一致：大小写不符属于
+            // 不一致文件，显式拒绝而不是猜测映射；重复检测则不区分大小写。
             if (!names.contains(libRef))
                 return fail(QStringLiteral("SchLib SectionKeys 包含未知组件: %1").arg(libRef));
             if (mappedComponents.contains(libRef.toCaseFolded()) ||
@@ -400,8 +450,8 @@ bool AltiumSchLibReader::open(const QString& filePath) {
         const QString dataPath = sectionKey + QStringLiteral("/Data");  // 组件 Data 流路径。
         if (!m_oleReader.containsStream(dataPath))
             return fail(QStringLiteral("SchLib 缺少组件 Data 流: %1").arg(dataPath));
-        const int serializedPartCount =
-            parameterInt(m_headerParameters, QStringLiteral("PARTCOUNT%1").arg(i), 2);  // 序列化部件数量。
+        const int serializedPartCount = AltiumWriterUtils::parameterIntIgnoreCase(
+            m_headerParameters, QStringLiteral("PARTCOUNT%1").arg(i), 2);  // 序列化部件数量。
         if (serializedPartCount < 1)
             return fail(QStringLiteral("SchLib 组件 %1 的 PARTCOUNT 无效").arg(name));
         m_components.append({name, sectionKey, qMax(1, serializedPartCount - 1)});
@@ -423,6 +473,14 @@ QVector<AltiumSchLibReader::ComponentInfo> AltiumSchLibReader::components() cons
  */
 QMap<QString, QString> AltiumSchLibReader::headerParameters() const {
     return m_headerParameters;
+}
+
+/**
+ * @brief 返回 FileHeader 是否带有尾部组件名称块
+ * @return 存在尾部名称块时返回 true
+ */
+bool AltiumSchLibReader::headerHasNameTail() const {
+    return m_headerHasNameTail;
 }
 
 /**
@@ -466,6 +524,50 @@ bool AltiumSchLibReader::readComponentData(int componentIndexValue, QByteArray* 
  */
 bool AltiumSchLibReader::readComponentData(const QString& componentName, QByteArray* data) const {
     return readComponentData(componentIndex(componentName), data);
+}
+
+/**
+ * @brief 读取指定组件 Storage 的全部直接子流（含 Data）
+ * @param componentIndexValue 组件目录项索引
+ * @param streams 用于接收（流名称、原始字节）列表的输出指针
+ * @return 读取成功且组件 Storage 含 Data 流时返回 true
+ */
+bool AltiumSchLibReader::readComponentStorageStreams(int componentIndexValue,
+                                                     QVector<QPair<QString, QByteArray>>* streams) const {
+    if (streams == nullptr) {
+        m_errorMessage = QStringLiteral("读取组件 Storage 流时输出指针为空");
+        return false;
+    }
+    streams->clear();
+    m_errorMessage.clear();
+    if (componentIndexValue < 0 || componentIndexValue >= m_components.size()) {
+        m_errorMessage = QStringLiteral("读取组件 Storage 流时组件索引无效");
+        return false;
+    }
+    const QString prefix = m_components.at(componentIndexValue).sectionKey + QStringLiteral("/");
+    bool hasData = false;  // 是否存在 Data 流。
+    const QStringList paths = m_oleReader.streamPaths();
+    for (const QString& path : paths) {
+        if (!path.startsWith(prefix))
+            continue;
+        const QString streamName = path.mid(prefix.size());
+        if (streamName.isEmpty() || streamName.contains(QLatin1Char('/')))
+            continue;  // 只考虑 Storage 的直接子流。
+        QByteArray data;
+        if (!m_oleReader.readStream(path, &data)) {
+            m_errorMessage = QStringLiteral("无法读取组件 Storage 流: %1").arg(path);
+            streams->clear();
+            return false;
+        }
+        hasData = hasData || streamName == QLatin1String("Data");
+        streams->append({streamName, data});
+    }
+    if (!hasData) {
+        m_errorMessage = QStringLiteral("组件 Storage 缺少 Data 流: %1").arg(prefix);
+        streams->clear();
+        return false;
+    }
+    return true;
 }
 
 /**
@@ -538,8 +640,9 @@ bool AltiumSchLibReader::readComponentRecords(int componentIndexValue, QVector<R
                                             QStringLiteral("OwnerPartDisplayMode"),
                                             -1,
                                             &record.ownerPartDisplayMode) ||
-                !readOptionalParameterInt(
-                    record.parameters, QStringLiteral("IndexInSheet"), -1, &record.indexInSheet)) {
+                // Altium 实际保存可能把序号键写成全大写 INDEXINSHEET，两种拼写都要识别。
+                !readOptionalParameterAlias(
+                    QStringLiteral("IndexInSheet"), QStringLiteral("INDEXINSHEET"), -1, &record.indexInSheet)) {
                 return failRead(QStringLiteral("SchLib 组件参数记录的数值字段无效，偏移量 %1").arg(startPosition));
             }
             if (record.ownerPartDisplayMode < -1)
@@ -596,12 +699,14 @@ bool AltiumSchLibReader::readComponentRecords(int componentIndexValue, QVector<R
         // 图元参数记录和二进制引脚共享同一个内容序号。首条内容记录的
         // IndexInSheet=0 可以省略，但后续记录必须紧接前一条内容记录；
         // 否则写入端可能漏掉图元，Altium 的绘制顺序也会发生偏移。
-        const bool hasOwnerPartField =
-            record.parameters.contains(QStringLiteral("OWNERPARTID")) ||  // 是否存在部件字段。
-            record.parameters.contains(QStringLiteral("OwnerPartId"));
-        // 判断当前参数记录是否参与内容序号连续性校验。
+        const bool hasOwnerPartField =  // 是否存在部件字段（键拼写大小写不敏感）。
+            AltiumWriterUtils::parameterExistsIgnoreCase(record.parameters, QStringLiteral("OWNERPARTID"));
+        // 内容序号由二进制引脚与图元/实现记录共享：显式序号（>= 0）必须等于流内
+        // 槽位；省略序号的记录按流内顺序占位但不做断言；RECORD=41 且无序号的记录
+        // 不占位、不参与。
         const bool isIndexedParameter = record.hasParameters && hasOwnerPartField && record.recordType != 1 &&
-                                        record.recordType != 34 && (record.recordType != 41 || record.ownerPartId >= 1);
+                                        record.recordType != 34 &&
+                                        (record.indexInSheet >= 0 || record.recordType != 41);
         const bool isContentRecord =
             (!record.hasParameters && record.recordType == 2) || isIndexedParameter;  // 是否为有序内容记录。
         if (isContentRecord) {
@@ -609,7 +714,7 @@ bool AltiumSchLibReader::readComponentRecords(int componentIndexValue, QVector<R
                 nextContentIndex = record.indexInSheet >= 0 ? record.indexInSheet + 1 : 1;
             } else if (!record.hasParameters) {
                 ++nextContentIndex;
-            } else if (record.indexInSheet < 0 || record.indexInSheet != nextContentIndex) {
+            } else if (record.indexInSheet >= 0 && record.indexInSheet != nextContentIndex) {
                 return failRead(
                     QStringLiteral("SchLib 组件的内容记录 IndexInSheet 不连续，偏移量 %1").arg(startPosition));
             } else {
@@ -662,9 +767,9 @@ bool AltiumSchLibReader::readImageStorage(QVector<ImageStorageEntry>* entries) c
         return false;
     }
     bool expectedCountOk = true;  // 声明数量转换是否成功。
-    const int expectedCount = storageParameters.contains(QStringLiteral("Weight"))  // 声明的图片条目数量。
-                                  ? storageParameters.value(QStringLiteral("Weight")).toInt(&expectedCountOk)
-                                  : -1;
+    // Altium 实际保存在没有图片时写入不含 Weight 的占位 Storage 流；按 0 条目处理。
+    const QString weightText = AltiumWriterUtils::parameterValueIgnoreCase(storageParameters, QStringLiteral("Weight"));
+    const int expectedCount = weightText.isEmpty() ? 0 : weightText.toInt(&expectedCountOk);
     if (!expectedCountOk || expectedCount < 0) {
         m_errorMessage = QStringLiteral("SchLib 图片 Storage 的 Weight 无效");
         return false;
@@ -727,6 +832,27 @@ bool AltiumSchLibReader::readImageStorage(QVector<ImageStorageEntry>* entries) c
         m_errorMessage =
             QStringLiteral("SchLib 图片 Storage 数量不一致，声明 %1，实际 %2").arg(expectedCount).arg(entries->size());
         entries->clear();
+        return false;
+    }
+    return true;
+}
+
+/**
+ * @brief 原样读取根 /Storage 流的原始字节
+ * @param raw 用于接收原始流数据的输出指针；流不存在时置空并返回 true
+ * @return 读取成功时返回 true
+ */
+bool AltiumSchLibReader::readImageStorageRawStream(QByteArray* raw) const {
+    if (raw == nullptr) {
+        m_errorMessage = QStringLiteral("读取 SchLib 图片 Storage 原始流时输出指针为空");
+        return false;
+    }
+    raw->clear();
+    m_errorMessage.clear();
+    if (!m_oleReader.containsStream(QStringLiteral("Storage")))
+        return true;
+    if (!m_oleReader.readStream(QStringLiteral("Storage"), raw)) {
+        m_errorMessage = QStringLiteral("无法读取 SchLib 图片 Storage 流");
         return false;
     }
     return true;

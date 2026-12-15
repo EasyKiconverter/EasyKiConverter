@@ -105,8 +105,7 @@ void AltiumSchComponentStorageWriter::write(OLECompoundWriter& ole,
         }
     } else {
         // 没有可用来源顺序时，保持兼容格式的默认记录顺序。
-        for (const AltiumSchPin& pin : component.pins)
-            m_owner.writePinRecord(writer, pin);
+        // Altium 中后写入的图元位于上方：主体图形先写入，引脚位于主体之上。
         for (const AltiumSchRectangle& rect : component.rectangles)
             m_owner.writeRectangleRecord(writer, rect);
         for (const AltiumSchRoundRectangle& rect : component.roundRectangles)
@@ -131,6 +130,8 @@ void AltiumSchComponentStorageWriter::write(OLECompoundWriter& ole,
             m_owner.writeBezierRecord(writer, bezier);
         for (const AltiumSchIeee& ieee : component.ieeeSymbols)
             m_owner.writeIeeeRecord(writer, ieee);
+        for (const AltiumSchPin& pin : component.pins)
+            m_owner.writePinRecord(writer, pin);
         for (const AltiumSchText& text : component.texts)
             m_owner.writeTextRecord(writer, text);
     }

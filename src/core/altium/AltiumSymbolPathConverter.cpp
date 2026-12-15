@@ -120,7 +120,7 @@ void AltiumSymbolPathConverter::append(const IR::SymbolComponentIR& symbol,
                 }
                 if (segment.type == IR::SymbolPathSegmentIR::Type::Line) {
                     AltiumSchPath path;  // 转换后的 Altium 原生线段记录。
-                    path.lineWidth = AltiumCoord::lineWidthMmToIndex(pathSource.strokeWidth);
+                    path.lineWidth = 1;  // Small 线宽，与主体边框一致。
                     path.lineStyle = AltiumSymbolConversionUtils::toAltiumLineStyle(pathSource.strokeStyle);
                     path.color = AltiumSymbolConversionUtils::toAltiumColor(pathSource.strokeColor);
                     path.ownerPartId = AltiumSymbolConversionUtils::toAltiumOwnerPartId(pathSource.partIndex);
@@ -128,10 +128,10 @@ void AltiumSymbolPathConverter::append(const IR::SymbolComponentIR& symbol,
                     path.sourceGraphicIndex = sourceIndexForPart(symbol.paths, pathIndex, pathSource.partIndex);
                     path.sourceSegmentIndex = segmentIndex;
                     path.sourcePartIndex = pathSource.partIndex;
-                    path.vertices.append(QPointF(AltiumCoord::mmToSchematicUnits(segment.start.x()),
-                                                 AltiumCoord::mmToSchematicUnits(segment.start.y())));
-                    path.vertices.append(QPointF(AltiumCoord::mmToSchematicUnits(segment.end.x()),
-                                                 AltiumCoord::mmToSchematicUnits(segment.end.y())));
+                    path.vertices.append(
+                        QPointF(AltiumCoord::mmToRaw(segment.start.x()), AltiumCoord::mmToRaw(segment.start.y())));
+                    path.vertices.append(
+                        QPointF(AltiumCoord::mmToRaw(segment.end.x()), AltiumCoord::mmToRaw(segment.end.y())));
                     component.paths.append(path);
                 } else if (segment.type == IR::SymbolPathSegmentIR::Type::QuadraticBezier ||
                            segment.type == IR::SymbolPathSegmentIR::Type::CubicBezier) {

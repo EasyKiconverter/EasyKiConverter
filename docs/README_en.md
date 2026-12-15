@@ -108,3 +108,5 @@ If you want to improve documentation:
 - [Project Homepage](../README_en.md)
 - [GitHub Issues](https://github.com/EasyKiconverter/EasyKiConverter/issues)
 - [GitHub Discussions](https://github.com/EasyKiconverter/EasyKiConverter/discussions)
+
+Starting with 3.2, X.Y marks a feature release and X.Y.Z a maintenance release. RC freezes ordinary features. Nightly is for testing. The application checks only for stable updates by default. [Versioning and releases](developer/VERSIONING_en.md)

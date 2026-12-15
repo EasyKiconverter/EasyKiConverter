@@ -88,11 +88,20 @@ struct ExportOptions {
     bool exportPreviewImages = false;  ///< 是否导出预览图 (Preview Images)
     bool exportDatasheet = false;  ///< 是否导出数据手册 (Datasheet)
     bool overwriteExistingFiles = false;  ///< 是否覆盖已存在的文件
+
+    /**
+     * @brief 判断已有库是否必须以追加方式写入，避免部分重试覆盖同批已成功组件。
+     */
+    bool appendToExistingLibrary() const {
+        return !overwriteExistingFiles || (retryMode && targetFormat == TargetEdaFormat::Altium);
+    }
+
     bool retryMode = false;  ///< 重试模式：保留已有库内容，仅更新重试的组件
     bool weakNetworkSupport = false;  ///< 是否启用客户端弱网络适配
     bool updateMode = false;  ///< 更新模式：仅导出缺失或已更改的文件
     bool debugMode = false;  ///< 调试模式：输出详细调试信息
     bool exportSymbolDescription = true;  ///< 是否导出符号库描述 (ki_description)
+    bool preserveAltiumPinTypes = false;  ///< Altium 引脚是否保留源电气类型（默认 Passive）
     bool exportFootprintDescription = true;  ///< 是否导出封装库描述 (descr)
     QString symbolLibraryDescription;  ///< 用户输入的符号库描述文本
     QString footprintLibraryDescription;  ///< 用户输入的封装库描述文本
@@ -124,15 +133,38 @@ struct ExportItemStatus {
         Skipped  ///< 跳过 - 因条件不满足而跳过（如文件已存在且未启用覆盖）
     };
 
+    /** @brief 明确失败来源，独立于展示给用户的原始错误。 */
+    enum class Failure {
+        Export,  ///< 未细分的阶段错误。
+        Preload,  ///< 组件预加载失败。
+        Start,  ///< 导出启动失败。
+        Directory,  ///< 目标目录创建失败。
+        TemporaryPath,  ///< 临时输出准备失败。
+        Write,  ///< 文件写入失败。
+        Commit  ///< 事务提交失败。
+    };
+
     Status status = Status::Pending;  ///< 当前状态
+    bool reusedOutput = false;  ///< 是否保留了已存在的导出结果。
+    bool usedCachedSource = false;  ///< 是否使用缓存数据生成了导出结果。
+    bool noModelAvailable = false;  ///< 器件数据完整但没有关联的三维模型。
     QString errorMessage;  ///< 错误信息（当status为Failed时有效）
+    int networkErrorType = 0;  ///< 网络诊断中的错误类型枚举值。
+    int networkStatusCode = 0;  ///< 网络诊断中的 HTTP 状态码。
+    bool networkWasCancelled = false;  ///< 网络请求是否被取消。
+    bool hasNetworkDiagnostic = false;  ///< 是否存在可信的网络错误诊断。
     QStringList diagnostics;  ///< 非致命输入诊断（不阻断导出）
     QString filePath;  ///< 导出文件路径（当status为Success时有效）
+    QStringList generatedPaths;  ///< 本次事务成功提交的最终路径。
+    QStringList reusedPaths;  ///< 本次保留的已有产物路径。
     qint64 bytesProcessed = 0;  ///< 已处理的字节数（用于大文件导出进度）
     qint64 totalBytes = 0;  ///< 总字节数（用于计算进度百分比）
     QDateTime startTime;  ///< 开始时间
     QDateTime endTime;  ///< 结束时间
     int retryCount = 0;  ///< 已重试次数
+    bool propagatedFromFootprint = false;  ///< 封装失败派生的模型状态，仅用于诊断去重。
+    Failure failure = Failure::Export;  ///< 仅用于持久化诊断的失败分类。
+    int networkRetryCount = -1;  ///< 网络层实际重试次数，负值表示未知。
 
     /**
      * @brief 判断导出项是否已完成（无论成功或失败）
@@ -224,6 +256,7 @@ struct PreloadProgress {
     int inProgressCount = 0;  ///< 当前正在预加载的元器件数量
     QString currentComponentId;  ///< 当前正在预加载的元器件ID
     QMap<QString, QString> failedComponents;  ///< 预加载失败的元器件ID及错误原因
+    QMap<QString, ExportItemStatus> networkDiagnostics;  ///< 预加载网络失败的结构化诊断。
 
     /**
      * @brief 计算预加载进度百分比

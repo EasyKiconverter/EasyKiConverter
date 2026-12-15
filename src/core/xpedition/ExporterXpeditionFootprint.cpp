@@ -633,12 +633,18 @@ bool ExporterXpeditionFootprint::exportFootprintLibrary(const QList<IR::Footprin
                                                         const QString& filePath,
                                                         bool,
                                                         bool,
+                                                        bool appendMode,
+                                                        bool updateMode,
                                                         const QString&,
                                                         const QString&,
                                                         bool,
                                                         const QString&) {
     // 每次批量导出都清空旧诊断，避免上一次任务的消息污染当前结果。
     m_diagnostics.clear();
+    if (appendMode || updateMode) {
+        m_diagnostics.append(QStringLiteral("Xpedition ZIP 库当前只支持完整重写，不支持追加或更新模式"));
+        return false;
+    }
     XpeditionZipWriter archive;  ///< 压缩归档写入器。
     QSet<QString> usedNames;  ///< 名称集合。
     for (const auto& footprint : footprints) {

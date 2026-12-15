@@ -339,7 +339,9 @@ void ComponentListViewModel::refreshComponentInfo(int index) {
         }
     }
 
-    if (item) {
+    if (item && !item->isFetching()) {
+        if (!m_service->refreshComponentData(componentId, false))
+            return;
         clearAttentionHints();
         m_bomImportComplete = false;
         item->setFetching(true);
@@ -347,8 +349,6 @@ void ComponentListViewModel::refreshComponentInfo(int index) {
         item->setRetryable(true);
         item->setValidationPhase("validating");
         item->setErrorMessage("");
-        m_service->fetchComponentData(componentId, false);
-
         m_validationStateManager->startValidation(1);
         emit filteredCountChanged();
     }

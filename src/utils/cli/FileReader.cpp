@@ -24,9 +24,10 @@ namespace EasyKiConverter {
  * @brief 读取 BOM 文件中的元件编号。
  * @param filePath BOM 文件路径。
  * @param errorMessage 接收错误信息的字符串。
+ * @param diagnostics 可选的输入诊断输出。
  * @return 元件编号列表。
  */
-QStringList FileReader::readBomFile(const QString& filePath, QString& errorMessage) {
+QStringList FileReader::readBomFile(const QString& filePath, QString& errorMessage, QJsonObject* diagnostics) {
     QStringList componentIds;  // 解析得到的元件编号。
 
     if (!QFile::exists(filePath)) {
@@ -37,6 +38,8 @@ QStringList FileReader::readBomFile(const QString& filePath, QString& errorMessa
     // 使用 BomParser 解析文件
     BomParser parser;
     componentIds = parser.parse(filePath);
+    if (diagnostics)
+        *diagnostics = parser.inputDiagnostics();
 
     if (componentIds.isEmpty()) {
         errorMessage = QCoreApplication::translate("CliConverter", "BOM 表中没有找到有效的元器件编号");

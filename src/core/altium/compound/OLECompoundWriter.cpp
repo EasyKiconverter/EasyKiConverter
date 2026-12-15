@@ -138,6 +138,23 @@ bool OLECompoundWriter::addStorage(const QString& name) {
 }
 
 /**
+ * @brief 为已有目录设置原始时间戳。
+ * @param path 目标存储路径。
+ * @param times 创建和修改时间。
+ */
+bool OLECompoundWriter::setStorageTimes(const QString& path, QPair<quint64, quint64> times) {
+    const int node = m_pathToNode.value(path, -1);  ///< 目标存储节点。
+    if (!m_initialized || m_finalized || node < 0) {
+        setError(QStringLiteral("无法恢复目录时间: %1").arg(path));
+        return false;
+    }
+    auto& entry = m_directory[m_nodes.at(node).dirIndex];  ///< 写入器中的目录项。
+    entry.creationTime = times.first;
+    entry.modifiedTime = times.second;
+    return true;
+}
+
+/**
  * @brief 在指定存储下写入流数据。
  * @param storagePath 目标存储路径。
  * @param streamName 流名称。

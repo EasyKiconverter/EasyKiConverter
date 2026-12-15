@@ -1,10 +1,18 @@
+#include "core/altium/models/AltiumCommon.h"
+#include "core/altium/readers/AltiumSchLibReader.h"
+#include "core/altium/utils/AltiumConstants.h"
+#include "core/easyeda/EasyedaImporter.h"
 #include "services/CacheSafety.h"
 #include "services/ComponentCacheService.h"
 #include "services/ConfigService.h"
+#include "services/export/SymbolExportStage.h"
+#include "tests/common/TestPaths.hpp"
+#include "ui/viewmodels/ExportProgressViewModel.h"
 #include "ui/viewmodels/ExportSettingsViewModel.h"
 
 #include <QDir>
 #include <QFile>
+#include <QJsonDocument>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -27,6 +35,8 @@ class TestExportSettingsViewModel : public QObject {
 private slots:
     void init();
     void testLoadsCacheSettingsFromConfig();
+    void testPreservePinTypesResetAndNotification();
+    void testGuiPinTypesInSchLib();
     void testRejectsUnsafeCacheDirWithoutChangingConfig();
     void testAcceptsCustomChildAndPersistsCacheDir();
     void testReportsMigrationFailureWithoutChangingConfig();
@@ -36,7 +46,7 @@ private slots:
     void testNormalizePathMode();
     void testConfigServiceModel3DPathMode();
     void testFullReplacementTargetDisablesAppendMode();
-    void testHorizonAllowsAppendAndUpdateModes();
+    void testHorizonDisablesAppendAndUpdateModes();
 
 private:
     // m_tempDir：测试使用的文件系统路径。
@@ -245,6 +255,19 @@ void TestExportSettingsViewModel::testReportsUnverifiableMigrationEntry() {
     QVERIFY(QFileInfo::exists(unknownPath));
 }
 
+/**
+ * @brief 验证恢复默认设置时同步更新引脚类型选项并通知界面。
+ */
+void TestExportSettingsViewModel::testPreservePinTypesResetAndNotification() {
+    ExportSettingsViewModel viewModel(nullptr);  // 受隔离配置管理的视图模型。
+    viewModel.setPreserveAltiumPinTypes(true);
+    QSignalSpy spy(&viewModel, &ExportSettingsViewModel::preserveAltiumPinTypesChanged);  // 设置变化通知。
+    viewModel.resetConfig();
+    QVERIFY(!viewModel.preserveAltiumPinTypes());
+    QVERIFY(!ConfigService::instance()->getPreserveAltiumPinTypes());
+    QCOMPARE(spy.count(), 1);
+}
+
 // 验证磁盘缓存上限会被限制在配置服务允许的范围内。
 /**
  * @brief 验证 testDiskCacheLimitClamped 测试场景。
@@ -315,9 +338,69 @@ void TestExportSettingsViewModel::testConfigServiceModel3DPathMode() {
     QCOMPARE(config->getExportModel3DPathMode(), ExportOptions::MODEL_3D_PATH_RELATIVE);
 }
 
-// 验证 LibrePCB 等完整重建目标不会接受追加模式。
 /**
- * @brief 验证 testFullReplacementTargetDisablesAppendMode 测试场景。
+ * @brief 从界面开关经过主导出入口，用真实 C25804 回读 SchLib 中的电气类型。
+ */
+void TestExportSettingsViewModel::testGuiPinTypesInSchLib() {
+    const QString path = m_tempDir.filePath("targets.json");  ///< 仅含 Altium 的测试目标配置。
+    QFile plugins(path);  ///< 隔离插件配置。
+    QVERIFY(plugins.open(QIODevice::WriteOnly));
+    QVERIFY(plugins.write(R"({"plugins":[{"id":"altium","displayName":"Altium Designer"}]})") > 0);
+    plugins.close();
+    ExportTargetModel targets;  ///< 界面目标。
+    targets.loadPlugins(path);
+    ExportSettingsViewModel settings(nullptr);  ///< 界面设置。
+    settings.setTargetModel(&targets);
+    settings.setOutputPath(m_tempDir.path());
+    settings.setExportModel3D(false);
+    settings.setExportSymbol(true);
+    settings.setExportFootprint(false);
+    settings.setExportMode(0);
+    const QString id = "C25804";  ///< 两个输入引脚的真实元器件。
+    const auto cad =
+        QJsonDocument::fromJson(Test::TestPaths::readBytes(Test::TestPaths::fixturePath("easyeda/c25804_api.json")))
+            .object();  ///< EasyEDA 原始数据。
+    EasyedaImporter importer;  ///< 解析源引脚类型。
+    auto component = QSharedPointer<ComponentData>::create();  ///< 本地导入的器件。
+    component->setLcscId(id);
+    component->setSymbolData(importer.importSymbolData(cad));
+    QVERIFY(component->symbolData());
+    for (bool preserve : {false, true}) {  // 分别测试默认 Passive 和保留源类型。
+        settings.setLibName(preserve ? "source" : "passive");
+        settings.setPreserveAltiumPinTypes(preserve);
+        ParallelExportService service;  ///< 测试不接入网络服务。
+        ExportProgressViewModel progress(&service, nullptr, nullptr);  ///< 主界面导出入口。
+        progress.startExportFromSettings({id}, &settings);
+        const auto options = service.options();  ///< 传给实际导出服务的配置。
+        progress.cancelExport();
+        QCOMPARE(options.targetFormat, TargetEdaFormat::Altium);
+        QVERIFY(!options.overwriteExistingFiles && !options.updateMode);
+        SymbolExportStage stage;  ///< 使用真实数据执行符号阶段。
+        stage.setOptions(options);
+        QSignalSpy done(&stage, &SymbolExportStage::completed);  ///< 符号导出结果。
+        stage.start({id}, {{id, component}});
+        QVERIFY(!done.isEmpty() || done.wait(10000));
+        QCOMPARE(done.first().at(0).toInt(), 1);
+        AltiumSchLibReader reader;  ///< 原生引脚记录读取器。
+        QVERIFY(reader.open(m_tempDir.filePath(options.libName + ".SchLib")));
+        QVector<AltiumSchLibReader::Record> records;  ///< 库内原始组件记录。
+        QVERIFY(reader.readComponentRecords(0, &records));
+        int count = 0;  ///< 已确认的引脚数量。
+        for (const auto& record : records) {  // 读取每个引脚的电气类型字节。
+            if (record.recordType != AltiumConstants::SCH_RECORD_PIN)
+                continue;
+            QVERIFY(record.payload.size() > 14);
+            const auto expected = preserve ? AltiumModels::PinElectricalType::Input
+                                           : AltiumModels::PinElectricalType::Passive;  ///< 预期类型。
+            QCOMPARE(quint8(record.payload.at(14)), quint8(expected));
+            ++count;
+        }
+        QCOMPARE(count, 2);
+    }
+}
+
+/**
+ * @brief 验证 LibrePCB 仅支持覆盖，Altium 允许追加且禁用更新。
  */
 void TestExportSettingsViewModel::testFullReplacementTargetDisablesAppendMode() {
     // targetModel：测试使用的配置值或状态。
@@ -326,22 +409,28 @@ void TestExportSettingsViewModel::testFullReplacementTargetDisablesAppendMode() 
     const QString pluginConfigPath = m_tempDir.filePath(QStringLiteral("export_plugins.json"));
     QFile pluginConfig(pluginConfigPath);
     QVERIFY(pluginConfig.open(QIODevice::WriteOnly | QIODevice::Text));
-    QVERIFY(pluginConfig.write(QByteArrayLiteral(
-                R"({"plugins":[{"id":"kicad","displayName":"KiCad"},{"id":"librepcb","displayName":"LibrePCB"}]})")) >
-            0);
+    QVERIFY(
+        pluginConfig.write(QByteArrayLiteral(
+            R"({"plugins":[{"id":"kicad","displayName":"KiCad"},{"id":"altium","displayName":"Altium Designer"},{"id":"librepcb","displayName":"LibrePCB"}]})")) >
+        0);
     pluginConfig.close();
     targetModel.loadPlugins(pluginConfigPath);
     // targets：测试目标格式集合。
     const QVariantList targets = targetModel.availableTargets();
-    // librePcbIndex：测试使用的数量或索引值。
+    // librePcbIndex：LibrePCB 目标格式在测试目标列表中的索引。
     int librePcbIndex = -1;
+    // altiumIndex：Altium 目标格式在测试目标列表中的索引。
+    int altiumIndex = -1;
     for (int i = 0; i < targets.size(); ++i) {
-        if (targets.at(i).toMap().value(QStringLiteral("id")).toString() == QStringLiteral("librepcb")) {
+        const QString targetId = targets.at(i).toMap().value(QStringLiteral("id")).toString();  // 当前目标格式 ID。
+        if (targetId == QStringLiteral("librepcb")) {
             librePcbIndex = i;
-            break;
+        } else if (targetId == QStringLiteral("altium")) {
+            altiumIndex = i;
         }
     }
     QVERIFY(librePcbIndex >= 0);
+    QVERIFY(altiumIndex >= 0);
 
     ExportSettingsViewModel viewModel(nullptr);
     viewModel.setTargetModel(&targetModel);
@@ -353,13 +442,23 @@ void TestExportSettingsViewModel::testFullReplacementTargetDisablesAppendMode() 
     QCOMPARE(viewModel.exportMode(), 2);
     viewModel.setExportMode(1);
     QCOMPARE(viewModel.exportMode(), 2);
+
+    targetModel.setCurrentIndex(altiumIndex);
+    QVERIFY(!viewModel.requiresFullReplacement());
+    QVERIFY(viewModel.supportsAppend());
+    QVERIFY(!viewModel.supportsUpdate());
+    QCOMPARE(viewModel.exportMode(), 2);
+    viewModel.setExportMode(0);
+    QCOMPARE(viewModel.exportMode(), 0);
+    viewModel.setExportMode(1);
+    QCOMPARE(viewModel.exportMode(), 0);
 }
 
-// 验证 Horizon Pool 的临时重建策略允许追加和更新模式。
+// 验证 Horizon Pool 当前只允许完整覆盖模式。
 /**
- * @brief 验证 testHorizonAllowsAppendAndUpdateModes 测试场景。
+ * @brief 验证 testHorizonDisablesAppendAndUpdateModes 测试场景。
  */
-void TestExportSettingsViewModel::testHorizonAllowsAppendAndUpdateModes() {
+void TestExportSettingsViewModel::testHorizonDisablesAppendAndUpdateModes() {
     // targetModel：测试使用的配置值或状态。
     ExportTargetModel targetModel;
     // pluginConfigPath：测试使用的文件系统路径。
@@ -387,11 +486,11 @@ void TestExportSettingsViewModel::testHorizonAllowsAppendAndUpdateModes() {
     viewModel.setTargetModel(&targetModel);
     targetModel.setCurrentIndex(horizonIndex);
 
-    QVERIFY(!viewModel.requiresFullReplacement());
+    QVERIFY(viewModel.requiresFullReplacement());
     viewModel.setExportMode(0);
-    QCOMPARE(viewModel.exportMode(), 0);
+    QCOMPARE(viewModel.exportMode(), 2);
     viewModel.setExportMode(1);
-    QCOMPARE(viewModel.exportMode(), 1);
+    QCOMPARE(viewModel.exportMode(), 2);
 }
 
 QTEST_GUILESS_MAIN(TestExportSettingsViewModel)

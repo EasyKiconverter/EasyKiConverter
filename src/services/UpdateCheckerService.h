@@ -194,13 +194,13 @@ public:
     Q_INVOKABLE void loadCachedRelease();
 
     /**
-     * @brief 规范化并校验 SemVer 字符串。
+     * @brief 校验项目版本并移除标签前缀，保留显示精度。
      * @param version 待规范化的版本字符串
      * @return 规范化版本字符串，无效时为空
      */
     static QString normalizeVersion(const QString& version);
     /**
-     * @brief 按 SemVer 规则判断远程版本是否高于当前版本。
+     * @brief 按数字版本、阶段、日期和序号判断远程版本是否高于当前版本。
      * @param currentVersion 当前版本字符串
      * @param latestVersion 远程最新版本字符串
      * @return 远程版本较新时返回 true

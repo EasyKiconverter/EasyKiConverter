@@ -2,10 +2,19 @@ name: Code Format Check
 
 on:
   push:
+    branches: ['v[0-9]+.[0-9]+', 'v[0-9]+.[0-9]+.[0-9]+']
     paths-ignore:
-      - 'README.md'
+      - '*.md'
+      - '**/*.md'
+      - '*.mdx'
+      - '**/*.mdx'
+      - '*.rst'
+      - '**/*.rst'
       - 'LICENSE'
-      - 'docs/**'
+      - 'NOTICE'
+      - 'Doxyfile'
+      - 'mkdocs.yml'
+      - 'mkdocs.yaml'
   pull_request:
   workflow_dispatch:
 
@@ -14,6 +23,9 @@ permissions:
 
 jobs:
   change-scope:
+    permissions:
+      contents: read
+      pull-requests: read
     name: 'Determine CI change scope'
     runs-on: ubuntu-24.04
     outputs:
@@ -32,10 +44,12 @@ jobs:
       - name: 'Classify changed files'
         id: scope
         env:
+          GH_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
           BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
         run: |
           python3 tools/python/classify_ci_changes.py \
+            --deduplicate-version-push \
             --base "$BASE_SHA" \
             --head "$HEAD_SHA" \
             --github-output "$GITHUB_OUTPUT"
@@ -51,11 +65,18 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: 'Set up Python'
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+
       - name: 'Install clang-format'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y clang-format-18 python3
-          sudo ln -sf "$(command -v clang-format-18)" /usr/local/bin/clang-format
+          python -m pip install clang-format==21.1.8
+          clang-format --version
+
+      - name: 'Test formatter policy'
+        run: python -m unittest discover -s tests/python -p 'test_format_code.py'
 
       - name: 'Run clang-format check'
-        run: python3 tools/python/format_code.py --check --cpp --dirs src
+        run: python tools/python/format_code.py --check --cpp --dirs src

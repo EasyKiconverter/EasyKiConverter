@@ -54,6 +54,8 @@ void DatasheetExportWorker::run() {
     // 检查数据手册数据是否可用（URL或数据二选一）
     QString datasheetUrl = m_data->datasheet();  ///< 数据手册来源 URL。
     QByteArray datasheetData = m_data->datasheetData();  ///< 内存中的数据手册原始数据。
+    if (!datasheetData.isEmpty() && m_data->datasheetFromCache())
+        m_usedCachedSource.store(true);
 
     qDebug() << "DatasheetExportWorker: Exporting" << m_componentId;
 
@@ -62,6 +64,7 @@ void DatasheetExportWorker::run() {
         ComponentCacheService* cache = ComponentCacheService::instance();  ///< 组件缓存服务实例。
         datasheetData = cache->loadDatasheet(m_componentId);  ///< 从磁盘缓存读取的数据手册数据。
         if (!datasheetData.isEmpty()) {
+            m_usedCachedSource.store(true);
             qDebug() << "DatasheetExportWorker: Loaded datasheet from cache for" << m_componentId;
         }
     }
@@ -79,6 +82,7 @@ void DatasheetExportWorker::run() {
 
     QDir dir;  ///< 用于创建输出目录的目录对象。
     if (!dir.mkpath(outputDir)) {
+        m_failure = ExportItemStatus::Failure::Directory;
         emit completed(m_componentId, false, QStringLiteral("Failed to create output directory"));
         return;
     }
@@ -111,8 +115,11 @@ void DatasheetExportWorker::run() {
 
         if (!datasheetData.isEmpty()) {
             // 使用内存中的数据写入文件
+            m_failure = ExportItemStatus::Failure::Write;
             QFile file(filePath);  ///< 内存数据写入文件对象。
             if (!file.open(QIODevice::WriteOnly)) {
+                qWarning() << "DatasheetExportWorker: Failed to open file for writing:" << filePath
+                           << "error:" << file.errorString();
                 emit completed(m_componentId, false, QStringLiteral("Failed to open file for writing"));
                 return;
             }
@@ -128,20 +135,28 @@ void DatasheetExportWorker::run() {
             }
         } else if (!datasheetUrl.isEmpty()) {
             QString format = m_data->datasheetFormat();  ///< 下载后使用的数据手册格式。
+            ComponentExportStatus::NetworkDiagnostics network;  ///< 仅在下载失败时读取数值诊断。
             QByteArray downloadedData =
                 ComponentCacheService::instance()->downloadDatasheet(m_componentId,
                                                                      datasheetUrl,
                                                                      &format,
-                                                                     nullptr,
+                                                                     &network,
                                                                      nullptr,
                                                                      m_options.weakNetworkSupport,
                                                                      m_cacheGeneration);
 
             if (downloadedData.isEmpty()) {
+                if (network.errorType || network.statusCode >= 400 || network.wasCancelled) {
+                    m_downloadFailure.networkStatusCode = network.statusCode;
+                    m_downloadFailure.networkErrorType = network.errorType;
+                    m_downloadFailure.networkWasCancelled = network.wasCancelled;
+                    m_downloadFailure.networkRetryCount = network.retryCount;
+                }
                 emit completed(m_componentId, false, QStringLiteral("Failed to download datasheet from cached URL"));
                 return;
             }
 
+            m_failure = ExportItemStatus::Failure::Write;
             QFile file(filePath);  ///< 下载数据写入文件对象。
             if (!file.open(QIODevice::WriteOnly)) {
                 emit completed(m_componentId, false, QStringLiteral("Failed to open file for writing"));
@@ -164,10 +179,11 @@ void DatasheetExportWorker::run() {
         }
 
     } catch (const std::exception& e) {
-        qCritical() << "DatasheetExportWorker: Exception during export:" << e.what();
+        // 失败状态由导出服务统一记录为包含任务上下文的 ERROR。
+        qWarning() << "DatasheetExportWorker: Exception during export:" << e.what();
         emit completed(m_componentId, false, QString::fromUtf8(e.what()));
     } catch (...) {
-        qCritical() << "DatasheetExportWorker: Unknown exception during export";
+        qWarning() << "DatasheetExportWorker: Unknown exception during export";
         emit completed(m_componentId, false, QStringLiteral("Unknown error"));
     }
 }

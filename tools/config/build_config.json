@@ -1,38 +1,20 @@
 {
-    "qt_path_windows": "C:/Qt/6.10.2/msvc2019_64",
+    "qt_path_windows": "C:/software/QT/6.10.3/mingw_64",
     "qt_path_linux": "/home/dennis/software/QT/6.10.2/gcc_64",
     "qt_path_macos": "/Users/user/Qt/6.10.2/macOS",
-
-    "cmake_generator_windows": "Visual Studio 17 2022",
+    "cmake_generator_windows": "Ninja",
     "cmake_generator_linux": "Unix Makefiles",
     "cmake_generator_macos": "Unix Makefiles",
-
     "cmake_options": {
         "ENABLE_SYMBOL_FOOTPRINT_DEBUG_EXPORT": true,
         "EASYKICONVERTER_BUILD_TESTS": true,
         "EASYKICONVERTER_CONSOLE_MODE": true
     },
-
-    "qt_version": "6.10.2",
-    "build_types": [
-        "Debug",
-        "Release",
-        "RelWithDebInfo",
-        "MinSizeRel"
-    ],
-
+    "qt_version": "6.10.3",
+    "build_types": ["Debug", "Release", "RelWithDebInfo", "MinSizeRel"],
     "_platform_map": {
-        "windows": {
-            "qt_path_key": "qt_path_windows",
-            "generator_key": "cmake_generator_windows"
-        },
-        "linux": {
-            "qt_path_key": "qt_path_linux",
-            "generator_key": "cmake_generator_linux"
-        },
-        "macos": {
-            "qt_path_key": "qt_path_macos",
-            "generator_key": "cmake_generator_macos"
-        }
+        "windows": {"qt_path_key": "qt_path_windows", "generator_key": "cmake_generator_windows"},
+        "linux": {"qt_path_key": "qt_path_linux", "generator_key": "cmake_generator_linux"},
+        "macos": {"qt_path_key": "qt_path_macos", "generator_key": "cmake_generator_macos"}
     }
 }

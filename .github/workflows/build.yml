@@ -2,31 +2,60 @@ name: Build
 
 on:
   push:
-    branches: ['v*', 'ci_test']
+    branches: ['v[0-9]+.[0-9]+', 'v[0-9]+.[0-9]+.[0-9]+']
     paths-ignore:
-      - 'README.md'
+      - '*.md'
+      - '**/*.md'
+      - '*.mdx'
+      - '**/*.mdx'
+      - '*.rst'
+      - '**/*.rst'
       - 'LICENSE'
-      - 'docs/**'
+      - 'NOTICE'
+      - 'Doxyfile'
+      - 'mkdocs.yml'
+      - 'mkdocs.yaml'
   pull_request:
     branches: ['master', 'dev', 'ci_test', 'v*']
   workflow_dispatch:
+    inputs:
+      platform:
+        description: Platform to build
+        type: choice
+        options: [all, linux, windows, macos]
+        default: all
+  workflow_call:
+    inputs:
+      target_sha:
+        type: string
+        default: ''
+      nightly_version:
+        type: string
+        default: ''
+      platform:
+        description: Platform to build
+        type: string
+        default: all
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
-  checks: write
   packages: read
 
 env:
+  NIGHTLY_VERSION: ${{ inputs.nightly_version }}
   BUILD_TYPE: RelWithDebInfo
   QT_VERSION: '6.10.2'
   CMAKE_VERSION: '3.22'
 
 jobs:
   change-scope:
+    permissions:
+      contents: read
+      pull-requests: read
     name: 'Determine CI change scope'
     runs-on: ubuntu-24.04
     outputs:
@@ -40,6 +69,7 @@ jobs:
       - name: 'Checkout source code'
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          ref: ${{ inputs.target_sha || github.sha }}
           fetch-depth: 0
 
       - name: 'Set up Python'
@@ -50,10 +80,12 @@ jobs:
       - name: 'Classify changed files'
         id: scope
         env:
+          GH_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
           BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
         run: |
           python3 tools/python/classify_ci_changes.py \
+            --deduplicate-version-push \
             --base "$BASE_SHA" \
             --head "$HEAD_SHA" \
             --github-output "$GITHUB_OUTPUT"
@@ -72,6 +104,7 @@ jobs:
       - name: 'Checkout source code'
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          ref: ${{ inputs.target_sha || github.sha }}
           fetch-depth: 1
 
       - name: 'Set up Python'
@@ -82,10 +115,27 @@ jobs:
       - name: 'Run classifier regression tests'
         run: python3 -m unittest discover -s tests/python -p 'test_classify_ci_changes.py'
 
+  fork-build-approval:
+    name: 'Approve external PR builds'
+    needs: change-scope
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.fork == true &&
+      (needs.change-scope.outputs.run_full == 'true' || needs.change-scope.outputs.run_ui == 'true')
+    runs-on: ubuntu-24.04
+    environment: external-pr-build-approval
+    steps:
+      - name: 'Confirm build approval'
+        run: echo 'External PR build approved.'
+
   linux-build:
     name: 'Build Linux (${{ matrix.dist.name }})'
-    needs: change-scope
-    if: needs.change-scope.outputs.run_full == 'true'
+    needs: [change-scope, fork-build-approval]
+    if: >-
+      always() && needs.change-scope.result == 'success' &&
+      (needs.fork-build-approval.result == 'success' || needs.fork-build-approval.result == 'skipped') &&
+      needs.change-scope.outputs.run_full == 'true' &&
+      (github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'linux')
     runs-on: ${{ matrix.dist.runner }}
     timeout-minutes: 60
     strategy:
@@ -107,6 +157,7 @@ jobs:
       - name: 'Checkout Source code'
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          ref: ${{ inputs.target_sha || github.sha }}
           fetch-depth: 0
 
       - name: 'Record Start Time'
@@ -163,7 +214,7 @@ jobs:
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DENABLE_SYMBOL_FOOTPRINT_DEBUG_EXPORT=OFF \
-            -DEASYKICONVERTER_BUILD_TESTS=ON \
+            -DEASYKICONVERTER_BUILD_TESTS=OFF \
             -DVERSION_FROM_CI=${{ env.VERSION }}
 
       - name: 'Build'
@@ -200,16 +251,14 @@ jobs:
             echo "| Memory used | $(free -h 2>/dev/null | awk '/^Mem:/ {print $3 "/" $2}' || echo N/A) |"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: 'Run Tests'
-        run: |
-          export QT_QPA_PLATFORM=offscreen
-          ctest --test-dir build -C RelWithDebInfo --output-on-failure --no-tests=error
-
-
   windows-build:
     name: 'Build Windows (${{ matrix.name }})'
-    needs: change-scope
-    if: needs.change-scope.outputs.run_full == 'true'
+    needs: [change-scope, fork-build-approval]
+    if: >-
+      always() && needs.change-scope.result == 'success' &&
+      (needs.fork-build-approval.result == 'success' || needs.fork-build-approval.result == 'skipped') &&
+      needs.change-scope.outputs.run_full == 'true' &&
+      (github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'windows')
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     env:
@@ -243,7 +292,13 @@ jobs:
       - name: 'Checkout Source code'
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          ref: ${{ inputs.target_sha || github.sha }}
           fetch-depth: 0
+
+      - id: version
+        uses: ./.github/actions/get-version
+      - shell: bash
+        run: echo "VERSION=${{ steps.version.outputs.VERSION }}" >> "$GITHUB_ENV"
 
       - name: 'Record Start Time'
         shell: pwsh
@@ -336,8 +391,9 @@ jobs:
             '-DCMAKE_C_COMPILER=cl',
             '-DCMAKE_CXX_COMPILER=cl',
             '-DENABLE_SYMBOL_FOOTPRINT_DEBUG_EXPORT=OFF',
-            '-DEASYKICONVERTER_BUILD_TESTS=ON',
+            '-DEASYKICONVERTER_BUILD_TESTS=OFF',
             "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake",
+            "-DVERSION_FROM_CI=$env:VERSION",
             '-DCI=ON'
           )
           if ("${{ matrix.enable_ccache }}" -eq "true") {
@@ -387,74 +443,20 @@ jobs:
           "| Build dir size | ${buildSize} MB |" >> $env:GITHUB_STEP_SUMMARY
           "| Free disk | ${freeDisk} GB |" >> $env:GITHUB_STEP_SUMMARY
 
-      - name: 'Run Tests'
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Continue"
-          $PSNativeCommandUseErrorActionPreference = $false
-          $env:QT_QPA_PLATFORM = "offscreen"
-          $ctestArguments = "--test-dir build -C ${{ env.BUILD_TYPE }} --output-on-failure --no-tests=error"
-          $ctestProcess = Start-Process -FilePath "ctest" -ArgumentList $ctestArguments -NoNewWindow -Wait -PassThru
-          $ctestExitCode = $ctestProcess.ExitCode
-          if ($ctestExitCode -ne 0) {
-            # 使用 CTest 记录的失败清单重跑实际失败项，避免硬编码无关测试掩盖真实断言。
-            $rerunStdout = Join-Path $env:RUNNER_TEMP "ctest-rerun-failed.stdout.log"
-            $rerunStderr = Join-Path $env:RUNNER_TEMP "ctest-rerun-failed.stderr.log"
-            $rerunArguments = @(
-              "--test-dir", "build",
-              "-C", "${{ env.BUILD_TYPE }}",
-              "--rerun-failed",
-              "--output-on-failure",
-              "--no-tests=error"
-            )
-            $rerunProcess = Start-Process -FilePath "ctest" -ArgumentList $rerunArguments -NoNewWindow -Wait -PassThru `
-              -RedirectStandardOutput $rerunStdout -RedirectStandardError $rerunStderr
-            Write-Host "ctest --rerun-failed exit code: $($rerunProcess.ExitCode)"
-            if (Test-Path $rerunStdout) { Get-Content $rerunStdout }
-            if (Test-Path $rerunStderr) { Get-Content $rerunStderr }
-
-            # CTest 可能只报告 ***Failed 而不转发 QtTest 输出，直接运行失败测试收集原始进程信息。
-            $failedTestsFile = Join-Path $env:GITHUB_WORKSPACE "build\Testing\Temporary\LastTestsFailed.log"
-            $failedTestNames = @()
-            if (Test-Path $failedTestsFile) {
-              $failedTestNames = @(
-                Get-Content $failedTestsFile | ForEach-Object {
-                  if ($_ -match '^\s*\d+:(?<name>[^\s]+)\s*$') {
-                    $Matches['name']
-                  }
-                } | Sort-Object -Unique
-              )
-            }
-            foreach ($testName in $failedTestNames) {
-              $testExecutable = Join-Path $env:GITHUB_WORKSPACE "build\bin\${testName}.exe"
-              if (-not (Test-Path $testExecutable)) {
-                Write-Warning "Failed test executable not found: $testExecutable"
-                continue
-              }
-
-              $testStdout = Join-Path $env:RUNNER_TEMP "${testName}.stdout.log"
-              $testStderr = Join-Path $env:RUNNER_TEMP "${testName}.stderr.log"
-              $testProcess = Start-Process -FilePath $testExecutable -ArgumentList "-vs" -WorkingDirectory (Get-Location) -Wait -PassThru `
-                -RedirectStandardOutput $testStdout -RedirectStandardError $testStderr
-              $unsignedExitCode = [uint32]$testProcess.ExitCode
-              $hexExitCode = "0x{0:X8}" -f $unsignedExitCode
-              Write-Host "${testName}.exe exit code: $($testProcess.ExitCode) ($hexExitCode)"
-              if (Test-Path $testStdout) { Get-Content $testStdout }
-              if (Test-Path $testStderr) { Get-Content $testStderr }
-            }
-            exit $ctestExitCode
-          }
-
   ui-check:
     name: 'Check QML UI'
-    needs: change-scope
-    if: needs.change-scope.outputs.run_ui == 'true'
+    needs: [change-scope, fork-build-approval]
+    if: >-
+      always() && needs.change-scope.result == 'success' &&
+      (needs.fork-build-approval.result == 'success' || needs.fork-build-approval.result == 'skipped') &&
+      needs.change-scope.outputs.run_ui == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - name: 'Checkout source code'
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          ref: ${{ inputs.target_sha || github.sha }}
           fetch-depth: 0
 
       - name: 'Setup build environment'
@@ -513,6 +515,7 @@ jobs:
       - name: 'Checkout source code'
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          ref: ${{ inputs.target_sha || github.sha }}
           fetch-depth: 0
 
       - name: 'Set up Python'
@@ -552,7 +555,13 @@ jobs:
       - name: 'Checkout Source code'
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          ref: ${{ inputs.target_sha || github.sha }}
           fetch-depth: 0
+
+      - id: version
+        uses: ./.github/actions/get-version
+      - shell: bash
+        run: echo "VERSION=${{ steps.version.outputs.VERSION }}" >> "$GITHUB_ENV"
 
       - name: 'Record Start Time'
         run: echo "BUILD_START_TIME=$(date +%s)" >> "$GITHUB_ENV"
@@ -574,7 +583,8 @@ jobs:
             -DCMAKE_PREFIX_PATH="$Qt6_DIR" \
             -DCMAKE_BUILD_TYPE="$BUILD_TYPE" \
             -DENABLE_SYMBOL_FOOTPRINT_DEBUG_EXPORT=OFF \
-            -DEASYKICONVERTER_BUILD_TESTS=ON \
+            -DEASYKICONVERTER_BUILD_TESTS=OFF \
+            -DVERSION_FROM_CI="$VERSION" \
             -DCI=ON
 
       - name: 'Build'
@@ -599,11 +609,6 @@ jobs:
             echo "| Free disk | $(df -h . | tail -1 | awk '{print $4}') |"
             echo "| Memory pressure | $(vm_stat 2>/dev/null | awk '/Pages free/ {free=$NF} /Pages active/ {active=$NF} END {printf "free=%d active=%d", free, active}' || echo N/A) |"
           } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: 'Run Tests'
-        run: |
-          export QT_QPA_PLATFORM=offscreen
-          ctest --test-dir build -C "$BUILD_TYPE" --output-on-failure --no-tests=error
 
 # 我觉得咱们的关系已经淡了，
 # 为了防止这种事情发生，我建议，

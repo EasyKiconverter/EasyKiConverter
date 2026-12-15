@@ -3,12 +3,16 @@
 
 #include "core/interfaces/IModel3DExporter.h"
 #include "core/ir/Model3DIR.h"
+#include "core/network/INetworkClient.h"
 
 #include <QByteArray>
 #include <QObject>
 #include <QString>
 
+#include <atomic>
+
 namespace EasyKiConverter {
+class INetworkClient;
 
 /**
  * @brief 3D 模型导出器类
@@ -20,6 +24,21 @@ class Exporter3DModel : public QObject, public IModel3DExporter {
 
 public:
     /**
+     * @brief 返回最近一次网络请求的结构化错误诊断。
+     * @return 网络诊断信息。
+     */
+    NetworkDiagnostic lastNetworkDiagnostic() const {
+        return m_lastNetworkDiagnostic;
+    }
+
+    /**
+     * @brief 判断最近一次下载是否有结构化网络错误。
+     * @return 网络请求失败时返回 true。
+     */
+    bool hasNetworkDiagnostic() const {
+        return m_hasNetworkDiagnostic;
+    }
+    /**
      * @brief 3D 模型格式枚举
      */
     enum class ModelFormat {
@@ -29,11 +48,11 @@ public:
     Q_ENUM(ModelFormat)
 
     /**
-     * @brief 构造函数
-         *
-     * @param parent 父对象
-         */
-    explicit Exporter3DModel(QObject* parent = nullptr);
+     * @brief 创建三维模型导出器。
+     * @param parent 父对象。
+     * @param networkClient 可选网络客户端；调用者须保证其生命周期覆盖本对象。
+     */
+    explicit Exporter3DModel(QObject* parent = nullptr, INetworkClient* networkClient = nullptr);
 
     /**
      * @brief 析构函数
@@ -114,6 +133,15 @@ public:
     bool exportToWrl(const IR::Model3DIR& model, const QString& savePath) override;
 
     /**
+     * @brief 将模型转换为 WRL，允许转换过程中取消。
+     * @param model 模型 IR 数据。
+     * @param savePath 输出路径。
+     * @param cancelled 由调用方管理生命周期的取消标志。
+     * @return 成功写入时返回 true。
+     */
+    bool exportToWrl(const IR::Model3DIR& model, const QString& savePath, const std::atomic<bool>* cancelled);
+
+    /**
      * @brief 导出模型为 STEP 格式
      *
      * @param model 模型 IR 数据
@@ -151,22 +179,29 @@ signals:
     void downloadProgress(qint64 bytesReceived, qint64 bytesTotal);
 
 private:
+    NetworkDiagnostic m_lastNetworkDiagnostic;  ///< 最近一次网络请求的诊断。
+    bool m_hasNetworkDiagnostic = false;  ///< 是否记录了网络失败诊断。
+    INetworkClient* m_networkClient = nullptr;  ///< 可选的外部网络客户端，生命周期由调用者管理。
     /**
      * @brief 生成 WRL 文件内容
      *
      * @param model 模型 IR 数据
      * @param objData OBJ 模型数据
+     * @param cancelled 可选的取消标志
      * @return QString WRL 文件内容
      */
-    QString generateWrlContent(const IR::Model3DIR& model, const QByteArray& objData);
+    QString generateWrlContent(const IR::Model3DIR& model,
+                               const QByteArray& objData,
+                               const std::atomic<bool>* cancelled);
 
     /**
      * @brief 解析 OBJ 数据
      *
      * @param objData OBJ 模型数据
+     * @param cancelled 可选的取消标志
      * @return QJsonObject 解析后的数据
      */
-    QJsonObject parseObjData(const QByteArray& objData);
+    QJsonObject parseObjData(const QByteArray& objData, const std::atomic<bool>* cancelled);
 
     /**
      * @brief 获取模型 URL

@@ -99,6 +99,9 @@ private slots:
         component.setCinfoJsonRaw(QByteArrayLiteral("cinfo"));
         component.setCadJsonRaw(QByteArrayLiteral("cad"));
         component.setModel3DObjRaw(QByteArrayLiteral("obj"));
+        component.markMemoryReuse();
+        QVERIFY(component.modelObjFromCache());
+        component.setCadFromCache(true);
 
         component.clear();
 
@@ -106,6 +109,8 @@ private slots:
         QVERIFY(component.cinfoJsonRaw().isEmpty());
         QVERIFY(component.cadJsonRaw().isEmpty());
         QVERIFY(component.model3DObjRaw().isEmpty());
+        QVERIFY(!component.cadFromCache());
+        QVERIFY(!component.modelObjFromCache());
     }
 
     // 验证符号数据的 JSON 往返序列化。
@@ -117,10 +122,11 @@ private slots:
         SymbolData original;
 
         // 设置基本信息
-        SymbolInfo info;
+        SymbolInfo info{};
         info.name = "Test Component";
         info.lcscId = "C12345";
         info.prefix = "U";
+        info.tags = {QStringLiteral("Resistors"), QStringLiteral("Chip Resistors")};
         original.setInfo(info);
 
         // 设置边界
@@ -128,7 +134,7 @@ private slots:
         original.setBbox(bbox);
 
         // 添加一个引脚
-        SymbolPin pin;
+        SymbolPin pin{};
         pin.settings.spicePinNumber = "1";
         pin.settings.posX = 10.0;
         pin.settings.posY = 20.0;
@@ -147,12 +153,26 @@ private slots:
         QVERIFY(ok);
         QCOMPARE(restored.info().lcscId, original.info().lcscId);
         QCOMPARE(restored.info().name, original.info().name);
+        QCOMPARE(restored.info().tags, original.info().tags);
         QCOMPARE(restored.pins().size(), original.pins().size());
         QCOMPARE(restored.pins().at(0).settings.spicePinNumber, original.pins().at(0).settings.spicePinNumber);
         QCOMPARE(restored.pins().at(0).name.text, original.pins().at(0).name.text);
         QCOMPARE(restored.graphicOrder().size(), 1);
         QCOMPARE(restored.graphicOrder().first().type, QStringLiteral("P"));
         QCOMPARE(restored.graphicOrder().first().index, 0);
+
+        // 删除分类字段以模拟旧版缓存在磁盘上保存的符号 JSON。
+        QJsonObject legacyInfo = json.value(QStringLiteral("info")).toObject();  ///< 旧版符号元数据。
+        QVERIFY(legacyInfo.contains(QStringLiteral("tags")));
+        legacyInfo.remove(QStringLiteral("tags"));
+        json.insert(QStringLiteral("info"), legacyInfo);
+
+        // 用同一实例载入旧数据，防止缺失字段继承上一次加载的分类。
+        QVERIFY(restored.fromJson(json));
+        QVERIFY(restored.info().tags.isEmpty());
+        QCOMPARE(restored.info().name, original.info().name);
+        QCOMPARE(restored.pins().size(), original.pins().size());
+        QCOMPARE(restored.graphicOrder().size(), original.graphicOrder().size());
     }
 
     // 验证符号校验会报告全部几何问题。

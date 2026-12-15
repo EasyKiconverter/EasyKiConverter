@@ -19,12 +19,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "tangsangsimida"
             VALUE "FileDescription", "EasyKiConverter - LCSC and EasyEDA Component to KiCad Library Converter"
-            VALUE "FileVersion", "${PROJECT_VERSION}.0"
+            VALUE "FileVersion", "${APP_DISPLAY_VERSION}"
             VALUE "InternalName", "EasyKiConverter"
             VALUE "LegalCopyright", "Copyright (C) 2026 tangsangsimida"
             VALUE "OriginalFilename", "EasyKiconverter_Cpp_Version.exe"
             VALUE "ProductName", "EasyKiConverter"
-            VALUE "ProductVersion", "${PROJECT_VERSION}.0"
+            VALUE "ProductVersion", "${APP_DISPLAY_VERSION}"
         END
     END
     BLOCK "VarFileInfo"

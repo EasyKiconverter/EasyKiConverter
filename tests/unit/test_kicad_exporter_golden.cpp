@@ -535,7 +535,7 @@ private:
         pin1.settings.rotation = 90;
         pin1.settings.spicePinNumber = QStringLiteral("1");
         pin1.settings.type = PinType::Unspecified;
-        pin1.pinPath.path = QStringLiteral("M 0 20 h -14");
+        pin1.pinPath.path = QStringLiteral("M 0 20 v -14");
         pin1.name.text = QStringLiteral("~");
         symbol.addPin(pin1);
 
@@ -545,7 +545,7 @@ private:
         pin2.settings.rotation = 270;
         pin2.settings.spicePinNumber = QStringLiteral("2");
         pin2.settings.type = PinType::Unspecified;
-        pin2.pinPath.path = QStringLiteral("M 0 -20 h 14");
+        pin2.pinPath.path = QStringLiteral("M 0 -20 v 14");
         pin2.name.text = QStringLiteral("~");
         symbol.addPin(pin2);
 
@@ -735,7 +735,7 @@ private:
         pin1.settings.rotation = 90;
         pin1.settings.spicePinNumber = QStringLiteral("1");
         pin1.settings.type = PinType::Unspecified;
-        pin1.pinPath.path = QStringLiteral("M 0 30 h -10");
+        pin1.pinPath.path = QStringLiteral("M 0 30 v -10");
         pin1.name.text = QStringLiteral("~");
         symbol.addPin(pin1);
 
@@ -745,7 +745,7 @@ private:
         pin2.settings.rotation = 270;
         pin2.settings.spicePinNumber = QStringLiteral("2");
         pin2.settings.type = PinType::Unspecified;
-        pin2.pinPath.path = QStringLiteral("M 0 -30 h 10");
+        pin2.pinPath.path = QStringLiteral("M 0 -30 v 10");
         pin2.name.text = QStringLiteral("~");
         symbol.addPin(pin2);
 
@@ -769,7 +769,8 @@ private:
         pin.settings.rotation = rotation;
         pin.settings.spicePinNumber = number;
         pin.settings.type = type;
-        pin.pinPath.path = QStringLiteral("M 0 0 h 10");
+        // 两侧引脚从连接点沿主体方向延伸 10 个源单位。
+        pin.pinPath.path = QStringLiteral("M %1 %2 h %3").arg(x).arg(y).arg(rotation == 0 ? 10 : -10);
         pin.name.text = name;
         return pin;
     }

@@ -1,11 +1,15 @@
 #include "ExportProgressViewModel.h"
 
+#include "ExportOptionsBuilder.h"
 #include "ExportProgressResultsCoordinator.h"
 #include "ExportProgressRetryCoordinator.h"
 #include "ExportProgressStageCoordinator.h"
+#include "ExportSettingsViewModel.h"
+#include "core/network/AsyncNetworkRequest.h"
 #include "services/export/ExportProgress.h"
 #include "services/export/ParallelExportService.h"
 #include "utils/FileUtils.h"
+#include "utils/TargetCapabilities.h"
 #include "utils/logging/LogMacros.h"
 
 #include <QCoreApplication>
@@ -18,6 +22,14 @@
 namespace EasyKiConverter {
 
 namespace {}  // namespace
+
+/**
+ * @brief 获取网络请求累计接收字节数，供界面计算下载速度。
+ * @return 当前进程累计接收的响应字节数。
+ */
+double ExportProgressViewModel::networkReceivedBytes() const {
+    return static_cast<double>(AsyncNetworkRequest::totalReceivedBytes());
+}
 
 /**
  * @brief 创建并连接导出进度视图模型。
@@ -85,13 +97,23 @@ ExportProgressViewModel::ExportProgressViewModel(ParallelExportService* exportSe
     }
 
     if (m_componentService) {
-        connect(m_componentService,
-                &ComponentService::cadDataReady,
-                this,
-                [this](const QString& componentId, const ComponentData& data) {
-                    Q_UNUSED(componentId);
-                    Q_UNUSED(data);
-                });
+        connect(
+            m_componentService,
+            &ComponentService::cadDataReady,
+            this,
+            [this](const QString& componentId, const ComponentData& data) {
+                if (!m_isExporting || m_isStopping || !m_idToIndexMap.contains(componentId))
+                    return;
+                const int index = m_idToIndexMap.value(componentId);  ///< 当前器件在结果列表中的索引。
+                QVariantMap result = m_resultsList.at(index).toMap();  ///< 待更新的导出结果。
+                if (m_exportSymbolEnabled && data.symbolData() && result.value("symbolStatus") == "pending")
+                    result["symbolStatus"] = "prepared";
+                if (m_exportFootprintEnabled && data.footprintData() && result.value("footprintStatus") == "pending")
+                    result["footprintStatus"] = "prepared";
+                updateOverallItemStatus(result);
+                m_resultsList[index] = result;
+                markResultsDirty();
+            });
     }
 }
 
@@ -152,6 +174,7 @@ void ExportProgressViewModel::beginExportRun(const QStringList& componentIds, co
  * @param footprintLibraryDescription 封装库描述。
  * @param footprintLibraryKeywords 封装库关键词。
  * @param targetFormat 目标格式枚举值。
+ * @param preserveAltiumPinTypes 是否保留 Altium 源引脚电气类型。
  */
 void ExportProgressViewModel::startExport(const QStringList& componentIds,
                                           const QString& outputPath,
@@ -169,9 +192,55 @@ void ExportProgressViewModel::startExport(const QStringList& componentIds,
                                           const QString& symbolLibraryDescription,
                                           const QString& footprintLibraryDescription,
                                           const QString& footprintLibraryKeywords,
-                                          int targetFormat) {
+                                          int targetFormat,
+                                          bool preserveAltiumPinTypes) {
+    // Build export options
+    ExportOptions options;
+    options.outputPath = outputPath;
+    options.libName = libName;
+    options.exportSymbol = exportSymbol;
+    options.exportFootprint = exportFootprint;
+    options.exportModel3D = exportModel3D;
+    options.exportModel3DFormat = exportModel3DFormat;
+    options.exportModel3DPathMode = ExportOptions::normalizePathMode(exportModel3DPathMode);
+    options.exportPreviewImages = exportPreviewImages;
+    options.exportDatasheet = exportDatasheet;
+    options.overwriteExistingFiles = overwriteExistingFiles;
+    options.updateMode = updateMode;
+    options.preserveAltiumPinTypes = preserveAltiumPinTypes;
+    options.debugMode = debugMode;
+    options.exportSymbolDescription = true;
+    options.exportFootprintDescription = true;
+    options.symbolLibraryDescription = symbolLibraryDescription;
+    options.footprintLibraryDescription = footprintLibraryDescription;
+    options.footprintLibraryKeywords = footprintLibraryKeywords;
+    options.targetFormat = static_cast<TargetEdaFormat>(targetFormat);
+
+    startWithOptions(componentIds, options);
+}
+
+/**
+ * @brief 紧凑布局和侧边栏共用设置模型，避免在 QML 中手工拼接参数。
+ * @param componentIds 需要导出的元器件列表。
+ * @param settings 当前窗口的设置对象。
+ */
+void ExportProgressViewModel::startExportFromSettings(const QStringList& componentIds, QObject* settings) {
+    const auto* model = qobject_cast<ExportSettingsViewModel*>(settings);  ///< 经类型检查的设置模型。
+    if (!model) {
+        qWarning() << "Invalid export settings";
+        return;
+    }
+    startWithOptions(componentIds, ExportOptionsBuilder::build(*model));
+}
+
+/**
+ * @brief 校验写入能力后启动导出。
+ * @param componentIds 待导出的元器件列表。
+ * @param options 从界面或兼容入口得到的配置快照。
+ */
+void ExportProgressViewModel::startWithOptions(const QStringList& componentIds, ExportOptions options) {
     qDebug() << "ExportProgressViewModel: Starting export for" << componentIds.size() << "components"
-             << "targetFormat:" << targetFormat;
+             << "targetFormat:" << static_cast<int>(options.targetFormat);
 
     if (m_isExporting) {
         qWarning() << "Export already in progress";
@@ -191,13 +260,15 @@ void ExportProgressViewModel::startExport(const QStringList& componentIds,
     }
 
     // Store component IDs
-    const TargetEdaFormat selectedFormat = static_cast<TargetEdaFormat>(targetFormat);
+    const TargetEdaFormat selectedFormat = options.targetFormat;
     // 保存切换目标格式前的重试能力，供变化通知判断使用。
     const bool oldRetrySupported = m_retrySupported;
-    m_retrySupported = selectedFormat != TargetEdaFormat::Xpedition && selectedFormat != TargetEdaFormat::Allegro &&
-                       selectedFormat != TargetEdaFormat::Pads && selectedFormat != TargetEdaFormat::Eagle &&
-                       selectedFormat != TargetEdaFormat::Pcad && selectedFormat != TargetEdaFormat::Cadstar &&
-                       selectedFormat != TargetEdaFormat::LibrePcb;
+    const bool canAppend = supportsWriteMode(selectedFormat, QStringLiteral("append"));  ///< 可保留已有组件。
+    const bool canUpdate = supportsWriteMode(selectedFormat, QStringLiteral("update"));  ///< 可更新已有组件。
+    options.overwriteExistingFiles |= !canAppend && !canUpdate;
+    options.updateMode &= canUpdate;
+    options.preserveAltiumPinTypes &= selectedFormat == TargetEdaFormat::Altium;
+    m_retrySupported = canAppend || canUpdate;
     if (m_retrySupported != oldRetrySupported)
         emit retrySupportedChanged();
     m_eagleCombinedLibrary =
@@ -205,12 +276,12 @@ void ExportProgressViewModel::startExport(const QStringList& componentIds,
          selectedFormat == TargetEdaFormat::Allegro || selectedFormat == TargetEdaFormat::LibrePcb ||
          selectedFormat == TargetEdaFormat::Horizon) &&
         // 仅在同时导出符号和封装时生成合并封装库。
-        exportSymbol && exportFootprint;
-    m_exportSymbolEnabled = exportSymbol;
-    m_exportFootprintEnabled = exportFootprint;
-    m_exportModel3DEnabled = exportModel3D;
-    m_exportPreviewEnabled = exportPreviewImages;
-    m_exportDatasheetEnabled = exportDatasheet;
+        options.exportSymbol && options.exportFootprint;
+    m_exportSymbolEnabled = options.exportSymbol;
+    m_exportFootprintEnabled = options.exportFootprint;
+    m_exportModel3DEnabled = options.exportModel3D;
+    m_exportPreviewEnabled = options.exportPreviewImages;
+    m_exportDatasheetEnabled = options.exportDatasheet;
 
     m_componentIds = componentIds;
     m_successCount = 0;
@@ -242,35 +313,8 @@ void ExportProgressViewModel::startExport(const QStringList& componentIds,
         m_resultsList.append(item);
     }
 
-    // Build export options
-    ExportOptions options;
-    options.outputPath = outputPath;
-    options.libName = libName;
-    options.exportSymbol = exportSymbol;
-    options.exportFootprint = exportFootprint;
-    options.exportModel3D = exportModel3D;
-    options.exportModel3DFormat = exportModel3DFormat;
-    options.exportModel3DPathMode = ExportOptions::normalizePathMode(exportModel3DPathMode);
-    options.exportPreviewImages = exportPreviewImages;
-    options.exportDatasheet = exportDatasheet;
-    // 这些目标格式只能完整重建库；界面的“覆盖”选项不能作为更新模式传入。
-    const bool requiresFullReplacement =
-        selectedFormat == TargetEdaFormat::Xpedition || selectedFormat == TargetEdaFormat::Allegro ||
-        selectedFormat == TargetEdaFormat::Pads || selectedFormat == TargetEdaFormat::Eagle ||
-        selectedFormat == TargetEdaFormat::Pcad || selectedFormat == TargetEdaFormat::Cadstar ||
-        selectedFormat == TargetEdaFormat::LibrePcb;
-    options.overwriteExistingFiles = overwriteExistingFiles || requiresFullReplacement;
-    options.updateMode = updateMode && !requiresFullReplacement;
-    options.debugMode = debugMode;
-    options.exportSymbolDescription = true;
-    options.exportFootprintDescription = true;
-    options.symbolLibraryDescription = symbolLibraryDescription;
-    options.footprintLibraryDescription = footprintLibraryDescription;
-    options.footprintLibraryKeywords = footprintLibraryKeywords;
-    options.targetFormat = static_cast<TargetEdaFormat>(targetFormat);
-
     m_exportService->setOptions(options);
-    m_exportService->setOutputPath(outputPath);
+    m_exportService->setOutputPath(options.outputPath);
 
     beginExportRun(componentIds, QStringLiteral("Preloading component data..."));
     emit successCountChanged();
@@ -430,13 +474,13 @@ void ExportProgressViewModel::handleItemStatusChanged(const QString& componentId
                 statusText = "in_progress";
                 break;
             case ExportItemStatus::Status::Success:
-                statusText = "success";
+                statusText = status.reusedOutput ? "reused" : (status.usedCachedSource ? "cached" : "success");
                 break;
             case ExportItemStatus::Status::Failed:
                 statusText = "failed";
                 break;
             case ExportItemStatus::Status::Skipped:
-                statusText = "skipped";
+                statusText = status.noModelAvailable ? "no_model" : (status.reusedOutput ? "reused" : "skipped");
                 break;
         }
         result[typeStatusKey(typeName)] = statusText;
@@ -518,7 +562,8 @@ void ExportProgressViewModel::handleCancelled() {
             for (const QString& key : statusKeys) {
                 // 读取该导出类型当前的状态。
                 const QString currentTypeStatus = result.value(key).toString();
-                if (currentTypeStatus == "pending" || currentTypeStatus == "in_progress") {
+                if (currentTypeStatus == "pending" || currentTypeStatus == "prepared" ||
+                    currentTypeStatus == "in_progress") {
                     result[key] = "failed";
                 }
             }
@@ -705,6 +750,7 @@ void ExportProgressViewModel::clearCache() {
     // 重置 ComponentService 批处理状态
     if (m_componentService) {
         m_componentService->abortBatchFetch();
+        m_componentService->clearCache();
     }
     // 清空 L1 内存 + L2 磁盘缓存
     ComponentCacheService::instance()->clearAllCache();

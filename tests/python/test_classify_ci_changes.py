@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """验证 CI 变更范围分类器的安全边界。"""
 
+import json
+import os
+import subprocess
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "python"))
 
-from classify_ci_changes import changed_paths, classify_paths, parse_name_status_z
+from classify_ci_changes import changed_paths, classify_paths, deduplicate_version_push, parse_name_status_z
 
 
 class ClassifyCiChangesTest(unittest.TestCase):
@@ -40,8 +44,9 @@ class ClassifyCiChangesTest(unittest.TestCase):
             self.assertTrue(result["run_full"], path)
 
     def test_only_root_mkdocs_configuration_is_document_only(self):
-        self.assertEqual(classify_paths(["mkdocs.yml"])["classification"], "docs-only")
-        self.assertEqual(classify_paths(["mkdocs.yaml"])["classification"], "docs-only")
+        for path in ("Doxyfile", "mkdocs.yml", "mkdocs.yaml", "LICENSE", "NOTICE"):
+            self.assertEqual(classify_paths([path])["classification"], "docs-only")
+            self.assertFalse(classify_paths([path])["run_full"], path)
         for path in ("config/mkdocs.yml", "docs/mkdocs.yml", "mkdocs-prod.yml", ".github/mkdocs.yml"):
             self.assertTrue(classify_paths([path])["run_full"], path)
 
@@ -70,6 +75,19 @@ class ClassifyCiChangesTest(unittest.TestCase):
         self.assertTrue(mixed_ui_resources["run_ui"])
         self.assertTrue(mixed_ui_resources["run_resources"])
 
+    def test_required_check_entrypoint_categories(self):
+        readme = classify_paths(["README.md"])
+        self.assertEqual(readme["classification"], "docs-only")
+        self.assertFalse(readme["run_full"])
+
+        cpp = classify_paths(["src/core/ir/Footprint.cpp"])
+        self.assertEqual(cpp["classification"], "full")
+        self.assertTrue(cpp["run_full"])
+
+        fixture = classify_paths(["tests/fixtures/easyeda/cad_basic.json"])
+        self.assertEqual(fixture["classification"], "full")
+        self.assertTrue(fixture["run_full"])
+
     def test_deleted_and_renamed_files_are_kept_for_classification(self):
         raw = b"D\0docs/old.md\0R100\0README.md\0README_en.md\0"
         self.assertEqual(parse_name_status_z(raw), ["docs/old.md", "README.md", "README_en.md"])
@@ -78,7 +96,13 @@ class ClassifyCiChangesTest(unittest.TestCase):
     def test_workflow_changes_request_workflow_validation(self):
         result = classify_paths([".github/workflows/build.yml"])
         self.assertTrue(result["run_workflow"])
-        self.assertTrue(classify_paths([".github/workflows/WORKFLOW_DEPENDENCIES.md"])["run_full"])
+        workflow_document = classify_paths([".github/workflows/WORKFLOW_DEPENDENCIES.md"])
+        self.assertEqual(workflow_document["classification"], "docs-only")
+        self.assertFalse(workflow_document["run_full"])
+        self.assertFalse(workflow_document["run_workflow"])
+        action_document = classify_paths([".github/actions/setup-env/README.md"])
+        self.assertEqual(action_document["classification"], "docs-only")
+        self.assertFalse(action_document["run_workflow"])
 
     def test_unknown_path_and_empty_diff_fail_safe(self):
         self.assertTrue(classify_paths(["component.without.known.extension"])["run_full"])
@@ -90,6 +114,98 @@ class ClassifyCiChangesTest(unittest.TestCase):
         self.assertEqual(paths, [])
         self.assertTrue(fallback)
         self.assertIn("无法读取完整 diff", reason)
+
+
+class ReleasePushTest(unittest.TestCase):
+    """发布 PR 覆盖同一提交才允许跳过版本 push。"""
+
+    def setUp(self):
+        self.env = {
+            "GITHUB_EVENT_NAME": "push",
+            "GITHUB_REF_TYPE": "branch",
+            "GITHUB_REF_NAME": "v3.1.15",
+            "GITHUB_REPOSITORY": "example/project",
+            "GITHUB_SHA": "1" * 40,
+            "GH_TOKEN": "test",
+        }
+        self.pr = {
+            "number": 259,
+            "state": "OPEN",
+            "baseRefName": "master",
+            "headRefName": self.env["GITHUB_REF_NAME"],
+            "headRefOid": self.env["GITHUB_SHA"],
+            "mergeable": "MERGEABLE",
+            "headRepository": {"nameWithOwner": self.env["GITHUB_REPOSITORY"]},
+        }
+        patch = mock.patch("classify_ci_changes.subprocess.run")
+        self.api = patch.start()
+        self.addCleanup(patch.stop)
+
+    def classify(self, nodes, paths=("src/main.cpp",), **env):
+        response = {"data": {"repository": {"pullRequests": {"nodes": nodes}}}}
+        self.api.return_value.stdout = json.dumps(response)
+        values = classify_paths(list(paths))
+        with mock.patch.dict(os.environ, {**self.env, **env}, clear=True):
+            deduplicate_version_push(values, self.env["GITHUB_SHA"])
+        return values
+
+    def test_legacy_and_two_part_versions_suppress_only_duplicate_work(self):
+        paths = ("src/main.cpp", "src/main.qml", "assets/icon.svg", "tools/python/classify_ci_changes.py")
+        for branch in ("v3.1.15", "v3.2", "v10.12"):
+            with self.subTest(branch=branch):
+                result = self.classify([{**self.pr, "headRefName": branch}], paths, GITHUB_REF_NAME=branch)
+                self.assertEqual(result["duplicate_release_pr"], 259)
+                self.assertEqual(result["classification"], classify_paths(list(paths))["classification"])
+                for key in ("run_full", "run_ui", "run_resources", "run_classifier_tests"):
+                    self.assertFalse(result[key])
+
+    def test_no_match_no_skip(self):
+        for fields in (
+            {"headRefOid": "2" * 40}, {"state": "CLOSED"}, {"baseRefName": "dev"},
+            {"headRefName": "v3.2"}, {"headRepository": {"nameWithOwner": "fork/project"}},
+            {"headRepository": None}, {"mergeable": "CONFLICTING"}, {"mergeable": "UNKNOWN"},
+        ):
+            with self.subTest(fields=fields):
+                self.assertTrue(self.classify([{**self.pr, **fields}])["run_full"])
+        self.assertTrue(self.classify([])["run_full"])
+
+    def test_other_events_never_query(self):
+        for event in ("pull_request", "workflow_dispatch", "schedule", "workflow_call"):
+            self.assertTrue(self.classify([self.pr], GITHUB_EVENT_NAME=event)["run_full"])
+        for ref in ("master", "dev", "version-fix", "v3.2-rc1", "fix/v3.1.15"):
+            self.assertTrue(self.classify([self.pr], GITHUB_REF_NAME=ref)["run_full"])
+        self.assertTrue(self.classify([self.pr], GITHUB_REF_TYPE="tag")["run_full"])
+        self.assertTrue(self.classify([self.pr], GITHUB_SHA="2" * 40)["run_full"])
+        self.assertTrue(self.classify([self.pr], GH_TOKEN="")["run_full"])
+        self.api.assert_not_called()
+
+    def test_query_failure_keeps_original_scope(self):
+        for error in (FileNotFoundError(), subprocess.TimeoutExpired("gh", 10),
+                      subprocess.CalledProcessError(1, "gh")):
+            self.api.side_effect = error
+            for paths in (["src/main.cpp"], ["README.md"], ["src/main.qml"], []):
+                self.assertEqual(self.classify([], paths), classify_paths(paths))
+
+    def test_invalid_or_partial_response_never_skips(self):
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            for payload in ("not json", "null", '{"data":null}', '{"errors":[{}],"data":{}}'):
+                self.api.return_value.stdout = payload
+                result = classify_paths(["src/main.cpp"])
+                deduplicate_version_push(result, self.env["GITHUB_SHA"])
+                self.assertTrue(result["run_full"])
+
+    def test_workflow_wiring(self):
+        workflows = Path(__file__).resolve().parents[2] / ".github/workflows"
+        for filename in ("build.yml", "test.yml", "clang-format.yml"):
+            text = (workflows / filename).read_text(encoding="utf-8")
+            push, rest = text.split("  push:\n", 1)[1].split("  pull_request:", 1)
+            self.assertIn("branches: ['v[0-9]+.[0-9]+', 'v[0-9]+.[0-9]+.[0-9]+']", push)
+            self.assertIn("paths-ignore:", push)
+            self.assertNotIn("paths", rest.split("  workflow_dispatch:", 1)[0])
+            scope = text.split("  change-scope:", 1)[1]
+            self.assertIn("pull-requests: read", scope)
+            self.assertIn("--deduplicate-version-push", scope)
+            self.assertIn("github.event_name == 'push' && github.token", scope)
 
 
 if __name__ == "__main__":

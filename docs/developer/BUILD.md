@@ -16,7 +16,7 @@ VS Code 用户请先阅读 [VS Code 配置指南](VSCODE_SETUP.md)，了解仓�
 
 ### Qt 版本
 
-- Qt 6.6 或更高版本
+- Qt 6.8 或更高版本
 - 推荐 Qt 6.10.2（CI 使用版本）
 
 ### CMake 版本
@@ -64,6 +64,8 @@ source .venv/bin/activate
 
 # 安装 Python 构建辅助工具
 python -m pip install aqtinstall==3.2.1
+python -m pip install clang-format==21.1.8
+clang-format --version
 
 # 使用项目专用 Qt（不要使用 /usr/lib 下的系统 Qt）
 export Qt6_DIR=/home/dennis/software/QT/6.10.2/gcc_64/lib/cmake/Qt6
@@ -822,30 +824,18 @@ EasyKiConverter 是一个 Qt Quick 应用，需要图形界面支持。在远程
 
 ## 版本管理
 
-项目提供了 `tools/python/manage_version.py` 工具来同步更新版本信息，确保各处版本号一致。
-
-### 使用方法
+CMake 配置时需要 Python 3.8 或更高版本，CI 使用 3.12。根目录 VERSION.txt 是唯一版本来源。QML 模块版本独立维护。 [版本管理与发布](VERSIONING.md)
 
 ```bash
-# 检查当前版本
 python tools/python/manage_version.py --check
-
-# 更新版本到 3.1.0（自动更新以下文件）
-python tools/python/manage_version.py 3.1.0
+python tools/python/manage_version.py --show 3.2-rc10 --json
+python tools/python/manage_version.py --compare 3.2-rc2 3.2-rc10
+python tools/python/manage_version.py --next feature
+python tools/python/manage_version.py --next patch
+python tools/python/manage_version.py --next rc
+python tools/python/manage_version.py --nightly 20261212 --build 2 --sha abc1234
+python tools/python/manage_version.py 3.2 --dry-run --json
 ```
-
-### 同步的文件
-
-- `vcpkg.json`: 更新 `"version-string"` 字段
-- `CMakeLists.txt`: 更新默认的 `VERSION_FROM_CI` 和 `qt_add_qml_module` 版本
-- `src/main.cpp`: 更新 `app.setApplicationVersion`
-
-### 环境要求
-
-- Python 3.6+
-- 建议在项目根目录运行
-
-详见: [GitHub 工具目录](https://github.com/EasyKiconverter/EasyKiConverter/tree/main/tools)
 
 ## 相关资源
 
@@ -866,3 +856,9 @@ python tools/python/manage_version.py 3.1.0
 *   **安全性**: 所有工作流均配置了最小权限和并发控制。
 
 详细依赖关系请参考 `.github/workflows/WORKFLOW_DEPENDENCIES.md`。
+
+## Nightly
+
+在 master 部署锁定提交的入口后，执行 `gh workflow run nightly-release.yml --ref master`。仅在主动重建同一提交时加 `-f rebuild=true`。各架构编译一次，离屏执行 CTest 后验证包内程序。下载全部六包，用 `sha256sum -c SHA256SUMS-<版本>` 校验。便携模式使用 easykiconverter_nightly_config.json。显式指定的配置和缓存路径也应分开。
+
+失败时检查运行摘要、标签、页面记录、上传者和资产摘要。分支未前移时可重试原运行。制品过期或分支前移后发起新运行。上传期间新旧资产可能并存，以下载表为准。下一次运行会核对中断的标签切换或清理。已确认归属且仅当前批次缺包或摘要损坏时，用新的手动运行加 `-f rebuild=true` 补发完整批次。遇到孤立标签、未知所有者、正文损坏或未完成的公开验收时停止，由维护者核对保存的 SHA 和审计记录，恢复对应草稿或资产后再试。禁止删除可用版本或降低保护。

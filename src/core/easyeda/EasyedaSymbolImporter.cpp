@@ -28,6 +28,14 @@ QSharedPointer<SymbolData> EasyedaSymbolImporter::importSymbolData(const QJsonOb
     info.uuid = cadData["uuid"].toString();
     info.title = cadData["title"].toString();
     info.description = cadData["description"].toString();
+    // 元件分类标签：数组按序取每项，字符串视为单一分类；供导出层判断简单被动元件使用。
+    const QJsonValue tagsValue = cadData["tags"];
+    if (tagsValue.isArray()) {
+        for (const QJsonValue& tag : tagsValue.toArray())
+            info.tags.append(tag.toString().trimmed());
+    } else if (tagsValue.isString()) {
+        info.tags.append(tagsValue.toString().trimmed());
+    }
     info.docType = QString::number(cadData["docType"].toInt());
     info.type = QString::number(cadData["type"].toInt());
     info.thumb = cadData["thumb"].toString();
@@ -349,7 +357,11 @@ SymbolPin EasyedaSymbolImporter::importPinData(const QString& pinData) {
     SymbolPin pin;  // 待填充的符号引脚数据。
     QList<QStringList> segments = parsePinDataString(pinData);  // 按段拆分后的引脚记录。
 
-    if (segments.size() >= 7) {
+    if (segments.size() >= 5) {
+        // 显示字段在标准版使用 1/0，部分数据使用 show/hide。
+        const auto visible = [](const QString& value) {
+            return value.compare(QLatin1String("show"), Qt::CaseInsensitive) == 0 || value == QLatin1String("1");
+        };
         QStringList settings = segments[0];  // 引脚主设置字段。
         if (settings.size() >= 8) {
             pin.settings.isDisplayed = (settings[1] == "show");
@@ -373,46 +385,42 @@ SymbolPin EasyedaSymbolImporter::importPinData(const QString& pinData) {
         }
 
         if (segments[3].size() >= 8) {
-            pin.name.isDisplayed = (segments[3][0] == "show");
+            pin.name.isDisplayed = visible(segments[3][0]);
             pin.name.posX = segments[3][1].toDouble();
             pin.name.posY = segments[3][2].toDouble();
             pin.name.rotation = segments[3][3].toInt();
             pin.name.text = segments[3][4];
             pin.name.textAnchor = segments[3][5];
             pin.name.font = segments[3][6];
-            pin.name.fontSize = segments[3][7].toDouble();
+            // 未提供字号时沿用模型默认值，避免将空字段误判为零字号。
+            if (!segments[3][7].trimmed().isEmpty())
+                pin.name.fontSize = segments[3][7].toDouble();
         }
 
         if (segments[4].size() >= 5) {
-            qDebug() << "Pin Segment 4 data:" << segments[4];
-            qDebug() << "  Segment 4[0] (dotShow):" << segments[4][0];
-
-            pin.dot.isDisplayed = false;
-
-            pin.dot.circleX = segments[4][1].toDouble();
-            pin.dot.circleY = segments[4][2].toDouble();
-            // Segment 4 的首字段描述 Pin Dot 状态，不直接等同于 Pin Number 显示状态。
-            // 只有存在编号文本时才建立可导出的编号文本元数据。
-            pin.number.isDisplayed = false;
-            pin.number.posX = pin.dot.circleX;
-            pin.number.posY = pin.dot.circleY;
-            pin.number.rotation = pin.settings.rotation;
-            pin.number.textAnchor = QStringLiteral("middle");
-
-            qDebug() << "  dot.isDisplayed set to: false (always hide)";
-
-            QString pinNumberDisplayText = segments[4][4];  // EasyEDA 提供的引脚编号显示文本。
-            if (!pinNumberDisplayText.isEmpty()) {
-                pin.settings.spicePinNumber = pinNumberDisplayText;
-                pin.number.text = pinNumberDisplayText;
-                pin.number.isDisplayed = true;
-                qDebug() << "Pin Number Display Text extracted from Segment 4:" << pinNumberDisplayText << "for pin"
-                         << pin.name.text << "(replaced spicePinNumber)";
-            }
+            // 编号段与名称段使用相同布局，显示标志独立于引脚本身。
+            pin.number.isDisplayed = visible(segments[4][0]);
+            pin.number.posX = segments[4][1].toDouble();
+            pin.number.posY = segments[4][2].toDouble();
+            pin.number.rotation = segments[4][3].toInt();
+            pin.number.text = segments[4][4];
+            pin.number.textAnchor = segments[4].value(5);
+            pin.number.font = segments[4].value(6);
+            // 未提供字号时沿用模型默认值。
+            if (segments[4].size() > 7 && !segments[4][7].trimmed().isEmpty())
+                pin.number.fontSize = segments[4][7].toDouble();
+            if (!pin.number.text.isEmpty())
+                pin.settings.spicePinNumber = pin.number.text;
+        }
+        if (segments.size() > 5 && segments[5].size() >= 3) {
+            // 反相圆点位于独立段，不影响编号显示状态。
+            pin.dot.isDisplayed = visible(segments[5][0]);
+            pin.dot.circleX = segments[5][1].toDouble();
+            pin.dot.circleY = segments[5][2].toDouble();
         }
 
-        if (segments[6].size() >= 2) {
-            pin.clock.isDisplayed = (segments[6][0] == "show");
+        if (segments.size() > 6 && segments[6].size() >= 2) {
+            pin.clock.isDisplayed = visible(segments[6][0]);
             pin.clock.path = segments[6][1];
         }
     }

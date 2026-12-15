@@ -3,6 +3,7 @@
 #include "services/ComponentCacheService.h"
 #include "services/ComponentCacheWritePolicy.h"
 #include "services/LcscImageService.h"
+#include "tests/common/TestPaths.hpp"
 
 #include <QAtomicInt>
 #include <QBuffer>
@@ -32,6 +33,67 @@ class TestComponentCacheService : public QObject {
     Q_OBJECT
 
 private slots:
+
+    /**
+     * @brief 验证 CAD 数据先于元数据写入时仍建立可复用的归属标记。
+     */
+    void cadDataFirstCreatesOwnedCacheDirectory() {
+        const QString id = QStringLiteral("C23186");  ///< 实际 CAD 样本对应的器件编号。
+        QString error;  ///< 样本读取错误。
+        const QByteArray cad = Test::TestPaths::readBytes(
+            Test::TestPaths::fixturePath(QStringLiteral("easyeda/cad_basic.json")), &error);  ///< 实际 CAD 样本。
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        m_cache->saveCadDataJson(id, cad);
+        QVERIFY(CacheSafety::isOwnedComponentDirectory(m_cache->cacheDir(), m_cache->componentCacheDir(id)));
+        ComponentData data;  ///< 随后写入的器件元数据。
+        data.setLcscId(id);
+        data.setName(QStringLiteral("0603WAF5101T5E"));
+        m_cache->saveComponentMetadata(id, data);
+        QCOMPARE(m_cache->loadCadDataJson(id), cad);
+        QVERIFY(m_cache->hasCache(id));
+    }
+
+    /**
+     * @brief 验证未确认归属且包含隐藏文件的目录不会被占用。
+     */
+    void unownedHiddenFilesArePreserved() {
+        const QString id = QStringLiteral("C9582342");  ///< 目录保护测试使用的标识。
+        const QString path = m_cache->componentCacheDir(id);  ///< 待保护的目录。
+        QVERIFY(QDir().mkpath(path));
+        QFile hidden(QDir(path).filePath(QStringLiteral(".user-data")));  ///< 未知用户文件。
+        QVERIFY(hidden.open(QIODevice::WriteOnly));
+        QCOMPARE(hidden.write("keep"), 4);
+        hidden.close();
+        ComponentData data;  ///< 尝试写入的器件元数据。
+        data.setLcscId(id);
+        m_cache->saveComponentMetadata(id, data);
+        QVERIFY(!QFileInfo::exists(QDir(path).filePath(QStringLiteral("component.json"))));
+        QVERIFY(hidden.open(QIODevice::ReadOnly));
+        QCOMPARE(hidden.readAll(), QByteArrayLiteral("keep"));
+    }
+
+    /**
+     * @brief 验证已有的无归属 CAD 文件不会被标记为项目缓存或覆盖。
+     */
+    void unownedCadFileIsPreserved() {
+        const QString id = QStringLiteral("C23186");  ///< 实际 CAD 样本对应的器件编号。
+        QString error;  ///< 样本读取错误。
+        const QByteArray cad = Test::TestPaths::readBytes(
+            Test::TestPaths::fixturePath(QStringLiteral("easyeda/cad_basic.json")), &error);  ///< 实际 CAD 样本。
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        const QString path = m_cache->componentCacheDir(id);  ///< 未确认归属的目录。
+        QVERIFY(QDir().mkpath(path));
+        QFile original(QDir(path).filePath(QStringLiteral("cad_data.json")));  ///< 原有文件。
+        QVERIFY(original.open(QIODevice::WriteOnly));
+        QCOMPARE(original.write(cad), cad.size());
+        original.close();
+        ComponentData data;  ///< 尝试写入的元数据。
+        data.setLcscId(id);
+        m_cache->saveComponentMetadata(id, data);
+        QVERIFY(!QFileInfo::exists(QDir(path).filePath(QStringLiteral("component.json"))));
+        QVERIFY(original.open(QIODevice::ReadOnly));
+        QCOMPARE(original.readAll(), cad);
+    }
 
     // 为每个测试准备独立的缓存目录并清理旧状态。
     /**

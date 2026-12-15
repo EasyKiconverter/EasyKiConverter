@@ -7,24 +7,12 @@
 #include <algorithm>
 #include <climits>
 #include <cmath>
+#include <numeric>
+#include <optional>
 
 namespace EasyKiConverter {
 
 namespace {
-
-using AltiumSymbolConversionUtils::quantizeSchematicOffset;
-
-/**
- * @brief 将坐标量化到 Altium SchLib 的 10 mil 吸附网格。
- * @param value 待量化的原始坐标。
- * @return 吸附到 10 mil 网格后的坐标。
- */
-int quantizeToSnapGrid(int value) {
-    constexpr int kSnapGrid = 100000;  // Altium SchLib 的 10 mil 网格单位。
-    if (value >= 0)
-        return ((value + kSnapGrid / 2) / kSnapGrid) * kSnapGrid;
-    return ((value - kSnapGrid / 2) / kSnapGrid) * kSnapGrid;
-}
 
 /**
  * @brief 计算引脚的外部连接端。
@@ -48,82 +36,44 @@ QPointF computePinConnectionPoint(const AltiumSchPin& pin) {
 }
 
 /**
- * @brief 将单个引脚连接端吸附到网格并反推主体端位置。
- * @param pin 待调整的 Altium 引脚。
+ * @brief 对称四舍五入到 DXP（10 mil）粒度，与写入器的存储精度一致。
+ * @param value 原始坐标。
+ * @return DXP 值（单位：10 mil）。
  */
-void quantizePinConnectionPoint(AltiumSchPin& pin) {
-    const QPointF connection = computePinConnectionPoint(pin);  // 当前引脚的未量化连接端。
-    const int quantizedConnectionX = quantizeToSnapGrid(static_cast<int>(connection.x()));  // 量化后的连接端 X 坐标。
-    const int quantizedConnectionY = quantizeToSnapGrid(static_cast<int>(connection.y()));  // 量化后的连接端 Y 坐标。
-    // 反向计算主体端，确保吸附只改变连接端位置而不改变引脚长度。
-    switch (pin.orientation) {
-        case AltiumModels::PinOrientation::Right:
-            pin.locationX = quantizedConnectionX - pin.length;
-            pin.locationY = quantizedConnectionY;
-            break;
-        case AltiumModels::PinOrientation::Left:
-            pin.locationX = quantizedConnectionX + pin.length;
-            pin.locationY = quantizedConnectionY;
-            break;
-        case AltiumModels::PinOrientation::Up:
-            pin.locationX = quantizedConnectionX;
-            pin.locationY = quantizedConnectionY - pin.length;
-            break;
-        case AltiumModels::PinOrientation::Down:
-            pin.locationX = quantizedConnectionX;
-            pin.locationY = quantizedConnectionY + pin.length;
-            break;
-    }
+int toStoredDxp(int value) {
+    if (value >= 0)
+        return (value + 50000) / 100000;
+    return (value - 50000) / 100000;
 }
 
 /**
- * @brief 按引脚侧分组量化连接端。
- * @details 同侧连接端重合时沿切线方向逐格错开，避免多个引脚占用同一连接点。
- * @param pins 待量化的符号引脚列表。
+ * @brief 求使最多连接端精确落在 100 mil 网格上的统一平移量。
+ * @details DXP 记录按 10 mil 粒度分别舍入锚点与长度，因此平移量也必须取
+ *          10 mil 的整数倍；逐候选枚举 0..90 mil，统计精确命中网格的引脚数，
+ *          平局时取首个候选（最小平移量）。
+ * @param anchors 各引脚锚点在该轴上的坐标（原始单位）。
+ * @param deltas 各引脚连接端相对锚点的带符号偏移（原始单位，垂直引脚为 0）。
+ * @return 应施加的平移量；无引脚时返回 0。
  */
-void quantizePinConnectionGroups(QList<AltiumSchPin>& pins) {
-    constexpr int kSnapGrid = 100000;  // 同侧引脚连接端之间的最小间距。
-    for (int side = 0; side < 4; ++side) {
-        QList<int> indices;  // 当前方向对应的引脚索引。
-        for (int i = 0; i < pins.size(); ++i) {
-            if (static_cast<int>(pins[i].orientation) == side)
-                indices.append(i);
+int bestGridShift(const QList<int>& anchors, const QList<int>& deltas) {
+    constexpr int kGrid = 1000000;  // 100 mil 的原始单位。
+    constexpr int kStep = 100000;  // 候选平移步长：10 mil。
+    int bestShift = 0;  // 当前最优平移量。
+    int bestHits = -1;  // 当前最优的网格命中数。
+    for (int shift = 0; shift < kGrid; shift += kStep) {
+        int hits = 0;  // 该候选平移下的网格命中引脚数。
+        for (int i = 0; i < anchors.size(); ++i) {
+            // 连接端 = 锚点 ± 长度（DXP），与写入器的独立舍入一致。
+            const int tipDxp = toStoredDxp(anchors.at(i) - shift) + toStoredDxp(deltas.at(i));
+            if ((tipDxp * 100000) % kGrid == 0)
+                ++hits;
         }
-        std::sort(indices.begin(), indices.end(), [&](int lhs, int rhs) {
-            const QPointF left = computePinConnectionPoint(pins[lhs]);  // 左侧排序元素的连接端。
-            const QPointF right = computePinConnectionPoint(pins[rhs]);  // 右侧排序元素的连接端。
-            // 判断排序方向是否沿水平引脚的切线方向。
-            const bool horizontal = side == static_cast<int>(AltiumModels::PinOrientation::Right) ||
-                                    side == static_cast<int>(AltiumModels::PinOrientation::Left);
-            return horizontal ? (left.y() < right.y()) : (left.x() < right.x());
-        });
-
-        int previousTangent = INT_MIN;  // 上一个连接端的切线方向坐标。
-        for (int index : indices) {
-            quantizePinConnectionPoint(pins[index]);
-            const QPointF connection = computePinConnectionPoint(pins[index]);  // 当前引脚的连接端。
-            // 判断当前引脚是否沿水平侧排列。
-            const bool horizontal = side == static_cast<int>(AltiumModels::PinOrientation::Right) ||
-                                    side == static_cast<int>(AltiumModels::PinOrientation::Left);
-            // 当前连接端沿同侧切线方向的坐标。
-            int tangent = horizontal ? static_cast<int>(connection.y()) : static_cast<int>(connection.x());
-            if (previousTangent != INT_MIN && tangent <= previousTangent) {
-                tangent = previousTangent + kSnapGrid;
-                // 水平引脚沿 Y 方向、垂直引脚沿 X 方向错开连接端。
-                switch (pins[index].orientation) {
-                    case AltiumModels::PinOrientation::Right:
-                    case AltiumModels::PinOrientation::Left:
-                        pins[index].locationY = tangent;
-                        break;
-                    case AltiumModels::PinOrientation::Up:
-                    case AltiumModels::PinOrientation::Down:
-                        pins[index].locationX = tangent;
-                        break;
-                }
-            }
-            previousTangent = tangent;
+        if (hits > bestHits) {
+            bestHits = hits;
+            bestShift = shift;
         }
     }
+    return bestShift;
 }
 
 }  // namespace
@@ -131,9 +81,33 @@ void quantizePinConnectionGroups(QList<AltiumSchPin>& pins) {
 /**
  * @brief 计算包围盒并平移所有符号图元。
  * @details 使用图形包围盒中心作为统一原点，同时保留引脚和文本的相对位置。
+ *          随后统一平移以改善连接端网格对齐，并按部件调整矩形主体和引脚布局。
  * @param component 待归一化的 Altium 符号组件。
  */
 void AltiumSchSymbolGeometryNormalizer::normalize(AltiumSchComponent& component) {
+    constexpr int kMinimumPinLength = 100000;  // 引脚最短长度为 10 mil。
+    for (AltiumSchPin& pin : component.pins) {
+        // 有效长度保持原样，仅修复无法显示的短引脚。
+        if (pin.length >= kMinimumPinLength)
+            continue;
+        const int adjustment = kMinimumPinLength - pin.length;  // 延长时保持外部连接端的位置。
+        // 按方向移动主体端以保持连接端不变。
+        switch (pin.orientation) {
+            case AltiumModels::PinOrientation::Right:
+                pin.locationX -= adjustment;
+                break;
+            case AltiumModels::PinOrientation::Left:
+                pin.locationX += adjustment;
+                break;
+            case AltiumModels::PinOrientation::Up:
+                pin.locationY -= adjustment;
+                break;
+            case AltiumModels::PinOrientation::Down:
+                pin.locationY += adjustment;
+                break;
+        }
+        pin.length = kMinimumPinLength;
+    }
     int minX = INT_MAX, minY = INT_MAX, maxX = INT_MIN, maxY = INT_MIN;  // 所有图元的原始包围盒边界。
     const auto include = [&](int x, int y) {
         minX = qMin(minX, x);
@@ -142,7 +116,7 @@ void AltiumSchSymbolGeometryNormalizer::normalize(AltiumSchComponent& component)
         maxY = qMax(maxY, y);
     };
     const auto includeSchematicPoint = [&include](const QPointF& point) {
-        include(static_cast<int>(std::lround(point.x() * 1000.0)), static_cast<int>(std::lround(point.y() * 1000.0)));
+        include(static_cast<int>(std::lround(point.x())), static_cast<int>(std::lround(point.y())));
     };
     for (const auto& pin : component.pins) {
         include(pin.locationX, pin.locationY);
@@ -208,127 +182,107 @@ void AltiumSchSymbolGeometryNormalizer::normalize(AltiumSchComponent& component)
     if (minX == INT_MAX)
         return;
 
-    // 统一量化平移量，避免逐个量化图元改变相对间距。
-    const int offsetX = quantizeSchematicOffset((minX + maxX) / 2);  // 量化后的 X 方向原点偏移。
-    int offsetY = quantizeSchematicOffset((minY + maxY) / 2);  // 量化后的 Y 方向原点偏移。
-    // Altium 符号原点相对 EasyEDA 几何中心存在 10 mil 的 Y 基准偏置。
-    constexpr int kAltiumSymbolOriginYBias = 1000000;  // Altium 符号原点的 Y 方向基准偏置。
-    offsetY -= kAltiumSymbolOriginYBias;
-    const int offsetPolyX = offsetX / 1000;  // 多边形坐标使用的 X 方向偏移。
-    const int offsetPolyY = offsetY / 1000;  // 多边形坐标使用的 Y 方向偏移。
+    // 统一平移量：取包围盒中心并吸附到导出坐标网格（10 mil = 100000 原始单位）。
+    // 平移量若非网格整数倍，所有顶点会带上 .5 网格小数；浮点误差会让相邻顶点
+    // 舍入方向不一致，微小三角形（如 LED 箭头尖端）会被扭曲成不规则形状。
+    const int offsetX = static_cast<int>(std::lround((minX + maxX) / 200000.0)) * 100000;  // X 方向原点偏移。
+    int offsetY = static_cast<int>(std::lround((minY + maxY) / 200000.0)) * 100000;  // Y 方向原点偏移。
 
-    for (auto& pin : component.pins) {
-        pin.locationX -= offsetX;
-        pin.locationY -= offsetY;
-    }
-    for (auto& rect : component.rectangles) {
-        rect.locationX -= offsetX;
-        rect.locationY -= offsetY;
-        rect.cornerX -= offsetX;
-        rect.cornerY -= offsetY;
-    }
-    for (auto& rect : component.roundRectangles) {
-        rect.locationX -= offsetX;
-        rect.locationY -= offsetY;
-        rect.cornerX -= offsetX;
-        rect.cornerY -= offsetY;
-    }
-    for (auto& line : component.lines) {
-        line.locationX -= offsetX;
-        line.locationY -= offsetY;
-        line.cornerX -= offsetX;
-        line.cornerY -= offsetY;
-    }
-    for (auto& arc : component.arcs) {
-        arc.centerX -= offsetX;
-        arc.centerY -= offsetY;
-    }
-    for (auto& ellipse : component.ellipses) {
-        ellipse.centerX -= offsetX;
-        ellipse.centerY -= offsetY;
-    }
-    for (auto& pie : component.pies) {
-        pie.centerX -= offsetX;
-        pie.centerY -= offsetY;
-    }
-    for (auto& arc : component.ellipticalArcs) {
-        arc.centerX -= offsetX;
-        arc.centerY -= offsetY;
-    }
-    for (auto& polygon : component.polygons)
-        for (QPointF& point : polygon.vertices)
-            point = QPointF(point.x() - offsetPolyX, point.y() - offsetPolyY);
-    for (auto& polyline : component.polylines)
-        for (QPointF& point : polyline.vertices)
-            point = QPointF(point.x() - offsetPolyX, point.y() - offsetPolyY);
-    for (auto& path : component.paths)
-        for (QPointF& point : path.vertices)
-            point = QPointF(point.x() - offsetPolyX, point.y() - offsetPolyY);
-    for (auto& bezier : component.beziers)
-        for (QPointF& point : bezier.controlPoints)
-            point = QPointF(point.x() - offsetPolyX, point.y() - offsetPolyY);
-    for (auto& ieee : component.ieeeSymbols) {
-        ieee.locationX -= offsetX;
-        ieee.locationY -= offsetY;
-    }
-    for (auto& text : component.texts) {
-        text.locationX -= offsetX;
-        text.locationY -= offsetY;
-    }
-    for (auto& frame : component.textFrames) {
-        frame.locationX -= offsetX;
-        frame.locationY -= offsetY;
-        frame.cornerX -= offsetX;
-        frame.cornerY -= offsetY;
-    }
-    for (auto& image : component.images) {
-        image.locationX -= offsetX;
-        image.locationY -= offsetY;
-        image.cornerX -= offsetX;
-        image.cornerY -= offsetY;
-    }
-    for (auto& parameter : component.parameters) {
-        parameter.locationX -= offsetX;
-        parameter.locationY -= offsetY;
-    }
-
-    // 将引脚主体端投影到矩形主体边界，保持连接方向与符号轮廓一致。
-    int bodyMinX = INT_MAX, bodyMinY = INT_MAX;  // 矩形主体的最小边界。
-    int bodyMaxX = INT_MIN, bodyMaxY = INT_MIN;  // 矩形主体的最大边界。
-    for (const auto& rect : component.rectangles) {
-        bodyMinX = qMin(bodyMinX, qMin(rect.locationX, rect.cornerX));
-        bodyMinY = qMin(bodyMinY, qMin(rect.locationY, rect.cornerY));
-        bodyMaxX = qMax(bodyMaxX, qMax(rect.locationX, rect.cornerX));
-        bodyMaxY = qMax(bodyMaxY, qMax(rect.locationY, rect.cornerY));
-    }
-    for (const auto& rect : component.roundRectangles) {
-        bodyMinX = qMin(bodyMinX, qMin(rect.locationX, rect.cornerX));
-        bodyMinY = qMin(bodyMinY, qMin(rect.locationY, rect.cornerY));
-        bodyMaxX = qMax(bodyMaxX, qMax(rect.locationX, rect.cornerX));
-        bodyMaxY = qMax(bodyMaxY, qMax(rect.locationY, rect.cornerY));
-    }
-    if (bodyMinX != INT_MAX) {
+    // 对整个符号施加同一平移向量，所有图元的相对几何保持不变。
+    const auto translateAll = [&](int dx, int dy) {
         for (auto& pin : component.pins) {
-            // 将引脚主体端投影到对应的矩形边界，保持引脚方向和主体连接一致。
-            switch (pin.orientation) {
-                case AltiumModels::PinOrientation::Right:
-                    pin.locationX = bodyMaxX;
-                    break;
-                case AltiumModels::PinOrientation::Left:
-                    pin.locationX = bodyMinX;
-                    break;
-                case AltiumModels::PinOrientation::Up:
-                    pin.locationY = bodyMaxY;
-                    break;
-                case AltiumModels::PinOrientation::Down:
-                    pin.locationY = bodyMinY;
-                    break;
-            }
+            pin.locationX -= dx;
+            pin.locationY -= dy;
         }
-        quantizePinConnectionGroups(component.pins);
-    }
+        for (auto& rect : component.rectangles) {
+            rect.locationX -= dx;
+            rect.locationY -= dy;
+            rect.cornerX -= dx;
+            rect.cornerY -= dy;
+        }
+        for (auto& rect : component.roundRectangles) {
+            rect.locationX -= dx;
+            rect.locationY -= dy;
+            rect.cornerX -= dx;
+            rect.cornerY -= dy;
+        }
+        for (auto& line : component.lines) {
+            line.locationX -= dx;
+            line.locationY -= dy;
+            line.cornerX -= dx;
+            line.cornerY -= dy;
+        }
+        for (auto& arc : component.arcs) {
+            arc.centerX -= dx;
+            arc.centerY -= dy;
+        }
+        for (auto& ellipse : component.ellipses) {
+            ellipse.centerX -= dx;
+            ellipse.centerY -= dy;
+        }
+        for (auto& pie : component.pies) {
+            pie.centerX -= dx;
+            pie.centerY -= dy;
+        }
+        for (auto& arc : component.ellipticalArcs) {
+            arc.centerX -= dx;
+            arc.centerY -= dy;
+        }
+        for (auto& polygon : component.polygons)
+            for (QPointF& point : polygon.vertices)
+                point = QPointF(point.x() - dx, point.y() - dy);
+        for (auto& polyline : component.polylines)
+            for (QPointF& point : polyline.vertices)
+                point = QPointF(point.x() - dx, point.y() - dy);
+        for (auto& path : component.paths)
+            for (QPointF& point : path.vertices)
+                point = QPointF(point.x() - dx, point.y() - dy);
+        for (auto& bezier : component.beziers)
+            for (QPointF& point : bezier.controlPoints)
+                point = QPointF(point.x() - dx, point.y() - dy);
+        for (auto& ieee : component.ieeeSymbols) {
+            ieee.locationX -= dx;
+            ieee.locationY -= dy;
+        }
+        for (auto& text : component.texts) {
+            text.locationX -= dx;
+            text.locationY -= dy;
+        }
+        for (auto& frame : component.textFrames) {
+            frame.locationX -= dx;
+            frame.locationY -= dy;
+            frame.cornerX -= dx;
+            frame.cornerY -= dy;
+        }
+        for (auto& image : component.images) {
+            image.locationX -= dx;
+            image.locationY -= dy;
+            image.cornerX -= dx;
+            image.cornerY -= dy;
+        }
+        for (auto& parameter : component.parameters) {
+            parameter.locationX -= dx;
+            parameter.locationY -= dy;
+        }
+    };
+    translateAll(offsetX, offsetY);
 
-    // 回退编号原先使用源引脚位置，必须在投影和连接点量化后同步到引脚主体端。
+    // 100 mil 全局网格对齐：逐候选平移量枚举，选择使最多连接端精确命中网格的平移。
+    // DXP 记录按 10 mil 粒度分别舍入锚点和长度，平移量取 10 mil 整数倍保证坐标保持整数。
+    QList<int> anchorX;  // 各引脚锚点 X 坐标。
+    QList<int> anchorY;  // 各引脚锚点 Y 坐标。
+    QList<int> deltaX;  // 各引脚连接端相对锚点的 X 偏移。
+    QList<int> deltaY;  // 各引脚连接端相对锚点的 Y 偏移。
+    for (const auto& pin : component.pins) {
+        const QPointF connection = computePinConnectionPoint(pin);  // 当前引脚连接端。
+        anchorX.append(pin.locationX);
+        anchorY.append(pin.locationY);
+        deltaX.append(static_cast<int>(connection.x()) - pin.locationX);
+        deltaY.append(static_cast<int>(connection.y()) - pin.locationY);
+    }
+    translateAll(bestGridShift(anchorX, deltaX), bestGridShift(anchorY, deltaY));
+
+    // 回退编号原先使用源引脚位置，必须在平移后同步到引脚主体端。
     for (AltiumSchText& text : component.texts) {
         if (!text.isFallbackPinNumber || text.sourcePinIndex < 0 || text.sourcePinIndex >= component.pins.size())
             continue;
@@ -347,8 +301,7 @@ void AltiumSchSymbolGeometryNormalizer::normalize(AltiumSchComponent& component)
         graphicMaxY = qMax(graphicMaxY, y);
     };
     const auto includeGraphicPoint = [&includeGraphic](const QPointF& point) {
-        includeGraphic(static_cast<int>(std::lround(point.x() * 1000.0)),
-                       static_cast<int>(std::lround(point.y() * 1000.0)));
+        includeGraphic(static_cast<int>(std::lround(point.x())), static_cast<int>(std::lround(point.y())));
     };
     for (const auto& rect : component.rectangles) {
         includeGraphic(qMin(rect.locationX, rect.cornerX), qMin(rect.locationY, rect.cornerY));
@@ -403,6 +356,135 @@ void AltiumSchSymbolGeometryNormalizer::normalize(AltiumSchComponent& component)
             const QPointF connection = computePinConnectionPoint(pin);  // 无图形时使用的引脚连接端。
             includeGraphic(static_cast<int>(connection.x()), static_cast<int>(connection.y()));
         }
+    }
+
+    // 椭圆图元没有标记用途信息，统一平移后保留其相对位置，避免移动极性或装饰图形。
+
+    // 位号只归属第一个部件，并固定放在第一个部件主体的左上方。
+    int firstPartMinX = INT_MAX, firstPartMaxY = INT_MIN;  // 第一个部件主体的左边界和上边界。
+    // ownerPartId：图元所属部件；location/corner：图元的两个边界坐标。
+    const auto includeFirstPartBounds = [&](int ownerPartId, int locationX, int locationY, int cornerX, int cornerY) {
+        if (ownerPartId != 1)
+            return;
+        firstPartMinX = qMin(firstPartMinX, qMin(locationX, cornerX));
+        firstPartMaxY = qMax(firstPartMaxY, qMax(locationY, cornerY));
+    };
+    for (const AltiumSchRectangle& rectangle : component.rectangles)
+        includeFirstPartBounds(
+            rectangle.ownerPartId, rectangle.locationX, rectangle.locationY, rectangle.cornerX, rectangle.cornerY);
+    for (const AltiumSchRoundRectangle& rectangle : component.roundRectangles)
+        includeFirstPartBounds(
+            rectangle.ownerPartId, rectangle.locationX, rectangle.locationY, rectangle.cornerX, rectangle.cornerY);
+    if (firstPartMinX == INT_MAX) {
+        // 没有主体图形时，以第一个部件的引脚范围作为位号锚点。
+        for (const AltiumSchPin& pin : component.pins) {
+            if (pin.ownerPartId != 1)
+                continue;
+            const QPointF connection = computePinConnectionPoint(pin);  // 当前引脚的外部连接端。
+            firstPartMinX = qMin(firstPartMinX, qMin(pin.locationX, static_cast<int>(connection.x())));
+            firstPartMaxY = qMax(firstPartMaxY, qMax(pin.locationY, static_cast<int>(connection.y())));
+        }
+    }
+    if (firstPartMinX != INT_MAX) {
+        constexpr int kDesignatorLeftInset = 500000;  // 位号相对主体左边界的 50 mil 内缩。
+        constexpr int kDesignatorTopGap = 300000;  // 位号与主体上边界之间的 30 mil 间距。
+        component.designatorLocationX = firstPartMinX + kDesignatorLeftInset;
+        component.designatorLocationY = firstPartMaxY + kDesignatorTopGap;
+        component.hasDesignatorLocation = true;
+    }
+
+    // 源符号可能同时包含值文本和由 SchLib 生成的 Comment 字段；相同内容只保留一份可见记录。
+    const auto comparableCommentValue = [](const QString& value) {
+        QString normalized = value.trimmed();  // 去除空白后的待比较文本。
+        const int suffixStart = normalized.lastIndexOf(QChar('('));  // 末尾部件后缀的起始位置。
+        const int suffixLength = normalized.size() - suffixStart - 2;  // 括号内后缀字符数量。
+        if (suffixStart > 0 && normalized.endsWith(QChar(')')) && suffixLength == 1 &&
+            normalized.at(suffixStart + 1).isLetter()) {
+            normalized = normalized.left(suffixStart).trimmed();  // 忽略末尾的部件后缀，例如 "(A)" 或 " (A)"。
+        }
+        return normalized;
+    };
+    // generatedCommentValue：写入器将生成的 Comment 字段内容。
+    QString generatedCommentValue = component.sourceMetadata.value(QStringLiteral("value")).trimmed();
+    if (generatedCommentValue.isEmpty())
+        generatedCommentValue = component.name.trimmed();
+    generatedCommentValue = comparableCommentValue(generatedCommentValue);
+    for (AltiumSchParameter& parameter : component.parameters) {
+        if (parameter.isHidden || generatedCommentValue.isEmpty())
+            continue;
+        // 来源参数即使名称不是 Value/Comment，只要内容等于器件值也不能参与部件字段布局。
+        if (comparableCommentValue(parameter.value) == generatedCommentValue) {
+            parameter.isHidden = true;
+        }
+    }
+    for (AltiumSchText& text : component.texts) {
+        if (text.isPinLabel || !text.isDisplayed || text.isHidden || text.text.trimmed().isEmpty())
+            continue;
+        const QString textValue = comparableCommentValue(text.text);  // 当前源文本的规范化内容。
+        // duplicatesComment：当前源文本是否与语义化 Comment 字段重复。
+        bool duplicatesComment = !generatedCommentValue.isEmpty() && textValue == generatedCommentValue;
+        for (const AltiumSchParameter& parameter : component.parameters) {
+            // samePart：参数是否作用于当前文本所属的部件。
+            const bool samePart = parameter.ownerPartId == -1 || parameter.ownerPartId == text.ownerPartId;
+            if (samePart && parameter.name.compare(QStringLiteral("Comment"), Qt::CaseInsensitive) == 0 &&
+                !parameter.isHidden && textValue == comparableCommentValue(parameter.value)) {
+                duplicatesComment = true;
+                break;
+            }
+        }
+        if (duplicatesComment) {
+            // 语义化 Comment 字段由写入器保留，隐藏重复的源文本图元。
+            text.isDisplayed = false;
+            text.isHidden = true;
+        }
+    }
+
+    // 引脚文本必须在投影和连接点量化后重新布局，避免沿用源坐标造成文本与引脚分离。
+    constexpr int kPinTextGap = 200000;  // 引脚主体端或连接端与文字之间的 20 mil 间距。
+    constexpr double kPinLabelFontSizeMm = 1.27;  // 引脚名称和编号使用的最大 50 mil 字号。
+    for (AltiumSchText& text : component.texts) {
+        if (!text.isPinLabel || text.sourcePinIndex < 0 || text.sourcePinIndex >= component.pins.size())
+            continue;
+        const AltiumSchPin& pin = component.pins.at(text.sourcePinIndex);  // 当前文本对应的规范化引脚。
+        if (!std::isfinite(text.fontSizeMm) || text.fontSizeMm <= 0.0 || text.fontSizeMm > kPinLabelFontSizeMm)
+            text.fontSizeMm = kPinLabelFontSizeMm;
+        const QPointF connection = computePinConnectionPoint(pin);  // 当前引脚的外部连接端。
+        // 名称位于主体内侧，编号位于连接端外侧；两者均保持水平正向显示。
+        switch (pin.orientation) {
+            case AltiumModels::PinOrientation::Right:
+                if (text.isPinNumber) {
+                    text.locationX = static_cast<int>(connection.x()) + kPinTextGap;
+                    text.anchor = QStringLiteral("start");
+                } else {
+                    text.locationX = pin.locationX - kPinTextGap;
+                    text.anchor = QStringLiteral("end");
+                }
+                text.locationY = pin.locationY;
+                break;
+            case AltiumModels::PinOrientation::Left:
+                if (text.isPinNumber) {
+                    text.locationX = static_cast<int>(connection.x()) - kPinTextGap;
+                    text.anchor = QStringLiteral("end");
+                } else {
+                    text.locationX = pin.locationX + kPinTextGap;
+                    text.anchor = QStringLiteral("start");
+                }
+                text.locationY = pin.locationY;
+                break;
+            case AltiumModels::PinOrientation::Up:
+                text.locationX = pin.locationX;
+                text.locationY =
+                    text.isPinNumber ? static_cast<int>(connection.y()) + kPinTextGap : pin.locationY - kPinTextGap;
+                text.anchor = QStringLiteral("middle");
+                break;
+            case AltiumModels::PinOrientation::Down:
+                text.locationX = pin.locationX;
+                text.locationY =
+                    text.isPinNumber ? static_cast<int>(connection.y()) - kPinTextGap : pin.locationY + kPinTextGap;
+                text.anchor = QStringLiteral("middle");
+                break;
+        }
+        text.orientation = 0;
     }
 
     // 普通可见文本和可见参数统一居中放到图形下方；引脚标签仍由其引脚位置控制。

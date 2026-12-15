@@ -1,5 +1,6 @@
 #include "FootprintModel3DPreparation.h"
 
+#include "ExportProgress.h"
 #include "core/kicad/Exporter3DModel.h"
 #include "core/utils/GeometryUtils.h"
 #include "models/ComponentData.h"
@@ -206,11 +207,19 @@ double zOffsetMmToEasyEdaUnits(double zOffsetMm) {
  * @param componentData 元器件缓存数据。
  * @param componentId 元器件编号。
  * @param generation 当前缓存代次。
+ * @param usedCache 可选输出，指示是否使用了模型缓存。
+ * @param modelStatus 当前器件的嵌入模型状态，仅补充 STEP 下载失败的数值诊断。
+ * @param networkClient 可选的下载客户端，空指针使用默认网络服务。
  */
 void prepare(FootprintData& footprint,
              const QSharedPointer<ComponentData>& componentData,
              const QString& componentId,
-             uint64_t generation) {
+             uint64_t generation,
+             bool* usedCache,
+             ExportItemStatus* modelStatus,
+             INetworkClient* networkClient) {
+    if (usedCache)
+        *usedCache = false;
     Model3DData model3D = footprint.model3D();  ///< 当前封装的三维模型描述。
     if (componentData->model3DData() && !componentData->model3DData()->uuid().isEmpty()) {
         model3D.setUuid(componentData->model3DData()->uuid());
@@ -227,8 +236,12 @@ void prepare(FootprintData& footprint,
 
     QByteArray stepData =
         componentData->model3DData() ? componentData->model3DData()->step() : QByteArray();  ///< STEP 数据。
+    if (usedCache && componentData->modelStepFromCache() && Exporter3DModel::hasUsableStepData(stepData))
+        *usedCache = true;
     if (stepData.isEmpty()) {
         stepData = ComponentCacheService::instance()->loadModel3D(model3D.uuid(), QStringLiteral("step"));
+        if (usedCache && Exporter3DModel::hasUsableStepData(stepData))
+            *usedCache = true;
     }
     if (!stepData.isEmpty() && !Exporter3DModel::hasUsableStepData(stepData)) {
         qWarning() << "FootprintModel3DPreparation: Ignoring malformed cached STEP for" << componentId << "uuid"
@@ -239,10 +252,17 @@ void prepare(FootprintData& footprint,
         ComponentCacheService::instance()->saveModel3D(model3D.uuid(), stepData, QStringLiteral("step"), generation);
     }
     if (stepData.isEmpty()) {
-        Exporter3DModel exporter;  ///< 用于同步补回 STEP 数据的三维模型导出器。
+        Exporter3DModel exporter(nullptr, networkClient);  ///< 用于同步补回 STEP 数据的三维模型导出器。
         if (exporter.downloadStepDataSync(model3D.uuid(), &stepData) && Exporter3DModel::hasUsableStepData(stepData)) {
             ComponentCacheService::instance()->saveModel3D(
                 model3D.uuid(), stepData, QStringLiteral("step"), generation);
+        } else if (modelStatus && exporter.hasNetworkDiagnostic()) {
+            const auto diagnostic = exporter.lastNetworkDiagnostic();  ///< 当前 STEP 补下载的最终失败。
+            // 沿用嵌入模型的 CLI 错误分类，不改变重试策略，也不复制地址和错误正文。
+            modelStatus->networkStatusCode = diagnostic.statusCode;
+            modelStatus->networkErrorType = static_cast<int>(diagnostic.errorType);
+            modelStatus->networkWasCancelled = diagnostic.wasCanceled;
+            modelStatus->networkRetryCount = diagnostic.retryCount;
         }
     }
     if (!stepData.isEmpty() && !Exporter3DModel::hasUsableStepData(stepData)) {
@@ -260,6 +280,8 @@ void prepare(FootprintData& footprint,
     }
 
     QByteArray objData = componentData->model3DObjRaw();  ///< OBJ 三维模型数据。
+    if (usedCache && componentData->modelObjFromCache() && Exporter3DModel::hasUsableObjGeometry(objData))
+        *usedCache = true;
     if (objData.isEmpty() && componentData->model3DData()) {
         objData = componentData->model3DData()->rawObj().toUtf8();
     }
@@ -272,6 +294,8 @@ void prepare(FootprintData& footprint,
     }
     if (objData.isEmpty()) {
         objData = ComponentCacheService::instance()->loadModel3D(model3D.uuid(), QStringLiteral("obj"));
+        if (usedCache && Exporter3DModel::hasUsableObjGeometry(objData))
+            *usedCache = true;
     }
     if (!objData.isEmpty() && !Exporter3DModel::hasUsableObjGeometry(objData)) {
         objData.clear();
@@ -280,12 +304,14 @@ void prepare(FootprintData& footprint,
     QByteArray wrlData;  ///< WRL 三维模型数据。
     if (objData.isEmpty()) {
         wrlData = ComponentCacheService::instance()->loadModel3D(model3D.uuid(), QStringLiteral("wrl"));
+        if (usedCache && Exporter3DModel::hasUsableWrlGeometry(wrlData))
+            *usedCache = true;
     }
     if (!wrlData.isEmpty() && !Exporter3DModel::hasUsableWrlGeometry(wrlData)) {
         wrlData.clear();
     }
     if (objData.isEmpty() && wrlData.isEmpty()) {
-        Exporter3DModel exporter;  ///< 用于同步补回 OBJ 数据的三维模型导出器。
+        Exporter3DModel exporter(nullptr, networkClient);  ///< 用于同步补回 OBJ 数据的三维模型导出器。
         if (exporter.downloadObjDataSync(model3D.uuid(), &objData) && Exporter3DModel::hasUsableObjGeometry(objData)) {
             ComponentCacheService::instance()->saveModel3D(model3D.uuid(), objData, QStringLiteral("obj"), generation);
         }

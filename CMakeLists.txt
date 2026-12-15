@@ -1,28 +1,20 @@
 cmake_minimum_required(VERSION 3.16)
-
-# 从 CI 环境动态获取版本号，如果没有定义则使用默认版本
-if(NOT DEFINED VERSION_FROM_CI)
-    set(VERSION_FROM_CI "3.1.13")
-    message(STATUS "VERSION_FROM_CI not defined, using default: ${VERSION_FROM_CI}")
-else()
-    message(STATUS "VERSION_FROM_CI defined: ${VERSION_FROM_CI}")
+# 展示版本与纯数字构建版本共享同一解析器。版本文件变化时自动重新配置。
+find_package(Python3 3.8 REQUIRED COMPONENTS Interpreter)
+set(VERSION_TOOL "${CMAKE_CURRENT_SOURCE_DIR}/tools/python/versioning.py")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/VERSION.txt" "${VERSION_TOOL}")
+if(DEFINED VERSION_FROM_CI AND VERSION_FROM_CI MATCHES ";|^$")
+    message(FATAL_ERROR "Invalid version override")
 endif()
-
-# 检查版本号格式 (X.Y.Z) 并提取有效的语义化版本号
-# 匹配格式：数字.数字.数字（可能包含后缀，如 3.0.1_test_release）
-if(VERSION_FROM_CI MATCHES "^([0-9]+\\.[0-9]+\\.[0-9]+)")
-    # 提取纯数字版本号（去掉后缀）
-    set(PROJECT_VERSION_SANITIZED ${CMAKE_MATCH_0})
-    message(STATUS "Extracted semantic version: ${PROJECT_VERSION_SANITIZED}")
-elseif(VERSION_FROM_CI MATCHES "^([0-9]+\\.[0-9]+)")
-    # 如果只有 X.Y 格式，添加 .0 补全
-    set(PROJECT_VERSION_SANITIZED "${CMAKE_MATCH_0}.0")
-    message(STATUS "Extracted semantic version (with .0): ${PROJECT_VERSION_SANITIZED}")
-else()
-    # 如果版本号不是数字格式 (例如 "dev")，使用安全的默认值
-    set(PROJECT_VERSION_SANITIZED "0.0.0")
-    message(STATUS "Version '${VERSION_FROM_CI}' is not semantic, defaulting project version to ${PROJECT_VERSION_SANITIZED}")
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${VERSION_TOOL}" ${VERSION_FROM_CI}
+    RESULT_VARIABLE VERSION_RESULT OUTPUT_VARIABLE VERSION_FIELDS OUTPUT_STRIP_TRAILING_WHITESPACE)
+if(NOT VERSION_RESULT EQUAL 0)
+    message(FATAL_ERROR "Invalid EasyKiConverter version")
 endif()
+list(GET VERSION_FIELDS 0 APP_DISPLAY_VERSION)
+list(GET VERSION_FIELDS 1 PROJECT_VERSION_SANITIZED)
+message(STATUS "EasyKiConverter ${APP_DISPLAY_VERSION}")
 
 project(EasyKiconverter_Cpp_Version VERSION ${PROJECT_VERSION_SANITIZED} LANGUAGES CXX)
 
@@ -113,7 +105,7 @@ set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
 
 # 查找 Qt 6 组件
-find_package(Qt6 REQUIRED COMPONENTS Quick Network Core Gui GuiPrivate Widgets QuickControls2 Concurrent LinguistTools)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Quick Network Core Gui GuiPrivate Widgets QuickControls2 Concurrent LinguistTools)
 find_package(Qt6 REQUIRED COMPONENTS Gui) # 再次确保 Gui
 
 # 尝试查找 zlib 库
@@ -124,10 +116,14 @@ find_package(ZLIB QUIET)
 # 如果找不到标准的 zlib，使用 Qt 的 zlib 库
 if(NOT ZLIB_FOUND)
     # 使用 Qt 的 zlib 库（在 MinGW 环境下通常可用）
+    # 注意：find_package 失败时 ZLIB_LIBRARIES/ZLIB_LIBRARY 可能残留 NOTFOUND，
+    # 必须一并覆盖，否则 tests 等目标会链接到 NOTFOUND。
     message(STATUS "Using Qt's zlib library")
     set(ZLIB_FOUND TRUE)
     set(ZLIB_INCLUDE_DIR "")
+    set(ZLIB_INCLUDE_DIRS "")
     set(ZLIB_LIBRARY z)
+    set(ZLIB_LIBRARIES z)
     set(ZLIB_USE_QT TRUE)
 else()
     # 找到了 zlib（可能是 vcpkg 提供的）
@@ -138,11 +134,12 @@ endif()
 
 message(STATUS "ZLIB_FOUND: ${ZLIB_FOUND}")
 message(STATUS "ZLIB_LIBRARY: ${ZLIB_LIBRARY}")
+message(STATUS "ZLIB_LIBRARIES: ${ZLIB_LIBRARIES}")
 message(STATUS "ZLIB_USE_QT: ${ZLIB_USE_QT}")
 
-qt_standard_project_setup(REQUIRES 6.6)
+qt_standard_project_setup(REQUIRES 6.8)
 
-# Qt 6.5+ 要求 QML 模块为包含额外 QML 子目录的路径提供 qmldir。
+# Qt 6.8+ 要求 QML 模块为包含额外 QML 子目录的路径提供 qmldir。
 # 显式启用新策略，尽早发现模块资源拓扑问题。
 if(COMMAND qt_policy)
     qt_policy(SET QTP0004 NEW)
@@ -195,10 +192,10 @@ else()
 endif()
 
 # 添加源码模块（包含所有子模块的 CMakeLists.txt）
+option(EASYKICONVERTER_BUILD_TESTS "Build tests for EasyKiConverter" OFF)
 add_subdirectory(src)
 
 # 添加测试模块（可选构建）
-option(EASYKICONVERTER_BUILD_TESTS "Build tests for EasyKiConverter" OFF)
 if(EASYKICONVERTER_BUILD_TESTS)
     message(STATUS "Tests build is ENABLED")
     enable_testing()
@@ -286,7 +283,7 @@ else()
 endif()
 
 # ============================================
-# 翻译文件 (Qt 6.6+ LinguistTools)
+# 翻译文件 (Qt 6.8+ LinguistTools)
 # 使用 qt_add_translations 自动发现 .ts 文件并生成 .qm 文件
 # ============================================
 set(TS_FILES
@@ -302,6 +299,7 @@ qt_add_translations(appEasyKiconverter_Cpp_Version
 qt_add_qml_module(appEasyKiconverter_Cpp_Version
     URI EasyKiconverter_Cpp_Version
     VERSION 3.1
+    NO_GENERATE_EXTRA_QMLDIRS
     QML_FILES
         ${QML_FILES}
     RESOURCES
@@ -357,7 +355,7 @@ option(EASYKICONVERTER_CONSOLE_MODE "Build as console application (shows termina
 # 设置目标属性
 set_target_properties(appEasyKiconverter_Cpp_Version PROPERTIES
     MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
-    MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}
+    MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
     MACOSX_BUNDLE TRUE
     WIN32_EXECUTABLE $<NOT:$<BOOL:${EASYKICONVERTER_CONSOLE_MODE}>>
     OUTPUT_NAME "easykiconverter"
@@ -397,6 +395,10 @@ endif()
 
 # 安装规则
 include(GNUInstallDirs)
+if(WIN32)
+    add_dependencies(appEasyKiconverter_Cpp_Version easyki_log_worker)
+    install(TARGETS easyki_log_worker RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+endif()
 install(TARGETS appEasyKiconverter_Cpp_Version
     BUNDLE DESTINATION .
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}

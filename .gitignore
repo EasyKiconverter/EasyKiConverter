@@ -107,6 +107,7 @@ deploy/flatpak/.flatpak-builder/
 squashfs-root/*
 
 # Generated test data, demos, logs, and local analysis output
+.tmp/
 test_date
 test_data/*
 tests/fixtures/altium/
@@ -150,6 +151,7 @@ opencode.json
 .gemini*
 gha-creds-*.json
 vcpkg.json.bak
+.tmp
 
 # Translation sources are tracked; do not ignore compiled catalogs.
 # *.qm

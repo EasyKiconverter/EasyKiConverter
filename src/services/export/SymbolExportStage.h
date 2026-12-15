@@ -52,6 +52,14 @@ public:
     }
 
     /**
+     * @brief 接收本次导出共用的 Altium 封装名称。
+     * @param names 元器件编号到实际库封装名称的映射。
+     */
+    void setAltiumFootprintNames(const QMap<QString, QString>& names) {
+        m_altiumFootprintNames = names;
+    }
+
+    /**
      * @brief 开始符号库导出
      * @param componentIds 需要导出的元器件ID列表
      * @param cachedData 预加载的元器件数据（key: componentId, value: ComponentData）
@@ -85,6 +93,7 @@ private:
                          const QMap<QString, QSharedPointer<ComponentData>>& cachedData);
 
     struct ExportOptions m_options;  ///< 导出选项（库级别）
+    QMap<QString, QString> m_altiumFootprintNames;  ///< 批次内 SchLib 与 PcbLib 共用的名称分配。
     TempFileManager m_tempManager;  ///< 临时文件管理器
     QThread* m_workerThread = nullptr;  ///< 工作线程指针
 };

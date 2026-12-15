@@ -8,7 +8,6 @@ PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 # 固定外部打包工具版本，避免 continuous 构建结果随上游变化。
 LINUXDEPLOY_VERSION="1-alpha-20240109-1"
 LINUXDEPLOY_PLUGIN_QT_VERSION="1-alpha-20240109-1"
-NFPM_VERSION="2.36.0"
 
 usage() {
     cat <<'EOF'
@@ -23,23 +22,30 @@ EOF
 install_linuxdeploy() {
     local linuxdeploy_arch="$1"
 
+    # 解包只使用本次创建的目录，不清空调用方的 squashfs-root。
+    local scratch
+    scratch=$(mktemp -d)
+    pushd "$scratch" >/dev/null
     sudo mkdir -p /opt/linuxdeploy /opt/linuxdeploy-plugin-qt
 
-    wget -q -O /tmp/linuxdeploy \
+    wget -q -O ./linuxdeploy \
         "https://github.com/linuxdeploy/linuxdeploy/releases/download/${LINUXDEPLOY_VERSION}/linuxdeploy-${linuxdeploy_arch}.AppImage"
-    chmod +x /tmp/linuxdeploy
-    /tmp/linuxdeploy --appimage-extract
+    chmod +x ./linuxdeploy
+    ./linuxdeploy --appimage-extract
     sudo cp -r squashfs-root/* /opt/linuxdeploy/
     rm -rf squashfs-root
     sudo ln -sf /opt/linuxdeploy/AppRun /usr/local/bin/linuxdeploy
 
-    wget -q -O /tmp/linuxdeploy-plugin-qt \
+    wget -q -O ./linuxdeploy-plugin-qt \
         "https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/${LINUXDEPLOY_PLUGIN_QT_VERSION}/linuxdeploy-plugin-qt-${linuxdeploy_arch}.AppImage"
-    chmod +x /tmp/linuxdeploy-plugin-qt
-    /tmp/linuxdeploy-plugin-qt --appimage-extract
+    chmod +x ./linuxdeploy-plugin-qt
+    ./linuxdeploy-plugin-qt --appimage-extract
     sudo cp -r squashfs-root/* /opt/linuxdeploy-plugin-qt/
     rm -rf squashfs-root
     sudo ln -sf /opt/linuxdeploy-plugin-qt/AppRun /usr/local/bin/linuxdeploy-plugin-qt
+
+    popd >/dev/null
+    rm -rf -- "$scratch"
 
     which linuxdeploy || echo "ERROR: linuxdeploy not found"
     /opt/linuxdeploy/AppRun --version || echo "ERROR: linuxdeploy not executable"
@@ -125,14 +131,9 @@ package_appimage() {
     local appimage_arch="$5"
     local output_name="${product}-${version}-linux-${appimage_arch}.AppImage"
 
-    for qt_lib_dir in /opt/qt/*/*/plugins/sqldrivers; do
-        if [ -d "$qt_lib_dir" ]; then
-            echo "Removing host Qt SQL drivers from: $qt_lib_dir"
-            rm -f "$qt_lib_dir"/libqsql*.so* 2>/dev/null || true
-        fi
-    done
-
     fix_permissions "$appdir"
+
+    python3 "$PROJECT_ROOT/tools/python/verify_appdir.py" verify "$appdir" "$version" "$appimage_arch" --ci --git-hash "$git_hash"
 
     # build-core 阶段已经完成依赖部署。这里不能再次运行 linuxdeploy，
     # 否则它会重写自定义 AppRun 并生成 AppRun.wrapped，导致 AppImage
@@ -152,10 +153,8 @@ package_appimage() {
         echo "ERROR: appimagetool not found or not executable: $appimagetool" >&2
         exit 1
     fi
-    ARCH="$appimage_arch" "$appimagetool" "$appdir"
-
-    chmod +x "${product}"-*.AppImage
-    mv "${product}"-*.AppImage "$output_name"
+    ARCH="$appimage_arch" "$appimagetool" "$appdir" "$output_name"
+    chmod +x "$output_name"
     sha256sum "$output_name" | tee "${output_name}.sha256sum"
 }
 
@@ -172,10 +171,9 @@ package_nfpm() {
     local output_name="${product}-${version}-linux-${output_arch}.${extension}"
 
     fix_permissions "$appdir"
+    python3 "$PROJECT_ROOT/tools/python/verify_appdir.py" verify "$appdir" "$version" "$nfpm_arch" --ci --output-arch "$output_arch" --git-hash "$git_hash"
     render_nfpm_config "$appdir" "$version" "$nfpm_arch" "$nfpm_config"
-    nfpm pkg --packager "$packager" --target . --config "$nfpm_config"
-
-    find . -maxdepth 1 -name "*.${extension}" -exec mv {} "$output_name" \;
+    nfpm pkg --packager "$packager" --target "$output_name" --config "$nfpm_config"
     sha256sum "$output_name" | tee "${output_name}.sha256sum"
 }
 

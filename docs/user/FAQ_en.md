@@ -92,6 +92,20 @@ EasyEDA Standard, EasyEDA Professional, and EasyEDA Pro are supported.
 
 ## Conversion Issues
 
+### Where can I find and share error logs?
+
+Normal GUI and CLI exports append ERROR and FATAL records to `logs/error.log` under the application's local data directory. Records remain across restarts; files rotate at 10 MB and at most five files are retained. When available, entries include the time, version, task ID, target format, stage, component ID, and reason.
+
+On Linux, the usual location is `~/.local/share/EasyKiConverter/EasyKiConverter/logs/error.log`; when `XDG_DATA_HOME` is set, look under that directory instead. On Windows, look for the `EasyKiConverter` `logs` directory under `%LOCALAPPDATA%`; on macOS, look under `~/Library/Application Support`. Sandboxes and custom data directories can change the actual location.
+
+Open the current file or an older `error_*.log` in the same directory. Search by task ID, then check the target, stage and component ID. Network failures can include HTTP status, error type, network retry count and cancellation state. Export retries are recorded separately. A footprint failure propagated to an embedded model is logged once. Independent model failures get their own entries.
+
+The default file stores validated fields and internal descriptions. Raw messages from Qt and third parties, requests and responses are omitted. For bodies longer than 32,768 UTF-16 code units, the original length is also recorded. Check task and component IDs before sharing. For more detail, consult the export report. Review reports and separate debug logs for sensitive information before sharing them.
+
+The default writer starts on the first ERROR or FATAL. A run without errors may leave no file. Explicitly selecting the same path opens the file at startup. Raw messages and progress text are omitted there too.
+
+Error logs are written asynchronously and normally flushed at exit. Forced termination or a crash can lose records that have not yet been written. If the log directory is unavailable, the application reports a diagnostic and continues its original operation. Read-only capability queries and `--dry-run` do not create logs.
+
 ### Why did conversion fail?
 
 Possible reasons:

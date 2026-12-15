@@ -1,0 +1,42 @@
+{
+  "uuid": "stub-direction-fixture",
+  "title": "Fixture two-pin symbol with inverted authoring rotation",
+  "description": "Synthetic regression fixture based on C189619 shape structure",
+  "docType": 2,
+  "type": 1,
+  "SMT": true,
+  "dataStr": {
+    "BBox": {
+      "height": 20,
+      "width": 42,
+      "x": 379,
+      "y": 290
+    },
+    "head": {
+      "editorVersion": "6.5.0",
+      "puuid": "stub-direction-fixture-project",
+      "utime": 1700000003,
+      "importFlag": true,
+      "hasIdFlag": true,
+      "c_para": {
+        "name": "STUBDIR_SAMPLE",
+        "pre": "L",
+        "package": "STUBDIR_FOOTPRINT",
+        "Manufacturer": "Synthetic Fixture",
+        "Supplier Part": "C000000-SAMPLE",
+        "Supplier": "Fixture",
+        "Manufacturer Part": "SAMPLE-PART",
+        "JLCPCB Part Class": "Regression"
+      }
+    },
+    "shape": [
+      "P~show~0~1~380~300~0~stub-pin-1~0^^380~300^^M 380 300 h 17~#8D2323^^0~400~303~0~1~start~~~#8D2323^^0~391~299~0~1~end~~~#8D2323^^0~400~300^^0~M 397 297 L 394 300 L 397 303",
+      "P~show~0~2~420~300~180~stub-pin-2~0^^420~300^^M 420 300 h -19~#8D2323^^0~398~303~0~2~end~~~#8D2323^^0~407~299~0~2~start~~~#8D2323^^0~398~300^^0~M 401 303 L 404 300 L 401 297",
+      "PL~397 310 397 290~#8D2323~1~0~none~body-line~0",
+      "A~M 401 300 A 16.0836 16.0836 0 0 1 404 290~~#8D2323~1~0~none~coil-arc-1~0",
+      "A~M 404 310 A 16.2917 16.2917 0 0 1 401 300~~#8D2323~1~0~none~coil-arc-2~0",
+      "R~394~306~~~0.1~4~#8D2323~1~0~#8D2323~polarity-mark-h~0~",
+      "R~392~307.9~~~4~0.1~#8D2323~1~0~#8D2323~polarity-mark-v~0~"
+    ]
+  }
+}

@@ -100,7 +100,10 @@ bool restoreMetadata(const QList<MetadataSnapshot>& snapshots) {
     bool restored = true;  // 是否全部元数据恢复成功。
     for (const MetadataSnapshot& snapshot : snapshots) {
         if (!CacheMetadataStore::writeAtomically(snapshot.path, snapshot.contents)) {
-            LOG_ERROR(LogModule::Core, "Failed to restore cache metadata after migration failure: {}", snapshot.path);
+            Logger::instance()->logError(
+                LogModule::Core,
+                ErrorDiagnostic::Event::CacheRestore,
+                LogUtils::format("Failed to restore cache metadata after migration failure: {}", snapshot.path));
             restored = false;
         }
     }
@@ -175,10 +178,11 @@ bool moveEntriesTransactional(const QList<MigrationEntry>& entries, QString* err
     const auto rollback = [&moved]() {
         for (auto it = moved.crbegin(); it != moved.crend(); ++it) {
             if (!QFile::rename(it->targetPath, it->sourcePath)) {
-                LOG_ERROR(LogModule::Core,
-                          "Failed to roll back cache migration entry: {} -> {}",
-                          it->targetPath,
-                          it->sourcePath);
+                Logger::instance()->logError(
+                    LogModule::Core,
+                    ErrorDiagnostic::Event::CacheRollback,
+                    LogUtils::format(
+                        "Failed to roll back cache migration entry: {} -> {}", it->targetPath, it->sourcePath));
             }
         }
     };

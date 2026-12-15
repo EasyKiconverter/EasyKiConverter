@@ -36,9 +36,12 @@ constexpr int16_t toDxpInt(int raw) {
 /**
  * @brief 原始单位 → DXP 小数部分（SchLib 参数记录使用）
  * @param raw Altium 原始坐标值
+ * @details 小数部分必须与整数部分的舍入保持一致：Altium 按
+ *          X + X_Frac/100000 读取坐标，若用 C++ 取模（向零截断）而整数
+ *          部分向远离零方向舍入，负坐标会产生 ±0.5 DXP（±5 mil）偏差。
  */
 constexpr int32_t toDxpFrac(int raw) {
-    return raw % 100000;
+    return raw - static_cast<int32_t>(toDxpInt(raw)) * 100000;
 }
 
 /**

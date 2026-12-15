@@ -54,6 +54,8 @@ public:
      * @param filePath 输出文件路径。
      * @param preferWrl 是否优先使用 WRL 模型。
      * @param exportStep 是否导出 STEP 模型。
+     * @param appendMode 是否在已有库上追加（仅单文件格式支持；目录格式由导出阶段合并）
+     * @param updateMode 是否请求更新模式（替换已有封装；当前所有格式均不支持）
      * @param libraryDescription 库描述。
      * @param libraryKeywords 库关键词。
      * @param useAbsolutePaths 是否使用绝对模型路径。
@@ -65,10 +67,23 @@ public:
                                 const QString& filePath,
                                 bool preferWrl = true,
                                 bool exportStep = false,
+                                bool appendMode = false,
+                                bool updateMode = false,
                                 const QString& libraryDescription = QString(),
                                 const QString& libraryKeywords = QString(),
                                 bool useAbsolutePaths = false,
                                 const QString& model3DBaseDir = QString()) override;
+
+    /**
+     * @brief 规范化内嵌 STEP 的 HEADER 段（ISO-10303-21）。
+     * @details EasyEDA/SwSTEP 可声明 implementation_level '1' 与裸 AP214 schema，
+     *          而数据段含 AP214 实体；Altium 按声明校验会拒渲染。改写为 OCCT 同形
+     *          （'2;1' + 完整 AP214 标识符），只动首个 `DATA;` 之前的头部，
+     *          description 原组保留，终止符 `;` 恰好一个。公开用于单测。
+     * @param step STEP 原始字节。
+     * @return 规范化后的字节；无 HEADER/DATA 边界或无可改字段时原样返回。
+     */
+    static QByteArray normalizeStepHeader(const QByteArray& step);
 
 private:
     /**

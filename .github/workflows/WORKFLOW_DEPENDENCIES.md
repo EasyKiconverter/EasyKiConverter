@@ -3,7 +3,8 @@
 ## 工作流分类
 
 ### 持续集成 (CI)
-- `build.yml` - 变更范围分类、统一验证计划、分类器回归测试，以及按范围选择的多平台构建和测试
+- `build.yml` - 变更范围分类、分类器回归测试、QML 检查和多平台应用构建
+- `test.yml` - 与应用构建并行的快速反馈及多平台 CTest 测试
 - `docs-check.yml` - MkDocs 文档构建检查
 - `actionlint.yml` - GitHub Actions 工作流检查
 - `clang-format.yml` - 代码格式检查
@@ -31,16 +32,41 @@
 ## 全局策略
 
 ### 并发控制 (Concurrency)
-主要 CI/CD 工作流配置了并发控制组 (`group: ${{ github.workflow }}-${{ github.ref }}`)。构建和打包工作流会在同一分支或标签有新运行时取消旧运行以节省资源；`release.yml` 不自动取消，避免发布过程被后续手动重跑中断。
+Build 和 Test 按工作流、事件类型和 Git 引用分组。同一组内的新运行取消旧运行，手动运行与 push 分组独立。夜间打包和正式发布不会自动取消正在执行的任务。
 
 ### 权限控制 (Permissions)
 遵循最小权限原则，每个工作流显式声明所需的 `GITHUB_TOKEN` 权限（例如 `contents: read` 或 `contents: write`）。
 
+来自 fork 的 PR 在需要平台构建或 UI 测试时，先等待 `external-pr-build-approval` 环境审批。分类器、资源检查和其他工作流按各自规则执行。仓库级 fork 工作流审批仍可能要求维护者先批准运行。
+
+### 版本分支推送与发布 PR 去重
+
+| 事件 | Build、Test 和 C++ 格式检查 | 依赖安全审查 |
+| --- | --- | --- |
+| 普通分支 push | 不触发 | 不触发 |
+| 功能 PR → 版本分支 | 按 PR 变更范围执行 | 执行 |
+| 版本分支 push，无匹配发布 PR | 按 push 变更范围执行 | 由 PR 执行 |
+| 版本分支 push，已匹配发布 PR | 仅执行轻量分类，跳过重复任务 | 由 PR 执行 |
+| 版本分支 PR → master | 按 PR 变更范围执行，平台任务验证合并结果 | 执行 |
+| 手动运行 | 按所选工作流及参数执行，不参与去重 | 由 PR 执行 |
+| Nightly | 独立打包流程构建和测试 | 不额外触发 |
+| 正式版本标签 | 独立发布流程及产物验收 | 不额外触发 |
+
+三个工作流的 push 入口只匹配 `vX.Y` 和 `vX.Y.Z`，例如 `v3.2` 和 `v3.1.15`。普通开发分支和
+`ci_test` 分支可通过 PR 或手动运行验证。纯文档 push 仍使用路径忽略规则。
+
+`change-scope` 使用只读权限查询本仓库中从当前版本分支指向 `master` 的开放 PR。只有来源仓库、
+分支、HEAD SHA 全部一致且 GitHub 确认可合并，才输出 `duplicate_release_pr`，关闭重复的构建、测试、
+格式、UI、资源及分类器测试任务。原始变更分类仍保留。API 超时、权限不足、响应异常、PR 有冲突或
+合并状态未确定时，继续执行原有分类规则。PR 和手动运行不查询发布 PR，不会被这项优化跳过。
+对于需要完整验证的发布 PR，同一提交的六项平台构建和六项平台测试只需由 PR 执行一次。
+
 ### 按变更范围选择检查
 
-PR 工作流始终触发，再由 `tools/python/classify_ci_changes.py` 根据目标分支到 PR HEAD 的完整 diff
-选择检查。分类器使用 `git diff --name-status -z --find-renames --find-copies`，因此删除和重命名文件的
-两个路径都会参与判断；无法取得 base/head SHA、无法读取完整 diff 或无法识别路径时，统一回退到完整验证。
+PR 工作流由 GitHub 事件触发；分支保护所需的检查工作流不使用 PR 级路径过滤，确保每个 PR 都能生成稳定状态。
+随后由 `tools/python/classify_ci_changes.py` 根据目标分支到 PR HEAD 的完整 diff 选择工作流内的检查。分类器使用
+`git diff --name-status -z --find-renames --find-copies`，因此删除和重命名文件的两个路径都会参与判断；无法取得
+base/head SHA、无法读取完整 diff 或无法识别路径时，统一回退到完整验证。
 
 ```mermaid
 flowchart TD
@@ -51,33 +77,50 @@ flowchart TD
     Classify --> Full[C++、构建配置、测试、工具或工作流完整构建测试]
 ```
 
-分类规则如下：
+分类规则和工作流对应关系如下：
 
-- 仅 Markdown、文档目录或文档模板变更：保留文档构建，不运行平台 C++ 构建和 CTest。
+| 变更范围 | 分类器结果 | 运行的主要检查 | 跳过的检查 |
+|----------|------------|----------------|------------|
+| 仅 Markdown、文档配置或文档模板 | `docs-only` | `docs-check` 与必需检查轻量入口 | 平台构建、CTest、clang-format、注释重任务 |
+| 仅分类器及其回归测试 | `classifier-only` | Build 中的分类器测试、Python 回归测试 | 平台构建 |
+| 仅 QML | `qml-only` | Build 中的 UI 检查 | 平台构建、C++ 格式检查 |
+| 仅独立静态资源 | `resources-only` | Build 中的资源检查 | 平台构建、CTest |
+| C++、普通测试、工具、依赖、CMake 或工作流 | `full` | 多平台构建、CTest、格式和相关策略检查 | 无 |
+| 可安全识别的跨类型变更 | `mixed` | 运行所有适用的定向检查 | 不适用的定向检查和平台构建 |
+| 无法安全分类或分类信息缺失 | `full-fallback` | 完整验证 | 无 |
+
+- 仅 Markdown、文档模板或文档配置变更：保留文档构建，不运行平台 C++ 构建和 CTest；文档目录内的 JSON、YAML
+  或其他非文档配置文件按完整验证处理，避免把可能影响工具或构建的文件误判为纯文档。
 - 仅独立静态资源变更：运行资源完整性检查，不运行无关 C++ 构建。
 - 仅 `src/ui/qml/` 下的 QML 变更：运行 QML 格式检查和 Linux UI 定向测试。
-- C++、头文件、CMake、依赖、一般测试、Python 工具、打包配置或 `.github/workflows/**`、`.github/actions/**`
-  变更：运行完整平台构建和测试。仅当变更严格限定为
+- C++、头文件、CMake、依赖、一般测试、Python 工具、打包配置或工作流目录中的 YAML 配置、
+  `.github/actions/**` 配置变更：运行完整平台构建和测试；工作流 Markdown 和 Action 目录中的文档除外。
+  仅当变更严格限定为
   `tools/python/classify_ci_changes.py` 和/或
   `tests/python/test_classify_ci_changes.py` 时，运行分类器定向测试，不触发平台构建；这两个文件与其他代码、测试或工具
   混合变更时仍回退到完整验证。
 - 跨类型变更：同时运行所有适用检查；只要包含无法安全分类的路径，就执行完整验证。
 
-`docs-check.yml`、`comment-policy.yml` 仍会为每个 PR 产生稳定状态；`build.yml`、`clang-format.yml` 和
-`actionlint.yml` 即使没有相关变更也会触发工作流，并将跳过的 job 收敛为成功状态，避免 required check
-因 workflow 级 `paths` 过滤而长期处于 pending。分支保护使用的具体 job 名称必须以 GitHub 实际检查结果为准，
-本文件不擅自修改远端分支保护规则。
+文档-only PR 仍会启动 `build.yml`、`clang-format.yml`、`actionlint.yml`、`comment-policy.yml` 和
+`security.yml` 的轻量入口，以保证分支保护所需的检查始终生成；分类器会在工作流内部跳过平台构建、格式和
+注释重任务，注释策略在没有 C/C++ 变更时直接成功，依赖审查则正常完成无依赖差异的检查。
+工作流 YAML 变更会由 `docs-check.yml` 校验依赖文档一致性，并由 `security.yml` 校验 Action 依赖风险。
+`docs-check.yml` 本身也始终生成 `check-docs`，同时覆盖 AI 一致性、验证策略和测试样本校验；这些工作流的 PR
+入口不使用路径过滤，因此不会因 required check 缺少运行而长期处于 pending。
 
 ## 触发条件
 
 | 工作流 | Push | PR | Tag | Schedule | Manual |
 |--------|------|-----|-----|----------|--------|
 | build.yml | ✓ | ✓ | ✗ | ✗ | ✓ |
+| test.yml | ✓ | ✓ | ✗ | ✗ | ✓ |
 | actionlint.yml | ✓ | ✓ | ✗ | ✗ | ✓ |
 | clang-format.yml | ✓ | ✓ | ✗ | ✗ | ✓ |
 | comment-policy.yml | ✗ | ✓ | ✗ | ✗ | ✗ |
 | docs-check.yml | ✗ | ✓ | ✗ | ✗ | ✓ |
-| security.yml | ✗ | ✓ | ✗ | ✓ | ✗ |
+| security.yml | ✗ | ✓ | ✗ | ✗ | ✗ |
+| nightly-packages.yml | ✗ | ✗ | ✗ | ✗ | ✗ |
+| nightly-version.yml | ✗ | ✗ | ✗ | ✗ | ✗ |
 | label.yml | ✗ | ✓ | ✗ | ✗ | ✗ |
 | pack-linux.yml | ✗ | ✗ | ✗ | ✗ | ✓ |
 | pack-macos.yml | ✗ | ✗ | ✗ | ✗ | ✓ |
@@ -85,6 +128,56 @@ flowchart TD
 | nightly-release.yml | ✗ | ✗ | ✗ | ✓ | ✓ |
 | release.yml | ✓ | ✗ | ✓ | ✗ | ✓ |
 | deploy-docs.yml | ✓ | ✗ | ✗ | ✗ | ✓ |
+
+`label.yml` 使用 `pull_request_target` 事件处理来自 fork 的 PR，并只读取目标分支的标签配置。
+表中的 `✓` 表示工作流具备该事件触发器。当前分支保护所需的 `build.yml`、`clang-format.yml`、`actionlint.yml`、
+`comment-policy.yml`、`security.yml` 和 `docs-check.yml` 均不使用 PR 级路径过滤；前五个工作流在工作流内部
+根据分类结果跳过或执行任务，`docs-check.yml` 始终执行一致性、验证策略和样本校验。`push` 事件的构建与格式
+工作流仍可使用文档忽略规则节省资源。
+
+### 手动构建或测试
+
+在 Actions 页面分别选择 Build 或 Test。两者均支持按 Linux、Windows、macOS 或全部平台运行；
+Test 还支持 `smoke` 快速反馈集合、按 `fast`、`integration`、`export-flow`、`slow` 标签
+或精确的 CTest 名称选择。
+精确名称优先于标签，无匹配时任务失败。测试任务只编译所选测试目标及其依赖，并不依赖 Build 工作流的产物。
+
+```bash
+gh workflow run build.yml --ref v3.1.15 -f platform=linux
+gh workflow run test.yml --ref v3.1.15 -f platform=linux -f test_name=test_text_parsers
+```
+
+完整验证的 PR 另外运行 Linux amd64 快速反馈任务（文本、CADSTAR 和 P-CAD 解析测试）；
+六个平台的完整测试仍并行执行。分支保护中若要求测试通过，需要将新的 Test 检查项加入规则。
+
+## PR 检查分工
+
+| 场景 | PR 中应执行的工作 |
+|------|-------------------|
+| 所有受保护分支的 PR | 保留必需检查入口和自动标签。用完整差异分类决定具体任务，确保纯文档 PR 的平台任务显示为跳过。 |
+| 纯文档、QML 或资源 | 分别执行文档校验、QML 与 UI 定向测试或资源检查。依赖发生变化时仍由依赖审查判断。 |
+| C++、测试、构建和打包配置 | 保留快速反馈、跨平台 CTest 和适用的格式、注释检查。调整 Build 与 Test 分工前，先确认 Test 是否覆盖应用目标的链接与启动，以及所有受保护分支的必需检查。 |
+| 工作流或 Composite Action | 运行 Actionlint。分类器变更保留对应回归测试。集中评估当前 Workflow Lint、Build 与 Test 中重复执行的 Python 验证。 |
+| 夜间重建、安装包、正式发布和文档部署 | 由各自的定时、手动、标签或推送触发器执行。 |
+
+如果要减少 PR 页面上的状态项，应先盘点仓库规则集和旧版分支保护，再把必需检查迁移到稳定的汇总任务。
+汇总任务应区分按规则跳过和实际失败。完成纯文档 PR、C++ PR 及来自 fork 的 PR 验证后，再调整旧检查。
+
+## 夜间构建与测试包
+
+默认分支的 nightly-release.yml 通过 schedule 或 workflow_dispatch 调用锁定完整 SHA 的 `nightly-packages.yml`。仅在默认分支部署后生效。入口授权上限为 contents: write，实际只有 publish 获得写权限。切换维护线时修改 `nightly-version.yml` 并同步升级入口固定的提交。
+
+```mermaid
+flowchart LR
+    A[master 调度] --> B[固定源码 SHA 和版本]
+    B --> C[检查已发布版本]
+    C --> D[六架构编译和 CTest]
+    D --> E[打包并启动校验]
+    E --> F[复算六包摘要]
+    F --> G[串行上传和切换预发布]
+```
+
+同一提交默认跳过。重跑保留 30 天的源码记录，制品保留 7 天。失败恢复和手动触发见 [BUILD](../../docs/developer/BUILD.md#nightly)。
 
 ## 超时配置
 
@@ -95,3 +188,11 @@ flowchart TD
 | build.yml (macOS) | 75 分钟 |
 | release.yml | 180 分钟 |
 | pack-windows.yml | 120 分钟 |
+
+## 版本与发布边界
+
+- [版本管理](../../docs/developer/VERSIONING.md)规定分支与标签。VERSION.txt 触发完整验证。Docs Check 在每个 PR 上检查派生文件和版本测试，纯文档仍跳过平台编译。
+- release.yml 只接受标签 push 或明确的手动执行。手动执行的 refs/tags/ 引用、tag_name、target_sha 和检出提交必须一致。工作流按标签互斥，公开阶段跨版本串行。默认 pending 可能被替换，重试前先核对运行状态。
+- 稳定标签 v3.2、v3.2.1 和历史三段式标签要求全部平台制品。v3.3-rc1 只要求两个架构各一份 AppImage 与 ZIP，发布为 Pre-release。每份文件都必须有 SHA256 校验和。
+- release-approval 后再次校验提交与草稿文件摘要，按已公开稳定版本判断 Latest。Nightly 使用独立预发布流程。Flathub 和 AUR 需单独授权。
+- Docs Check 运行 `test_version*.py`，覆盖共享版本向量、Git 历史、AppDir、换行与截图。Linux build-core 在上传前记录提交、架构、构建配置与程序摘要，四类打包任务下载后核对完整显示版本。发布日志与贡献者统一使用 release_policy.py 选出的可达区间，稳定发布排除 RC。

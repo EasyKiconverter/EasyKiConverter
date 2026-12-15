@@ -25,6 +25,8 @@ void ComponentParallelFetchCoordinator::handleDataCollected(ComponentService& se
         QMutexLocker locker(&service.m_fetchingComponentsMutex);
         if (service.m_fetchingComponents.contains(componentId)) {
             completedData = service.m_fetchingComponents[componentId].data;
+            // 当前批次保留原始来源；后续批次再将这份内存数据视为缓存复用。
+            service.m_fetchingComponents[componentId].data.markMemoryReuse();
         }
     }
 

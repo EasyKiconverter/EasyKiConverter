@@ -18,7 +18,7 @@ This page helps an AI Agent select verification. The machine-readable [verificat
 
 ## Common local flow
 
-Replace `PROJECT_QT_ROOT` with the project-specific Qt 6.6+ installation on this machine. See the [Build Guide](../BUILD_en.md) for Windows/macOS directory and environment details.
+Replace `PROJECT_QT_ROOT` with the project-specific Qt 6.8+ installation on this machine. See the [Build Guide](../BUILD_en.md) for Windows/macOS directory and environment details.
 
 ```bash
 export PROJECT_QT_ROOT=/path/to/Qt/6.10.2/gcc_64
@@ -47,3 +47,7 @@ Run format checks separately:
 - A local build does not prove Windows/macOS/ARM or commercial EDA validation.
 - Network tests must not access real services; use `tests/common/MockNetworkClient.hpp` or an existing fake.
 - New parser and exporter behavior requires a minimal regression test. If only manual validation is possible, record why and the remaining risk.
+
+## [Version policy](../VERSIONING_en.md)
+
+Run the versioning profile in verification-policy.json and test_update_checker_service. Check tests/version-vectors.json, displayed build versions, invalid input, legacy settings, rollback and Latest. Write simulations only in temporary directories and mock the network. Separate Linux results, simulations and native validation.

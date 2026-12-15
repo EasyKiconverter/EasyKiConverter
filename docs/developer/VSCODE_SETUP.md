@@ -22,7 +22,7 @@
 ## 从干净克隆开始
 
 1. 安装 VS Code，并在扩展推荐中安装 CMake Tools、clangd、Qt QML、Python、YAML、GitHub Actions 和 Markdown 工具。
-2. 按[本地编译指南](BUILD.md)准备项目 `.venv`、Qt 6.6+、CMake 和编译器。
+2. 按[本地编译指南](BUILD.md)准备项目 `.venv`、Qt 6.8+、CMake 和编译器。
 3. 打开仓库根目录。CMake Tools 会使用共享设置配置 `build/`，并请求生成编译数据库。
 4. 执行项目规定的环境检查和构建：
 
@@ -32,6 +32,12 @@
 ```
 
 Linux/macOS 应将 `Qt6_DIR`、`CMAKE_PREFIX_PATH` 和 `PATH` 指向项目专用 Qt；Windows 使用本机 Qt 安装路径设置对应的环境变量。不要把这些路径写入仓库文件。
+
+## C++ 格式化
+
+安装推荐扩展 `xaver.clang-format`。工作区使用 PATH 中的 `clang-format` 和仓库根目录的 `.clang-format`，clangd 继续负责补全、诊断和跳转。
+
+激活虚拟环境，执行 `python -m pip install clang-format==21.1.8`，再用 `clang-format --version` 核对版本。关闭所有 VS Code 窗口，从同一终端执行 `code .`，让扩展继承相同的 PATH。运行 `python tools/python/format_code.py --check --cpp --dirs src` 可复现 CI 检查。
 
 ## 本机路径配置
 

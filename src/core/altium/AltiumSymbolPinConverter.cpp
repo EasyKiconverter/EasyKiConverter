@@ -4,8 +4,6 @@
 #include "utils/AltiumLayerMap.h"
 #include "utils/AltiumSymbolConversionUtils.h"
 
-#include <QSet>
-
 namespace EasyKiConverter {
 
 /**
@@ -147,47 +145,54 @@ void applyElectricalDecoration(const IR::SymbolPinIR& pin, AltiumSchPin& altiumP
 }
 
 /**
- * @brief 按常见网络名称将 EasyEDA 电源引脚标记为 Altium Power 类型。
- * @param pin 统一 IR 中的引脚。
- * @param altiumPin 待更新的 Altium 引脚记录。
- */
-void applyPowerPinType(const IR::SymbolPinIR& pin, AltiumSchPin& altiumPin) {
-    if (altiumPin.electricalType == AltiumModels::PinElectricalType::Power)
-        return;
-
-    static const QSet<QString> powerPinNames = {
-        "GND",      "AGND",    "DGND",     "PGND",      "SGND",  "CGND", "GNDP", "GNDN", "VCC",
-        "VDD",      "AVCC",    "AVDD",     "DVDD",      "IOVDD", "PVDD", "SVDD", "VDDA", "VDDIO",
-        "VDDS",     "VDDP",    "VBUS",     "VSYS",      "VIN",   "5V",   "3V3",  "1V8",  "USB_VDD",
-        "ADC_AVDD", "VREG_IN", "VREG_OUT", "VREG_VOUT", "VEE",   "VSS",  "VSSA",
-    };
-    if (powerPinNames.contains(pin.name.toUpper().trimmed()))
-        altiumPin.electricalType = AltiumModels::PinElectricalType::Power;
-}
-
-/**
  * @brief 转换引脚基础几何、显示属性、电气类型和装饰。
  * @param pin 统一 IR 中的引脚。
  * @return 转换后的 Altium 引脚记录。
  */
-AltiumSchPin AltiumSymbolPinConverter::convert(const IR::SymbolPinIR& pin) {
+AltiumSchPin AltiumSymbolPinConverter::convert(const IR::SymbolPinIR& pin, bool preserveSourceTypes) {
     AltiumSchPin altiumPin;  // 转换后的 Altium 引脚记录。
     altiumPin.name = pin.name;
     altiumPin.designator = pin.designator;
-    altiumPin.locationX = AltiumCoord::mmToRaw(pin.position.x());
-    altiumPin.locationY = AltiumCoord::mmToRaw(pin.position.y());
-    altiumPin.length = pin.length > 0.0 ? AltiumCoord::mmToRaw(pin.length) : 100000;
-    altiumPin.electricalType =
-        static_cast<AltiumModels::PinElectricalType>(AltiumLayerMap::toAltiumElectricalType(pin.electricalType));
+    // Altium 原生约定：location 是引脚的主体端，连接端沿朝向向外偏移引脚长度；
+    // EasyEDA 锚点是连接端，因此按朝向把锚点平移回主体端。
     altiumPin.orientation =
         static_cast<AltiumModels::PinOrientation>(AltiumLayerMap::toAltiumPinOrientation(pin.direction));
-    // EasyEDA 的 pin name 显示标志在部分库中未设置，但名称字符串本身仍是符号的一部分。
-    altiumPin.showName =
-        !pin.hasNamePosition && (pin.display.showName || pin.showName || !pin.name.trimmed().isEmpty());
-    // 编号统一由独立的水平文本记录承载，禁止 Altium 按引脚方向旋转内置 designator。
-    altiumPin.showDesignator = false;
-    altiumPin.isHidden = !altiumPin.showName && !altiumPin.showDesignator;
-    altiumPin.color = AltiumSymbolConversionUtils::toAltiumColor(QColor(Qt::black));
+    altiumPin.length = pin.length > 0.0 ? AltiumCoord::mmToRaw(pin.length) : 100000;
+    altiumPin.locationX = AltiumCoord::mmToRaw(pin.position.x());
+    altiumPin.locationY = AltiumCoord::mmToRaw(pin.position.y());
+    // 减去沿外向轴的引脚长度，得到 Altium 图线起点。
+    switch (altiumPin.orientation) {
+        case AltiumModels::PinOrientation::Right:
+            altiumPin.locationX -= altiumPin.length;
+            break;
+        case AltiumModels::PinOrientation::Left:
+            altiumPin.locationX += altiumPin.length;
+            break;
+        case AltiumModels::PinOrientation::Up:
+            altiumPin.locationY -= altiumPin.length;
+            break;
+        case AltiumModels::PinOrientation::Down:
+            altiumPin.locationY += altiumPin.length;
+            break;
+    }
+    if (preserveSourceTypes) {
+        // 保留源类型的映射分支：目录数据的引脚类型质量参差（被动元件常标
+        // Input/Power），仅在用户显式开启时写入，供需要 ERC 检查的主动器件使用。
+        altiumPin.electricalType =
+            static_cast<AltiumModels::PinElectricalType>(AltiumLayerMap::toAltiumElectricalType(pin.electricalType));
+    } else {
+        // Altium 原生符号惯例：普通引脚一律为 Passive（输入/输出方向由网络表决定）。
+        // EasyEDA 目录数据的引脚类型没有统一标准：同类被动元件常被标为 Input/Power，
+        // 保留源类型会在被动元件上画出方向箭头，并与 Passive 焊盘产生 ERC 类型冲突。
+        altiumPin.electricalType = AltiumModels::PinElectricalType::Passive;
+    }
+    // 原生引脚记录分别保留名称和编号的显示状态。
+    altiumPin.showName = pin.display.showName;
+    altiumPin.showDesignator = pin.display.showDesignator;
+    altiumPin.isHidden = !pin.display.isVisible;
+    // Altium 符号约定：引脚为纯黑色。toAltiumColor 会把黑色映射为默认深蓝，
+    // 因此这里直接写 0x000000。
+    altiumPin.color = 0x000000;
 
     if (pin.style.inverted || pin.hasDot)
         altiumPin.symbolOuterEdge = 1;
@@ -200,7 +205,6 @@ AltiumSchPin AltiumSymbolPinConverter::convert(const IR::SymbolPinIR& pin) {
     applyElectricalDecoration(pin, altiumPin);
     altiumPin.ownerPartId = pin.commonToAllParts ? -1 : AltiumSymbolConversionUtils::toAltiumOwnerPartId(pin.partIndex);
     altiumPin.sourcePartIndex = pin.partIndex;
-    applyPowerPinType(pin, altiumPin);
     return altiumPin;
 }
 

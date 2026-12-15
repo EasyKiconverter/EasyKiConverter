@@ -2,6 +2,7 @@ name: "easykiconverter"
 arch: "${NFPM_ARCH}"
 platform: "linux"
 version: "${VERSION}"
+version_schema: none
 release: "1"
 section: "devel"
 priority: "optional"

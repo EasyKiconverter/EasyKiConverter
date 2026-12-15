@@ -127,6 +127,7 @@ QSharedPointer<ComponentData> ExportWorkerHelpers::loadDiskCachedComponentData(c
             cache->loadModel3D(cachedData->model3DData()->uuid(), QStringLiteral("obj"));  ///< 缓存中的 OBJ 原始数据。
         if (!model3DObjData.isEmpty()) {
             cachedData->setModel3DObjRaw(model3DObjData);
+            cachedData->setModelObjFromCache(true);
         }
     }
 
@@ -203,6 +204,7 @@ void ExportWorkerHelpers::mergeComponentData(ComponentData& target, const QShare
     }
     if (target.model3DObjRaw().isEmpty() && !fallback->model3DObjRaw().isEmpty()) {
         target.setModel3DObjRaw(fallback->model3DObjRaw());
+        target.setModelObjFromCache(fallback->modelObjFromCache());
     }
 }
 

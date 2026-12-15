@@ -1,5 +1,7 @@
 #include "AltiumSymbolImplementationConverter.h"
 
+#include "utils/AltiumWriterUtils.h"
+
 #include <QSet>
 
 namespace EasyKiConverter {
@@ -19,7 +21,11 @@ QList<AltiumSchComponent::Implementation> AltiumSymbolImplementationConverter::c
 
     QSet<QString> uniqueFootprints;  // 已处理的规范化封装名称。
     for (const QString& footprintName : footprintNames) {
-        const QString normalizedName = footprintName.trimmed();  // 去除空白后的封装名称。
+        // PCBLIB 记录的名字就是符号→封装的查找键，必须与 PcbLib 里写出的名字
+        // 完全同一：导出器对封装名做 toAltiumLatin1 折算（456ed815），这里若只
+        // trim，含非 Latin-1 字符的封装名会链到一个库里不存在的名字。
+        const QString normalizedName =
+            AltiumWriterUtils::toAltiumLatin1(footprintName.trimmed());  // 折算并去空白后的封装名称。
         if (normalizedName.isEmpty() || uniqueFootprints.contains(normalizedName))
             continue;
         AltiumSchComponent::Implementation implementation;  // 当前封装对应的实现记录。

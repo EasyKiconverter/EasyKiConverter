@@ -23,6 +23,8 @@ class MockNetworkClient;
 #include <QTimer>
 #include <QUrl>
 
+#include <atomic>
+
 namespace EasyKiConverter {
 
 /**
@@ -46,6 +48,11 @@ class AsyncNetworkRequest : public QObject {
     Q_OBJECT
 
 public:
+    /**
+     * @brief 返回本进程网络请求累计接收的响应正文大小。
+     * @return 已接收字节数，不包含协议头。
+     */
+    static quint64 totalReceivedBytes();
     /**
      * @brief 创建已完成的异步请求对象。
      * @param result 已完成的网络结果。
@@ -231,6 +238,8 @@ private:
     NetworkResult m_result;  ///< 当前请求的最终结果。
 
     QNetworkReply* m_currentReply;  ///< 当前网络响应对象，不拥有其生命周期。
+    qint64 m_attemptReceivedBytes = 0;  ///< 当前请求尝试已统计的响应字节数。
+    static std::atomic<quint64> s_totalReceivedBytes;  ///< 所有请求累计接收的响应字节数。
     QTimer* m_timeoutTimer;  ///< 当前请求的超时计时器。
     int m_currentRetryCount;  ///< 已执行的重试次数。
     int m_timeoutMs;  ///< 当前尝试使用的超时时间（毫秒）。

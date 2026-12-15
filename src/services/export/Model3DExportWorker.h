@@ -2,9 +2,11 @@
 
 #include "ExportProgress.h"
 #include "IExportWorker.h"
+#include "core/network/INetworkClient.h"
 
 #include <QObject>
 #include <QRunnable>
+#include <QSet>
 #include <QSharedPointer>
 #include <QString>
 
@@ -94,10 +96,43 @@ public:
     }
 
     /**
+     * @brief 判断本次导出是否读取了有效的三维模型缓存。
+     * @return 命中模型缓存时返回 true。
+     */
+    bool usedCachedSource() const {
+        return m_usedCachedSource.load();
+    }
+
+    /**
+     * @brief 返回本次下载的网络诊断。
+     * @return 结构化网络诊断。
+     */
+    NetworkDiagnostic networkDiagnostic() const {
+        return m_networkDiagnostic;
+    }
+
+    /**
+     * @brief 判断是否记录了网络请求失败。
+     * @return 存在网络诊断时返回 true。
+     */
+    bool hasNetworkDiagnostic() const {
+        return m_hasNetworkDiagnostic;
+    }
+
+    /**
      * @brief 设置导出选项。
      * @param options 导出选项。
      */
     void setOptions(const ExportOptions& options);
+
+    /**
+     * @brief 设置导出阶段启动前存在的模型缓存条目。
+     * @param entries 模型 UUID 与扩展名组成的缓存键集合。
+     */
+    void setPreexistingModelCache(const QSet<QString>& entries) {
+        m_preexistingModelCache = entries;
+        m_hasCacheSnapshot = true;
+    }
 
 signals:
     /**
@@ -116,12 +151,17 @@ private slots:
     void onDownloadError(const QString& error);
 
 private:
+    NetworkDiagnostic m_networkDiagnostic;  ///< 最近一次模型下载失败的网络诊断。
+    bool m_hasNetworkDiagnostic = false;  ///< 是否记录了网络诊断。
     QString m_componentId;  ///< 元器件ID
     OutputPaths m_outputPaths;  ///< 导出文件路径
     QSharedPointer<ComponentData> m_data;  ///< 预加载的元器件数据
     ExportOptions m_options;  ///< 导出选项
     uint64_t m_cacheGeneration = 0;  ///< 接收任务数据时捕获的缓存代次
     std::atomic<bool> m_cancelled{false};  ///< 取消标志
+    std::atomic<bool> m_usedCachedSource{false};  ///< 是否使用有效的模型缓存。
+    QSet<QString> m_preexistingModelCache;  ///< 本轮导出开始前已存在的模型缓存键。
+    bool m_hasCacheSnapshot = false;  ///< 是否使用了导出批次缓存快照。
 };
 
 }  // namespace EasyKiConverter

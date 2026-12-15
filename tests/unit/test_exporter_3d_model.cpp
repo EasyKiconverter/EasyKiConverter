@@ -1,8 +1,11 @@
 #include "core/ir/Model3DDataConverter.h"
 #include "core/kicad/Exporter3DModel.h"
 #include "models/Model3DData.h"
+#include "tests/common/MockNetworkClient.hpp"
 #include "tests/common/TestPaths.hpp"
+#include "utils/cli/CliMachine.h"
 
+#include <QFile>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -15,6 +18,41 @@ class TestExporter3DModel : public QObject {
     Q_OBJECT
 
 private slots:
+
+    /**
+     * @brief 验证真实器件模型请求的 404 与超时在离线模拟中保留分类。
+     */
+    void modelDownloadFailureClassification() {
+        const QString uuid = QStringLiteral("e06b23482b894f1ebafac2e1696a59f5");  ///< C25804 源数据中的模型 UUID。
+        const QString url = QStringLiteral("https://modules.easyeda.com/3dmodel/") + uuid;  ///< OBJ 请求地址。
+        MockNetworkClient network;  ///< 不访问真实网络的客户端。
+        Exporter3DModel exporter(nullptr, &network);  ///< 使用模拟客户端的模型导出器。
+        QByteArray data;  ///< 下载字节缓冲区。
+        QString error;  ///< 下载错误说明。
+        bool retryable = false;  ///< 分类后的重试标记。
+        network.addErrorResponse(url, QStringLiteral("Not Found"), 404);
+        QVERIFY(!exporter.downloadObjDataSync(uuid, &data, &error));
+        QVERIFY(exporter.hasNetworkDiagnostic());
+        QCOMPARE(CliMachine::networkReason(exporter.lastNetworkDiagnostic(), &retryable),
+                 QStringLiteral("http_not_found"));
+        QVERIFY(!retryable);
+        for (int status : {429, 500, 502, 503, 504}) {
+            network.addErrorResponse(url, QStringLiteral("Temporary failure"), status);
+            QVERIFY(!exporter.downloadObjDataSync(uuid, &data, &error));
+            QCOMPARE(CliMachine::networkReason(exporter.lastNetworkDiagnostic(), &retryable),
+                     status == 429 ? QStringLiteral("http_rate_limited") : QStringLiteral("http_server_error"));
+            QVERIFY(retryable);
+        }
+        network.addErrorResponse(url, QStringLiteral("Forbidden"), 403);
+        QVERIFY(!exporter.downloadObjDataSync(uuid, &data, &error));
+        QCOMPARE(CliMachine::networkReason(exporter.lastNetworkDiagnostic(), &retryable),
+                 QStringLiteral("export_failed"));
+        QVERIFY(!retryable);
+        network.addTimeoutResponse(url);
+        QVERIFY(!exporter.downloadObjDataSync(uuid, &data, &error));
+        QCOMPARE(CliMachine::networkReason(exporter.lastNetworkDiagnostic(), &retryable), QStringLiteral("timeout"));
+        QVERIFY(retryable);
+    }
 
     // === calculateObjMinZ 测试 ===
 
@@ -273,6 +311,28 @@ private slots:
     }
 
     // === exportToWrl 黄金文件测试 ===
+
+    /**
+     * @brief 验证取消真实 OBJ 模型转换时不会改写已有输出。
+     */
+    void cancelledWrlConversionPreservesExistingFile() {
+        QTemporaryDir tempDir;  ///< 测试输出目录。
+        QVERIFY(tempDir.isValid());
+        QFile fixture(TestPaths::fixturePath(QStringLiteral("easyeda/model3d_r0603.obj")));  ///< 真实模型样本。
+        QVERIFY(fixture.open(QIODevice::ReadOnly));
+        IR::Model3DIR model;  ///< 待转换的模型。
+        model.setRawObj(QString::fromUtf8(fixture.readAll()));
+        const QString path = tempDir.filePath(QStringLiteral("model.wrl"));  ///< 现有输出路径。
+        QFile existing(path);  ///< 原有输出文件。
+        QVERIFY(existing.open(QIODevice::WriteOnly));
+        QCOMPARE(existing.write("existing"), 8);
+        existing.close();
+        std::atomic<bool> cancelled{true};  ///< 已触发的取消标志。
+        Exporter3DModel exporter;  ///< 被测模型导出器。
+        QVERIFY(!exporter.exportToWrl(model, path, &cancelled));
+        QVERIFY(existing.open(QIODevice::ReadOnly));
+        QCOMPARE(existing.readAll(), QByteArrayLiteral("existing"));
+    }
 
     /**
      * @brief 验证 exportToWrlSimpleTriangleMatchesGolden 测试场景。

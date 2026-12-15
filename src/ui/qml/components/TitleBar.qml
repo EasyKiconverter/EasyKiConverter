@@ -10,6 +10,51 @@ Rectangle {
     property int windowRadius: 0
     property var windowController
     property string appVersion: ""
+    property var networkStatsController
+    property var speedSamples: []
+    property double previousBytes: 0
+    property double previousSampleTime: 0
+    property double downloadBytesPerSecond: 0
+    function resetNetworkSpeed() {
+        speedSamples = [];
+        downloadBytesPerSecond = 0;
+        previousBytes = networkStatsController ? networkStatsController.networkReceivedBytes : 0;
+        previousSampleTime = Date.now();
+    }
+    function sampleNetworkSpeed() {
+        if (!networkStatsController)
+            return;
+        var now = Date.now();
+        var bytes = networkStatsController.networkReceivedBytes;
+        var elapsed = now - previousSampleTime;
+        if (elapsed <= 0)
+            return;
+        var samples = speedSamples.slice();
+        samples.push(Math.max(0, bytes - previousBytes) * 1000 / elapsed);
+        if (samples.length > 3)
+            samples.shift();
+        speedSamples = samples;
+        downloadBytesPerSecond = samples.reduce(function (sum, value) {
+            return sum + value;
+        }, 0) / samples.length;
+        previousBytes = bytes;
+        previousSampleTime = now;
+    }
+    function formattedNetworkSpeed() {
+        var value = downloadBytesPerSecond;
+        if (value >= 1048576)
+            return (value / 1048576).toFixed(1) + " MiB/s";
+        if (value >= 1024)
+            return (value / 1024).toFixed(1) + " KiB/s";
+        return Math.round(value) + " B/s";
+    }
+    onNetworkStatsControllerChanged: resetNetworkSpeed()
+    Timer {
+        interval: 1000
+        repeat: true
+        running: !!titleBar.networkStatsController
+        onTriggered: titleBar.sampleNetworkSpeed()
+    }
     signal versionClicked
     width: parent.width
     height: 38
@@ -31,15 +76,28 @@ Rectangle {
         property point clickPos: "0,0"
         onPressed: mouse => {
             clickPos = Qt.point(mouse.x, mouse.y);
-            Window.window.startSystemMove();
+            // 最大化/全屏时先恢复窗口化尺寸再拖动，避免拖动后仍保持最大化尺寸
+            if (titleBar.windowController && titleBar.windowController.persistenceManager) {
+                titleBar.windowController.persistenceManager.beginTitleBarDrag(mouse.x, mouse.y);
+            } else if (Window.window) {
+                if (Window.window.visibility === Window.Maximized || Window.window.visibility === Window.FullScreen) {
+                    Window.window.showNormal();
+                    Qt.callLater(function () {
+                        if (Window.window)
+                            Window.window.startSystemMove();
+                    });
+                } else {
+                    Window.window.startSystemMove();
+                }
+            }
         }
         onDoubleClicked: {
             if (titleBar.windowController) {
                 titleBar.windowController.toggleMaximize();
-            } else if (Window.window.visibility === Window.Maximized) {
+            } else if (Window.window && (Window.window.visibility === Window.Maximized || Window.window.visibility === Window.FullScreen)) {
                 Window.window.showNormal();
-            } else {
-                Window.window.showMaximized();
+            } else if (Window.window) {
+                Window.window.showFullScreen();
             }
         }
     }
@@ -59,7 +117,7 @@ Rectangle {
 
         // 标题
         Text {
-            text: "EasyKiConverter"
+            text: Qt.application.name === "EasyKiConverter Nightly" ? Qt.application.name : "EasyKiConverter"
             color: AppStyle.colors.textPrimary
             font.pixelSize: AppStyle.titleBar.fontSize
             font.bold: true
@@ -84,6 +142,25 @@ Rectangle {
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onClicked: titleBar.versionClicked()
+            }
+        }
+
+        Text {
+            objectName: "networkDownloadSpeed"
+            visible: !!titleBar.networkStatsController
+            text: qsTr("下载 %1").arg(titleBar.formattedNetworkSpeed())
+            color: AppStyle.colors.textSecondary
+            font.pixelSize: AppStyle.fontSizes.xs
+            Layout.leftMargin: 12
+            Layout.alignment: Qt.AlignVCenter
+            ToolTip.visible: speedMouseArea.containsMouse
+            ToolTip.delay: 500
+            ToolTip.text: qsTr("显示 EasyKiConverter 自身的下载速度。0 B/s 也可能表示正在读取缓存、转换模型或写入文件。")
+            MouseArea {
+                id: speedMouseArea
+                anchors.fill: parent
+                hoverEnabled: true
+                acceptedButtons: Qt.NoButton
             }
         }
 
@@ -142,10 +219,10 @@ Rectangle {
                 onClicked: {
                     if (titleBar.windowController) {
                         titleBar.windowController.toggleMaximize();
-                    } else if (Window.window.visibility === Window.Maximized) {
+                    } else if (Window.window && (Window.window.visibility === Window.Maximized || Window.window.visibility === Window.FullScreen)) {
                         Window.window.showNormal();
-                    } else {
-                        Window.window.showMaximized();
+                    } else if (Window.window) {
+                        Window.window.showFullScreen();
                     }
                 }
             }

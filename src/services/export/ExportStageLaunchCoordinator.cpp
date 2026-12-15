@@ -1,5 +1,6 @@
 #include "ExportStageLaunchCoordinator.h"
 
+#include "AltiumFootprintNames.h"
 #include "ComponentService.h"
 #include "DatasheetExportStage.h"
 #include "ExportRunPlan.h"
@@ -27,12 +28,14 @@ void ExportStageLaunchCoordinator::start(ParallelExportService& owner) {
 
     if (!owner.m_preloadCompleted) {
         qWarning() << "ParallelExportService: startExport called before preload completed";
+        owner.logTaskFailure(QStringLiteral("export-start"), QStringLiteral("Preload has not completed"));
         emit owner.failed(QStringLiteral("Preload has not completed"));
         return;
     }
 
     if (owner.m_componentIds.isEmpty()) {
         qWarning() << "ParallelExportService: No components to export";
+        owner.logTaskFailure(QStringLiteral("export-start"), QStringLiteral("No components to export"));
         emit owner.failed(QStringLiteral("No components to export"));
         return;
     }
@@ -63,6 +66,7 @@ void ExportStageLaunchCoordinator::start(ParallelExportService& owner) {
     owner.m_progress.currentStage = ExportOverallProgress::Stage::Exporting;
     owner.m_progress.startTime = QDateTime::currentDateTime();
     owner.m_progress.exportTypeProgress.clear();
+    owner.m_reportedFailures.clear();
     owner.m_runningExportStages = 0;
 
     // Altium PcbLib 将 STEP 直接嵌入 Library/Models，不生成 KiCad 风格的
@@ -95,7 +99,10 @@ void ExportStageLaunchCoordinator::start(ParallelExportService& owner) {
         for (const QString& componentId : plan.missingDataComponentIds) {  ///< 当前缺失数据的元器件编号。
             ExportItemStatus status;  ///< 当前元器件的失败状态。
             status.status = ExportItemStatus::Status::Failed;
-            status.errorMessage = QStringLiteral("Component preload data missing");
+            const QString reason =
+                owner.m_progress.preloadProgress.failedComponents.value(componentId);  ///< 获取失败原因。
+            status.errorMessage = reason.isEmpty() ? QStringLiteral("无法获取元器件数据")
+                                                   : QStringLiteral("无法获取元器件数据：%1").arg(reason);
             owner.onExportItemStatusChanged(componentId, typeName, status);
         }
     };
@@ -114,21 +121,40 @@ void ExportStageLaunchCoordinator::start(ParallelExportService& owner) {
         owner.m_progress.currentStage = ExportOverallProgress::Stage::Failed;
         owner.m_progress.endTime = QDateTime::currentDateTime();
         owner.writeExportDetailedReport(QStringLiteral("export-failed-no-exportable-components"));
+        if (owner.m_progress.preloadProgress.failedComponents.isEmpty())
+            owner.logTaskFailure(QStringLiteral("export-start"),
+                                 QStringLiteral("No exportable components after preload"));
         emit owner.failed(QStringLiteral("No exportable components after preload"));
         owner.cleanupExportStages();
         return;
+    }
+
+    QMap<QString, QString> altiumNames;  ///< 当前导出批次唯一的 Altium 封装命名表。
+    if (owner.m_options.targetFormat == TargetEdaFormat::Altium && enableFootprint) {
+        altiumNames = altiumFootprintNames(
+            plan.exportableComponentIds, owner.m_cachedData, owner.m_options.needsEmbeddedModel3DStep());
+    }
+
+    // 在其他阶段开始下载之前记录模型缓存，避免本轮写入被误判为历史缓存。
+    Model3DExportStage* modelStage = nullptr;  ///< 本轮独立三维模型阶段。
+    if (runExternalModel3DStage) {
+        modelStage = new Model3DExportStage(&owner);
+        modelStage->setOptions(owner.m_options);
+        modelStage->snapshotModelCache(plan.exportableComponentIds, owner.m_cachedData);
     }
 
     // 创建并启动各导出类型的 Stage。
     if (enableSymbol) {
         auto* stage = new SymbolExportStage(&owner);  ///< 新建的符号导出阶段。
         stage->setOptions(owner.m_options);
+        stage->setAltiumFootprintNames(altiumNames);
         owner.registerStageAndStart(stage, QStringLiteral("Symbol"), plan.exportableComponentIds, runGeneration);
     }
 
     if (enableFootprint) {
-        auto* stage = new FootprintExportStage(&owner);  ///< 新建的封装导出阶段。
+        auto* stage = new FootprintExportStage(&owner, owner.m_embeddedClient);  ///< 新建的封装导出阶段。
         stage->setOptions(owner.m_options);
+        stage->setAltiumFootprintNames(altiumNames);
         owner.registerStageAndStart(
             stage,
             plan.symbolOnlyCombinedLibrary ? QStringLiteral("Symbol") : QStringLiteral("Footprint"),
@@ -137,9 +163,7 @@ void ExportStageLaunchCoordinator::start(ParallelExportService& owner) {
     }
 
     if (runExternalModel3DStage) {
-        auto* stage = new Model3DExportStage(&owner);  ///< 新建的独立三维模型导出阶段。
-        stage->setOptions(owner.m_options);
-        owner.registerStageAndStart(stage, QStringLiteral("Model3D"), plan.exportableComponentIds, runGeneration);
+        owner.registerStageAndStart(modelStage, QStringLiteral("Model3D"), plan.exportableComponentIds, runGeneration);
     }
 
     if (enablePreview) {
@@ -157,7 +181,7 @@ void ExportStageLaunchCoordinator::start(ParallelExportService& owner) {
     // 重试模式仅对本次导出生效，避免影响后续正常导出。
     owner.m_options.retryMode = false;
 
-    if (owner.m_runningExportStages == 0) {
+    if (plan.runningStageCount() == 0) {
         qWarning() << "ParallelExportService: No export types enabled";
         owner.m_progress.currentStage = ExportOverallProgress::Stage::Completed;
         owner.m_progress.endTime = QDateTime::currentDateTime();

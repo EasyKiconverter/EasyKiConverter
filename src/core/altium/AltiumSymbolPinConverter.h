@@ -16,9 +16,10 @@ public:
     /**
      * @brief 转换一个 IR 引脚。
      * @param pin 待转换的符号引脚。
+     * @param preserveSourceTypes 是否保留源引脚的电气类型。默认 false 写为 Passive，true 保留源类型。
      * @return Altium 引脚记录。
      */
-    static AltiumSchPin convert(const IR::SymbolPinIR& pin);
+    static AltiumSchPin convert(const IR::SymbolPinIR& pin, bool preserveSourceTypes = false);
 };
 
 }  // namespace EasyKiConverter

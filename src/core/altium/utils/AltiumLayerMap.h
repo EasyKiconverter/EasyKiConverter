@@ -182,11 +182,12 @@ inline int fromLayerTypeToAltium(IR::LayerType layer) {
         case IR::LayerType::EdgeCuts:
             return 57;  // Mechanical 1 (library body outline)
         case IR::LayerType::KeepOut:
-            return 56;  // Keepout
+            // 全铜层禁止区使用专用禁止层，区域写入器另行设置禁止图元标志。
+            return 56;  // Keep-Out
         case IR::LayerType::TopAssembly:
-            return 57;  // Mechanical 1
+            return 69;  // Mechanical 13 = Top Assembly
         case IR::LayerType::BottomAssembly:
-            return 58;  // Mechanical 2
+            return 68;  // Mechanical 12 = Bottom Assembly
         case IR::LayerType::UserDefined:
             return 57;  // Mechanical 1，承载 EasyEDA Dwgs.User/Cmts.User 等用户层图元
         default:

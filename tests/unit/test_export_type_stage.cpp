@@ -1,4 +1,7 @@
 #include "core/ExporterFactory.h"
+#include "core/altium/readers/AltiumPcbLibReader.h"
+#include "core/altium/readers/AltiumSchLibReader.h"
+#include "core/easyeda/EasyedaImporter.h"
 #include "models/ComponentData.h"
 #include "services/ComponentCacheService.h"
 #include "services/export/ExportTypeStage.h"
@@ -7,6 +10,7 @@
 #include "services/export/Model3DExportWorker.h"
 #include "services/export/PreviewImagesExportWorker.h"
 #include "services/export/SymbolExportStage.h"
+#include "tests/common/TestPaths.hpp"
 
 #include <QBuffer>
 #include <QDir>
@@ -14,6 +18,7 @@
 #include <QImage>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSemaphore>
 #include <QSet>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -111,6 +116,95 @@ private:
     int m_maxStartedWorkers = 0;
 };
 
+namespace {
+
+/**
+ * @brief 把进程级 ComponentCacheService 临时改指到测试目录，作用域退出时恢复。
+ * @details 裸 setCacheDir 有两个隐患：返回值被忽略——若临时路径被 CacheSafety
+ *          校验拒绝，紧随的 clearAllCache() 会打在真实缓存目录上；测试中途
+ *          断言失败则改指泄漏给后续用例（QTemporaryDir 析构后单例悬在不存在
+ *          的目录）。RAII 包装让恢复在任意栈展开时发生；改指未成功时
+ *          activated() 为 false，调用方立即跳过用例，不碰原目录。
+ */
+class ScopedCacheDir {
+public:
+    /**
+     * @brief 切换至隔离的缓存目录。
+     * @param path 测试缓存目录。
+     */
+    explicit ScopedCacheDir(const QString& path)
+        : cache(ComponentCacheService::instance()), previousDir(cache->cacheDir()) {
+        ok = cache->setCacheDir(path, false, &reason);
+    }
+
+    ~ScopedCacheDir() {
+        if (ok) {
+            cache->setCacheDir(previousDir);
+        }
+    }
+
+    ScopedCacheDir(const ScopedCacheDir&) = delete;
+    ScopedCacheDir& operator=(const ScopedCacheDir&) = delete;
+
+    /**
+     * @brief 返回临时缓存是否启用成功。
+     * @return 目录切换是否成功。
+     */
+    bool activated() const {
+        return ok;
+    }
+
+    /**
+     * @brief 读取临时缓存目录被拒绝的原因。
+     * @return 缓存安全检查提供的诊断。
+     */
+    QString rejectReason() const {
+        return reason;
+    }
+
+    /**
+     * @brief 清理已成功启用的测试缓存。
+     */
+    void clearTestCache() {
+        if (ok) {
+            cache->clearAllCache();
+        }
+    }
+
+private:
+    ComponentCacheService* cache;
+    QString previousDir;
+    QString reason;
+    bool ok = false;
+};
+
+}  // namespace
+
+/**
+ * @brief 在测试线程转发阶段完成信号，使信号记录与断言始终在同一线程执行。
+ */
+class StageCompletionRelay final : public QObject {
+    Q_OBJECT
+
+public:
+    /**
+     * @brief 在启动阶段之前注册队列连接。
+     * @param stage 可能在工作线程结束的导出阶段。
+     */
+    explicit StageCompletionRelay(ExportTypeStage* stage) {
+        connect(stage, &ExportTypeStage::completed, this, &StageCompletionRelay::completed, Qt::QueuedConnection);
+    }
+
+signals:
+    /**
+     * @brief 原样转发阶段结束计数。
+     * @param successCount 成功数量。
+     * @param failedCount 失败数量。
+     * @param skippedCount 跳过数量。
+     */
+    void completed(int successCount, int failedCount, int skippedCount);
+};
+
 class TestExportTypeStage : public QObject {
     Q_OBJECT
 
@@ -145,9 +239,12 @@ private slots:
         // cache：测试使用的缓存或元器件对象。
         ComponentCacheService* cache = ComponentCacheService::instance();
         // previousCacheDir：测试使用的文件系统路径。
-        const QString previousCacheDir = cache->cacheDir();
-        cache->setCacheDir(cacheDir.path());
-        cache->clearAllCache();
+        // macOS 上 QTemporaryDir 给出经 /var→/private/var 符号链接的路径，
+        // CacheSafety 拒绝含符号链接分量的目录——先规范化。
+        ScopedCacheDir scopedCache(QFileInfo(cacheDir.path()).canonicalFilePath());
+        QVERIFY2(scopedCache.activated(),
+                 qPrintable(QStringLiteral("测试缓存目录被拒: %1").arg(scopedCache.rejectReason())));
+        scopedCache.clearTestCache();
 
         // metadata：测试使用的文本或数据内容。
         ComponentData metadata;
@@ -187,8 +284,6 @@ private slots:
                                      QStringLiteral("NonContiguousPreview.preview") + QDir::separator() +
                                      QStringLiteral("C45001_preview_1.png");
         QVERIFY(QFileInfo::exists(exportedPath));
-
-        cache->setCacheDir(previousCacheDir);
     }
 
     // 验证每个组件都能收到开始和完成状态。
@@ -253,7 +348,8 @@ private slots:
     void cancelledStageStaysRunningUntilActiveWorkersDrain() {
         // stage：测试用导出阶段。
         DeferredStage stage;
-        QSignalSpy completedSpy(&stage, &ExportTypeStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
 
         // ids：测试使用的元器件标识或名称。
         QStringList ids = {"C1001", "C1002", "C1003"};
@@ -267,7 +363,7 @@ private slots:
         stage.cancel();
 
         QVERIFY(stage.isRunning());
-        QVERIFY2(completedSpy.wait(1000), "Cancelled stage should finish when active workers drain");
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 1000);
         QVERIFY(!stage.isRunning());
         QCOMPARE(completedSpy.count(), 1);
     }
@@ -309,11 +405,11 @@ private slots:
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData[componentId] = makeFootprintComponent(componentId, QStringLiteral("NewPackage"));
 
-        QSignalSpy completedSpy(&stage, &FootprintExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({componentId}, cachedData);
 
-        QVERIFY2(completedSpy.wait(3000), "Footprint export should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 1);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
 
@@ -360,11 +456,11 @@ private slots:
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData[componentId] = makeFootprintComponent(componentId, QStringLiteral("C2040_Package"));
 
-        QSignalSpy completedSpy(&stage, &FootprintExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({componentId}, cachedData);
 
-        QVERIFY2(completedSpy.wait(3000), "LibrePCB project export should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 1);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
 
@@ -410,11 +506,11 @@ private slots:
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData[componentId] = makeFootprintComponent(componentId, footprintName, modelName);
 
-        QSignalSpy completedSpy(&stage, &FootprintExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({componentId}, cachedData);
 
-        QVERIFY2(completedSpy.wait(3000), "Footprint export should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
 
         // footprintPath：测试使用的文件系统路径。
         const QString footprintPath = tempDir.path() + QDir::separator() + libName + QStringLiteral(".pretty") +
@@ -466,10 +562,11 @@ private slots:
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData[componentId] = makeFootprintComponent(componentId, footprintName, modelName);
 
-        QSignalSpy completedSpy(&stage, &FootprintExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({componentId}, cachedData);
 
-        QVERIFY2(completedSpy.wait(3000), "Footprint export should complete");
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
 
         // footprintPath：测试使用的文件系统路径。
         const QString footprintPath = tempDir.path() + QDir::separator() + libName + QStringLiteral(".pretty") +
@@ -522,10 +619,10 @@ private slots:
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData[QStringLiteral("C9100")] = makeFootprintComponent(QStringLiteral("C9100"), QStringLiteral("PKG"));
 
-        QSignalSpy completedSpy(&stage, &FootprintExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C9100")}, cachedData);
-        QVERIFY2(completedSpy.wait(3000), "Altium footprint export should reject existing library merge");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 0);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 1);
 
@@ -562,12 +659,12 @@ private slots:
         invalidInfo.name.clear();
         cachedData[QStringLiteral("C9102")]->footprintData()->setInfo(invalidInfo);
 
-        QSignalSpy completedSpy(&stage, &FootprintExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         QSignalSpy itemSpy(&stage, &FootprintExportStage::itemStatusChanged);
         stage.start({QStringLiteral("C9101"), QStringLiteral("C9102")}, cachedData);
 
-        QVERIFY2(completedSpy.wait(3000), "Altium footprint export should complete with failure");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 0);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 2);
 
@@ -597,15 +694,20 @@ private slots:
         // cache：测试使用的缓存或元器件对象。
         ComponentCacheService* cache = ComponentCacheService::instance();
         // previousCacheDir：测试使用的文件系统路径。
-        const QString previousCacheDir = cache->cacheDir();
-        cache->setCacheDir(cacheDir.path());
-        cache->clearAllCache();
+        // macOS 上 QTemporaryDir 给出经 /var→/private/var 符号链接的路径，
+        // CacheSafety 拒绝含符号链接分量的目录——先规范化。
+        ScopedCacheDir scopedCache(QFileInfo(cacheDir.path()).canonicalFilePath());
+        QVERIFY2(scopedCache.activated(),
+                 qPrintable(QStringLiteral("测试缓存目录被拒: %1").arg(scopedCache.rejectReason())));
+        scopedCache.clearTestCache();
 
         // componentId：测试使用的元器件标识或名称。
         const QString componentId = QStringLiteral("C12345");
         // modelUuid：测试使用的元器件标识或名称。
         const QString modelUuid = QStringLiteral("cached-step-model");
-        const QByteArray stepData = QByteArrayLiteral("ISO-10303-21;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n");
+        const QByteArray stepData = QByteArrayLiteral(
+            "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('cached'),'1');\n"
+            "FILE_SCHEMA(('AUTOMOTIVE_DESIGN'));\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n");  ///< 保留原始头部的旧 STEP 缓存。
         cache->saveModel3D(modelUuid, stepData, QStringLiteral("step"));
         cache->saveModel3D(modelUuid, QByteArrayLiteral("<html>cached error</html>"), QStringLiteral("obj"));
         cache->saveModel3D(
@@ -641,12 +743,12 @@ private slots:
         // cachedData：测试使用的文本或数据内容。
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData.insert(componentId, component);
-        QSignalSpy completedSpy(&stage, &FootprintExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         QSignalSpy modelSpy(&stage, &FootprintExportStage::embeddedModel3DStatusChanged);
         stage.start({componentId}, cachedData);
 
-        QVERIFY2(completedSpy.wait(3000), "Altium cached STEP export should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 1);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
         QCOMPARE(modelSpy.count(), 1);
@@ -654,8 +756,8 @@ private slots:
         const ExportItemStatus modelStatus = qvariant_cast<ExportItemStatus>(modelSpy.at(0).at(1));
         QCOMPARE(modelStatus.status, ExportItemStatus::Status::Success);
         QVERIFY(QFileInfo::exists(outputDir.filePath(QStringLiteral("CachedAltium.PcbLib"))));
-
-        cache->setCacheDir(previousCacheDir);
+        // 库内的 STEP 规范化只作用于导出副本，磁盘缓存保持源字节。
+        QCOMPARE(cache->loadModel3D(modelUuid, QStringLiteral("step")), stepData);
     }
 
     // 验证 Altium 封装阶段会缓存预加载的 STEP 模型。
@@ -673,9 +775,12 @@ private slots:
         // cache：测试使用的缓存或元器件对象。
         ComponentCacheService* cache = ComponentCacheService::instance();
         // previousCacheDir：测试使用的文件系统路径。
-        const QString previousCacheDir = cache->cacheDir();
-        cache->setCacheDir(cacheDir.path());
-        cache->clearAllCache();
+        // macOS 上 QTemporaryDir 给出经 /var→/private/var 符号链接的路径，
+        // CacheSafety 拒绝含符号链接分量的目录——先规范化。
+        ScopedCacheDir scopedCache(QFileInfo(cacheDir.path()).canonicalFilePath());
+        QVERIFY2(scopedCache.activated(),
+                 qPrintable(QStringLiteral("测试缓存目录被拒: %1").arg(scopedCache.rejectReason())));
+        scopedCache.clearTestCache();
 
         // componentId：测试使用的元器件标识或名称。
         const QString componentId = QStringLiteral("C12348");
@@ -711,16 +816,15 @@ private slots:
         // cachedData：测试使用的文本或数据内容。
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData.insert(componentId, component);
-        QSignalSpy completedSpy(&stage, &FootprintExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({componentId}, cachedData);
 
-        QVERIFY2(completedSpy.wait(3000), "Altium preloaded STEP export should complete");
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 1);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
         QCOMPARE(cache->loadModel3D(modelUuid, QStringLiteral("step")), stepData);
         QCOMPARE(cache->loadModel3D(modelUuid, QStringLiteral("obj")), objData);
-
-        cache->setCacheDir(previousCacheDir);
     }
 
     // 验证预加载的有效 OBJ 会写入公共三维缓存。
@@ -738,9 +842,12 @@ private slots:
         // cache：测试使用的缓存或元器件对象。
         ComponentCacheService* cache = ComponentCacheService::instance();
         // previousCacheDir：测试使用的文件系统路径。
-        const QString previousCacheDir = cache->cacheDir();
-        cache->setCacheDir(cacheDir.path());
-        cache->clearAllCache();
+        // macOS 上 QTemporaryDir 给出经 /var→/private/var 符号链接的路径，
+        // CacheSafety 拒绝含符号链接分量的目录——先规范化。
+        ScopedCacheDir scopedCache(QFileInfo(cacheDir.path()).canonicalFilePath());
+        QVERIFY2(scopedCache.activated(),
+                 qPrintable(QStringLiteral("测试缓存目录被拒: %1").arg(scopedCache.rejectReason())));
+        scopedCache.clearTestCache();
 
         // componentId：测试使用的元器件标识或名称。
         const QString componentId = QStringLiteral("C12346");
@@ -775,8 +882,52 @@ private slots:
         QCOMPARE(completedSpy.count(), 1);
         QVERIFY(completedSpy.at(0).at(1).toBool());
         QCOMPARE(cache->loadModel3D(modelUuid, QStringLiteral("obj")), objData);
+    }
 
-        cache->setCacheDir(previousCacheDir);
+    /**
+     * @brief 验证同一导出批次中新写入的模型缓存不会标记为历史缓存。
+     */
+    void model3DWorkerDistinguishesCurrentBatchCache() {
+        QTemporaryDir outputDir;  ///< 测试输出目录。
+        QTemporaryDir cacheDir;  ///< 测试模型缓存目录。
+        QVERIFY(outputDir.isValid());
+        QVERIFY(cacheDir.isValid());
+        ScopedCacheDir scopedCache(QFileInfo(cacheDir.path()).canonicalFilePath());  ///< 隔离的缓存目录。
+        QVERIFY(scopedCache.activated());
+        scopedCache.clearTestCache();
+        QString error;  ///< 样本读取错误。
+        const QByteArray obj = Test::TestPaths::readBytes(
+            Test::TestPaths::fixturePath(QStringLiteral("easyeda/model3d_r0603.obj")), &error);  ///< 实际模型数据。
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        const QString uuid = QStringLiteral("6bd5cd867e9542ebae21caaf5d2d4c4d");  ///< 样本模型 UUID。
+        auto component = QSharedPointer<ComponentData>::create();  ///< 待导出的元器件数据。
+        component->setLcscId(QStringLiteral("C23186"));
+        auto model = QSharedPointer<Model3DData>::create();  ///< 模型元数据。
+        model->setUuid(uuid);
+        model->setName(QStringLiteral("R0603"));
+        component->setModel3DData(model);
+        ExportOptions options;  ///< 三维模型导出选项。
+        options.outputPath = outputDir.path();
+        options.exportModel3DFormat = ExportOptions::MODEL_3D_FORMAT_WRL;
+        options.overwriteExistingFiles = true;
+        Model3DExportWorker first;  ///< 当前批次未命中历史缓存的工作线程。
+        first.setData(QStringLiteral("C23186"), component, options);
+        first.setPreexistingModelCache({});
+        ComponentCacheService::instance()->saveModel3D(uuid, obj, QStringLiteral("obj"));
+        QSignalSpy firstCompleted(&first, &Model3DExportWorker::completed);  ///< 首次导出结果。
+        first.run();
+        QCOMPARE(firstCompleted.count(), 1);
+        QVERIFY(firstCompleted.at(0).at(1).toBool());
+        QVERIFY(!first.usedCachedSource());
+
+        Model3DExportWorker second;  ///< 后续批次复用历史缓存的工作线程。
+        second.setData(QStringLiteral("C23186"), component, options);
+        second.setPreexistingModelCache({uuid + QStringLiteral("|obj")});
+        QSignalSpy secondCompleted(&second, &Model3DExportWorker::completed);  ///< 后续导出结果。
+        second.run();
+        QCOMPARE(secondCompleted.count(), 1);
+        QVERIFY(secondCompleted.at(0).at(1).toBool());
+        QVERIFY(second.usedCachedSource());
     }
 
     // 验证缓存清空后已排队的三维导出任务不会重新写入旧模型。
@@ -794,9 +945,12 @@ private slots:
         // cache：测试使用的缓存或元器件对象。
         ComponentCacheService* cache = ComponentCacheService::instance();
         // previousCacheDir：测试使用的文件系统路径。
-        const QString previousCacheDir = cache->cacheDir();
-        cache->setCacheDir(cacheDir.path());
-        cache->clearAllCache();
+        // macOS 上 QTemporaryDir 给出经 /var→/private/var 符号链接的路径，
+        // CacheSafety 拒绝含符号链接分量的目录——先规范化。
+        ScopedCacheDir scopedCache(QFileInfo(cacheDir.path()).canonicalFilePath());
+        QVERIFY2(scopedCache.activated(),
+                 qPrintable(QStringLiteral("测试缓存目录被拒: %1").arg(scopedCache.rejectReason())));
+        scopedCache.clearTestCache();
 
         // componentId：测试使用的元器件标识或名称。
         const QString componentId = QStringLiteral("C12348");
@@ -832,8 +986,6 @@ private slots:
         QCOMPARE(completedSpy.count(), 1);
         QVERIFY(completedSpy.at(0).at(1).toBool());
         QVERIFY(cache->loadModel3D(modelUuid, QStringLiteral("obj")).isEmpty());
-
-        cache->setCacheDir(previousCacheDir);
     }
 
     // 验证预加载的有效 STEP 会被直接导出并写入公共三维缓存。
@@ -851,9 +1003,12 @@ private slots:
         // cache：测试使用的缓存或元器件对象。
         ComponentCacheService* cache = ComponentCacheService::instance();
         // previousCacheDir：测试使用的文件系统路径。
-        const QString previousCacheDir = cache->cacheDir();
-        cache->setCacheDir(cacheDir.path());
-        cache->clearAllCache();
+        // macOS 上 QTemporaryDir 给出经 /var→/private/var 符号链接的路径，
+        // CacheSafety 拒绝含符号链接分量的目录——先规范化。
+        ScopedCacheDir scopedCache(QFileInfo(cacheDir.path()).canonicalFilePath());
+        QVERIFY2(scopedCache.activated(),
+                 qPrintable(QStringLiteral("测试缓存目录被拒: %1").arg(scopedCache.rejectReason())));
+        scopedCache.clearTestCache();
 
         // componentId：测试使用的元器件标识或名称。
         const QString componentId = QStringLiteral("C12347");
@@ -886,8 +1041,6 @@ private slots:
         QCOMPARE(completedSpy.count(), 1);
         QVERIFY(completedSpy.at(0).at(1).toBool());
         QCOMPARE(cache->loadModel3D(modelUuid, QStringLiteral("step")), stepData);
-
-        cache->setCacheDir(previousCacheDir);
     }
 
     // 验证 Altium 封装提前失败时仍会结束对应的 3D 统计状态。
@@ -914,14 +1067,12 @@ private slots:
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData.insert(componentId, QSharedPointer<ComponentData>::create());
 
-        QSignalSpy completedSpy(&stage, &FootprintExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         QSignalSpy modelSpy(&stage, &FootprintExportStage::embeddedModel3DStatusChanged);
         stage.start({componentId}, cachedData);
 
-        if (completedSpy.count() == 0) {
-            QVERIFY2(completedSpy.wait(3000), "Altium missing footprint export should complete");
-        }
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 0);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 1);
         QCOMPARE(modelSpy.count(), 1);
@@ -929,6 +1080,402 @@ private slots:
         const ExportItemStatus modelStatus = qvariant_cast<ExportItemStatus>(modelSpy.at(0).at(1));
         QCOMPARE(modelStatus.status, ExportItemStatus::Status::Failed);
         QCOMPARE(modelStatus.errorMessage, QStringLiteral("No footprint data"));
+    }
+
+    // 验证 Altium 同名同模型重复封装会被合并为一条库记录。
+    /**
+     * @brief 验证 altiumDuplicateFootprintsWithSameModelMergeIntoOneRecord 测试场景。
+     */
+    void altiumDuplicateFootprintsWithSameModelMergeIntoOneRecord() {
+        // outputDir：测试使用的文件系统路径。
+        QTemporaryDir outputDir;
+        // cacheDir：测试使用的文件系统路径。
+        QTemporaryDir cacheDir;
+        QVERIFY(outputDir.isValid());
+        QVERIFY(cacheDir.isValid());
+
+        // cache：测试使用的缓存或元器件对象。
+        ComponentCacheService* cache = ComponentCacheService::instance();
+        // macOS 上 QTemporaryDir 给出经 /var→/private/var 符号链接的路径，
+        // CacheSafety 拒绝含符号链接分量的目录——先规范化。
+        ScopedCacheDir scopedCache(QFileInfo(cacheDir.path()).canonicalFilePath());
+        QVERIFY2(scopedCache.activated(),
+                 qPrintable(QStringLiteral("测试缓存目录被拒: %1").arg(scopedCache.rejectReason())));
+        scopedCache.clearTestCache();
+
+        // sharedUuid：多个元件共用的三维模型标识。
+        const QString sharedUuid = QStringLiteral("shared-step-model");
+        // stepData：测试使用的文本或数据内容。
+        const QByteArray stepData = QByteArrayLiteral("ISO-10303-21;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n");
+        cache->saveModel3D(sharedUuid, stepData, QStringLiteral("step"));
+        cache->saveModel3D(
+            sharedUuid,
+            QByteArrayLiteral("#VRML V2.0 utf8\n"
+                              "Shape { geometry IndexedFaceSet { coord Coordinate { point [0 0 0, 1 0 0, 0 1 0] } "
+                              "coordIndex [0 1 2 -1] } }\n"),
+            QStringLiteral("wrl"));
+
+        // cachedData：测试使用的文本或数据内容。
+        QMap<QString, QSharedPointer<ComponentData>> cachedData;
+        for (const QString& componentId :
+             {QStringLiteral("C_DUP1"), QStringLiteral("C_DUP2"), QStringLiteral("C_DUP3")}) {
+            // component：测试使用的缓存或元器件对象。
+            auto component =
+                makeFootprintComponent(componentId, QStringLiteral("R0603"), QStringLiteral("R0603_MODEL"));
+            // model：测试使用的配置值或状态。
+            Model3DData model = component->footprintData()->model3D();
+            model.setUuid(sharedUuid);
+            component->footprintData()->setModel3D(model);
+            cachedData.insert(componentId, component);
+        }
+
+        // stage：测试用导出阶段。
+        FootprintExportStage stage;
+        // options：当前测试使用的导出选项。
+        ExportOptions options;
+        options.outputPath = outputDir.path();
+        options.libName = QStringLiteral("MergeLib");
+        options.targetFormat = TargetEdaFormat::Altium;
+        options.exportModel3D = true;
+        options.exportModel3DFormat = ExportOptions::MODEL_3D_FORMAT_STEP;
+        options.overwriteExistingFiles = true;
+        stage.setOptions(options);
+
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
+        stage.start({QStringLiteral("C_DUP1"), QStringLiteral("C_DUP2"), QStringLiteral("C_DUP3")}, cachedData);
+
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
+        QCOMPARE(completedSpy.at(0).at(0).toInt(), 3);
+        QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
+
+        // reader：读回生成的 PcbLib 校验库记录数量。
+        AltiumPcbLibReader reader;
+        QVERIFY2(reader.open(outputDir.filePath(QStringLiteral("MergeLib.PcbLib"))), qPrintable(reader.errorString()));
+        // components：测试使用的集合或列表。
+        const QVector<AltiumPcbLibReader::ComponentInfo> components = reader.components();
+        QCOMPARE(components.size(), 1);
+        QCOMPARE(components.at(0).name, QStringLiteral("R0603"));
+    }
+
+    // 验证 Altium 同名但模型不同的重复封装仍会被重命名保留。
+    /**
+     * @brief 验证 altiumDuplicateFootprintsWithDifferentModelsAreRenamed 测试场景。
+     */
+    void altiumDuplicateFootprintsWithDifferentModelsAreRenamed() {
+        // outputDir：测试使用的文件系统路径。
+        QTemporaryDir outputDir;
+        // cacheDir：测试使用的文件系统路径。
+        QTemporaryDir cacheDir;
+        QVERIFY(outputDir.isValid());
+        QVERIFY(cacheDir.isValid());
+
+        // cache：测试使用的缓存或元器件对象。
+        ComponentCacheService* cache = ComponentCacheService::instance();
+        // macOS 上 QTemporaryDir 给出经 /var→/private/var 符号链接的路径，
+        // CacheSafety 拒绝含符号链接分量的目录——先规范化。
+        ScopedCacheDir scopedCache(QFileInfo(cacheDir.path()).canonicalFilePath());
+        QVERIFY2(scopedCache.activated(),
+                 qPrintable(QStringLiteral("测试缓存目录被拒: %1").arg(scopedCache.rejectReason())));
+        scopedCache.clearTestCache();
+
+        const QByteArray wrlData = QByteArrayLiteral(
+            "#VRML V2.0 utf8\n"
+            "Shape { geometry IndexedFaceSet { coord Coordinate { point [0 0 0, 1 0 0, 0 1 0] } "
+            "coordIndex [0 1 2 -1] } }\n");
+        cache->saveModel3D(QStringLiteral("model-a"),
+                           QByteArrayLiteral("ISO-10303-21;\nDATA;\nMODEL-A;\nENDSEC;\nEND-ISO-10303-21;\n"),
+                           QStringLiteral("step"));
+        cache->saveModel3D(QStringLiteral("model-b"),
+                           QByteArrayLiteral("ISO-10303-21;\nDATA;\nMODEL-B;\nENDSEC;\nEND-ISO-10303-21;\n"),
+                           QStringLiteral("step"));
+        cache->saveModel3D(QStringLiteral("model-c"),
+                           QByteArrayLiteral("ISO-10303-21;\nDATA;\nMODEL-C;\nENDSEC;\nEND-ISO-10303-21;\n"),
+                           QStringLiteral("step"));
+        cache->saveModel3D(QStringLiteral("model-a"), wrlData, QStringLiteral("wrl"));
+        cache->saveModel3D(QStringLiteral("model-b"), wrlData, QStringLiteral("wrl"));
+        cache->saveModel3D(QStringLiteral("model-c"), wrlData, QStringLiteral("wrl"));
+
+        // cachedData：测试使用的文本或数据内容。
+        QMap<QString, QSharedPointer<ComponentData>> cachedData;
+        const QStringList componentIds = {QStringLiteral("C_DUP1"), QStringLiteral("C_DUP2"), QStringLiteral("C_DUP3")};
+        const QStringList modelUuids = {
+            QStringLiteral("model-a"), QStringLiteral("model-b"), QStringLiteral("model-c")};
+        for (int i = 0; i < componentIds.size(); ++i) {  // 当前元件索引。
+            // component：测试使用的缓存或元器件对象。
+            auto component =
+                makeFootprintComponent(componentIds.at(i), QStringLiteral("R0603"), QStringLiteral("R0603_MODEL"));
+            // model：测试使用的配置值或状态。
+            Model3DData model = component->footprintData()->model3D();
+            model.setUuid(modelUuids.at(i));
+            component->footprintData()->setModel3D(model);
+            cachedData.insert(componentIds.at(i), component);
+        }
+
+        // stage：测试用导出阶段。
+        FootprintExportStage stage;
+        // options：当前测试使用的导出选项。
+        ExportOptions options;
+        options.outputPath = outputDir.path();
+        options.libName = QStringLiteral("RenameLib");
+        options.targetFormat = TargetEdaFormat::Altium;
+        options.exportModel3D = true;
+        options.exportModel3DFormat = ExportOptions::MODEL_3D_FORMAT_STEP;
+        options.overwriteExistingFiles = true;
+        stage.setOptions(options);
+
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
+        stage.start(componentIds, cachedData);
+
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
+        QCOMPARE(completedSpy.at(0).at(0).toInt(), 3);
+        QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
+
+        // reader：读回生成的 PcbLib 校验重命名后的库记录。
+        AltiumPcbLibReader reader;
+        QVERIFY2(reader.open(outputDir.filePath(QStringLiteral("RenameLib.PcbLib"))), qPrintable(reader.errorString()));
+        // components：测试使用的集合或列表。
+        const QVector<AltiumPcbLibReader::ComponentInfo> components = reader.components();
+        QCOMPARE(components.size(), 3);
+        QCOMPARE(components.at(0).name, QStringLiteral("R0603"));
+        QCOMPARE(components.at(1).name, QStringLiteral("R0603_C_DUP2"));
+        QCOMPARE(components.at(2).name, QStringLiteral("R0603_C_DUP3"));
+    }
+
+    /**
+     * @brief Altium 去重的三重正确性：唯一性键必须与导出同一 Latin-1 折算
+     *        （U+2212 与 ASCII '-' 折算后同名 → 必须按同键处理，否则库里出现
+     *        两条 toAltiumLatin1 后同名的记录）；改名/合并日志与改名后缀用的
+     *        编号必须与 footprintList 平行（collectedIds 含“只有符号没有封装”
+     *        的元件，直接按下标取会错位）；真实名撞上既往改名结果时也要改名。
+     */
+    void altiumFootprintDedupFoldsKeyAndKeepsIdsAligned() {
+        QTemporaryDir outputDir;
+        QTemporaryDir cacheDir;
+        QVERIFY(outputDir.isValid());
+        QVERIFY(cacheDir.isValid());
+
+        ComponentCacheService* cache = ComponentCacheService::instance();
+        ScopedCacheDir scopedCache(QFileInfo(cacheDir.path()).canonicalFilePath());
+        QVERIFY2(scopedCache.activated(),
+                 qPrintable(QStringLiteral("测试缓存目录被拒: %1").arg(scopedCache.rejectReason())));
+        scopedCache.clearTestCache();
+        cache->saveModel3D(QStringLiteral("model-a"),
+                           QByteArrayLiteral("ISO-10303-21;\nDATA;\nMODEL-A;\nENDSEC;\nEND-ISO-10303-21;\n"),
+                           QStringLiteral("step"));
+        cache->saveModel3D(QStringLiteral("model-b"),
+                           QByteArrayLiteral("ISO-10303-21;\nDATA;\nMODEL-B;\nENDSEC;\nEND-ISO-10303-21;\n"),
+                           QStringLiteral("step"));
+        // prepare() при отсутствии OBJ ищет WRL в кэше — без него уйдёт в сеть (вешает тест).
+        const QByteArray wrlData = QByteArrayLiteral(
+            "#VRML V2.0 utf8\n"
+            "Shape { geometry IndexedFaceSet { coord Coordinate { point [0 0 0, 1 0 0, 0 1 0] } "
+            "coordIndex [0 1 2 -1] } }\n");
+        cache->saveModel3D(QStringLiteral("model-a"), wrlData, QStringLiteral("wrl"));
+        cache->saveModel3D(QStringLiteral("model-b"), wrlData, QStringLiteral("wrl"));
+
+        QMap<QString, QSharedPointer<ComponentData>> cachedData;
+        // C_FP1：名 “R−1”（U+2212），model-a —— 首见，保留。
+        auto first =
+            makeFootprintComponent(QStringLiteral("C_FP1"), QStringLiteral("R\u22121"), QStringLiteral("R_MODEL"));
+        {
+            Model3DData model = first->footprintData()->model3D();
+            model.setUuid(QStringLiteral("model-a"));
+            first->footprintData()->setModel3D(model);
+        }
+        cachedData.insert(QStringLiteral("C_FP1"), first);
+        // C_SYM1：只有符号、无封装 —— 进入 collectedIds 但不进 footprintList（错位源）。
+        cachedData.insert(QStringLiteral("C_SYM1"),
+                          makeSymbolComponent(QStringLiteral("C_SYM1"), QStringLiteral("SYM_ONLY")));
+        // C_FP2：名 “R-1”（ASCII），model-a —— 与 C_FP1 折算同键+同校验和 → 合并。
+        auto second = makeFootprintComponent(QStringLiteral("C_FP2"), QStringLiteral("R-1"), QStringLiteral("R_MODEL"));
+        {
+            Model3DData model = second->footprintData()->model3D();
+            model.setUuid(QStringLiteral("model-a"));
+            second->footprintData()->setModel3D(model);
+        }
+        cachedData.insert(QStringLiteral("C_FP2"), second);
+        // C_FP3：名 “R-1”，model-b —— 同键异模型 → 改名必须带自己的编号。
+        auto third = makeFootprintComponent(QStringLiteral("C_FP3"), QStringLiteral("R-1"), QStringLiteral("R_MODEL"));
+        {
+            Model3DData model = third->footprintData()->model3D();
+            model.setUuid(QStringLiteral("model-b"));
+            third->footprintData()->setModel3D(model);
+        }
+        cachedData.insert(QStringLiteral("C_FP3"), third);
+
+        FootprintExportStage stage;
+        ExportOptions options;
+        options.outputPath = outputDir.path();
+        options.libName = QStringLiteral("FoldDedupLib");
+        options.targetFormat = TargetEdaFormat::Altium;
+        options.exportModel3D = true;
+        options.exportModel3DFormat = ExportOptions::MODEL_3D_FORMAT_STEP;
+        options.overwriteExistingFiles = true;
+        stage.setOptions(options);
+
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
+        stage.start(
+            {QStringLiteral("C_FP1"), QStringLiteral("C_SYM1"), QStringLiteral("C_FP2"), QStringLiteral("C_FP3")},
+            cachedData);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
+        // C_SYM1（无封装）按守卫计入 failed——正因如此它不进 collectedIds，
+        // Altium 配置（needsFootprint=true）下两表天然对齐；本测试钉住的是
+        // 折算键合并与改名 id 的正确性。
+        QCOMPARE(completedSpy.at(0).at(0).toInt(), 3);
+        QCOMPARE(completedSpy.at(0).at(1).toInt(), 1);
+
+        AltiumPcbLibReader reader;
+        QVERIFY2(reader.open(outputDir.filePath(QStringLiteral("FoldDedupLib.PcbLib"))),
+                 qPrintable(reader.errorString()));
+        QStringList names;
+        for (const AltiumPcbLibReader::ComponentInfo& info : reader.components()) {
+            names << info.name;
+        }
+        // 两条记录：R−1 与 R-1 折叠后同键同模型合并；R-1(model-b) 改名带自己的 id。
+        QCOMPARE(names.size(), 2);
+        QVERIFY2(names.contains(QStringLiteral("R-1")), names.join(',').toUtf8().constData());
+        QVERIFY2(names.contains(QStringLiteral("R-1_C_FP3")), names.join(',').toUtf8().constData());
+        // 旧缺陷的特征输出（错位 id / 撞键未合并）。
+        QVERIFY2(!names.contains(QStringLiteral("R-1_C_FP2")), names.join(',').toUtf8().constData());
+        QVERIFY2(!names.contains(QStringLiteral("R-1_C_SYM1")), names.join(',').toUtf8().constData());
+    }
+
+    /**
+     * @brief 覆盖导出缺少第二个器件时，重试只补齐缺项，回读两个库确认首项仍在。
+     */
+    void altiumPartialRetryPreservesBothLibraries() {
+        QTemporaryDir output;  ///< 隔离库目录。
+        QVERIFY(output.isValid());
+        ExportOptions options;  ///< 首次请求为覆盖，重试沿用该选项。
+        options.targetFormat = TargetEdaFormat::Altium;
+        options.outputPath = output.path();
+        options.libName = "Retry";
+        options.overwriteExistingFiles = true;
+        options.exportSymbol = options.exportFootprint = true;
+        options.exportModel3D = false;
+        const QStringList ids = {"C2040", "C2994781"};  ///< 两个真实器件。
+        QString firstSymbol, firstFootprint;  ///< 首次写入的库项名称。
+        for (int pass = 0; pass < 2; ++pass) {  // 首轮缺少第二项，第二轮只重试该项。
+            options.retryMode = pass == 1;
+            const QString id = ids.at(pass);  ///< 本轮可用的源数据。
+            QString error;  ///< 样本读取错误。
+            const auto cad = QJsonDocument::fromJson(
+                                 Test::TestPaths::readBytes(
+                                     Test::TestPaths::fixturePath("easyeda/" + id.toLower() + "_api.json"), &error))
+                                 .object();  ///< 真实 CAD 数据。
+            QVERIFY2(!cad.isEmpty(), qPrintable(error));
+            EasyedaImporter importer;  ///< 导入原始符号和封装。
+            auto component = QSharedPointer<ComponentData>::create();  ///< 本轮可用器件。
+            component->setLcscId(id);
+            component->setSymbolData(importer.importSymbolData(cad));
+            component->setFootprintData(importer.importFootprintData(cad));
+            QVERIFY(component->symbolData() && component->footprintData());
+            SymbolExportStage symbols;  ///< 符号导出阶段。
+            FootprintExportStage footprints;  ///< 封装导出阶段。
+            symbols.setOptions(options);
+            footprints.setOptions(options);
+            for (ExportTypeStage* stage : QList<ExportTypeStage*>{&symbols, &footprints}) {  // 按真实阶段运行。
+                StageCompletionRelay doneRelay(stage);  ///< 在测试线程接收完成信号。
+                QSignalSpy done(&doneRelay, &StageCompletionRelay::completed);  ///< 本轮完成计数。
+                stage->start(ids.mid(pass), {{id, component}});
+                QTRY_COMPARE_WITH_TIMEOUT(done.count(), 1, 10000);
+                QCOMPARE(done.first().at(0).toInt(), 1);
+                QCOMPARE(done.first().at(1).toInt(), 1 - pass);
+            }
+            AltiumSchLibReader sch;  ///< 符号回读。
+            AltiumPcbLibReader pcb;  ///< 封装回读。
+            QVERIFY(sch.open(output.filePath("Retry.SchLib")));
+            QVERIFY(pcb.open(output.filePath("Retry.PcbLib")));
+            QCOMPARE(sch.components().size(), pass + 1);
+            QCOMPARE(pcb.components().size(), pass + 1);
+            if (pass == 0) {
+                firstSymbol = sch.components().first().name;
+                firstFootprint = pcb.components().first().name;
+            } else {
+                QCOMPARE(sch.components().first().name, firstSymbol);
+                QCOMPARE(pcb.components().first().name, firstFootprint);
+            }
+        }
+    }
+
+    /**
+     * @brief 验证无 STEP 时同名异焊盘封装均保留，且两条符号分别引用正确的封装。
+     */
+    void altiumSameNameDifferentPadsKeepMatchingSymbolLinks() {
+        QTemporaryDir outputDir;  ///< 同时容纳两个库文件的隔离目录。
+        QVERIFY(outputDir.isValid());
+        QMap<QString, QSharedPointer<ComponentData>> data;  ///< 待导出的两种元器件。
+        const QStringList ids = {QStringLiteral("C_FP1"), QStringLiteral("C_FP2")};  ///< 封装变体的元器件编号。
+        for (int index = 0; index < ids.size(); ++index) {
+            const QString id = ids.at(index);  ///< 当前元器件编号。
+            const auto component = makeSymbolComponent(id, id);  ///< 与当前封装配对的符号。
+            const auto footprint =
+                makeFootprintComponent(id, QStringLiteral("SAME"))->footprintData();  ///< 原始同名封装。
+            for (int number = 1; number <= index + 1; ++number) {
+                FootprintPad pad{};  ///< 让不同封装具有不同电气连接的焊盘。
+                pad.number = QString::number(number);
+                pad.shape = QStringLiteral("RECT");
+                pad.centerX = number * 10;
+                pad.width = pad.height = 4;
+                pad.layerId = 1;
+                footprint->addPad(pad);
+            }
+            component->setFootprintData(footprint);
+            data.insert(id, component);
+        }
+
+        ExportOptions options;  ///< 两种库共用的 Altium 导出配置。
+        options.outputPath = outputDir.path();
+        options.libName = QStringLiteral("DistinctPads");
+        options.targetFormat = TargetEdaFormat::Altium;
+        options.exportFootprint = true;
+        options.exportModel3D = false;
+        options.overwriteExistingFiles = true;
+        FootprintExportStage footprints;  ///< 生成 PcbLib 的导出阶段。
+        footprints.setOptions(options);
+        StageCompletionRelay pcbCompleteRelay(&footprints);  ///< 在测试线程接收完成信号。
+        QSignalSpy pcbComplete(&pcbCompleteRelay, &StageCompletionRelay::completed);  ///< 封装阶段结果。
+        footprints.start(ids, data);
+        QTRY_COMPARE_WITH_TIMEOUT(pcbComplete.count(), 1, 3000);
+        QCOMPARE(pcbComplete.first().at(0).toInt(), 2);
+
+        SymbolExportStage symbols;  ///< 生成 SchLib 的导出阶段。
+        symbols.setOptions(options);
+        StageCompletionRelay schCompleteRelay(&symbols);  ///< 在测试线程接收完成信号。
+        QSignalSpy schComplete(&schCompleteRelay, &StageCompletionRelay::completed);  ///< 符号阶段结果。
+        symbols.start(ids, data);
+        QTRY_COMPARE_WITH_TIMEOUT(schComplete.count(), 1, 3000);
+        QCOMPARE(schComplete.first().at(0).toInt(), 2);
+
+        AltiumPcbLibReader pcb;  ///< 用于确认封装变体和焊盘数的读取器。
+        QVERIFY(pcb.open(outputDir.filePath(QStringLiteral("DistinctPads.PcbLib"))));
+        QCOMPARE(pcb.components().size(), 2);
+        AltiumSchLibReader sch;  ///< 用于读取实际写入的符号封装引用。
+        QVERIFY(sch.open(outputDir.filePath(QStringLiteral("DistinctPads.SchLib"))));
+        QCOMPARE(sch.components().size(), 2);
+        for (int index = 0; index < ids.size(); ++index) {
+            const QString expected =
+                index == 0 ? QStringLiteral("SAME") : QStringLiteral("SAME_C_FP2");  ///< 对应焊盘数的封装名称。
+            QVector<AltiumSchLibReader::Record> records;  ///< 当前符号的实际记录。
+            QVERIFY(sch.readComponentRecords(index, &records));
+            QString reference;  ///< 从 PCBLIB 实现记录读取的封装名称。
+            for (const auto& record : records) {
+                if (record.parameters.value(QStringLiteral("MODELTYPE")) == QStringLiteral("PCBLIB")) {
+                    reference = record.parameters.value(QStringLiteral("MODELNAME"));
+                }
+            }
+            QCOMPARE(reference, expected);
+            QVector<AltiumPcbLibReader::PrimitiveRecord> objects;  ///< 被引用封装的实际图元。
+            QVERIFY(pcb.readFootprintObjects(reference, &objects));
+            int padCount = 0;  ///< 被引用封装的焊盘数量。
+            for (const auto& object : objects) {
+                padCount += object.hasPadFields;
+            }
+            QCOMPARE(padCount, index + 1);
+        }
     }
 
     // 验证多个符号可以合并写入同一个符号库。
@@ -954,11 +1501,11 @@ private slots:
         cachedData[QStringLiteral("C5001")] = makeSymbolComponent(QStringLiteral("C5001"), QStringLiteral("SYM_A"));
         cachedData[QStringLiteral("C5002")] = makeSymbolComponent(QStringLiteral("C5002"), QStringLiteral("SYM_B"));
 
-        QSignalSpy completedSpy(&stage, &SymbolExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C5001"), QStringLiteral("C5002")}, cachedData);
 
-        QVERIFY2(completedSpy.wait(3000), "Symbol export should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 2);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
 
@@ -997,10 +1544,10 @@ private slots:
         cachedData[QStringLiteral("C_PADS_SYMBOL")] =
             makeSymbolComponent(QStringLiteral("C_PADS_SYMBOL"), QStringLiteral("PADS_SYMBOL"));
 
-        QSignalSpy completedSpy(&stage, &SymbolExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C_PADS_SYMBOL")}, cachedData);
-        QVERIFY2(completedSpy.wait(3000), "PADS symbol export should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 1);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
 
@@ -1038,10 +1585,10 @@ private slots:
         cachedData[QStringLiteral("C_PADS_FIRST")] =
             makeSymbolComponent(QStringLiteral("C_PADS_FIRST"), QStringLiteral("PADS_FIRST_SYMBOL"));
 
-        QSignalSpy completedSpy(&stage, &SymbolExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C_PADS_FIRST")}, cachedData);
-        QVERIFY2(completedSpy.wait(3000), "PADS first symbol export should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 1);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
         QVERIFY(QFileInfo::exists(tempDir.filePath(QStringLiteral("PadsFirstExport_PADS.c"))));
@@ -1079,10 +1626,10 @@ private slots:
         cachedData[QStringLiteral("C_PADS_ORPHAN")] =
             makeSymbolComponent(QStringLiteral("C_PADS_ORPHAN"), QStringLiteral("PADS_ORPHAN_SYMBOL"));
 
-        QSignalSpy completedSpy(&stage, &SymbolExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C_PADS_ORPHAN")}, cachedData);
-        QVERIFY2(completedSpy.wait(3000), "PADS orphan companion policy should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 0);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 1);
 
@@ -1116,10 +1663,10 @@ private slots:
         cachedData[QStringLiteral("C_EAGLE_COMBINED")] =
             makeCombinedLibraryComponent(QStringLiteral("C_EAGLE_COMBINED"), QStringLiteral("EAGLE_PACKAGE"));
 
-        QSignalSpy completedSpy(&stage, &FootprintExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C_EAGLE_COMBINED")}, cachedData);
-        QVERIFY2(completedSpy.wait(3000), "Eagle combined library export should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 1);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
 
@@ -1160,9 +1707,10 @@ private slots:
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData[QStringLiteral("C_EAGLE_SYMBOL")] =
             makeSymbolComponent(QStringLiteral("C_EAGLE_SYMBOL"), QStringLiteral("EAGLE_SYMBOL"));
-        QSignalSpy completedSpy(&stage, &FootprintExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C_EAGLE_SYMBOL")}, cachedData);
-        QVERIFY2(completedSpy.wait(3000), "Eagle symbol-only export should complete");
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 1);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
 
@@ -1202,10 +1750,10 @@ private slots:
         cachedData[QStringLiteral("C_CADSTAR_COMBINED")] =
             makeCombinedLibraryComponent(QStringLiteral("C_CADSTAR_COMBINED"), QStringLiteral("CADSTAR_PACKAGE"));
 
-        QSignalSpy completedSpy(&stage, &FootprintExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C_CADSTAR_COMBINED")}, cachedData);
-        QVERIFY2(completedSpy.wait(3000), "CADSTAR combined library export should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 1);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
 
@@ -1244,9 +1792,10 @@ private slots:
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData[QStringLiteral("C_CADSTAR_SYMBOL")] =
             makeSymbolComponent(QStringLiteral("C_CADSTAR_SYMBOL"), QStringLiteral("CADSTAR_SYMBOL_ONLY"));
-        QSignalSpy completedSpy(&stage, &FootprintExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C_CADSTAR_SYMBOL")}, cachedData);
-        QVERIFY2(completedSpy.wait(3000), "CADSTAR symbol-only export should complete");
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 1);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
 
@@ -1259,11 +1808,20 @@ private slots:
         QVERIFY(!content.contains("PART "));
     }
 
-    // 验证 Xpedition 符号库不会在禁止覆盖时改写已有 ZIP。
+    /**
+     * @brief 在各平台分别验证立即等待和完成信号先到达两种时序。
+     */
+    void xpeditionSymbolRejectsNoOverwriteAndUpdateModes_data() {
+        QTest::addColumn<bool>("finishFirst");
+        QTest::newRow("normal") << false;
+        QTest::newRow("completed-before-wait") << true;
+    }
+
     /**
      * @brief 验证 xpeditionSymbolRejectsNoOverwriteAndUpdateModes 测试场景。
      */
     void xpeditionSymbolRejectsNoOverwriteAndUpdateModes() {
+        QFETCH(bool, finishFirst);  ///< 是否先让工作线程发出完成信号。
         // tempDir：测试使用的文件系统路径。
         QTemporaryDir tempDir;
         QVERIFY(tempDir.isValid());
@@ -1275,8 +1833,8 @@ private slots:
         existing.close();
 
         for (const auto mode : {0, 1, 2}) {
-            // stage：测试用导出阶段。
-            SymbolExportStage stage;
+            QSemaphore emitted;  ///< 生命周期覆盖工作线程的完成通知。
+            SymbolExportStage stage;  ///< 被测符号导出阶段。
             // options：当前测试使用的导出选项。
             ExportOptions options;
             options.outputPath = tempDir.path();
@@ -1291,9 +1849,27 @@ private slots:
             QMap<QString, QSharedPointer<ComponentData>> cachedData;
             cachedData[QStringLiteral("C_XPEDITION")] =
                 makeSymbolComponent(QStringLiteral("C_XPEDITION"), QStringLiteral("XPEDITION_SYMBOL"));
-            QSignalSpy completedSpy(&stage, &SymbolExportStage::completed);
+            StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+            QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
+            // 队列连接先注册，信号量只同步工作线程，不跨线程读取信号记录。
+            if (finishFirst) {
+                connect(
+                    &stage,
+                    &ExportTypeStage::completed,
+                    &relay,
+                    [&emitted]() { emitted.release(); },
+                    Qt::DirectConnection);
+            }
             stage.start({QStringLiteral("C_XPEDITION")}, cachedData);
-            QVERIFY2(completedSpy.wait(3000), "Xpedition symbol policy should complete");
+            if (finishFirst) {
+                QVERIFY(emitted.tryAcquire(1, 3000));
+                QCoreApplication::sendPostedEvents(&relay, QEvent::MetaCall);
+                QCOMPARE(completedSpy.count(), 1);
+            }
+            QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
+            QVERIFY(stage.waitForFinished(3000));
+            QCoreApplication::sendPostedEvents(&relay, QEvent::MetaCall);
+            QCOMPARE(completedSpy.count(), 1);
             QCOMPARE(completedSpy.at(0).at(0).toInt(), 0);
             QCOMPARE(completedSpy.at(0).at(1).toInt(), 1);
             QVERIFY(stage.getProgress().diagnostics.join(QStringLiteral("\n")).contains(QStringLiteral("Xpedition")));
@@ -1336,9 +1912,13 @@ private slots:
             QMap<QString, QSharedPointer<ComponentData>> cachedData;
             cachedData[QStringLiteral("C_XPEDITION")] =
                 makeFootprintComponent(QStringLiteral("C_XPEDITION"), QStringLiteral("XPEDITION_FOOTPRINT"));
-            QSignalSpy completedSpy(&stage, &FootprintExportStage::completed);
+            StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+            QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
             stage.start({QStringLiteral("C_XPEDITION")}, cachedData);
-            QVERIFY2(completedSpy.wait(3000), "Xpedition footprint policy should complete");
+            QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
+            QVERIFY(stage.waitForFinished(3000));
+            QCoreApplication::sendPostedEvents(&relay, QEvent::MetaCall);
+            QCOMPARE(completedSpy.count(), 1);
             QCOMPARE(completedSpy.at(0).at(0).toInt(), 0);
             QCOMPARE(completedSpy.at(0).at(1).toInt(), 1);
             QVERIFY(stage.getProgress()
@@ -1381,9 +1961,10 @@ private slots:
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData[QStringLiteral("C_PADS")] =
             makeFootprintComponent(QStringLiteral("C_PADS"), QStringLiteral("PADS_FOOTPRINT"));
-        QSignalSpy completedSpy(&stage, &FootprintExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C_PADS")}, cachedData);
-        QVERIFY2(completedSpy.wait(3000), "PADS overwrite policy should complete");
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 0);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 1);
         QVERIFY(stage.getProgress().diagnostics.join(QStringLiteral("\n")).contains(QStringLiteral("PADS")));
@@ -1421,9 +2002,10 @@ private slots:
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData[QStringLiteral("C_PCAD")] =
             makeFootprintComponent(QStringLiteral("C_PCAD"), QStringLiteral("PCAD_FOOTPRINT"));
-        QSignalSpy completedSpy(&stage, &FootprintExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C_PCAD")}, cachedData);
-        QVERIFY2(completedSpy.wait(3000), "P-CAD overwrite policy should complete");
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 0);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 1);
         QVERIFY(stage.getProgress().diagnostics.join(QStringLiteral("\n")).contains(QStringLiteral("P-CAD")));
@@ -1460,11 +2042,10 @@ private slots:
         symbolOptions.overwriteExistingFiles = true;
         symbolStage.setOptions(symbolOptions);
 
-        QSignalSpy symbolCompleted(&symbolStage, &SymbolExportStage::completed);
+        StageCompletionRelay symbolCompletedRelay(&symbolStage);  ///< 在测试线程接收完成信号。
+        QSignalSpy symbolCompleted(&symbolCompletedRelay, &StageCompletionRelay::completed);
         symbolStage.start({componentId}, cachedData);
-        if (symbolCompleted.count() == 0)
-            QVERIFY2(symbolCompleted.wait(3000), "P-CAD symbol export should complete");
-        QCOMPARE(symbolCompleted.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(symbolCompleted.count(), 1, 3000);
         QCOMPARE(symbolCompleted.at(0).at(0).toInt(), 1);
         QCOMPARE(symbolCompleted.at(0).at(1).toInt(), 0);
 
@@ -1487,11 +2068,10 @@ private slots:
         footprintOptions.overwriteExistingFiles = true;
         footprintStage.setOptions(footprintOptions);
 
-        QSignalSpy footprintCompleted(&footprintStage, &FootprintExportStage::completed);
+        StageCompletionRelay footprintCompletedRelay(&footprintStage);  ///< 在测试线程接收完成信号。
+        QSignalSpy footprintCompleted(&footprintCompletedRelay, &StageCompletionRelay::completed);
         footprintStage.start({componentId}, cachedData);
-        if (footprintCompleted.count() == 0)
-            QVERIFY2(footprintCompleted.wait(3000), "P-CAD footprint export should complete");
-        QCOMPARE(footprintCompleted.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(footprintCompleted.count(), 1, 3000);
         QCOMPARE(footprintCompleted.at(0).at(0).toInt(), 1);
         QCOMPARE(footprintCompleted.at(0).at(1).toInt(), 0);
 
@@ -1527,10 +2107,11 @@ private slots:
         cachedData[QStringLiteral("C5101")] = makeSymbolComponent(QStringLiteral("C5101"), QStringLiteral("SYM_DIAG"));
 
         QSignalSpy itemSpy(&stage, &SymbolExportStage::itemStatusChanged);
-        QSignalSpy completedSpy(&stage, &SymbolExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C5101")}, cachedData);
 
-        QVERIFY2(completedSpy.wait(3000), "Diagnostic symbol export should complete");
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         // foundDiagnostics：测试期间收集的错误或诊断信息。
         bool foundDiagnostics = false;
         for (const QList<QVariant>& arguments : itemSpy) {
@@ -1565,12 +2146,12 @@ private slots:
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData[QStringLiteral("C6001")] = QSharedPointer<ComponentData>::create();
 
-        QSignalSpy completedSpy(&stage, &SymbolExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         QSignalSpy itemSpy(&stage, &SymbolExportStage::itemStatusChanged);
         stage.start({QStringLiteral("C6001")}, cachedData);
 
-        QVERIFY2(completedSpy.wait(3000), "Symbol export should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 0);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 1);
         QVERIFY(!QFile::exists(tempDir.path() + QDir::separator() + QStringLiteral("MissingSymbol.kicad_sym")));
@@ -1614,11 +2195,11 @@ private slots:
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData[QStringLiteral("C7001")] = makeSymbolComponent(QStringLiteral("C7001"), QStringLiteral("SYM_FAIL"));
 
-        QSignalSpy completedSpy(&stage, &SymbolExportStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C7001")}, cachedData);
 
-        QVERIFY2(completedSpy.wait(3000), "Symbol export should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 0);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 1);
         QVERIFY(!QFile::exists(blockerPath + QDir::separator() + QStringLiteral("RollbackSymbols.kicad_sym")));
@@ -1647,9 +2228,9 @@ private slots:
         QVERIFY(!stage.isRunning());
     }
 
-    // 验证没有 3D 模型 UUID 的元器件计入跳过，而不是被统计为成功。
+    // 验证没有 3D 模型 UUID 的元器件计入跳过。
     /**
-     * @brief 验证 model3DWithoutUuidIsSkipped 测试场景。
+     * @brief 验证缺少模型 UUID 时明确报告无模型。
      */
     void model3DWithoutUuidIsSkipped() {
         // tempDir：测试使用的文件系统路径。
@@ -1670,12 +2251,11 @@ private slots:
         cachedData[QStringLiteral("C_NO_MODEL")] = QSharedPointer<ComponentData>::create();
 
         QSignalSpy itemSpy(&stage, &ExportTypeStage::itemStatusChanged);
-        QSignalSpy completedSpy(&stage, &ExportTypeStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C_NO_MODEL")}, cachedData);
 
-        if (completedSpy.count() == 0)
-            QVERIFY2(completedSpy.wait(3000), "Model3D skip should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 0);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
         QCOMPARE(completedSpy.at(0).at(2).toInt(), 1);
@@ -1685,9 +2265,32 @@ private slots:
         QCOMPARE(progress.totalCount, 1);
         QCOMPARE(progress.completedCount, 1);
         QCOMPARE(progress.successCount, 0);
+        QCOMPARE(progress.failedCount, 0);
         QCOMPARE(progress.skippedCount, 1);
         QCOMPARE(progress.itemStatus.value(QStringLiteral("C_NO_MODEL")).status, ExportItemStatus::Status::Skipped);
+        QVERIFY(progress.itemStatus.value(QStringLiteral("C_NO_MODEL")).noModelAvailable);
         QVERIFY(itemSpy.count() >= 2);
+    }
+
+    /**
+     * @brief 验证缺失整个器件数据时无法判定模型是否存在，必须报告失败。
+     */
+    void model3DWithoutComponentDataFails() {
+        QTemporaryDir output;  ///< 测试输出目录。
+        QVERIFY(output.isValid());
+        Model3DExportStage stage;  ///< 被测模型导出阶段。
+        ExportOptions options;  ///< 模型导出选项。
+        options.outputPath = output.path();
+        options.libName = QStringLiteral("MissingComponent");
+        options.exportModel3DFormat = ExportOptions::MODEL_3D_FORMAT_WRL;
+        stage.setOptions(options);
+        StageCompletionRelay completedRelay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completed(&completedRelay, &StageCompletionRelay::completed);  ///< 阶段结束信号。
+        stage.start({QStringLiteral("C_NO_COMPONENT_DATA")}, {});
+        QTRY_COMPARE_WITH_TIMEOUT(completed.count(), 1, 3000);
+        const ExportItemStatus status = stage.getProgress().itemStatus.value(QStringLiteral("C_NO_COMPONENT_DATA"));
+        QCOMPARE(status.status, ExportItemStatus::Status::Failed);
+        QVERIFY(!status.noModelAvailable);
     }
 
     // 验证输出目录创建失败时，每个元器件都会收敛为失败状态。
@@ -1720,12 +2323,11 @@ private slots:
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData[componentId] = QSharedPointer<ComponentData>::create();
 
-        QSignalSpy completedSpy(&stage, &ExportTypeStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({componentId}, cachedData);
 
-        if (completedSpy.count() == 0)
-            QVERIFY2(completedSpy.wait(3000), "Model3D output failure should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 0);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 1);
         QCOMPARE(completedSpy.at(0).at(2).toInt(), 0);
@@ -1770,12 +2372,11 @@ private slots:
         cachedData[QStringLiteral("C_VALID")] = component;
 
         QSignalSpy progressSpy(&stage, &ExportTypeStage::progressChanged);
-        QSignalSpy completedSpy(&stage, &ExportTypeStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C_MISSING"), QStringLiteral("C_VALID")}, cachedData);
 
-        if (completedSpy.count() == 0)
-            QVERIFY2(completedSpy.wait(3000), "Footprint export should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 0);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 2);
         QCOMPARE(completedSpy.at(0).at(2).toInt(), 0);
@@ -1826,12 +2427,11 @@ private slots:
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData[QStringLiteral("C_FOOTPRINT_MODEL")] = component;
 
-        QSignalSpy completedSpy(&stage, &ExportTypeStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C_FOOTPRINT_MODEL")}, cachedData);
 
-        if (completedSpy.count() == 0)
-            QVERIFY2(completedSpy.wait(3000), "Footprint model export should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 1);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
         QCOMPARE(completedSpy.at(0).at(2).toInt(), 0);
@@ -1888,11 +2488,10 @@ private slots:
         // cachedData：测试使用的文本或数据内容。
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData.insert(QStringLiteral("C_BOTH_MODELS"), component);
-        QSignalSpy completedSpy(&stage, &ExportTypeStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C_BOTH_MODELS")}, cachedData);
-        if (completedSpy.count() == 0)
-            QVERIFY2(completedSpy.wait(3000), "Combined 3D model export should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 1);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
         QCOMPARE(completedSpy.at(0).at(2).toInt(), 0);
@@ -1960,10 +2559,10 @@ private slots:
             cachedData.insert(componentId, component);
         }
 
-        QSignalSpy completedSpy(&stage, &ExportTypeStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C_MODEL_A"), QStringLiteral("C_MODEL_B")}, cachedData);
-        QVERIFY2(completedSpy.wait(3000), "Duplicate model name export should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 2);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
         QVERIFY(QFile::exists(tempDir.filePath(QStringLiteral("DuplicateModels.3dmodels/Shared Model.wrl"))));
@@ -2012,11 +2611,10 @@ private slots:
         // cachedData：测试使用的文本或数据内容。
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData.insert(QStringLiteral("C_NO_OVERWRITE"), component);
-        QSignalSpy completedSpy(&stage, &ExportTypeStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C_NO_OVERWRITE")}, cachedData);
-        if (completedSpy.count() == 0)
-            QVERIFY2(completedSpy.wait(3000), "No-overwrite model export should complete");
-        QCOMPARE(completedSpy.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 0);
         QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
         QCOMPARE(completedSpy.at(0).at(2).toInt(), 1);
@@ -2026,11 +2624,11 @@ private slots:
         QCOMPARE(result.readAll(), originalData);
     }
 
-    // 验证已有三维关联清单时，禁止覆盖会阻止模型文件与清单被拆开更新。
+    // 验证追加新模型时会合并已有三维关联清单，而不会丢失历史组件条目。
     /**
-     * @brief 验证 model3DNoOverwriteRejectsStaleManifestUpdate 测试场景。
+     * @brief 验证 model3DAppendMergesExistingManifest 测试场景。
      */
-    void model3DNoOverwriteRejectsStaleManifestUpdate() {
+    void model3DAppendMergesExistingManifest() {
         // tempDir：测试使用的文件系统路径。
         QTemporaryDir tempDir;
         QVERIFY(tempDir.isValid());
@@ -2039,10 +2637,20 @@ private slots:
         QVERIFY(QDir().mkpath(outputDir));
         // manifestPath：测试使用的文件系统路径。
         const QString manifestPath = QDir(outputDir).filePath(QStringLiteral("manifest.json"));
+        // oldModelPath：已有历史组件的模型文件路径。
+        const QString oldModelPath = QDir(outputDir).filePath(QStringLiteral("Old Model.wrl"));
+        QFile oldModel(oldModelPath);
+        QVERIFY(oldModel.open(QIODevice::WriteOnly | QIODevice::Text));
+        QVERIFY(oldModel.write("old model\n") > 0);
+        oldModel.close();
+
         QFile manifest(manifestPath);
         QVERIFY(manifest.open(QIODevice::WriteOnly | QIODevice::Text));
-        // originalManifest：导出前保存的原始清单。
-        const QByteArray originalManifest = QByteArrayLiteral("{\"version\":0}\n");
+        // originalManifest：包含未参与本轮导出的历史组件条目。
+        const QByteArray originalManifest = QByteArrayLiteral(
+            "{\"format\":\"EasyKiConverter.3d-model-manifest\",\"version\":1,"
+            "\"components\":[{\"componentId\":\"C_OLD\",\"modelStem\":\"Old Model\","
+            "\"status\":\"success\",\"files\":{\"wrl\":\"Old Model.wrl\"}}]}\n");
         QVERIFY(manifest.write(originalManifest) == originalManifest.size());
         manifest.close();
 
@@ -2068,19 +2676,328 @@ private slots:
         // cachedData：测试使用的文本或数据内容。
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
         cachedData.insert(QStringLiteral("C_MANIFEST_CONFLICT"), component);
-        QSignalSpy completedSpy(&stage, &ExportTypeStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
         stage.start({QStringLiteral("C_MANIFEST_CONFLICT")}, cachedData);
-        if (completedSpy.count() == 0)
-            QVERIFY2(completedSpy.wait(3000), "Manifest conflict should complete");
-        QCOMPARE(completedSpy.count(), 1);
-        QCOMPARE(completedSpy.at(0).at(0).toInt(), 0);
-        QCOMPARE(completedSpy.at(0).at(1).toInt(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
+        QCOMPARE(completedSpy.at(0).at(0).toInt(), 1);
+        QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
         QCOMPARE(completedSpy.at(0).at(2).toInt(), 0);
-        QVERIFY(!QFile::exists(QDir(outputDir).filePath(QStringLiteral("New Model.wrl"))));
+        QVERIFY(QFile::exists(QDir(outputDir).filePath(QStringLiteral("New Model.wrl"))));
 
         QFile result(manifestPath);
         QVERIFY(result.open(QIODevice::ReadOnly | QIODevice::Text));
-        QCOMPARE(result.readAll(), originalManifest);
+        // mergedManifest：追加导出后的合并清单。
+        const QJsonObject mergedManifest = QJsonDocument::fromJson(result.readAll()).object();
+        const QJsonArray mergedComponents =
+            mergedManifest.value(QStringLiteral("components")).toArray();  // mergedComponents：合并后的组件条目。
+        QCOMPARE(mergedComponents.size(), 2);
+        bool foundOld = false;  // foundOld：是否保留历史组件条目。
+        bool foundNew = false;  // foundNew：是否写入本轮成功组件条目。
+        for (const QJsonValue& value : mergedComponents) {
+            const QJsonObject componentObject = value.toObject();  // componentObject：当前合并组件对象。
+            const QString componentId =
+                componentObject.value(QStringLiteral("componentId")).toString();  // componentId：当前组件编号。
+            foundOld = foundOld || componentId == QStringLiteral("C_OLD");
+            if (componentId == QStringLiteral("C_MANIFEST_CONFLICT")) {
+                foundNew = true;
+                QCOMPARE(
+                    componentObject.value(QStringLiteral("files")).toObject().value(QStringLiteral("wrl")).toString(),
+                    QStringLiteral("New Model.wrl"));
+            }
+        }
+        QVERIFY(foundOld);
+        QVERIFY(foundNew);
+    }
+
+    // 验证追加模式只生成缺失的 STEP，并保留已存在的 WRL 与其他组件条目。
+    /**
+     * @brief 验证 model3DAppendCompletesPartialWrlStepPair 测试场景。
+     */
+    void model3DAppendCompletesPartialWrlStepPair() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // outputDir：测试使用的文件系统路径。
+        const QString outputDir = tempDir.filePath(QStringLiteral("PartialModels.3dmodels"));
+        QVERIFY(QDir().mkpath(outputDir));
+        // existingWrlPath：追加前已经存在的 WRL 文件路径。
+        const QString existingWrlPath = QDir(outputDir).filePath(QStringLiteral("Partial Model.wrl"));
+        QFile existingWrl(existingWrlPath);
+        QVERIFY(existingWrl.open(QIODevice::WriteOnly | QIODevice::Text));
+        QVERIFY(existingWrl.write("existing wrl\n") > 0);
+        existingWrl.close();
+
+        // manifest：追加前的历史关联清单文件对象。
+        QFile manifest(QDir(outputDir).filePath(QStringLiteral("manifest.json")));
+        QVERIFY(manifest.open(QIODevice::WriteOnly | QIODevice::Text));
+        const QByteArray originalManifest = QByteArrayLiteral(
+            "{\"format\":\"EasyKiConverter.3d-model-manifest\",\"version\":1,"
+            "\"components\":[{\"componentId\":\"C_OTHER\",\"status\":\"success\","
+            "\"files\":{\"wrl\":\"Other.wrl\"}},{\"componentId\":\"C_PARTIAL\","
+            "\"status\":\"success\",\"files\":{\"wrl\":\"Partial Model.wrl\"}}]}\n");
+        QVERIFY(manifest.write(originalManifest) == originalManifest.size());
+        manifest.close();
+
+        // stage：测试用导出阶段。
+        Model3DExportStage stage;
+        // options：追加模式下同时请求 WRL 和 STEP 的导出选项。
+        ExportOptions options;
+        options.outputPath = tempDir.path();
+        options.libName = QStringLiteral("PartialModels");
+        options.exportModel3DFormat = ExportOptions::MODEL_3D_FORMAT_BOTH;
+        options.overwriteExistingFiles = false;
+        options.updateMode = false;
+        stage.setOptions(options);
+
+        // component：拥有已存在 WRL 和缺失 STEP 的测试组件。
+        auto component = QSharedPointer<ComponentData>::create();
+        // model：测试组件的三维模型元数据。
+        auto model = QSharedPointer<Model3DData>::create();
+        model->setUuid(QStringLiteral("partial-model-uuid"));
+        model->setName(QStringLiteral("Partial Model"));
+        model->setStep(QByteArrayLiteral("ISO-10303-21;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n"));
+        component->setModel3DData(model);
+        component->setModel3DObjRaw(QByteArrayLiteral("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"));
+
+        // cachedData：待导出的组件缓存。
+        QMap<QString, QSharedPointer<ComponentData>> cachedData;
+        cachedData.insert(QStringLiteral("C_PARTIAL"), component);
+        // completedSpy：阶段完成信号监听器。
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
+        stage.start({QStringLiteral("C_PARTIAL")}, cachedData);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
+        QCOMPARE(completedSpy.at(0).at(0).toInt(), 1);
+        QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
+        QVERIFY(QFile::exists(existingWrlPath));
+        QVERIFY(QFile::exists(QDir(outputDir).filePath(QStringLiteral("Partial Model.step"))));
+
+        // result：读取追加后的关联清单。
+        QFile result(QDir(outputDir).filePath(QStringLiteral("manifest.json")));
+        QVERIFY(result.open(QIODevice::ReadOnly | QIODevice::Text));
+        const QJsonArray components =
+            QJsonDocument::fromJson(result.readAll()).object().value(QStringLiteral("components")).toArray();
+        QCOMPARE(components.size(), 2);
+        for (const QJsonValue& value : components) {
+            const QJsonObject componentObject = value.toObject();  // componentObject：当前合并组件对象。
+            if (componentObject.value(QStringLiteral("componentId")).toString() == QStringLiteral("C_PARTIAL")) {
+                const QJsonObject files =
+                    componentObject.value(QStringLiteral("files")).toObject();  // files：当前组件文件映射。
+                QCOMPARE(files.value(QStringLiteral("wrl")).toString(), QStringLiteral("Partial Model.wrl"));
+                QCOMPARE(files.value(QStringLiteral("step")).toString(), QStringLiteral("Partial Model.step"));
+            }
+        }
+    }
+
+    // 验证更新模式只替换当前组件条目，不会丢失其他历史组件。
+    /**
+     * @brief 验证 model3DUpdatePreservesOtherManifestEntries 测试场景。
+     */
+    void model3DUpdatePreservesOtherManifestEntries() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // outputDir：测试使用的文件系统路径。
+        const QString outputDir = tempDir.filePath(QStringLiteral("UpdateModels.3dmodels"));
+        QVERIFY(QDir().mkpath(outputDir));
+        // manifest：更新前的历史关联清单文件对象。
+        QFile manifest(QDir(outputDir).filePath(QStringLiteral("manifest.json")));
+        QVERIFY(manifest.open(QIODevice::WriteOnly | QIODevice::Text));
+        const QByteArray originalManifest = QByteArrayLiteral(
+            "{\"format\":\"EasyKiConverter.3d-model-manifest\",\"version\":1,"
+            "\"components\":[{\"componentId\":\"C_KEEP\",\"status\":\"success\","
+            "\"files\":{\"wrl\":\"Keep.wrl\"}},{\"componentId\":\"C_UPDATE\","
+            "\"status\":\"success\",\"files\":{\"wrl\":\"Update.wrl\"}}]}\n");
+        QVERIFY(manifest.write(originalManifest) == originalManifest.size());
+        manifest.close();
+
+        // stage：测试用导出阶段。
+        Model3DExportStage stage;
+        // options：允许更新当前组件但不启用完整覆盖的导出选项。
+        ExportOptions options;
+        options.outputPath = tempDir.path();
+        options.libName = QStringLiteral("UpdateModels");
+        options.exportModel3DFormat = ExportOptions::MODEL_3D_FORMAT_WRL;
+        options.overwriteExistingFiles = false;
+        options.updateMode = true;
+        stage.setOptions(options);
+
+        // component：需要更新三维模型的测试组件。
+        auto component = QSharedPointer<ComponentData>::create();
+        // model：更新后的三维模型元数据。
+        auto model = QSharedPointer<Model3DData>::create();
+        model->setUuid(QStringLiteral("update-model-uuid"));
+        model->setName(QStringLiteral("Update"));
+        component->setModel3DData(model);
+        component->setModel3DObjRaw(QByteArrayLiteral("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"));
+
+        // cachedData：待更新的组件缓存。
+        QMap<QString, QSharedPointer<ComponentData>> cachedData;
+        cachedData.insert(QStringLiteral("C_UPDATE"), component);
+        // completedSpy：阶段完成信号监听器。
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
+        stage.start({QStringLiteral("C_UPDATE")}, cachedData);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
+        QCOMPARE(completedSpy.at(0).at(0).toInt(), 1);
+        QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
+
+        // result：读取更新后的关联清单。
+        QFile result(QDir(outputDir).filePath(QStringLiteral("manifest.json")));
+        QVERIFY(result.open(QIODevice::ReadOnly | QIODevice::Text));
+        const QJsonArray components =
+            QJsonDocument::fromJson(result.readAll()).object().value(QStringLiteral("components")).toArray();
+        QCOMPARE(components.size(), 2);
+        bool foundKeep = false;  // foundKeep：是否保留未参与更新的历史组件。
+        bool foundUpdate = false;  // foundUpdate：是否更新当前组件条目。
+        for (const QJsonValue& value : components) {
+            const QJsonObject componentObject = value.toObject();  // componentObject：当前合并组件对象。
+            const QString componentId =
+                componentObject.value(QStringLiteral("componentId")).toString();  // componentId：当前组件编号。
+            foundKeep = foundKeep || componentId == QStringLiteral("C_KEEP");
+            if (componentId == QStringLiteral("C_UPDATE")) {
+                foundUpdate = true;
+                QCOMPARE(
+                    componentObject.value(QStringLiteral("files")).toObject().value(QStringLiteral("wrl")).toString(),
+                    QStringLiteral("Update.wrl"));
+            }
+        }
+        QVERIFY(foundKeep);
+        QVERIFY(foundUpdate);
+    }
+
+    // 验证追加模式跳过已有模型时不会改写关联清单。
+    /**
+     * @brief 验证 model3DAppendSkipPreservesManifest 测试场景。
+     */
+    void model3DAppendSkipPreservesManifest() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // outputDir：测试用三维模型输出目录。
+        const QString outputDir = tempDir.filePath(QStringLiteral("SkipModels.3dmodels"));
+        QVERIFY(QDir().mkpath(outputDir));
+        // modelPath：追加前已经存在的模型文件路径。
+        const QString modelPath = QDir(outputDir).filePath(QStringLiteral("Skip.wrl"));
+        QFile modelFile(modelPath);
+        QVERIFY(modelFile.open(QIODevice::WriteOnly | QIODevice::Text));
+        // originalModel：追加前已有模型文件的原始内容。
+        const QByteArray originalModel = QByteArrayLiteral("existing model\n");
+        QVERIFY(modelFile.write(originalModel) == originalModel.size());
+        modelFile.close();
+
+        // manifestPath：已有关联清单路径。
+        const QString manifestPath = QDir(outputDir).filePath(QStringLiteral("manifest.json"));
+        const QByteArray originalManifest = QByteArrayLiteral(
+            "{\"format\":\"EasyKiConverter.3d-model-manifest\",\"version\":1,"
+            "\"components\":[{\"componentId\":\"C_SKIP\",\"modelStem\":\"Skip\","
+            "\"status\":\"success\",\"files\":{\"wrl\":\"Skip.wrl\"}}]}\n");
+        QFile manifestFile(manifestPath);
+        QVERIFY(manifestFile.open(QIODevice::WriteOnly | QIODevice::Text));
+        QVERIFY(manifestFile.write(originalManifest) == originalManifest.size());
+        manifestFile.close();
+
+        // stage：测试用导出阶段。
+        Model3DExportStage stage;
+        // options：追加模式下只请求 WRL 且不覆盖已有文件的导出选项。
+        ExportOptions options;
+        options.outputPath = tempDir.path();
+        options.libName = QStringLiteral("SkipModels");
+        options.exportModel3DFormat = ExportOptions::MODEL_3D_FORMAT_WRL;
+        options.overwriteExistingFiles = false;
+        options.updateMode = false;
+        stage.setOptions(options);
+
+        // component：模型文件已存在的测试组件。
+        auto component = QSharedPointer<ComponentData>::create();
+        // model：测试组件的三维模型元数据。
+        auto model = QSharedPointer<Model3DData>::create();
+        model->setUuid(QStringLiteral("skip-model-uuid"));
+        model->setName(QStringLiteral("Skip"));
+        component->setModel3DData(model);
+        component->setModel3DObjRaw(QByteArrayLiteral("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"));
+
+        // cachedData：待追加的组件缓存。
+        QMap<QString, QSharedPointer<ComponentData>> cachedData;
+        cachedData.insert(QStringLiteral("C_SKIP"), component);
+        // completedSpy：阶段完成信号监听器。
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
+        stage.start({QStringLiteral("C_SKIP")}, cachedData);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
+        QCOMPARE(completedSpy.at(0).at(0).toInt(), 0);
+        QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
+        QCOMPARE(completedSpy.at(0).at(2).toInt(), 1);
+
+        // 已存在的模型文件应与无模型可导出的普通跳过区分。
+        QVERIFY(stage.getProgress().itemStatus.value(QStringLiteral("C_SKIP")).reusedOutput);
+
+        // resultManifest：跳过后读取的关联清单内容。
+        QFile resultManifest(manifestPath);
+        QVERIFY(resultManifest.open(QIODevice::ReadOnly | QIODevice::Text));
+        QCOMPARE(resultManifest.readAll(), originalManifest);
+        // resultModel：跳过后读取的模型内容。
+        QFile resultModel(modelPath);
+        QVERIFY(resultModel.open(QIODevice::ReadOnly | QIODevice::Text));
+        QCOMPARE(resultModel.readAll(), originalModel);
+    }
+
+    // 验证关联清单无法解析时不会覆盖原始清单。
+    /**
+     * @brief 验证 model3DInvalidManifestPreservesOriginal 测试场景。
+     */
+    void model3DInvalidManifestPreservesOriginal() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // outputDir：测试用三维模型输出目录。
+        const QString outputDir = tempDir.filePath(QStringLiteral("InvalidManifest.3dmodels"));
+        QVERIFY(QDir().mkpath(outputDir));
+        // manifestPath：格式无效的旧关联清单路径。
+        const QString manifestPath = QDir(outputDir).filePath(QStringLiteral("manifest.json"));
+        // originalManifest：格式无效清单的原始内容。
+        const QByteArray originalManifest = QByteArrayLiteral("not-json\n");
+        QFile manifestFile(manifestPath);
+        QVERIFY(manifestFile.open(QIODevice::WriteOnly | QIODevice::Text));
+        QVERIFY(manifestFile.write(originalManifest) == originalManifest.size());
+        manifestFile.close();
+
+        // stage：测试用导出阶段。
+        Model3DExportStage stage;
+        // options：追加模式下导出 WRL 的选项。
+        ExportOptions options;
+        options.outputPath = tempDir.path();
+        options.libName = QStringLiteral("InvalidManifest");
+        options.exportModel3DFormat = ExportOptions::MODEL_3D_FORMAT_WRL;
+        options.overwriteExistingFiles = false;
+        options.updateMode = false;
+        stage.setOptions(options);
+
+        // component：用于触发清单处理的测试组件。
+        auto component = QSharedPointer<ComponentData>::create();
+        // model：测试组件的三维模型元数据。
+        auto model = QSharedPointer<Model3DData>::create();
+        model->setUuid(QStringLiteral("invalid-manifest-model-uuid"));
+        model->setName(QStringLiteral("Invalid Manifest"));
+        component->setModel3DData(model);
+        component->setModel3DObjRaw(QByteArrayLiteral("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"));
+
+        // cachedData：待导出的组件缓存。
+        QMap<QString, QSharedPointer<ComponentData>> cachedData;
+        cachedData.insert(QStringLiteral("C_INVALID_MANIFEST"), component);
+        // completedSpy：阶段完成信号监听器。
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
+        stage.start({QStringLiteral("C_INVALID_MANIFEST")}, cachedData);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
+        QCOMPARE(completedSpy.at(0).at(0).toInt(), 1);
+        QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
+
+        // resultManifest：清单解析失败后保留的原始内容。
+        QFile resultManifest(manifestPath);
+        QVERIFY(resultManifest.open(QIODevice::ReadOnly | QIODevice::Text));
+        QCOMPARE(resultManifest.readAll(), originalManifest);
     }
 
     // 验证运行中的阶段会拒绝重复启动请求。
@@ -2090,7 +3007,8 @@ private slots:
     void duplicateStartWhileRunningIsIgnored() {
         // stage：测试用导出阶段。
         DeferredStage stage;
-        QSignalSpy completedSpy(&stage, &ExportTypeStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
 
         // cachedData：测试使用的文本或数据内容。
         QMap<QString, QSharedPointer<ComponentData>> cachedData;
@@ -2103,8 +3021,7 @@ private slots:
         // 运行中再次 start 应被忽略
         stage.start({QStringLiteral("C8002")}, cachedData);
 
-        QVERIFY2(completedSpy.wait(3000), "First start should complete");
-        QCOMPARE(completedSpy.count(), 1);  // 只有 1 次 completed
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
 
         // progress：测试用导出进度状态。
         const ExportTypeProgress progress = stage.getProgress();
@@ -2161,7 +3078,8 @@ private slots:
      */
     void concurrencyLimitIsRespected() {
         ConcurrentStage stage(2);
-        QSignalSpy completedSpy(&stage, &ExportTypeStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
 
         // ids：测试使用的元器件标识或名称。
         QStringList ids = {"CA001", "CA002", "CA003", "CA004", "CA005"};
@@ -2173,7 +3091,7 @@ private slots:
 
         stage.start(ids, cachedData);
 
-        QVERIFY2(completedSpy.wait(5000), "All components should complete");
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 5000);
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 5);  // all success
 
         // 并发限制为 2，任何时候不应超过 2 个 worker 同时运行
@@ -2191,7 +3109,8 @@ private slots:
     void cancelStopsAfterActiveWorkersDrain() {
         // stage：测试用导出阶段。
         DeferredStage stage;
-        QSignalSpy completedSpy(&stage, &ExportTypeStage::completed);
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
 
         // ids：测试使用的元器件标识或名称。
         QStringList ids = {"CB001", "CB002", "CB003", "CB004", "CB005"};
@@ -2204,7 +3123,7 @@ private slots:
         stage.start(ids, cachedData);
         stage.cancel();
 
-        QVERIFY2(completedSpy.wait(3000), "Cancelled stage should complete");
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
         QVERIFY(!stage.isRunning());
 
         // cancel() 清空队列，仅活跃 worker（1个）会完成

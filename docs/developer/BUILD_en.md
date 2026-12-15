@@ -16,7 +16,7 @@ VS Code users should first read the [VS Code setup guide](VSCODE_SETUP_en.md) fo
 
 #### Qt Framework
 
-- **Version**: Qt 6.6 or higher (Recommended Qt 6.10.2)
+- **Version**: Qt 6.8 or higher (Recommended Qt 6.10.2)
 - **Required Modules**:
   - Qt Quick
   - Qt Network
@@ -65,6 +65,8 @@ source .venv/bin/activate
 
 # Install Python build helpers into the project environment
 python -m pip install aqtinstall==3.2.1
+python -m pip install clang-format==21.1.8
+clang-format --version
 
 # Use the project-specific Qt (not /usr/lib system Qt)
 export Qt6_DIR=/home/dennis/software/QT/6.10.2/gcc_64/lib/cmake/Qt6
@@ -455,3 +457,25 @@ If you encounter any issues during the build process, please:
    - Compiler version
    - Complete error message
    - Steps to reproduce
+
+
+## Versioning
+
+CMake configuration requires Python 3.8 or later. CI uses 3.12. The root VERSION.txt file is authoritative. The QML module has its own API version. [Versioning and releases](VERSIONING_en.md)
+
+```bash
+python tools/python/manage_version.py --check
+python tools/python/manage_version.py --show 3.2-rc10 --json
+python tools/python/manage_version.py --compare 3.2-rc2 3.2-rc10
+python tools/python/manage_version.py --next feature
+python tools/python/manage_version.py --next patch
+python tools/python/manage_version.py --next rc
+python tools/python/manage_version.py --nightly 20261212 --build 2 --sha abc1234
+python tools/python/manage_version.py 3.2 --dry-run --json
+```
+
+## Nightly
+
+After deploying the pinned entry on master, run `gh workflow run nightly-release.yml --ref master`. Use `-f rebuild=true` only for an intentional rebuild of the same commit. Each runner builds once, runs CTest offscreen and checks the packaged binary. Verify all six downloads with `sha256sum -c SHA256SUMS-<version>`. Portable mode uses easykiconverter_nightly_config.json. Keep explicit cache and configuration overrides separate.
+
+On failure, inspect the workflow summary, tag, release body record, uploader and asset digests. Retry the same run while the source is current. For expired artifacts or a newer branch head, start a new run. New assets may appear alongside old ones during upload. Use the download table. The next run reconciles an interrupted tag switch or cleanup. For missing or damaged current assets with verified ownership, start a new run with `-f rebuild=true` to replace the batch. Stop on an orphan tag, unknown owner, damaged download table or incomplete public verification. A maintainer must verify the saved SHA and audit trail and restore the matching draft or assets before retrying. Never delete the working release or relax protection.

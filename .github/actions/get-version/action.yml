@@ -15,90 +15,24 @@ outputs:
   GIT_HASH:
     description: 'Short git hash'
     value: ${{ steps.get_version.outputs.GIT_HASH }}
-  PREVIOUS_TAG:
-    description: 'The tag before the current one'
-    value: ${{ steps.get_version.outputs.PREVIOUS_TAG }}
-
+  WINDOWS:
+    description: 'Stable MSIX version'
+    value: ${{ steps.get_version.outputs.WINDOWS }}
+  MACOS:
+    description: 'Stable bundle version'
+    value: ${{ steps.get_version.outputs.MACOS }}
 runs:
-  using: 'composite'
+  using: composite
   steps:
-    - name: 'Extract Version'
+    - name: Resolve checked-out version
       id: get_version
       shell: bash
       env:
-        INPUT_TAG_NAME: ${{ inputs.tag_name }}
+        RELEASE_TAG: ${{ inputs.tag_name }}
       run: |
         set -euo pipefail
-
-        # Fix for "detected dubious ownership" in Docker containers
-        git config --global --add safe.directory $GITHUB_WORKSPACE
-
-        # 1. VERSION (from Tag or default)
-        if [[ -n "$INPUT_TAG_NAME" ]]; then
-          TAG_NAME="$INPUT_TAG_NAME"
-          VERSION="${TAG_NAME#[vV]}"
-        elif [[ $GITHUB_REF == refs/tags/* ]]; then
-          # Strip 'refs/tags/'
-          TAG_NAME=${GITHUB_REF#refs/tags/}
-          # Strip 'v' or 'V' prefix (case-insensitive)
-          VERSION=${TAG_NAME#[vV]}
+        if [[ "$RUNNER_OS" == Windows ]]; then
+          python tools/python/release_policy.py build
         else
-          # 非 tag 触发时，使用最新的 tag 版本号，确保 DEB 包版本号以数字开头
-          latest_tag=$(git tag -l --sort=-v:refname "v*" "V*" | head -n 1)
-          if [ -n "$latest_tag" ]; then
-            # 去除 'v' 或 'V' 前缀
-            VERSION=${latest_tag#[vV]}
-          else
-            # 如果没有 tag，从 CMakeLists.txt 提取版本号
-            if [[ -f "CMakeLists.txt" ]]; then
-              VERSION=$(grep -E '^\s*set\(VERSION' CMakeLists.txt | sed -E 's/.*set\(VERSION[^"]*"([^"]+)".*/\1/' | tr -d ' \t')
-            fi
-            # 如果仍然为空，使用备用默认值
-            VERSION="${VERSION:-3.0.7}"
-          fi
+          python3 tools/python/release_policy.py build
         fi
-        echo "VERSION=${VERSION}" >> $GITHUB_OUTPUT
-        echo "Extracted version: ${VERSION}"
-
-        # 2. GIT INFO (Hash & Rev & Previous Tag)
-        # 获取最新的两个符合版本规范的标签
-        latest_tags=$(git tag -l --sort=-v:refname "v*" "V*" | head -n 2)
-        current_tag=$(echo "$latest_tags" | head -n 1)
-        prev_tag=$(echo "$latest_tags" | sed -n '2p')
-
-        if [[ -n "$INPUT_TAG_NAME" ]]; then
-          current_tag="$INPUT_TAG_NAME"
-          prev_tag=$(git describe --tags --abbrev=0 "${current_tag}^" 2>/dev/null || echo "")
-        fi
-
-        if [ -z "$current_tag" ]; then
-           current_tag="v0.0.0"
-        fi
-
-        if [ -z "$prev_tag" ]; then
-           # 如果没找到上一个版本标签，尝试找任何标签或者用空
-           prev_tag=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo "")
-        fi
-
-        echo "PREVIOUS_TAG=${prev_tag}" >> $GITHUB_OUTPUT
-
-        # Safe handling: check if current_tag is ancestor of HEAD
-        if git merge-base --is-ancestor ${current_tag} HEAD 2>/dev/null; then
-          git_revno=$(git rev-list ${current_tag}..HEAD --count)
-        else
-          git_revno=$(git rev-list --count HEAD)
-        fi
-        git_hash=$(git rev-parse --short HEAD)
-
-        ver_info="${current_tag}+git${git_revno}.${git_hash}"
-
-        echo "VER_INFO=${ver_info}" >> $GITHUB_OUTPUT
-        echo "GIT_HASH=${git_hash}" >> $GITHUB_OUTPUT
-
-        echo "======= VERSION INFO ========"
-        echo "Version:      ${VERSION}"
-        echo "Current Tag:  ${current_tag}"
-        echo "Previous Tag: ${prev_tag}"
-        echo "Info:         ${ver_info}"
-        echo "Hash:         ${git_hash}"
-        echo "============================="

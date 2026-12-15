@@ -52,6 +52,7 @@ struct SymbolPinStyle {
  * 适用于需要精确控制文本位置的格式（如 Altium）。
  */
 struct SymbolPinDisplay {
+    bool isVisible = true;  ///< 是否显示整个引脚。
     bool showName = true;  ///< 是否显示引脚名称
     bool showDesignator = true;  ///< 是否显示引脚编号
     TextAnchor nameAnchor = TextAnchor::Start;  ///< 名称文本锚点
@@ -419,6 +420,7 @@ struct SymbolComponentIR {
     QString name;  ///< 组件名称
     QString description;  ///< 组件描述
     QString designatorPrefix;  ///< 位号前缀（"U", "R", "C" 等）
+    QStringList tags;  ///< 元件分类标签（EasyEDA/LCSC 英文分类）
     int partCount = 1;  ///< 部件数（多部件符号）
     double originX = 0.0;  ///< 原点 X 坐标（mm）
     double originY = 0.0;  ///< 原点 Y 坐标（mm）

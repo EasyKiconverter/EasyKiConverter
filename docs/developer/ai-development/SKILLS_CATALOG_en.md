@@ -26,3 +26,7 @@ The repository provides a machine-readable Skill discovery list in [`skill-index
 - Commit and PR are not default Skills. Perform Git/GitHub operations only after an explicit request and according to project rules.
 
 Skills add task-specific steps only. The [AI Collaboration Policy](policy/AI_POLICY_en.md) remains authoritative, and docs-check validates `skill-index.json`, front matter, and machine-readable metadata.
+
+## [Version policy](../VERSIONING_en.md)
+
+For version changes use development for phase selection, testing for vectors and isolated simulations, code-review for channel checks, documentation for bilingual mapping and release for authority and retries.

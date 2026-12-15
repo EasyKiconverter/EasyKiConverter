@@ -7,6 +7,9 @@
 
 namespace EasyKiConverter {
 
+/** @brief 跨平台计算使用的圆周率。 */
+constexpr double kPi = 3.14159265358979323846;
+
 namespace {
 
 /**
@@ -64,10 +67,25 @@ AltiumFootprintBounds AltiumFootprintGeometryNormalizer::computeBounds(const Alt
         includePoint(bounds, qMax(track.startX, track.endX), qMax(track.startY, track.endY));
     }
     for (const auto& arc : component.arcs) {
-        includePoint(
-            bounds, static_cast<qint64>(arc.centerX) - arc.radius, static_cast<qint64>(arc.centerY) - arc.radius);
-        includePoint(
-            bounds, static_cast<qint64>(arc.centerX) + arc.radius, static_cast<qint64>(arc.centerY) + arc.radius);
+        // 弧线包围盒按实际弧段计算（带符号扫掠 end−start，镜像后符号不变）；
+        // 仅整圆（|扫掠|≥359°）使用完整圆包围盒。按整圆计算大半径小弧段
+        // （封装轮廓圆角弧）会把图元中心拉向圆弧圆心方向，导致居中平移
+        // 使焊盘相对 3D 本体整体偏移。
+        const double sweep = arc.endAngle - arc.startAngle;
+        if (std::abs(sweep) >= 359.0) {
+            includePoint(
+                bounds, static_cast<qint64>(arc.centerX) - arc.radius, static_cast<qint64>(arc.centerY) - arc.radius);
+            includePoint(
+                bounds, static_cast<qint64>(arc.centerX) + arc.radius, static_cast<qint64>(arc.centerY) + arc.radius);
+            continue;
+        }
+        constexpr int kSegments = 32;  // 弧段离散分段数。
+        for (int i = 0; i <= kSegments; ++i) {
+            const double angle = (arc.startAngle + sweep * static_cast<double>(i) / kSegments) * kPi / 180.0;
+            includePoint(bounds,
+                         static_cast<qint64>(arc.centerX) + static_cast<qint64>(arc.radius * std::cos(angle)),
+                         static_cast<qint64>(arc.centerY) + static_cast<qint64>(arc.radius * std::sin(angle)));
+        }
     }
     for (const auto& fill : component.fills) {
         includePoint(bounds, qMin(fill.corner1X, fill.corner2X), qMin(fill.corner1Y, fill.corner2Y));
@@ -120,10 +138,8 @@ void AltiumFootprintGeometryNormalizer::translate(AltiumPcbComponent& component,
         text.locationX -= offsetX;
         text.locationY -= offsetY;
     }
-    for (auto& model : component.models) {
-        model.x -= offsetX;
-        model.y -= offsetY;
-    }
+    // 3D 模型不平移：其 XY 已是 STEP 原始坐标系下的几何中心补偿，
+    // 模型几何中心应落在封装原点，与图元的平移量无关。
 }
 
 }  // namespace EasyKiConverter
