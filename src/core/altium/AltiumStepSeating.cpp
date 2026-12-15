@@ -43,7 +43,7 @@ QPointF AltiumModelFrame::toStep(const QPointF& point) const {
     const double det = a * d - b * c;
     if (std::abs(det) < 1e-12) {
         return point;  // 秩亏（绕 X 或 Y 转 ±90°）：反向映射不存在。这里只做防御，
-            // 返回的是渲染坐标；调用方必须先查 exact 再走平面判定。
+        // 返回的是渲染坐标；调用方必须先查 exact 再走平面判定。
     }
     return QPointF((d * point.x() - b * point.y()) / det, (-c * point.x() + a * point.y()) / det);
 }

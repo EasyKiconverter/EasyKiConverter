@@ -29,7 +29,8 @@ QtObject {
             return;
         }
 
-        if (window.visibility === Window.Maximized || window.visibility === Window.FullScreen) {
+        // 最大化与全屏统一：已展开则还原窗口化尺寸，否则进入全屏
+        if (persistenceManager.isExpandedVisibility()) {
             persistenceManager.requestRestoreNormalWindow();
             return;
         }
@@ -37,7 +38,9 @@ QtObject {
         persistenceManager.captureNormalGeometry();
         persistenceManager.persistGeometry();
         persistenceManager.beginStateTransition();
-        window.showMaximized();
+        persistenceManager.expandedState = true;
+        // 本应用“最大化”即全屏，退出时恢复进入前的窗口尺寸
+        window.showFullScreen();
     }
 
     function requestMinimize() {

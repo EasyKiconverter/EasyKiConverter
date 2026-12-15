@@ -45,7 +45,7 @@ struct AltiumModelFrame {
     double zy = 0.0;  ///< STEP Y 对旋转后高度的贡献。
     double zz = 1.0;  ///< STEP Z 对旋转后高度的贡献。
     bool exact = true;  ///< 2×2 块完整表达投影（rotX/rotY 均为 180° 整数倍）；
-        ///< false 时平面比较（seating、XY 对位、端子自检）不适用。
+    ///< false 时平面比较（seating、XY 对位、端子自检）不适用。
 
     QPointF toRender(const QPointF& point) const;  ///< STEP 坐标 → 渲染平面坐标。
     QPointF toStep(const QPointF& point) const;  ///< 渲染平面坐标 → STEP 坐标。
@@ -115,9 +115,9 @@ struct AltiumXYAlign {
     std::size_t holesFilled = 0;  ///< 最终放置下有脚穿过的钻孔数。
     std::size_t bestPairs = 0;  ///< 择优候选的匹配对数（平移门之前）：两轮比的是它，
     std::size_t bestTight = 0;  ///< 其中轴心真重合的对数——门被打回后仍代表本轮识别
-        ///< 出的图案质量，否则“被拒的那轮”看起来一无所获。
+    ///< 出的图案质量，否则“被拒的那轮”看起来一无所获。
     bool chordRound = false;  ///< 最终结果来自“实心+弦”轮（两点弦是假设的直径，
-        ///< legsTotal 因此可能虚高——读告警时需要这个上下文）。
+    ///< legsTotal 因此可能虚高——读告警时需要这个上下文）。
     QString warning;  ///< 未完全对齐时的逐脚/逐孔说明（含候选平移超 8mm 等）；完全对齐时为空。
 };
 

@@ -86,7 +86,7 @@ FileAppender::FileAppender(const QString& filePath,
 
 #ifdef Q_OS_UNIX
     // 命名管道在没有接收端时打开即可能永久阻塞，不能作为日志文件。
-    struct stat pathInfo {};  ///< 已存在日志目标的设备类型。
+    struct stat pathInfo{};  ///< 已存在日志目标的设备类型。
 
     const QByteArray nativePath = QFile::encodeName(m_filePath);  ///< 用于检查设备类型的本地路径。
     if (::stat(nativePath.constData(), &pathInfo) == 0 && S_ISFIFO(pathInfo.st_mode)) {
