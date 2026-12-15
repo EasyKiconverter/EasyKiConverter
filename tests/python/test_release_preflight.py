@@ -34,7 +34,7 @@ class ReleasePreflightTests(unittest.TestCase):
         mac = (WORKFLOWS / "pack-macos.yml").read_text(encoding="utf-8")
         self.assertIn('lipo "$EXECUTABLE_PATH" -verify_arch "${{ matrix.dist.arch }}"', mac)
         linux = (WORKFLOWS / "pack-linux.yml").read_text(encoding="utf-8")
-        self.assertIn("libopengl0 libgl1", linux)
+        self.assertIn("libopengl0 libgl1 libegl1", linux)
         for fmt in ("deb", "rpm", "archlinux"):
             self.assertIn("format: " + fmt, linux)
 

@@ -880,7 +880,7 @@ jobs:
       - name: Install System Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y gnupg curl wget libopengl0 libgl1 rpm zstd
+          sudo apt-get install -y gnupg curl wget libopengl0 libgl1 libegl1 rpm zstd
 
       - name: Install nfpm
         run: |
@@ -918,11 +918,11 @@ jobs:
           case "$FORMAT" in
             deb)
               deps="$(dpkg-deb -f "$package" Depends)"
-              required=(libopengl0 libgl1)
+              required=(libopengl0 libgl1 libegl1)
               ;;
             rpm)
               deps="$(rpm -qp --requires "$package")"
-              required=(libglvnd-opengl libglvnd-glx)
+              required=(libglvnd-opengl libglvnd-glx libglvnd-egl)
               ;;
             archlinux)
               deps="$(tar --zstd -xOf "$package" .PKGINFO | sed -n 's/^depend = //p')"
