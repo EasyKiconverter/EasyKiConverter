@@ -34,9 +34,6 @@
 ## Quick Start
 
 ### Installation
-
-Starting with 3.2, X.Y marks a feature release and X.Y.Z a maintenance release. RC freezes ordinary features. Nightly is for testing. The application checks only for stable updates by default. [Versioning and releases](docs/developer/VERSIONING_en.md)
-
 [Stable download](https://github.com/EasyKiconverter/EasyKiConverter/releases/latest) · [Nightly test builds](https://github.com/EasyKiconverter/EasyKiConverter/releases/tag/nightly) (available after the first successful publication). Nightly builds use separate settings. The macOS build is ad hoc signed and not notarized.
 
 Choose a package for your platform.

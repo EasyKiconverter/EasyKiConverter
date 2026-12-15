@@ -35,9 +35,6 @@
 ## 快速开始
 
 ### 安装
-
-从 3.2 起，X.Y 是功能正式版，X.Y.Z 是维护版。RC 冻结普通功能，Nightly 只供测试。应用默认仅提示稳定更新。 [版本管理与发布](docs/developer/VERSIONING.md)
-
 [稳定版下载](https://github.com/EasyKiconverter/EasyKiConverter/releases/latest) · [Nightly 测试版](https://github.com/EasyKiconverter/EasyKiConverter/releases/tag/nightly)（首次成功发布后可用）。测试版使用独立配置。macOS 测试版仅临时签名，未经公证。
 
 请按平台选择安装包。

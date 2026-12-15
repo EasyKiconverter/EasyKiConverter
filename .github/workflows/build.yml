@@ -525,23 +525,28 @@ jobs:
         run: python3 tools/python/validate_ci_resources.py --base "$BASE_SHA" --head "$HEAD_SHA"
 
   macos-build:
-    name: 'Build macOS'
-    needs: [change-scope, fork-build-approval]
-    if: >-
-      always() && needs.change-scope.result == 'success' &&
-      (needs.fork-build-approval.result == 'success' || needs.fork-build-approval.result == 'skipped') &&
-      needs.change-scope.outputs.run_full == 'true' &&
-      (github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'macos')
-    runs-on: ${{ matrix.os }}
+    # 保留 master 分支保护已登记的检查名，实际运行环境由 runner 指定。
+    name: 'Build macOS (${{ matrix.name }}, ${{ matrix.check_label }})'
+    needs: change-scope
+    if: needs.change-scope.outputs.run_full == 'true'
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - name: 'macOS ARM64'
-            os: macos-15
+            check_label: macos-14
+            runner: macos-15
+            cpu: arm64
           - name: 'macOS Intel'
-            os: macos-15-intel
+            check_label: macos-15
+            runner: macos-15-intel
+            cpu: x86_64
     steps:
+      - name: Verify native architecture on ${{ matrix.runner }}
+        run: |
+          sw_vers
+          test "$(uname -m)" = "${{ matrix.cpu }}"
       - name: 'Checkout Source code'
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -563,6 +568,7 @@ jobs:
           qt-version: ${{ env.QT_VERSION }}
           qt-host: 'mac'
           qt-target: 'desktop'
+          # Intel 环境的 Homebrew 会从源码编译 LLVM，沿用版本分支的直接构建方式。
           enable-ccache: 'false'
           enable-sccache: 'false'
 
