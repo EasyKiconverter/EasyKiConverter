@@ -9,6 +9,10 @@ on:
         type: string
   workflow_call:
     inputs:
+      preflight:
+        description: '在只读发布 PR 中验收完整安装包'
+        type: boolean
+        default: false
       nightly_version:
         type: string
         default: ''
@@ -41,7 +45,7 @@ env:
 
 jobs:
   pack:
-    if: (inputs.tag_name != '' && !contains(inputs.tag_name, '-') && inputs.nightly_version == '') || (inputs.tag_name == '' && inputs.nightly_version != '' && inputs.target_sha != '')
+    if: (((inputs.preflight && github.event_name == 'pull_request') || (inputs.tag_name != '' && !contains(inputs.tag_name, '-'))) && inputs.nightly_version == '') || (inputs.tag_name == '' && inputs.nightly_version != '' && inputs.target_sha != '')
     name: 'Build DMG on ${{ matrix.dist.os }} ${{ matrix.dist.arch }}'
     runs-on: ${{ matrix.dist.os }}
     timeout-minutes: 120
@@ -261,7 +265,7 @@ jobs:
           EXECUTABLE_NAME="$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$MOUNT_DIR/${APP_NAME}.app/Contents/Info.plist")"
           EXECUTABLE_PATH="$MOUNT_DIR/${APP_NAME}.app/Contents/MacOS/${EXECUTABLE_NAME}"
           test -x "$EXECUTABLE_PATH"
-          lipo -verify_arch "${{ matrix.dist.arch }}" "$EXECUTABLE_PATH"
+          lipo "$EXECUTABLE_PATH" -verify_arch "${{ matrix.dist.arch }}"
           test -s "$MOUNT_DIR/${APP_NAME}.app/Contents/Frameworks/QtQuick.framework/QtQuick"
           test -s "$MOUNT_DIR/${APP_NAME}.app/Contents/PlugIns/platforms/libqcocoa.dylib"
           codesign --verify --deep --strict --verbose=2 "$MOUNT_DIR/${APP_NAME}.app"

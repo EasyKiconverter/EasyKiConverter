@@ -329,6 +329,11 @@ def main() -> int:
         )
     if args.deduplicate_version_push:
         deduplicate_version_push(values, args.head)
+        # 版本分支进入 master 时验证完整合并结果，即使末次修改仅涉及文档。
+        if (os.environ.get("GITHUB_EVENT_NAME") == "pull_request"
+                and os.environ.get("GITHUB_BASE_REF") == "master"
+                and re.fullmatch(r"v[0-9]+\.[0-9]+(?:\.[0-9]+)?", os.environ.get("GITHUB_HEAD_REF", ""))):
+            values.update(classification="full", run_full=True)
     write_outputs(values, args.github_output)
     if reason:
         print(f"分类回退原因：{reason}", file=sys.stderr)

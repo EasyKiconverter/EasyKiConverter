@@ -95,6 +95,20 @@ class AppDirTests(unittest.TestCase):
                 guard.verify_appdir(*args)
             self.assertEqual(probe.call_count, 2)
 
+    def test_missing_runtime_library_stops_before_execution(self):
+        shutil.copy(sys.executable, self.binary)
+        args = [self.app, "3.1.15", self.arch, "Release", self.source]
+        with mock.patch.object(guard, "verify_artifact_version") as probe:
+            guard.verify_appdir(*args, record=True)
+            probe.reset_mock()
+            result = subprocess.CompletedProcess([], 0, "libOpenGL.so.0 => not found\n")
+            with mock.patch.object(guard.subprocess, "run", return_value=result) as ldd:
+                with self.assertRaisesRegex(ValueError, "libOpenGL.so.0"):
+                    guard.verify_appdir(*args)
+                self.assertEqual(ldd.call_args.args[0], ["ldd", str(self.binary.resolve())])
+                self.assertEqual(ldd.call_args.kwargs["env"]["LD_LIBRARY_PATH"], str(self.app / "usr/lib"))
+                probe.assert_not_called()
+
     def test_apprun_version_is_read_only(self):
         # 从两个打包入口读取实际启动脚本，隔离 HOME 检查版本探测的副作用。
         self.script('test "$1" = --version && echo "EasyKiConverter 3.1.15"')

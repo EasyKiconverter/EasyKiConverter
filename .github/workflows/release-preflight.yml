@@ -1,0 +1,86 @@
+name: Release package preflight
+
+on:
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: release-preflight-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  candidate:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (startsWith(github.head_ref, 'v') || startsWith(github.head_ref, 'fix/release-recovery-'))
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.value }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Validate candidate version and merge commit
+        id: version
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 tools/python/manage_version.py --check
+          python3 - <<'PYTHON'
+          import os
+          import re
+          from tools.python.versioning import current
+          version = current()
+          branch = os.environ["GITHUB_HEAD_REF"]
+          if re.fullmatch(r"v[0-9]+\.[0-9]+(?:\.[0-9]+)?", branch) or branch.startswith("fix/release-recovery-"):
+              if not version.mapping()["linux"] or branch not in (version.branch, "fix/release-recovery-" + version.tag):
+                  raise SystemExit("Stable release branch does not match VERSION.txt")
+              with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                  print(f"value={version.display}", file=output)
+          PYTHON
+
+  package-linux:
+    needs: candidate
+    if: needs.candidate.outputs.version != ''
+    uses: ./.github/workflows/pack-linux.yml
+    with:
+      tag_name: ''
+      preflight: true
+      target_sha: ${{ github.sha }}
+      artifact_retention_days: 3
+
+  package-windows:
+    needs: candidate
+    if: needs.candidate.outputs.version != ''
+    uses: ./.github/workflows/pack-windows.yml
+    with:
+      tag_name: ''
+      preflight: true
+      target_sha: ${{ github.sha }}
+      artifact_retention_days: 3
+
+  package-macos:
+    needs: candidate
+    if: needs.candidate.outputs.version != ''
+    uses: ./.github/workflows/pack-macos.yml
+    with:
+      tag_name: ''
+      preflight: true
+      target_sha: ${{ github.sha }}
+      artifact_retention_days: 3
+
+  verify:
+    needs: [candidate, package-linux, package-windows, package-macos]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/verify-release-assets
+        with:
+          version: ${{ needs.candidate.outputs.version }}
+          prerelease: 'false'

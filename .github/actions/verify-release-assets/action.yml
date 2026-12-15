@@ -1,0 +1,117 @@
+name: Verify release assets
+description: 检查每个平台制品的名称、数量和 SHA256，生成统一校验清单
+inputs:
+  version:
+    description: 预期的完整版本
+    required: true
+  prerelease:
+    description: 是否为候选版
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Download packaging artifacts
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      with:
+        path: artifact_downloads
+
+    - name: Flatten artifacts and reject collisions
+      shell: bash
+      run: |
+        set -euo pipefail
+        mkdir -p release_assets
+        declare -A seen
+        while IFS= read -r -d '' file; do
+          artifact_path="${file#artifact_downloads/}"
+          artifact_name="${artifact_path%%/*}"
+          [[ "$artifact_name" == built-appdir-* ]] && continue
+          filename="$(basename "$file")"
+          if [[ -n "${seen[$filename]+x}" ]]; then
+            echo "Artifact filename collision: $filename"
+            exit 1
+          fi
+          seen["$filename"]="$file"
+          cp "$file" "release_assets/$filename"
+        done < <(find artifact_downloads -type f -print0)
+
+        if [[ -z "$(find release_assets -type f -print -quit)" ]]; then
+          echo "No release assets were downloaded"
+          exit 1
+        fi
+
+    - name: Validate expected assets and SHA256 files
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        require_asset() {
+          local pattern="$1"
+          if ! compgen -G "release_assets/$pattern" >/dev/null; then
+            echo "Missing release asset: $pattern"
+            exit 1
+          fi
+        }
+
+        require_asset '*-windows-x86_64-portable.zip'
+        require_asset '*-windows-arm64-portable.zip'
+        require_asset '*-linux-x86_64.AppImage'
+        require_asset '*-linux-aarch64.AppImage'
+        if [[ "${{ inputs.prerelease }}" == false ]]; then
+          test "$(find release_assets -type f ! -name '*.sha256sum' | wc -l)" -eq 16
+          require_asset '*-windows-x86_64-installer.exe'
+          require_asset '*-windows-arm64-installer.exe'
+          require_asset '*-linux-amd64.deb'
+          require_asset '*-linux-arm64.deb'
+          require_asset '*-linux-x86_64.rpm'
+          require_asset '*-linux-aarch64.rpm'
+          require_asset '*-linux-x86_64.pkg.tar.zst'
+          require_asset '*-linux-aarch64.pkg.tar.zst'
+          require_asset '*-macos-x86_64.dmg'
+          require_asset '*-macos-arm64.dmg'
+          require_asset '*-windows-x86_64.msix'
+          require_asset '*-windows-arm64.msix'
+        else
+          test "$(find release_assets -type f ! -name '*.sha256sum' | wc -l)" -eq 4
+        fi
+
+        while IFS= read -r asset; do
+          filename="$(basename "$asset")"
+          case "$filename" in
+            EasyKiConverter-${VERSION}-*) ;;
+            *)
+              echo "Asset version or commit mismatch: $filename"
+              exit 1
+              ;;
+          esac
+        done < <(find release_assets -maxdepth 1 -type f ! -name '*.sha256sum' ! -name 'SHA256SUMS' -print)
+
+        while IFS= read -r checksum; do
+          [[ -s "$checksum" ]] || { echo "Empty checksum file: $checksum"; exit 1; }
+          (cd release_assets && sha256sum -c "$(basename "$checksum")")
+          asset_name="${checksum%.sha256sum}"
+          [[ -f "$asset_name" ]] || { echo "Checksum has no matching asset: $checksum"; exit 1; }
+          referenced_asset="$(awk '{print $2}' "$checksum" | sed 's/^\*//' | tr -d '\r' | xargs -r basename)"
+          [[ "$referenced_asset" == "$(basename "$asset_name")" ]] || {
+            echo "Checksum file references an unexpected asset: $checksum"
+            exit 1
+          }
+        done < <(find release_assets -maxdepth 1 -type f -name '*.sha256sum' -print)
+
+        checksum_count="$(find release_assets -maxdepth 1 -type f -name '*.sha256sum' | wc -l)"
+        asset_count="$(find release_assets -maxdepth 1 -type f \! -name '*.sha256sum' \! -name 'SHA256SUMS' | wc -l)"
+        [[ "$checksum_count" -eq "$asset_count" ]] || {
+          echo "Every release asset must have exactly one .sha256sum file"
+          exit 1
+        }
+
+    - name: Generate aggregate SHA256 manifest
+      shell: bash
+      run: |
+        set -euo pipefail
+        manifest="release_assets/SHA256SUMS"
+        : > "$manifest"
+        while IFS= read -r asset; do
+          (cd release_assets && sha256sum "$asset") >> "$manifest"
+        done < <(find release_assets -maxdepth 1 -type f ! -name '*.sha256sum' ! -name 'SHA256SUMS' -printf '%f\n' | sort)
+        test -s "$manifest"

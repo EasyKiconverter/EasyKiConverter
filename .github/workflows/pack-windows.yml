@@ -9,6 +9,10 @@ on:
         type: string
   workflow_call:
     inputs:
+      preflight:
+        description: '在只读发布 PR 中验收完整安装包'
+        type: boolean
+        default: false
       nightly_version:
         type: string
         default: ''
@@ -71,7 +75,7 @@ jobs:
             setup_cmake: false
             package_arch: 'arm64'
             file_arch: 'arm64'
-        type: ${{ fromJSON(inputs.tag_name != '' && !contains(inputs.tag_name, '-') && inputs.nightly_version == '' && '["portable","installer"]' || '["portable"]') }}
+        type: ${{ fromJSON(((inputs.preflight && github.event_name == 'pull_request') || (inputs.tag_name != '' && !contains(inputs.tag_name, '-'))) && inputs.nightly_version == '' && '["portable","installer"]' || '["portable"]') }}
     steps:
       - name: 'Checkout Source code'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
