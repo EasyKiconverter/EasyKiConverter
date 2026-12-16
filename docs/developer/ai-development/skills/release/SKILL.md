@@ -11,7 +11,7 @@ description: 按 EasyKiConverter 当前仓库规则准备并执行版本发布�
 
 ## [版本管理](../../../VERSIONING.md)
 
-以 VERSION.txt 和维护者计划选择系列。3.1.15 沿用旧分支。3.2 起功能版和维护版都从 vX.Y 系列交付，正式版可按授权进入 master。运行 manage_version.py --next feature、--next patch 或 --next rc 查看目标，先用目标版本加 --dry-run --json 预演。RC 冻结普通功能，仅从对应系列创建 Pre-release，禁止 Latest、MSIX、安装程序、原生 Linux 包、DMG 和稳定分发。Nightly 通过 Actions 提供 Linux AppImage、Windows 便携 ZIP 和 macOS DMG。master 入口锁定可复用工作流提交，`nightly-version.yml` 固定版本分支 SHA。仅授权的 nightly 标签可按旧值租约更新。检查六包、SHA256SUMS、来源、固定页面和稳定 Latest。失败先按 BUILD.md 的 Nightly 恢复步骤核对，禁止删除可用页面。正式发布标签和原生安装包遵循各自的发布门禁。
+以 VERSION.txt 和维护者计划选择系列。3.1.x 使用完整版本号作为分支名，例如 v3.1.16。3.2 起功能版和维护版都从 vX.Y 系列交付，正式版可按授权进入 master。运行 manage_version.py --next feature、--next patch 或 --next rc 查看目标，先用目标版本加 --dry-run --json 预演。RC 冻结普通功能，仅从对应系列创建 Pre-release，禁止 Latest、MSIX、安装程序、原生 Linux 包、DMG 和稳定分发。Nightly 通过 Actions 提供 Linux AppImage、Windows 便携 ZIP 和 macOS DMG。master 入口锁定可复用工作流提交，`nightly-version.yml` 固定版本分支 SHA。仅授权的 nightly 标签可按旧值租约更新。检查六包、SHA256SUMS、来源、固定页面和稳定 Latest。失败先按 BUILD.md 的 Nightly 恢复步骤核对，禁止删除可用页面。正式发布标签和原生安装包遵循各自的发布门禁。
 
 审批阶段由 easyki-publish-latest 串行化，复核完整制品摘要，旧维护版本不得取代较新稳定版。审批前核实其他待发布队列，确认没有 pending 被替换。历史标签若不含这些门禁，停止并报告，不改标签。稳定版公开后，在目标提交的干净检出中运行 manage_version.py --distribution build/distribution --archive "$ARCHIVE" --sha "$SHA" --json，核对 Git 归档、AppStream、Flathub 应用源片段和 AUR 文件。必须先用 git remote -v 确认真实外部仓库，不能仅凭目录名推断。
 

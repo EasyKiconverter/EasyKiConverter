@@ -6,11 +6,11 @@
 
 ## 版本与生命周期
 
-3.1.15 仍按历史规则发布，已有标签和 Release 不动。采用 Linux 内核的合并窗口和候选阶段，不承诺固定周期或 LTS。窗口内接受功能、架构重构和格式支持。维护者宣布冻结或进入 rc1 后只修复阻塞、回归、安全和必要兼容问题。正式发布后只接收缺陷、安全、稳定性和必要兼容修复。下一轮新功能进入下一系列。
+3.1.x 继续使用完整版本分支名，例如 `v3.1.16`。已有标签和 Release 不动。采用 Linux 内核的合并窗口和候选阶段，不承诺固定周期或 LTS。窗口内接受功能、架构重构和格式支持。维护者宣布冻结或进入 rc1 后只修复阻塞、回归、安全和必要兼容问题。正式发布后只接收缺陷、安全、稳定性和必要兼容修复。下一轮新功能进入下一系列。
 
 ```mermaid
 flowchart LR
-    A["3.1.15"] --> B["3.2-dev.20261212"]
+    A["3.1.16"] --> B["3.2-dev.20261212"]
     B --> C["3.2-rc1"]
     C --> D["3.2-rc10"]
     D --> E["3.2"]
@@ -19,7 +19,7 @@ flowchart LR
     F -.->|cherry-pick -x| G
 ```
 
-数字顺序为 `3.1.15 < 3.2-dev.20261212 < 3.2-rc1 < 3.2-rc2 < 3.2-rc10 < 3.2 < 3.2.1 < 3.2.10 < 3.3 < 4.0`。
+数字顺序为 `3.1.16 < 3.2-dev.20261212 < 3.2-rc1 < 3.2-rc2 < 3.2-rc10 < 3.2 < 3.2.1 < 3.2.10 < 3.3 < 4.0`。
 
 v3.2、3.2、3.2.0 比较等价，仅发布 v3.2。日期按 UTC，日内序号数值递增，+git 元数据不参与排序。主、次、补丁字段上限 65535，序号 1 至 2147483647，拒绝前导零和非法日期。旧版 beta.1 和 rc.1 只用于读取历史。忽略和提醒按等价版本匹配。更新检查沿用 GitHub Release、网络缓存和限流，仅打开浏览器，不自动安装。
 
@@ -48,7 +48,7 @@ python tools/python/manage_version.py 3.2 --dry-run --json
 
 在完整 Git 历史上只考虑目标提交可达且版本更低的规范标签。功能版选择最高稳定版本，维护版优先同系列稳定版本。候选版优先同系列上一 RC，首个 RC 回退到稳定版。没有适用标签时包含全部可达历史。附注标签和轻量标签均使用完整引用，忽略标签创建时间。
 
-例如 `v3.2-rc10` 可从 `v3.2-rc2` 开始统计，而 `v3.2` 跳过两个 RC，从 `v3.1.15` 开始统计。GitHub 变更和贡献者共用同一区间并排除合并提交。已有标签可用 `TAG_NAME=v3.2 python3 tools/python/release_policy.py range` 核对。准备阶段使用 `--generate-release-notes` 时以 HEAD 为终点，无需提前打标签。
+例如 `v3.2-rc10` 可从 `v3.2-rc2` 开始统计，而 `v3.2` 跳过两个 RC，从 `v3.1.16` 开始统计。GitHub 变更和贡献者共用同一区间并排除合并提交。已有标签可用 `TAG_NAME=v3.2 python3 tools/python/release_policy.py range` 核对。准备阶段使用 `--generate-release-notes` 时以 HEAD 为终点，无需提前打标签。
 
 ## 版本文件和 Linux 制品核对
 
@@ -61,7 +61,7 @@ python tools/python/manage_version.py 3.2 --dry-run --json
 ```bash
 python3 tools/python/manage_version.py --check --json
 python3 tools/python/manage_version.py 3.2 --dry-run --json
-python3 tools/python/verify_appdir.py verify build/EasyKiConverter.AppDir 3.1.15 "$(uname -m)"
+python3 tools/python/verify_appdir.py verify build/EasyKiConverter.AppDir 3.1.16 "$(uname -m)"
 python3 -m unittest discover -s tests/python -p 'test_version*.py'
 ```
 
@@ -71,7 +71,7 @@ python3 -m unittest discover -s tests/python -p 'test_version*.py'
 
 | VERSION.txt | Tag | Branch | CMake | MSIX | macOS | DEB / RPM / Arch |
 | --- | --- | --- | --- | --- | --- | --- |
-| 3.1.15 | v3.1.15 | v3.1.15 | 3.1.15 | 3.1.15.0 | 3.1.15 | 3.1.15 |
+| 3.1.16 | v3.1.16 | v3.1.16 | 3.1.16 | 3.1.16.0 | 3.1.16 | 3.1.16 |
 | 3.2-dev.20261212 | — | v3.2 | 3.2.0 | — | — | — |
 | 3.2-rc1 | v3.2-rc1 | v3.2 | 3.2.0 | — | — | — |
 | 3.2 | v3.2 | v3.2 | 3.2.0 | 3.2.0.0 | 3.2.0 | 3.2 |
@@ -81,7 +81,7 @@ python3 -m unittest discover -s tests/python -p 'test_version*.py'
 
 ### 滚动 Nightly
 
-master 入口锁定已审查工作流的完整提交。仅在 `nightly-version.yml` 指定源码分支（`refs/heads/v3.1.15`）。UTC 日期、运行号 × 100 加尝试次数（1–99）及短 SHA 组成 `3.1.15-dev.20261213.101+git.abcdef123456`，排序介于 3.1.14 和 3.1.15。保持 VERSION.txt 不变。全量重跑在 30 天内恢复源码 SHA，部分重试复用已成功的版本任务及保留 7 天的制品。
+master 入口锁定已审查工作流的完整提交。仅在 `nightly-version.yml` 指定源码分支（`refs/heads/v3.1.16`）。UTC 日期、运行号 × 100 加尝试次数（1–99）及短 SHA 组成 `3.1.16-dev.20261216.101+git.abcdef123456`，排序介于 3.1.15 和 3.1.16。保持 VERSION.txt 不变。全量重跑在 30 天内恢复源码 SHA，部分重试复用已成功的版本任务及保留 7 天的制品。
 
 仅专用标签 `nightly` 可移动。一个预发布页面提供六个包。Nightly 不参与 Latest、正式历史基线、原生包或商店分发。总下载量徽章包含现存预发布资产的下载。参见[构建和恢复](BUILD.md#nightly)。
 
