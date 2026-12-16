@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 env:
-  NIGHTLY_SOURCE_REF: refs/heads/v3.1.15
+  NIGHTLY_SOURCE_REF: refs/heads/v3.1.16
 
 jobs:
   resolve:

@@ -4,7 +4,8 @@ This document records the additions, fixes, and changes in each version of EasyK
 
 All versions:
 
-- [3.1.15] - 2026-11-25 — see [changelog/3.1.15_en.md](changelog/3.1.15_en.md)
+- [3.1.16] - Unreleased — see [changelog/3.1.16_en.md](changelog/3.1.16_en.md)
+- [3.1.15] - 2026-12-16 — see [changelog/3.1.15_en.md](changelog/3.1.15_en.md)
 - [3.1.14] - 2026-10-24 — see [changelog/3.1.14_en.md](changelog/3.1.14_en.md)
 - [3.1.10] - 2026-06-01 — see [changelog/3.1.10.md](changelog/3.1.10.md)
 - [3.1.9] - 2026-05-26 — see [changelog/3.1.9.md](changelog/3.1.9.md)

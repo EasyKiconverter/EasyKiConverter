@@ -6,11 +6,11 @@ Starting with 3.2, X.Y marks a feature release and X.Y.Z a maintenance release. 
 
 ## Versions and lifecycle
 
-3.1.15 retains its historical release model. Leave existing tags and releases intact. We adopt the Linux merge window and candidate phase without a fixed cadence or LTS commitment. Features, architectural work and new formats enter during the window. A maintainer freeze or rc1 closes it to ordinary features. Only blockers, regressions, security and necessary compatibility fixes enter RC. After release, accept only bug, security, stability and necessary compatibility fixes. New features move to the next series.
+The 3.1.x series uses full version branch names, including `v3.1.16`. Leave existing tags and releases intact. We adopt the Linux merge window and candidate phase without a fixed cadence or LTS commitment. Features, architectural work and new formats enter during the window. A maintainer freeze or rc1 closes it to ordinary features. Only blockers, regressions, security and necessary compatibility fixes enter RC. After release, accept only bug, security, stability and necessary compatibility fixes. New features move to the next series.
 
 ```mermaid
 flowchart LR
-    A["3.1.15"] --> B["3.2-dev.20261212"]
+    A["3.1.16"] --> B["3.2-dev.20261212"]
     B --> C["3.2-rc1"]
     C --> D["3.2-rc10"]
     D --> E["3.2"]
@@ -19,7 +19,7 @@ flowchart LR
     F -.->|cherry-pick -x| G
 ```
 
-Numeric order `3.1.15 < 3.2-dev.20261212 < 3.2-rc1 < 3.2-rc2 < 3.2-rc10 < 3.2 < 3.2.1 < 3.2.10 < 3.3 < 4.0`.
+Numeric order `3.1.16 < 3.2-dev.20261212 < 3.2-rc1 < 3.2-rc2 < 3.2-rc10 < 3.2 < 3.2.1 < 3.2.10 < 3.3 < 4.0`.
 
 v3.2, 3.2 and 3.2.0 compare equal. Publish only v3.2. Use UTC dates and increasing numeric daily builds. Ignore +git metadata in comparisons. Components are bounded by 65535 and serials by 1 through 2147483647. Leading zeros and invalid dates fail. Legacy beta.1 and rc.1 are read-only. Ignore and reminder settings match equivalent versions. Checks retain GitHub Releases, caching and rate limits. Downloads use the browser without automatic installation.
 
@@ -48,7 +48,7 @@ Remove --dry-run on the topic branch to synchronize VERSION.txt, vcpkg.json, MkD
 
 Use a complete Git history and consider only lower canonical versions reachable from the target commit. Feature releases select the highest stable version. Maintenance releases prefer a stable version in their own series. Candidates prefer the preceding RC in the same series and fall back to stable for the first RC. With no suitable tag, include all reachable history. Use full refs for annotated and lightweight tags, ignoring creation time.
 
-For example, `v3.2-rc10` can follow `v3.2-rc2`, while `v3.2` skips both RCs and starts after `v3.1.15`. GitHub changes and contributors share a range excluding merges. Inspect an existing tag with `TAG_NAME=v3.2 python3 tools/python/release_policy.py range`. During preparation, `--generate-release-notes` ends at HEAD without requiring an early tag.
+For example, `v3.2-rc10` can follow `v3.2-rc2`, while `v3.2` skips both RCs and starts after `v3.1.16`. GitHub changes and contributors share a range excluding merges. Inspect an existing tag with `TAG_NAME=v3.2 python3 tools/python/release_policy.py range`. During preparation, `--generate-release-notes` ends at HEAD without requiring an early tag.
 
 ## Version files and Linux artifacts
 
@@ -61,7 +61,7 @@ The first `bash tools/linux/build-packages.sh all` uses a dedicated build direct
 ```bash
 python3 tools/python/manage_version.py --check --json
 python3 tools/python/manage_version.py 3.2 --dry-run --json
-python3 tools/python/verify_appdir.py verify build/EasyKiConverter.AppDir 3.1.15 "$(uname -m)"
+python3 tools/python/verify_appdir.py verify build/EasyKiConverter.AppDir 3.1.16 "$(uname -m)"
 python3 -m unittest discover -s tests/python -p 'test_version*.py'
 ```
 
@@ -71,7 +71,7 @@ A dash prohibits upgradeable packages. Windows resource numbers append zero to C
 
 | VERSION.txt | Tag | Branch | CMake | MSIX | macOS | DEB / RPM / Arch |
 | --- | --- | --- | --- | --- | --- | --- |
-| 3.1.15 | v3.1.15 | v3.1.15 | 3.1.15 | 3.1.15.0 | 3.1.15 | 3.1.15 |
+| 3.1.16 | v3.1.16 | v3.1.16 | 3.1.16 | 3.1.16.0 | 3.1.16 | 3.1.16 |
 | 3.2-dev.20261212 | — | v3.2 | 3.2.0 | — | — | — |
 | 3.2-rc1 | v3.2-rc1 | v3.2 | 3.2.0 | — | — | — |
 | 3.2 | v3.2 | v3.2 | 3.2.0 | 3.2.0.0 | 3.2.0 | 3.2 |
@@ -81,7 +81,7 @@ Package suffix ordering differs and MSIX has no same-series slot before 3.2.0.0.
 
 ### Rolling Nightly
 
-Deploy the master entry with a reviewed full workflow SHA. Only `nightly-version.yml` selects the source branch (`refs/heads/v3.1.15`). The UTC date, run number × 100 + attempt (1–99) and short SHA form `3.1.15-dev.20261213.101+git.abcdef123456`. This sorts between 3.1.14 and 3.1.15. Keep VERSION.txt unchanged. A full rerun restores the SHA for 30 days. Partial retries reuse the successful version job and its seven-day artifacts.
+Deploy the master entry with a reviewed full workflow SHA. Only `nightly-version.yml` selects the source branch (`refs/heads/v3.1.16`). The UTC date, run number × 100 + attempt (1–99) and short SHA form `3.1.16-dev.20261216.101+git.abcdef123456`. This sorts between 3.1.15 and 3.1.16. Keep VERSION.txt unchanged. A full rerun restores the SHA for 30 days. Partial retries reuse the successful version job and its seven-day artifacts.
 
 Only the dedicated `nightly` tag may move. One pre-release serves all six packages. Nightly never enters Latest, version history, native packages or stores. The total downloads badge includes pre-release assets while they exist. See [build and recovery](BUILD_en.md#nightly).
 

@@ -4,22 +4,15 @@ This document separates released capabilities, development-branch capabilities, 
 
 ## Current Status
 
-- **Latest stable release**: v3.1.14
-- **Release preparation version**: v3.1.15
-- **Release target commit**: after release checks are complete, use the final HEAD of `v3.1.15`.
-- **Release branch**: `v3.1.15`
-- **Current development branch**: `master` (source version 3.1.13)
-- **Development status**: Continued work on the shared intermediate representation and multi-target export
+- **Latest stable release** — [v3.1.15](https://github.com/EasyKiconverter/EasyKiConverter/releases/tag/v3.1.15), published on 2026-12-16.
+- **Development branch** — `v3.1.16`. Open pull requests for this maintenance update against that branch.
+- **Nightly** — builds from `v3.1.16` carry the `3.1.16-dev` prefix.
 
-The Chinese and English v3.1.15 changelogs, application metadata, and version configuration are prepared. The stable-release status is determined by the `v3.1.15` tag and published Release created from the final release commit; before the tag and Release exist, v3.1.15 must not be described as a published stable release.
-
-The stable release currently focuses on KiCad export. The `master` branch contains the shared intermediate
-representation (IR), Altium Designer library export, and Xpedition ASCII library export implementations,
-but whether these capabilities are included in a stable package must be confirmed in the corresponding Release notes.
+See the [3.1.16 changelog](../developer/changelog/3.1.16_en.md) for merged changes. The release date and final commit have not been set.
 
 ## Version Planning
 
-### v3.0.0 - Core Feature Completion (Current Version)
+### v3.0.0 - Core Feature Completion
 
 **Goal**: Complete core features and improve user experience
 
