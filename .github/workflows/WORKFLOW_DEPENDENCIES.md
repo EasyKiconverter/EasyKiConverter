@@ -12,8 +12,8 @@
 - `security.yml` - 安全检查
 
 ### 夜间预发布
-- `nightly-release.yml` 每天北京时间 02:17 或手动调用 [固定提交中的夜间矩阵](https://github.com/EasyKiconverter/EasyKiConverter/blob/7b618063786ff8716cb139adbcfbfca6fccd6af4/.github/workflows/nightly-packages.yml)。更新入口时保持工作流引用与 tooling_sha 一致。
-- 源码分支由该提交的 nightly-version.yml 统一配置。构建、测试和打包只读，仅发布作业写入专用 nightly 标签与预发布。相同源码默认跳过。操作与异常恢复见[夜间构建指南](https://github.com/EasyKiconverter/EasyKiConverter/blob/7b618063786ff8716cb139adbcfbfca6fccd6af4/docs/developer/BUILD.md#nightly)。
+- `nightly-release.yml` 每天北京时间 02:17 或手动调用 [固定提交中的夜间矩阵](https://github.com/EasyKiconverter/EasyKiConverter/blob/24d9581bf4c1acd0287138ce2b880fc52a2f57f2/.github/workflows/nightly-packages.yml)。更新入口时保持工作流引用与 tooling_sha 一致。
+- 源码分支由该提交的 nightly-version.yml 统一配置。构建、测试和打包只读，仅发布作业写入专用 nightly 标签与预发布。相同源码默认跳过。操作与异常恢复见[夜间构建指南](https://github.com/EasyKiconverter/EasyKiConverter/blob/24d9581bf4c1acd0287138ce2b880fc52a2f57f2/docs/developer/BUILD.md#nightly)。
 
 ### 持续部署 (CD)
 - `pack-linux.yml` - Linux 打包
@@ -53,7 +53,7 @@ Build 和 Test 按工作流、事件类型和 Git 引用分组。同一组内的
 | Nightly | 独立打包流程构建和测试 | 不额外触发 |
 | 正式版本标签 | 独立发布流程及产物验收 | 不额外触发 |
 
-三个工作流的 push 入口只匹配 `vX.Y` 和 `vX.Y.Z`，例如 `v3.2` 和 `v3.1.15`。普通开发分支和
+三个工作流的 push 入口只匹配 `vX.Y` 和 `vX.Y.Z`，例如 `v3.2` 和 `v3.1.16`。普通开发分支和
 `ci_test` 分支可通过 PR 或手动运行验证。纯文档 push 仍使用路径忽略规则。
 
 `change-scope` 使用只读权限查询本仓库中从当前版本分支指向 `master` 的开放 PR。只有来源仓库、
@@ -156,8 +156,8 @@ Test 还支持 `smoke` 快速反馈集合、按 `fast`、`integration`、`export
 精确名称优先于标签，无匹配时任务失败。测试任务只编译所选测试目标及其依赖，并不依赖 Build 工作流的产物。
 
 ```bash
-gh workflow run build.yml --ref v3.1.15 -f platform=linux
-gh workflow run test.yml --ref v3.1.15 -f platform=linux -f test_name=test_text_parsers
+gh workflow run build.yml --ref v3.1.16 -f platform=linux
+gh workflow run test.yml --ref v3.1.16 -f platform=linux -f test_name=test_text_parsers
 ```
 
 完整验证的 PR 另外运行 Linux amd64 快速反馈任务（文本、CADSTAR 和 P-CAD 解析测试）；

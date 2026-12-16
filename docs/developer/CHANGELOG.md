@@ -4,7 +4,8 @@
 
 各版本详细更新日志请查看：
 
-- [3.1.15] - 2026-11-25 — 见 [changelog/3.1.15.md](changelog/3.1.15.md)
+- [3.1.16] - 开发中 — 见 [changelog/3.1.16.md](changelog/3.1.16.md)
+- [3.1.15] - 2026-12-16 — 见 [changelog/3.1.15.md](changelog/3.1.15.md)
 - [3.1.14] - 2026-10-24 — 见 [changelog/3.1.14.md](changelog/3.1.14.md)
 - [3.1.10] - 2026-06-01 — 见 [changelog/3.1.10.md](changelog/3.1.10.md)
 - [3.1.9] - 2026-05-26 — 见 [changelog/3.1.9.md](changelog/3.1.9.md)
