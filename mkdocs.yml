@@ -12,7 +12,7 @@ not_in_nav: |
 
 # 版本信息（可通过 macros 插件在页面中使用）
 extra:
-  version: 3.1.15
+  version: 3.1.16
   social:
     - icon: fontawesome/brands/github
       link: https://github.com/EasyKiconverter/EasyKiConverter
@@ -94,7 +94,8 @@ nav:
     - 开发者常见问题: developer/FAQ.md
     - 变更日志:
       - 变更日志: developer/CHANGELOG.md
-      - v3.1.x: developer/changelog/3.1.4.md
+      - v3.1.16（开发中）: developer/changelog/3.1.16.md
+      - v3.1.15: developer/changelog/3.1.15.md
       - v3.0.x: developer/changelog/3.0.14.md
       - v2.0.x: developer/changelog/2.0.0.md
       - v1.0.x: developer/changelog/1.0.0.md
