@@ -297,6 +297,8 @@ def publish(api, build, root, files, force=False):
 
     # 先持久化草稿作为所有权凭据。取消后只有经验证的本工作流草稿能恢复建标。
     if not release:
+        if api.tag() is None:
+            api.move(None, state["pending"]["build"]["sha"])  # 先建标签再建草稿，防止 tag_name 被 GitHub 替换为 untagged-*
         save()
     if release["draft"] and api.tag() is None:
         api.move(None, state["pending"]["build"]["sha"])
