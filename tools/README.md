@@ -127,7 +127,7 @@ python tools/python/manage_version.py 3.2 --dry-run --json
 ```bash
 python3 tools/python/manage_version.py --check --json
 python3 tools/python/manage_version.py 3.2 --dry-run --json
-python3 tools/python/verify_appdir.py verify build/EasyKiConverter.AppDir 3.1.15 "$(uname -m)"
+python3 tools/python/verify_appdir.py verify build/EasyKiConverter.AppDir 3.1.16 "$(uname -m)"
 python3 -m unittest discover -s tests/python -p 'test_version*.py'
 ```
 
