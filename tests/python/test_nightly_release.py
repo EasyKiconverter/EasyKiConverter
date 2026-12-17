@@ -137,13 +137,13 @@ class NightlyTest(unittest.TestCase):
         self.assertEqual(api.sequence, 16)
         self.assertEqual({a["name"] for a in api.item["assets"]}, set(files))
 
-    def test_draft_before_tag_and_repair(self):
+    def test_tag_before_draft_and_repair(self):
         api = FakeGitHub(self.build.sha)  # 首次写标签时中断。
         files = nr.prepare(self.build, self.root)  # 完整制品。
         api.failure = "create-tag"
         with self.assertRaises(RuntimeError):
             nr.publish(api, self.build, self.root, files)
-        self.assertTrue(api.item["draft"])
+        self.assertIsNone(api.item)  # 标签未写入时草稿不会先行创建。
         self.assertIsNone(api.ref)
         api.failure = None
         nr.publish(api, self.build, self.root, files)
@@ -193,7 +193,7 @@ class FakeGitHub:
         if self.ref != old:
             raise ValueError("标签已变更")
         if self.failure == "create-tag":
-            raise RuntimeError("草稿已创建，尚未建标")
+            raise RuntimeError("标签写入中断")
         self.ref = new
 
     def api(self, path, data=None, method="GET", file=None):
