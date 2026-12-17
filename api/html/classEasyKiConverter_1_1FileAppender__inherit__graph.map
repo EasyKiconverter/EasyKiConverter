@@ -1,0 +1,7 @@
+<map id="EasyKiConverter::FileAppender" name="EasyKiConverter::FileAppender">
+<area shape="rect" id="Node000001" title="文件日志输出器" alt="" coords="5,379,220,1004"/>
+<area shape="rect" id="Node000003" href="$classEasyKiConverter_1_1ErrorLogAppender.html" title="独立于常规日志级别的错误文件输出器。" alt="" coords="8,1052,217,1252"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="115,1018,115,1052,110,1052,110,1018"/>
+<area shape="rect" id="Node000002" href="$classEasyKiConverter_1_1IAppender.html" title="日志输出器接口" alt="" coords="8,5,217,331"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="115,344,115,378,110,378,110,344"/>
+</map>

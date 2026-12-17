@@ -1,0 +1,556 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "https://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="zh">
+<head>
+<meta http-equiv="Content-Type" content="text/xhtml;charset=UTF-8"/>
+<meta http-equiv="X-UA-Compatible" content="IE=11"/>
+<meta name="generator" content="Doxygen 1.9.8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>EasyKiConverter: models/ComponentData.h 源文件</title>
+<link href="tabs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="jquery.js"></script>
+<script type="text/javascript" src="dynsections.js"></script>
+<link href="navtree.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="resize.js"></script>
+<script type="text/javascript" src="navtreedata.js"></script>
+<script type="text/javascript" src="navtree.js"></script>
+<link href="search/search.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="search/searchdata.js"></script>
+<script type="text/javascript" src="search/search.js"></script>
+<script type="text/x-mathjax-config">
+MathJax.Hub.Config({
+  extensions: ["tex2jax.js"],
+  jax: ["input/TeX","output/HTML-CSS"],
+});
+</script>
+<script type="text/javascript" async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/MathJax.js"></script>
+<link href="doxygen.css" rel="stylesheet" type="text/css" />
+</head>
+<body>
+<div id="top"><!-- do not remove this div, it is closed by doxygen! -->
+<div id="titlearea">
+<table cellspacing="0" cellpadding="0">
+ <tbody>
+ <tr id="projectrow">
+  <td id="projectalign">
+   <div id="projectname">EasyKiConverter<span id="projectnumber">&#160;3.1.16</span>
+   </div>
+   <div id="projectbrief">LCSC/EasyEDA 元件转 KiCad 库文件转换器</div>
+  </td>
+ </tr>
+ </tbody>
+</table>
+</div>
+<!-- end header part -->
+<!-- 制作者 Doxygen 1.9.8 -->
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+var searchBox = new SearchBox("searchBox", "search/",'.html');
+/* @license-end */
+</script>
+<script type="text/javascript" src="menudata.js"></script>
+<script type="text/javascript" src="menu.js"></script>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(function() {
+  initMenu('',true,false,'search.php','搜索');
+  $(document).ready(function() { init_search(); });
+});
+/* @license-end */
+</script>
+<div id="main-nav"></div>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(document).ready(function() { init_codefold(0); });
+/* @license-end */
+</script>
+</div><!-- top -->
+<div id="side-nav" class="ui-resizable side-nav-resizable">
+  <div id="nav-tree">
+    <div id="nav-tree-contents">
+      <div id="nav-sync" class="sync"></div>
+    </div>
+  </div>
+  <div id="splitbar" style="-moz-user-select:none;" 
+       class="ui-resizable-handle">
+  </div>
+</div>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(document).ready(function(){initNavTree('ComponentData_8h_source.html',''); initResizable(); });
+/* @license-end */
+</script>
+<div id="doc-content">
+<!-- window showing the filter options -->
+<div id="MSearchSelectWindow"
+     onmouseover="return searchBox.OnSearchSelectShow()"
+     onmouseout="return searchBox.OnSearchSelectHide()"
+     onkeydown="return searchBox.OnSearchSelectKey(event)">
+</div>
+
+<!-- iframe showing the search results (closed by default) -->
+<div id="MSearchResultsWindow">
+<div id="MSearchResults">
+<div class="SRPage">
+<div id="SRIndex">
+<div id="SRResults"></div>
+<div class="SRStatus" id="Loading">载入中...</div>
+<div class="SRStatus" id="Searching">搜索中...</div>
+<div class="SRStatus" id="NoMatches">未找到</div>
+</div>
+</div>
+</div>
+</div>
+
+<div class="header">
+  <div class="headertitle"><div class="title">ComponentData.h</div></div>
+</div><!--header-->
+<div class="contents">
+<a href="ComponentData_8h.html">浏览该文件的文档.</a><div class="fragment"><div class="line"><a id="l00001" name="l00001"></a><span class="lineno">    1</span><span class="preprocessor">#ifndef COMPONENTDATA_H</span></div>
+<div class="line"><a id="l00002" name="l00002"></a><span class="lineno">    2</span><span class="preprocessor">#define COMPONENTDATA_H</span></div>
+<div class="line"><a id="l00003" name="l00003"></a><span class="lineno">    3</span> </div>
+<div class="line"><a id="l00004" name="l00004"></a><span class="lineno">    4</span><span class="preprocessor">#include &quot;<a class="code" href="FootprintData_8h.html">FootprintData.h</a>&quot;</span></div>
+<div class="line"><a id="l00005" name="l00005"></a><span class="lineno">    5</span><span class="preprocessor">#include &quot;<a class="code" href="Model3DData_8h.html">Model3DData.h</a>&quot;</span></div>
+<div class="line"><a id="l00006" name="l00006"></a><span class="lineno">    6</span><span class="preprocessor">#include &quot;<a class="code" href="SymbolData_8h.html">SymbolData.h</a>&quot;</span></div>
+<div class="line"><a id="l00007" name="l00007"></a><span class="lineno">    7</span> </div>
+<div class="line"><a id="l00008" name="l00008"></a><span class="lineno">    8</span><span class="preprocessor">#include &lt;QJsonArray&gt;</span></div>
+<div class="line"><a id="l00009" name="l00009"></a><span class="lineno">    9</span><span class="preprocessor">#include &lt;QJsonObject&gt;</span></div>
+<div class="line"><a id="l00010" name="l00010"></a><span class="lineno">   10</span><span class="preprocessor">#include &lt;QSharedPointer&gt;</span></div>
+<div class="line"><a id="l00011" name="l00011"></a><span class="lineno">   11</span><span class="preprocessor">#include &lt;QString&gt;</span></div>
+<div class="line"><a id="l00012" name="l00012"></a><span class="lineno">   12</span> </div>
+<div class="line"><a id="l00013" name="l00013"></a><span class="lineno">   13</span><span class="keyword">namespace </span><a class="code hl_namespace" href="namespaceEasyKiConverter.html">EasyKiConverter</a> {</div>
+<div class="line"><a id="l00014" name="l00014"></a><span class="lineno">   14</span> </div>
+<div class="foldopen" id="foldopen00020" data-start="{" data-end="};">
+<div class="line"><a id="l00020" name="l00020"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html">   20</a></span><span class="keyword">class </span><a class="code hl_class" href="classEasyKiConverter_1_1ComponentData.html">ComponentData</a> {</div>
+<div class="line"><a id="l00021" name="l00021"></a><span class="lineno">   21</span><span class="keyword">public</span>:</div>
+<div class="line"><a id="l00022" name="l00022"></a><span class="lineno">   22</span>    <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#a9d2ed26b3d61d803f21d4e63f6298270">ComponentData</a>();</div>
+<div class="line"><a id="l00023" name="l00023"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#afe5bf55d9740aaad713e69261bb61fd0">   23</a></span>    <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#afe5bf55d9740aaad713e69261bb61fd0">~ComponentData</a>() = <span class="keywordflow">default</span>;</div>
+<div class="line"><a id="l00024" name="l00024"></a><span class="lineno">   24</span> </div>
+<div class="foldopen" id="foldopen00029" data-start="{" data-end="}">
+<div class="line"><a id="l00029" name="l00029"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#ac3e8be5d6b7947f4b181afd1c24b68ad">   29</a></span>    <span class="keywordtype">bool</span> <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#ac3e8be5d6b7947f4b181afd1c24b68ad">cadFromCache</a>()<span class="keyword"> const </span>{</div>
+<div class="line"><a id="l00030" name="l00030"></a><span class="lineno">   30</span>        <span class="keywordflow">return</span> <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#acb6c0d9aa414d2ebfb09cbdffcec2b80">m_cadFromCache</a>;</div>
+<div class="line"><a id="l00031" name="l00031"></a><span class="lineno">   31</span>    }</div>
+</div>
+<div class="line"><a id="l00032" name="l00032"></a><span class="lineno">   32</span> </div>
+<div class="foldopen" id="foldopen00037" data-start="{" data-end="}">
+<div class="line"><a id="l00037" name="l00037"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a1ab78029e6dd556f15ec829f0fd6fd34">   37</a></span>    <span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#a1ab78029e6dd556f15ec829f0fd6fd34">setCadFromCache</a>(<span class="keywordtype">bool</span> fromCache) {</div>
+<div class="line"><a id="l00038" name="l00038"></a><span class="lineno">   38</span>        <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#acb6c0d9aa414d2ebfb09cbdffcec2b80">m_cadFromCache</a> = fromCache;</div>
+<div class="line"><a id="l00039" name="l00039"></a><span class="lineno">   39</span>    }</div>
+</div>
+<div class="line"><a id="l00040" name="l00040"></a><span class="lineno">   40</span> </div>
+<div class="foldopen" id="foldopen00045" data-start="{" data-end="}">
+<div class="line"><a id="l00045" name="l00045"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a9822915ba6e252b28fced79bb32d07fe">   45</a></span>    <span class="keywordtype">bool</span> <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#a9822915ba6e252b28fced79bb32d07fe">modelObjFromCache</a>()<span class="keyword"> const </span>{</div>
+<div class="line"><a id="l00046" name="l00046"></a><span class="lineno">   46</span>        <span class="keywordflow">return</span> <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a6995b2dcdc602a894a1429668ad032e8">m_modelObjFromCache</a>;</div>
+<div class="line"><a id="l00047" name="l00047"></a><span class="lineno">   47</span>    }</div>
+</div>
+<div class="line"><a id="l00048" name="l00048"></a><span class="lineno">   48</span> </div>
+<div class="foldopen" id="foldopen00053" data-start="{" data-end="}">
+<div class="line"><a id="l00053" name="l00053"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#af2aca2d2a6cdce5d365000d54bb365a9">   53</a></span>    <span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#af2aca2d2a6cdce5d365000d54bb365a9">setModelObjFromCache</a>(<span class="keywordtype">bool</span> fromCache) {</div>
+<div class="line"><a id="l00054" name="l00054"></a><span class="lineno">   54</span>        <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a6995b2dcdc602a894a1429668ad032e8">m_modelObjFromCache</a> = fromCache;</div>
+<div class="line"><a id="l00055" name="l00055"></a><span class="lineno">   55</span>    }</div>
+</div>
+<div class="line"><a id="l00056" name="l00056"></a><span class="lineno">   56</span> </div>
+<div class="line"><a id="l00060" name="l00060"></a><span class="lineno">   60</span>    <span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#a63ab63aedc610f2cbfd4b40912b79194">markMemoryReuse</a>();</div>
+<div class="line"><a id="l00061" name="l00061"></a><span class="lineno">   61</span> </div>
+<div class="foldopen" id="foldopen00066" data-start="{" data-end="}">
+<div class="line"><a id="l00066" name="l00066"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#afefdf7eec16f6fe42be817acdbf0ee77">   66</a></span>    <span class="keywordtype">bool</span> <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#afefdf7eec16f6fe42be817acdbf0ee77">datasheetFromCache</a>()<span class="keyword"> const </span>{</div>
+<div class="line"><a id="l00067" name="l00067"></a><span class="lineno">   67</span>        <span class="keywordflow">return</span> <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#ad5cf35e78bc76456e53bd1612d97df42">m_datasheetFromCache</a>;</div>
+<div class="line"><a id="l00068" name="l00068"></a><span class="lineno">   68</span>    }</div>
+</div>
+<div class="line"><a id="l00069" name="l00069"></a><span class="lineno">   69</span> </div>
+<div class="foldopen" id="foldopen00074" data-start="{" data-end="}">
+<div class="line"><a id="l00074" name="l00074"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a288f0e0fc13aaa0b6048b259e1abac18">   74</a></span>    <span class="keywordtype">bool</span> <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#a288f0e0fc13aaa0b6048b259e1abac18">previewFromCache</a>()<span class="keyword"> const </span>{</div>
+<div class="line"><a id="l00075" name="l00075"></a><span class="lineno">   75</span>        <span class="keywordflow">return</span> <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#aa4c929d070aafb354dcf827e05a24118">m_previewFromCache</a>;</div>
+<div class="line"><a id="l00076" name="l00076"></a><span class="lineno">   76</span>    }</div>
+</div>
+<div class="line"><a id="l00077" name="l00077"></a><span class="lineno">   77</span> </div>
+<div class="foldopen" id="foldopen00082" data-start="{" data-end="}">
+<div class="line"><a id="l00082" name="l00082"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#ad8a67f3f102680911b15de9c123a8afa">   82</a></span>    <span class="keywordtype">bool</span> <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#ad8a67f3f102680911b15de9c123a8afa">modelStepFromCache</a>()<span class="keyword"> const </span>{</div>
+<div class="line"><a id="l00083" name="l00083"></a><span class="lineno">   83</span>        <span class="keywordflow">return</span> <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a97d37b16897f0523d352c7f2295e0c0e">m_modelStepFromCache</a>;</div>
+<div class="line"><a id="l00084" name="l00084"></a><span class="lineno">   84</span>    }</div>
+</div>
+<div class="line"><a id="l00085" name="l00085"></a><span class="lineno">   85</span> </div>
+<div class="line"><a id="l00086" name="l00086"></a><span class="lineno">   86</span>    <span class="comment">// Getter 和 Setter 方法</span></div>
+<div class="foldopen" id="foldopen00091" data-start="{" data-end="}">
+<div class="line"><a id="l00091" name="l00091"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a29d225ab5c6fa0f92c7d38263489d85d">   91</a></span>    QString <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#a29d225ab5c6fa0f92c7d38263489d85d">lcscId</a>()<span class="keyword"> const </span>{</div>
+<div class="line"><a id="l00092" name="l00092"></a><span class="lineno">   92</span>        <span class="keywordflow">return</span> <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a663c03090206e2c5789c1f096d5cfcdc">m_lcscId</a>;</div>
+<div class="line"><a id="l00093" name="l00093"></a><span class="lineno">   93</span>    }</div>
+</div>
+<div class="line"><a id="l00094" name="l00094"></a><span class="lineno">   94</span> </div>
+<div class="foldopen" id="foldopen00099" data-start="{" data-end="}">
+<div class="line"><a id="l00099" name="l00099"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a47620c202d18563951710ba113f3ea7f">   99</a></span>    <span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#a47620c202d18563951710ba113f3ea7f">setLcscId</a>(<span class="keyword">const</span> QString&amp; <span class="keywordtype">id</span>) {</div>
+<div class="line"><a id="l00100" name="l00100"></a><span class="lineno">  100</span>        <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a663c03090206e2c5789c1f096d5cfcdc">m_lcscId</a> = id;</div>
+<div class="line"><a id="l00101" name="l00101"></a><span class="lineno">  101</span>    }</div>
+</div>
+<div class="line"><a id="l00102" name="l00102"></a><span class="lineno">  102</span> </div>
+<div class="foldopen" id="foldopen00107" data-start="{" data-end="}">
+<div class="line"><a id="l00107" name="l00107"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#ad9f5477c261e7367c0f2871443021e68">  107</a></span>    QString <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#ad9f5477c261e7367c0f2871443021e68">name</a>()<span class="keyword"> const </span>{</div>
+<div class="line"><a id="l00108" name="l00108"></a><span class="lineno">  108</span>        <span class="keywordflow">return</span> <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#abb7e8e9d8bbebd4a3e6252e0b3126496">m_name</a>;</div>
+<div class="line"><a id="l00109" name="l00109"></a><span class="lineno">  109</span>    }</div>
+</div>
+<div class="line"><a id="l00110" name="l00110"></a><span class="lineno">  110</span> </div>
+<div class="foldopen" id="foldopen00115" data-start="{" data-end="}">
+<div class="line"><a id="l00115" name="l00115"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a92b9ae41cc163bebcc02de80e88ea388">  115</a></span>    <span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#a92b9ae41cc163bebcc02de80e88ea388">setName</a>(<span class="keyword">const</span> QString&amp; <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#ad9f5477c261e7367c0f2871443021e68">name</a>) {</div>
+<div class="line"><a id="l00116" name="l00116"></a><span class="lineno">  116</span>        <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#abb7e8e9d8bbebd4a3e6252e0b3126496">m_name</a> = <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#ad9f5477c261e7367c0f2871443021e68">name</a>;</div>
+<div class="line"><a id="l00117" name="l00117"></a><span class="lineno">  117</span>    }</div>
+</div>
+<div class="line"><a id="l00118" name="l00118"></a><span class="lineno">  118</span> </div>
+<div class="foldopen" id="foldopen00123" data-start="{" data-end="}">
+<div class="line"><a id="l00123" name="l00123"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#aecf55a0400df8892429c66fae9ccca8e">  123</a></span>    QString <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#aecf55a0400df8892429c66fae9ccca8e">prefix</a>()<span class="keyword"> const </span>{</div>
+<div class="line"><a id="l00124" name="l00124"></a><span class="lineno">  124</span>        <span class="keywordflow">return</span> <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a1325216e0fa349ea45f673aabfa9f74c">m_prefix</a>;</div>
+<div class="line"><a id="l00125" name="l00125"></a><span class="lineno">  125</span>    }</div>
+</div>
+<div class="line"><a id="l00126" name="l00126"></a><span class="lineno">  126</span> </div>
+<div class="foldopen" id="foldopen00131" data-start="{" data-end="}">
+<div class="line"><a id="l00131" name="l00131"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a5d30f196434f1d1e41c220343a2ba0bd">  131</a></span>    <span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#a5d30f196434f1d1e41c220343a2ba0bd">setPrefix</a>(<span class="keyword">const</span> QString&amp; <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#aecf55a0400df8892429c66fae9ccca8e">prefix</a>) {</div>
+<div class="line"><a id="l00132" name="l00132"></a><span class="lineno">  132</span>        <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a1325216e0fa349ea45f673aabfa9f74c">m_prefix</a> = <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#aecf55a0400df8892429c66fae9ccca8e">prefix</a>;</div>
+<div class="line"><a id="l00133" name="l00133"></a><span class="lineno">  133</span>    }</div>
+</div>
+<div class="line"><a id="l00134" name="l00134"></a><span class="lineno">  134</span> </div>
+<div class="foldopen" id="foldopen00139" data-start="{" data-end="}">
+<div class="line"><a id="l00139" name="l00139"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a8afb853593279cfae88424d9cec30c78">  139</a></span>    QString <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#a8afb853593279cfae88424d9cec30c78">package</a>()<span class="keyword"> const </span>{</div>
+<div class="line"><a id="l00140" name="l00140"></a><span class="lineno">  140</span>        <span class="keywordflow">return</span> <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a15536620849261c70cc4a1945b71cf66">m_package</a>;</div>
+<div class="line"><a id="l00141" name="l00141"></a><span class="lineno">  141</span>    }</div>
+</div>
+<div class="line"><a id="l00142" name="l00142"></a><span class="lineno">  142</span> </div>
+<div class="foldopen" id="foldopen00147" data-start="{" data-end="}">
+<div class="line"><a id="l00147" name="l00147"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a6c520de6381d7e73168ccf47c65c160d">  147</a></span>    <span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#a6c520de6381d7e73168ccf47c65c160d">setPackage</a>(<span class="keyword">const</span> QString&amp; <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#a8afb853593279cfae88424d9cec30c78">package</a>) {</div>
+<div class="line"><a id="l00148" name="l00148"></a><span class="lineno">  148</span>        <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a15536620849261c70cc4a1945b71cf66">m_package</a> = <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#a8afb853593279cfae88424d9cec30c78">package</a>;</div>
+<div class="line"><a id="l00149" name="l00149"></a><span class="lineno">  149</span>    }</div>
+</div>
+<div class="line"><a id="l00150" name="l00150"></a><span class="lineno">  150</span> </div>
+<div class="foldopen" id="foldopen00155" data-start="{" data-end="}">
+<div class="line"><a id="l00155" name="l00155"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#ac6496d57334d5b8085cf5333bb29d11d">  155</a></span>    QString <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#ac6496d57334d5b8085cf5333bb29d11d">manufacturer</a>()<span class="keyword"> const </span>{</div>
+<div class="line"><a id="l00156" name="l00156"></a><span class="lineno">  156</span>        <span class="keywordflow">return</span> <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#ae9c909490445364acb4366fbe824e8f8">m_manufacturer</a>;</div>
+<div class="line"><a id="l00157" name="l00157"></a><span class="lineno">  157</span>    }</div>
+</div>
+<div class="line"><a id="l00158" name="l00158"></a><span class="lineno">  158</span> </div>
+<div class="foldopen" id="foldopen00163" data-start="{" data-end="}">
+<div class="line"><a id="l00163" name="l00163"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a6516880a7a378b49b4910ffdb6f88490">  163</a></span>    <span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#a6516880a7a378b49b4910ffdb6f88490">setManufacturer</a>(<span class="keyword">const</span> QString&amp; <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#ac6496d57334d5b8085cf5333bb29d11d">manufacturer</a>) {</div>
+<div class="line"><a id="l00164" name="l00164"></a><span class="lineno">  164</span>        <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#ae9c909490445364acb4366fbe824e8f8">m_manufacturer</a> = <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#ac6496d57334d5b8085cf5333bb29d11d">manufacturer</a>;</div>
+<div class="line"><a id="l00165" name="l00165"></a><span class="lineno">  165</span>    }</div>
+</div>
+<div class="line"><a id="l00166" name="l00166"></a><span class="lineno">  166</span> </div>
+<div class="foldopen" id="foldopen00171" data-start="{" data-end="}">
+<div class="line"><a id="l00171" name="l00171"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#af6236912a2f918ecf3f5ecd4904aca87">  171</a></span>    QString <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#af6236912a2f918ecf3f5ecd4904aca87">manufacturerPart</a>()<span class="keyword"> const </span>{</div>
+<div class="line"><a id="l00172" name="l00172"></a><span class="lineno">  172</span>        <span class="keywordflow">return</span> <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a8d9dd81702aeca77417a212fca7c1ec8">m_manufacturerPart</a>;</div>
+<div class="line"><a id="l00173" name="l00173"></a><span class="lineno">  173</span>    }</div>
+</div>
+<div class="line"><a id="l00174" name="l00174"></a><span class="lineno">  174</span> </div>
+<div class="foldopen" id="foldopen00179" data-start="{" data-end="}">
+<div class="line"><a id="l00179" name="l00179"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a266a8ec65c8dc5d297faf3f9cb7cd83a">  179</a></span>    <span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#a266a8ec65c8dc5d297faf3f9cb7cd83a">setManufacturerPart</a>(<span class="keyword">const</span> QString&amp; <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#af6236912a2f918ecf3f5ecd4904aca87">manufacturerPart</a>) {</div>
+<div class="line"><a id="l00180" name="l00180"></a><span class="lineno">  180</span>        <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a8d9dd81702aeca77417a212fca7c1ec8">m_manufacturerPart</a> = <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#af6236912a2f918ecf3f5ecd4904aca87">manufacturerPart</a>;</div>
+<div class="line"><a id="l00181" name="l00181"></a><span class="lineno">  181</span>    }</div>
+</div>
+<div class="line"><a id="l00182" name="l00182"></a><span class="lineno">  182</span> </div>
+<div class="foldopen" id="foldopen00187" data-start="{" data-end="}">
+<div class="line"><a id="l00187" name="l00187"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a10a42ba5b0cb85e51217b2195d98450f">  187</a></span>    QString <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#a10a42ba5b0cb85e51217b2195d98450f">datasheet</a>()<span class="keyword"> const </span>{</div>
+<div class="line"><a id="l00188" name="l00188"></a><span class="lineno">  188</span>        <span class="keywordflow">return</span> <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a24e7a1dc1db0a1c131e538c52837ffa2">m_datasheet</a>;</div>
+<div class="line"><a id="l00189" name="l00189"></a><span class="lineno">  189</span>    }</div>
+</div>
+<div class="line"><a id="l00190" name="l00190"></a><span class="lineno">  190</span> </div>
+<div class="foldopen" id="foldopen00195" data-start="{" data-end="}">
+<div class="line"><a id="l00195" name="l00195"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#ac16167660a4580e56506bd5651b1ca87">  195</a></span>    <span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#ac16167660a4580e56506bd5651b1ca87">setDatasheet</a>(<span class="keyword">const</span> QString&amp; <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#a10a42ba5b0cb85e51217b2195d98450f">datasheet</a>) {</div>
+<div class="line"><a id="l00196" name="l00196"></a><span class="lineno">  196</span>        <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a24e7a1dc1db0a1c131e538c52837ffa2">m_datasheet</a> = <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#a10a42ba5b0cb85e51217b2195d98450f">datasheet</a>;</div>
+<div class="line"><a id="l00197" name="l00197"></a><span class="lineno">  197</span>    }</div>
+</div>
+<div class="line"><a id="l00198" name="l00198"></a><span class="lineno">  198</span> </div>
+<div class="foldopen" id="foldopen00203" data-start="{" data-end="}">
+<div class="line"><a id="l00203" name="l00203"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a82ce0fba1654d8c49a3a181a389be927">  203</a></span>    QStringList <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#a82ce0fba1654d8c49a3a181a389be927">previewImages</a>()<span class="keyword"> const </span>{</div>
+<div class="line"><a id="l00204" name="l00204"></a><span class="lineno">  204</span>        <span class="keywordflow">return</span> <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a3794aea2890532e86058de1d08dccff1">m_previewImages</a>;</div>
+<div class="line"><a id="l00205" name="l00205"></a><span class="lineno">  205</span>    }</div>
+</div>
+<div class="line"><a id="l00206" name="l00206"></a><span class="lineno">  206</span> </div>
+<div class="foldopen" id="foldopen00211" data-start="{" data-end="}">
+<div class="line"><a id="l00211" name="l00211"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a41f0d37a5d952cf3d207a2e4071de2e9">  211</a></span>    <span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#a41f0d37a5d952cf3d207a2e4071de2e9">setPreviewImages</a>(<span class="keyword">const</span> QStringList&amp; images) {</div>
+<div class="line"><a id="l00212" name="l00212"></a><span class="lineno">  212</span>        <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a3794aea2890532e86058de1d08dccff1">m_previewImages</a> = images;</div>
+<div class="line"><a id="l00213" name="l00213"></a><span class="lineno">  213</span>    }</div>
+</div>
+<div class="line"><a id="l00214" name="l00214"></a><span class="lineno">  214</span> </div>
+<div class="foldopen" id="foldopen00219" data-start="{" data-end="}">
+<div class="line"><a id="l00219" name="l00219"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a121c930a52d897d5fa88574636214777">  219</a></span>    <span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#a121c930a52d897d5fa88574636214777">addPreviewImage</a>(<span class="keyword">const</span> QString&amp; imageUrl) {</div>
+<div class="line"><a id="l00220" name="l00220"></a><span class="lineno">  220</span>        <span class="keywordflow">if</span> (!imageUrl.isEmpty() &amp;&amp; !<a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a3794aea2890532e86058de1d08dccff1">m_previewImages</a>.contains(imageUrl)) {</div>
+<div class="line"><a id="l00221" name="l00221"></a><span class="lineno">  221</span>            <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a3794aea2890532e86058de1d08dccff1">m_previewImages</a>.append(imageUrl);</div>
+<div class="line"><a id="l00222" name="l00222"></a><span class="lineno">  222</span>        }</div>
+<div class="line"><a id="l00223" name="l00223"></a><span class="lineno">  223</span>    }</div>
+</div>
+<div class="line"><a id="l00224" name="l00224"></a><span class="lineno">  224</span> </div>
+<div class="foldopen" id="foldopen00229" data-start="{" data-end="}">
+<div class="line"><a id="l00229" name="l00229"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#ad00b8a3668870d47ee1d0d6eed52307a">  229</a></span>    QList&lt;QByteArray&gt; <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#ad00b8a3668870d47ee1d0d6eed52307a">previewImageData</a>()<span class="keyword"> const </span>{</div>
+<div class="line"><a id="l00230" name="l00230"></a><span class="lineno">  230</span>        <span class="keywordflow">return</span> <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a3c1ea4752daca2c2aa956f7b956545df">m_previewImageData</a>;</div>
+<div class="line"><a id="l00231" name="l00231"></a><span class="lineno">  231</span>    }</div>
+</div>
+<div class="line"><a id="l00232" name="l00232"></a><span class="lineno">  232</span> </div>
+<div class="foldopen" id="foldopen00237" data-start="{" data-end="}">
+<div class="line"><a id="l00237" name="l00237"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#af3fef5301ebafb1ae0792a2bc32202d0">  237</a></span>    <span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#af3fef5301ebafb1ae0792a2bc32202d0">setPreviewImageData</a>(<span class="keyword">const</span> QList&lt;QByteArray&gt;&amp; data) {</div>
+<div class="line"><a id="l00238" name="l00238"></a><span class="lineno">  238</span>        <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a3c1ea4752daca2c2aa956f7b956545df">m_previewImageData</a> = data;</div>
+<div class="line"><a id="l00239" name="l00239"></a><span class="lineno">  239</span>        <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#aa4c929d070aafb354dcf827e05a24118">m_previewFromCache</a> = <span class="keyword">false</span>;</div>
+<div class="line"><a id="l00240" name="l00240"></a><span class="lineno">  240</span>    }</div>
+</div>
+<div class="line"><a id="l00241" name="l00241"></a><span class="lineno">  241</span> </div>
+<div class="foldopen" id="foldopen00247" data-start="{" data-end="}">
+<div class="line"><a id="l00247" name="l00247"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a341674e2541a2541e28df702952440f1">  247</a></span>    <span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#a341674e2541a2541e28df702952440f1">addPreviewImageData</a>(<span class="keyword">const</span> QByteArray&amp; data, <span class="keywordtype">int</span> imageIndex = -1) {</div>
+<div class="line"><a id="l00248" name="l00248"></a><span class="lineno">  248</span>        <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#aa4c929d070aafb354dcf827e05a24118">m_previewFromCache</a> = <span class="keyword">false</span>;</div>
+<div class="line"><a id="l00249" name="l00249"></a><span class="lineno">  249</span>        qDebug() &lt;&lt; <span class="stringliteral">&quot;ComponentData::addPreviewImageData called - data size:&quot;</span> &lt;&lt; data.size()</div>
+<div class="line"><a id="l00250" name="l00250"></a><span class="lineno">  250</span>                 &lt;&lt; <span class="stringliteral">&quot;bytes, index:&quot;</span> &lt;&lt; imageIndex &lt;&lt; <span class="stringliteral">&quot;current count:&quot;</span> &lt;&lt; <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a3c1ea4752daca2c2aa956f7b956545df">m_previewImageData</a>.size();</div>
+<div class="line"><a id="l00251" name="l00251"></a><span class="lineno">  251</span> </div>
+<div class="line"><a id="l00252" name="l00252"></a><span class="lineno">  252</span>        <span class="keywordflow">if</span> (data.isEmpty()) {</div>
+<div class="line"><a id="l00253" name="l00253"></a><span class="lineno">  253</span>            qDebug() &lt;&lt; <span class="stringliteral">&quot;  Skipping: data is empty&quot;</span>;</div>
+<div class="line"><a id="l00254" name="l00254"></a><span class="lineno">  254</span>            <span class="keywordflow">return</span>;</div>
+<div class="line"><a id="l00255" name="l00255"></a><span class="lineno">  255</span>        }</div>
+<div class="line"><a id="l00256" name="l00256"></a><span class="lineno">  256</span> </div>
+<div class="line"><a id="l00257" name="l00257"></a><span class="lineno">  257</span>        <span class="comment">// 指定索引时先扩容到目标位置，保证乱序回调不会改变图片与索引的对应关系。</span></div>
+<div class="line"><a id="l00258" name="l00258"></a><span class="lineno">  258</span>        <span class="keywordflow">if</span> (imageIndex &gt;= 0) {</div>
+<div class="line"><a id="l00259" name="l00259"></a><span class="lineno">  259</span>            <span class="keywordflow">if</span> (imageIndex &gt;= <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a3c1ea4752daca2c2aa956f7b956545df">m_previewImageData</a>.size()) {</div>
+<div class="line"><a id="l00260" name="l00260"></a><span class="lineno">  260</span>                <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a3c1ea4752daca2c2aa956f7b956545df">m_previewImageData</a>.resize(imageIndex + 1);</div>
+<div class="line"><a id="l00261" name="l00261"></a><span class="lineno">  261</span>            }</div>
+<div class="line"><a id="l00262" name="l00262"></a><span class="lineno">  262</span> </div>
+<div class="line"><a id="l00263" name="l00263"></a><span class="lineno">  263</span>            <span class="comment">// 如果该索引已经有数据，跳过（避免重复添加）</span></div>
+<div class="line"><a id="l00264" name="l00264"></a><span class="lineno">  264</span>            <span class="keywordflow">if</span> (!<a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a3c1ea4752daca2c2aa956f7b956545df">m_previewImageData</a>[imageIndex].isEmpty()) {</div>
+<div class="line"><a id="l00265" name="l00265"></a><span class="lineno">  265</span>                qDebug() &lt;&lt; <span class="stringliteral">&quot;  Skipping: index&quot;</span> &lt;&lt; imageIndex &lt;&lt; <span class="stringliteral">&quot;already has data (&quot;</span></div>
+<div class="line"><a id="l00266" name="l00266"></a><span class="lineno">  266</span>                         &lt;&lt; <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a3c1ea4752daca2c2aa956f7b956545df">m_previewImageData</a>[imageIndex].size() &lt;&lt; <span class="stringliteral">&quot;bytes)&quot;</span>;</div>
+<div class="line"><a id="l00267" name="l00267"></a><span class="lineno">  267</span>                <span class="keywordflow">return</span>;</div>
+<div class="line"><a id="l00268" name="l00268"></a><span class="lineno">  268</span>            }</div>
+<div class="line"><a id="l00269" name="l00269"></a><span class="lineno">  269</span>            <span class="comment">// 替换该索引的数据</span></div>
+<div class="line"><a id="l00270" name="l00270"></a><span class="lineno">  270</span>            qDebug() &lt;&lt; <span class="stringliteral">&quot;  Replacing data at index:&quot;</span> &lt;&lt; imageIndex;</div>
+<div class="line"><a id="l00271" name="l00271"></a><span class="lineno">  271</span>            <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a3c1ea4752daca2c2aa956f7b956545df">m_previewImageData</a>[imageIndex] = data;</div>
+<div class="line"><a id="l00272" name="l00272"></a><span class="lineno">  272</span>        } <span class="keywordflow">else</span> {</div>
+<div class="line"><a id="l00273" name="l00273"></a><span class="lineno">  273</span>            <span class="comment">// 没有指定索引或索引超出范围，直接追加</span></div>
+<div class="line"><a id="l00274" name="l00274"></a><span class="lineno">  274</span>            qDebug() &lt;&lt; <span class="stringliteral">&quot;  Appending data, new count:&quot;</span> &lt;&lt; (<a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a3c1ea4752daca2c2aa956f7b956545df">m_previewImageData</a>.size() + 1);</div>
+<div class="line"><a id="l00275" name="l00275"></a><span class="lineno">  275</span>            <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a3c1ea4752daca2c2aa956f7b956545df">m_previewImageData</a>.append(data);</div>
+<div class="line"><a id="l00276" name="l00276"></a><span class="lineno">  276</span>        }</div>
+<div class="line"><a id="l00277" name="l00277"></a><span class="lineno">  277</span> </div>
+<div class="line"><a id="l00278" name="l00278"></a><span class="lineno">  278</span>        qDebug() &lt;&lt; <span class="stringliteral">&quot;  Final count:&quot;</span> &lt;&lt; <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a3c1ea4752daca2c2aa956f7b956545df">m_previewImageData</a>.size();</div>
+<div class="line"><a id="l00279" name="l00279"></a><span class="lineno">  279</span>    }</div>
+</div>
+<div class="line"><a id="l00280" name="l00280"></a><span class="lineno">  280</span> </div>
+<div class="foldopen" id="foldopen00285" data-start="{" data-end="}">
+<div class="line"><a id="l00285" name="l00285"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a5cd02e5363d663a2693353ec482fa0fd">  285</a></span>    QByteArray <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#a5cd02e5363d663a2693353ec482fa0fd">datasheetData</a>()<span class="keyword"> const </span>{</div>
+<div class="line"><a id="l00286" name="l00286"></a><span class="lineno">  286</span>        <span class="keywordflow">return</span> <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a944b36f9b04e3c397fe5aefea4d070ae">m_datasheetData</a>;</div>
+<div class="line"><a id="l00287" name="l00287"></a><span class="lineno">  287</span>    }</div>
+</div>
+<div class="line"><a id="l00288" name="l00288"></a><span class="lineno">  288</span> </div>
+<div class="foldopen" id="foldopen00293" data-start="{" data-end="}">
+<div class="line"><a id="l00293" name="l00293"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a8574cb34510c8d70e047dfd592bf2572">  293</a></span>    <span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#a8574cb34510c8d70e047dfd592bf2572">setDatasheetData</a>(<span class="keyword">const</span> QByteArray&amp; data) {</div>
+<div class="line"><a id="l00294" name="l00294"></a><span class="lineno">  294</span>        <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a944b36f9b04e3c397fe5aefea4d070ae">m_datasheetData</a> = data;</div>
+<div class="line"><a id="l00295" name="l00295"></a><span class="lineno">  295</span>        <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#ad5cf35e78bc76456e53bd1612d97df42">m_datasheetFromCache</a> = <span class="keyword">false</span>;</div>
+<div class="line"><a id="l00296" name="l00296"></a><span class="lineno">  296</span>    }</div>
+</div>
+<div class="line"><a id="l00297" name="l00297"></a><span class="lineno">  297</span> </div>
+<div class="foldopen" id="foldopen00302" data-start="{" data-end="}">
+<div class="line"><a id="l00302" name="l00302"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#ae0868fe2635239da0a0fe65169d253b3">  302</a></span>    QString <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#ae0868fe2635239da0a0fe65169d253b3">datasheetFormat</a>()<span class="keyword"> const </span>{</div>
+<div class="line"><a id="l00303" name="l00303"></a><span class="lineno">  303</span>        <span class="keywordflow">return</span> <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a47e06ec5191ef6fda1be965d52d3ed11">m_datasheetFormat</a>;</div>
+<div class="line"><a id="l00304" name="l00304"></a><span class="lineno">  304</span>    }</div>
+</div>
+<div class="line"><a id="l00305" name="l00305"></a><span class="lineno">  305</span> </div>
+<div class="foldopen" id="foldopen00310" data-start="{" data-end="}">
+<div class="line"><a id="l00310" name="l00310"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a15dd9c5ccc408c1cb2f1f7acd5ba6e9e">  310</a></span>    <span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#a15dd9c5ccc408c1cb2f1f7acd5ba6e9e">setDatasheetFormat</a>(<span class="keyword">const</span> QString&amp; format) {</div>
+<div class="line"><a id="l00311" name="l00311"></a><span class="lineno">  311</span>        <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a47e06ec5191ef6fda1be965d52d3ed11">m_datasheetFormat</a> = format;</div>
+<div class="line"><a id="l00312" name="l00312"></a><span class="lineno">  312</span>    }</div>
+</div>
+<div class="line"><a id="l00313" name="l00313"></a><span class="lineno">  313</span> </div>
+<div class="foldopen" id="foldopen00318" data-start="{" data-end="}">
+<div class="line"><a id="l00318" name="l00318"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#ab46b464ef6ce4de8dcffc84dd3b7491b">  318</a></span>    QSharedPointer&lt;SymbolData&gt; <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#ab46b464ef6ce4de8dcffc84dd3b7491b">symbolData</a>()<span class="keyword"> const </span>{</div>
+<div class="line"><a id="l00319" name="l00319"></a><span class="lineno">  319</span>        <span class="keywordflow">return</span> <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#ac5c3057ca675fab315360edbcd25b941">m_symbolData</a>;</div>
+<div class="line"><a id="l00320" name="l00320"></a><span class="lineno">  320</span>    }</div>
+</div>
+<div class="line"><a id="l00321" name="l00321"></a><span class="lineno">  321</span> </div>
+<div class="foldopen" id="foldopen00326" data-start="{" data-end="}">
+<div class="line"><a id="l00326" name="l00326"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a931a818ca96446f0f09fd6aa6b29ead0">  326</a></span>    <span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#a931a818ca96446f0f09fd6aa6b29ead0">setSymbolData</a>(<span class="keyword">const</span> QSharedPointer&lt;SymbolData&gt;&amp; data) {</div>
+<div class="line"><a id="l00327" name="l00327"></a><span class="lineno">  327</span>        <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#ac5c3057ca675fab315360edbcd25b941">m_symbolData</a> = data;</div>
+<div class="line"><a id="l00328" name="l00328"></a><span class="lineno">  328</span>    }</div>
+</div>
+<div class="line"><a id="l00329" name="l00329"></a><span class="lineno">  329</span> </div>
+<div class="foldopen" id="foldopen00334" data-start="{" data-end="}">
+<div class="line"><a id="l00334" name="l00334"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a1b095da965e77132bca0accee4d185f9">  334</a></span>    QSharedPointer&lt;FootprintData&gt; <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#a1b095da965e77132bca0accee4d185f9">footprintData</a>()<span class="keyword"> const </span>{</div>
+<div class="line"><a id="l00335" name="l00335"></a><span class="lineno">  335</span>        <span class="keywordflow">return</span> <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a6c335e23cfd706cf4c84ef09c1c004d4">m_footprintData</a>;</div>
+<div class="line"><a id="l00336" name="l00336"></a><span class="lineno">  336</span>    }</div>
+</div>
+<div class="line"><a id="l00337" name="l00337"></a><span class="lineno">  337</span> </div>
+<div class="foldopen" id="foldopen00342" data-start="{" data-end="}">
+<div class="line"><a id="l00342" name="l00342"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#af2f8293ca7878cf45739e79ef1b7a27f">  342</a></span>    <span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#af2f8293ca7878cf45739e79ef1b7a27f">setFootprintData</a>(<span class="keyword">const</span> QSharedPointer&lt;FootprintData&gt;&amp; data) {</div>
+<div class="line"><a id="l00343" name="l00343"></a><span class="lineno">  343</span>        <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a6c335e23cfd706cf4c84ef09c1c004d4">m_footprintData</a> = data;</div>
+<div class="line"><a id="l00344" name="l00344"></a><span class="lineno">  344</span>    }</div>
+</div>
+<div class="line"><a id="l00345" name="l00345"></a><span class="lineno">  345</span> </div>
+<div class="foldopen" id="foldopen00350" data-start="{" data-end="}">
+<div class="line"><a id="l00350" name="l00350"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a84819ceb7b38a7c9c5f34d97a14e5662">  350</a></span>    QSharedPointer&lt;Model3DData&gt; <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#a84819ceb7b38a7c9c5f34d97a14e5662">model3DData</a>()<span class="keyword"> const </span>{</div>
+<div class="line"><a id="l00351" name="l00351"></a><span class="lineno">  351</span>        <span class="keywordflow">return</span> <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a291f425ffde6d4298c286103a5d64f50">m_model3DData</a>;</div>
+<div class="line"><a id="l00352" name="l00352"></a><span class="lineno">  352</span>    }</div>
+</div>
+<div class="line"><a id="l00353" name="l00353"></a><span class="lineno">  353</span> </div>
+<div class="foldopen" id="foldopen00358" data-start="{" data-end="}">
+<div class="line"><a id="l00358" name="l00358"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a6a0c37c3799dd509fb5568bdb025657b">  358</a></span>    <span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#a6a0c37c3799dd509fb5568bdb025657b">setModel3DData</a>(<span class="keyword">const</span> QSharedPointer&lt;Model3DData&gt;&amp; data) {</div>
+<div class="line"><a id="l00359" name="l00359"></a><span class="lineno">  359</span>        <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a291f425ffde6d4298c286103a5d64f50">m_model3DData</a> = data;</div>
+<div class="line"><a id="l00360" name="l00360"></a><span class="lineno">  360</span>        <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a97d37b16897f0523d352c7f2295e0c0e">m_modelStepFromCache</a> = <span class="keyword">false</span>;</div>
+<div class="line"><a id="l00361" name="l00361"></a><span class="lineno">  361</span>    }</div>
+</div>
+<div class="line"><a id="l00362" name="l00362"></a><span class="lineno">  362</span> </div>
+<div class="line"><a id="l00363" name="l00363"></a><span class="lineno">  363</span>    <span class="comment">// Debug 导出用的原始数据访问器</span></div>
+<div class="foldopen" id="foldopen00368" data-start="{" data-end="}">
+<div class="line"><a id="l00368" name="l00368"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a3262255f131913cd21e5dfd573abf2b4">  368</a></span>    QByteArray <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#a3262255f131913cd21e5dfd573abf2b4">cinfoJsonRaw</a>()<span class="keyword"> const </span>{</div>
+<div class="line"><a id="l00369" name="l00369"></a><span class="lineno">  369</span>        <span class="keywordflow">return</span> <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#ae190889bddb9aa49fdd5c4e4feb12f52">m_cinfoJsonRaw</a>;</div>
+<div class="line"><a id="l00370" name="l00370"></a><span class="lineno">  370</span>    }</div>
+</div>
+<div class="line"><a id="l00371" name="l00371"></a><span class="lineno">  371</span> </div>
+<div class="foldopen" id="foldopen00376" data-start="{" data-end="}">
+<div class="line"><a id="l00376" name="l00376"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#ac4228dc782feaa6903bb2ed70585121b">  376</a></span>    <span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#ac4228dc782feaa6903bb2ed70585121b">setCinfoJsonRaw</a>(<span class="keyword">const</span> QByteArray&amp; data) {</div>
+<div class="line"><a id="l00377" name="l00377"></a><span class="lineno">  377</span>        <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#ae190889bddb9aa49fdd5c4e4feb12f52">m_cinfoJsonRaw</a> = data;</div>
+<div class="line"><a id="l00378" name="l00378"></a><span class="lineno">  378</span>    }</div>
+</div>
+<div class="line"><a id="l00379" name="l00379"></a><span class="lineno">  379</span> </div>
+<div class="foldopen" id="foldopen00384" data-start="{" data-end="}">
+<div class="line"><a id="l00384" name="l00384"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a5aa78ee8043ad8f15c37a80246dcc031">  384</a></span>    QByteArray <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#a5aa78ee8043ad8f15c37a80246dcc031">cadJsonRaw</a>()<span class="keyword"> const </span>{</div>
+<div class="line"><a id="l00385" name="l00385"></a><span class="lineno">  385</span>        <span class="keywordflow">return</span> <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a66816623a8195cc6521feebaea410379">m_cadJsonRaw</a>;</div>
+<div class="line"><a id="l00386" name="l00386"></a><span class="lineno">  386</span>    }</div>
+</div>
+<div class="line"><a id="l00387" name="l00387"></a><span class="lineno">  387</span> </div>
+<div class="foldopen" id="foldopen00392" data-start="{" data-end="}">
+<div class="line"><a id="l00392" name="l00392"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a55a0cba7e79af53b0eafc38dff725eaa">  392</a></span>    <span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#a55a0cba7e79af53b0eafc38dff725eaa">setCadJsonRaw</a>(<span class="keyword">const</span> QByteArray&amp; data) {</div>
+<div class="line"><a id="l00393" name="l00393"></a><span class="lineno">  393</span>        <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a66816623a8195cc6521feebaea410379">m_cadJsonRaw</a> = data;</div>
+<div class="line"><a id="l00394" name="l00394"></a><span class="lineno">  394</span>    }</div>
+</div>
+<div class="line"><a id="l00395" name="l00395"></a><span class="lineno">  395</span> </div>
+<div class="foldopen" id="foldopen00400" data-start="{" data-end="}">
+<div class="line"><a id="l00400" name="l00400"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a0e1095660ebd2dddbcf96953dabb77d5">  400</a></span>    QByteArray <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#a0e1095660ebd2dddbcf96953dabb77d5">model3DObjRaw</a>()<span class="keyword"> const </span>{</div>
+<div class="line"><a id="l00401" name="l00401"></a><span class="lineno">  401</span>        <span class="keywordflow">return</span> <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#ade7de8f4a68bd2f51b587c196d6bd4cc">m_model3DObjRaw</a>;</div>
+<div class="line"><a id="l00402" name="l00402"></a><span class="lineno">  402</span>    }</div>
+</div>
+<div class="line"><a id="l00403" name="l00403"></a><span class="lineno">  403</span> </div>
+<div class="foldopen" id="foldopen00408" data-start="{" data-end="}">
+<div class="line"><a id="l00408" name="l00408"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a58030c545f6b4bf1f17239d664848efa">  408</a></span>    <span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#a58030c545f6b4bf1f17239d664848efa">setModel3DObjRaw</a>(<span class="keyword">const</span> QByteArray&amp; data) {</div>
+<div class="line"><a id="l00409" name="l00409"></a><span class="lineno">  409</span>        <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#ade7de8f4a68bd2f51b587c196d6bd4cc">m_model3DObjRaw</a> = data;</div>
+<div class="line"><a id="l00410" name="l00410"></a><span class="lineno">  410</span>        <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a6995b2dcdc602a894a1429668ad032e8">m_modelObjFromCache</a> = <span class="keyword">false</span>;</div>
+<div class="line"><a id="l00411" name="l00411"></a><span class="lineno">  411</span>    }</div>
+</div>
+<div class="line"><a id="l00412" name="l00412"></a><span class="lineno">  412</span> </div>
+<div class="line"><a id="l00417" name="l00417"></a><span class="lineno">  417</span>    QJsonObject <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#a4762414fd3d3e2ec37082b88cb729f53">toJson</a>() <span class="keyword">const</span>;</div>
+<div class="line"><a id="l00418" name="l00418"></a><span class="lineno">  418</span> </div>
+<div class="line"><a id="l00424" name="l00424"></a><span class="lineno">  424</span>    <span class="keywordtype">bool</span> <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#a2fb818fc822d85d0be19a2468764ff79">fromJson</a>(<span class="keyword">const</span> QJsonObject&amp; json);</div>
+<div class="line"><a id="l00425" name="l00425"></a><span class="lineno">  425</span> </div>
+<div class="line"><a id="l00430" name="l00430"></a><span class="lineno">  430</span>    <span class="keywordtype">bool</span> <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#a904d4d19e9ba717a1c95daf42330ceca">isValid</a>() <span class="keyword">const</span>;</div>
+<div class="line"><a id="l00431" name="l00431"></a><span class="lineno">  431</span> </div>
+<div class="line"><a id="l00436" name="l00436"></a><span class="lineno">  436</span>    QString <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#a0fd4432c6915982099d14bc7d2532d1e">validate</a>() <span class="keyword">const</span>;</div>
+<div class="line"><a id="l00437" name="l00437"></a><span class="lineno">  437</span> </div>
+<div class="line"><a id="l00441" name="l00441"></a><span class="lineno">  441</span>    <span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1ComponentData.html#af4760b3717c894da380015df020157f4">clear</a>();</div>
+<div class="line"><a id="l00442" name="l00442"></a><span class="lineno">  442</span> </div>
+<div class="line"><a id="l00443" name="l00443"></a><span class="lineno">  443</span><span class="keyword">private</span>:</div>
+<div class="line"><a id="l00444" name="l00444"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#acb6c0d9aa414d2ebfb09cbdffcec2b80">  444</a></span>    <span class="keywordtype">bool</span> <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#acb6c0d9aa414d2ebfb09cbdffcec2b80">m_cadFromCache</a> = <span class="keyword">false</span>;  </div>
+<div class="line"><a id="l00445" name="l00445"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a6995b2dcdc602a894a1429668ad032e8">  445</a></span>    <span class="keywordtype">bool</span> <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a6995b2dcdc602a894a1429668ad032e8">m_modelObjFromCache</a> = <span class="keyword">false</span>;  </div>
+<div class="line"><a id="l00446" name="l00446"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a97d37b16897f0523d352c7f2295e0c0e">  446</a></span>    <span class="keywordtype">bool</span> <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a97d37b16897f0523d352c7f2295e0c0e">m_modelStepFromCache</a> = <span class="keyword">false</span>;  </div>
+<div class="line"><a id="l00447" name="l00447"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#ad5cf35e78bc76456e53bd1612d97df42">  447</a></span>    <span class="keywordtype">bool</span> <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#ad5cf35e78bc76456e53bd1612d97df42">m_datasheetFromCache</a> = <span class="keyword">false</span>;  </div>
+<div class="line"><a id="l00448" name="l00448"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#aa4c929d070aafb354dcf827e05a24118">  448</a></span>    <span class="keywordtype">bool</span> <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#aa4c929d070aafb354dcf827e05a24118">m_previewFromCache</a> = <span class="keyword">false</span>;  </div>
+<div class="line"><a id="l00449" name="l00449"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a663c03090206e2c5789c1f096d5cfcdc">  449</a></span>    QString <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a663c03090206e2c5789c1f096d5cfcdc">m_lcscId</a>;  <span class="comment">// LCSC 元件编号</span></div>
+<div class="line"><a id="l00450" name="l00450"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#abb7e8e9d8bbebd4a3e6252e0b3126496">  450</a></span>    QString <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#abb7e8e9d8bbebd4a3e6252e0b3126496">m_name</a>;  <span class="comment">// 元件名称</span></div>
+<div class="line"><a id="l00451" name="l00451"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a1325216e0fa349ea45f673aabfa9f74c">  451</a></span>    QString <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a1325216e0fa349ea45f673aabfa9f74c">m_prefix</a>;  <span class="comment">// 元件前缀</span></div>
+<div class="line"><a id="l00452" name="l00452"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a15536620849261c70cc4a1945b71cf66">  452</a></span>    QString <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a15536620849261c70cc4a1945b71cf66">m_package</a>;  <span class="comment">// 封装名称</span></div>
+<div class="line"><a id="l00453" name="l00453"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#ae9c909490445364acb4366fbe824e8f8">  453</a></span>    QString <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#ae9c909490445364acb4366fbe824e8f8">m_manufacturer</a>;  <span class="comment">// 制造商</span></div>
+<div class="line"><a id="l00454" name="l00454"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a8d9dd81702aeca77417a212fca7c1ec8">  454</a></span>    QString <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a8d9dd81702aeca77417a212fca7c1ec8">m_manufacturerPart</a>;  <span class="comment">// 制造商部件号</span></div>
+<div class="line"><a id="l00455" name="l00455"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a24e7a1dc1db0a1c131e538c52837ffa2">  455</a></span>    QString <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a24e7a1dc1db0a1c131e538c52837ffa2">m_datasheet</a>;  <span class="comment">// 数据手册链接</span></div>
+<div class="line"><a id="l00456" name="l00456"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a944b36f9b04e3c397fe5aefea4d070ae">  456</a></span>    QByteArray <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a944b36f9b04e3c397fe5aefea4d070ae">m_datasheetData</a>;  <span class="comment">// 数据手册数据（内存）</span></div>
+<div class="line"><a id="l00457" name="l00457"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a47e06ec5191ef6fda1be965d52d3ed11">  457</a></span>    QString <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a47e06ec5191ef6fda1be965d52d3ed11">m_datasheetFormat</a>;  <span class="comment">// 数据手册格式（pdf/html）</span></div>
+<div class="line"><a id="l00458" name="l00458"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a3794aea2890532e86058de1d08dccff1">  458</a></span>    QStringList <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a3794aea2890532e86058de1d08dccff1">m_previewImages</a>;  <span class="comment">// 预览图 URL 列表</span></div>
+<div class="line"><a id="l00459" name="l00459"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a3c1ea4752daca2c2aa956f7b956545df">  459</a></span>    QList&lt;QByteArray&gt; <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a3c1ea4752daca2c2aa956f7b956545df">m_previewImageData</a>;  <span class="comment">// 预览图数据列表（内存）</span></div>
+<div class="line"><a id="l00460" name="l00460"></a><span class="lineno">  460</span> </div>
+<div class="line"><a id="l00461" name="l00461"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#ac5c3057ca675fab315360edbcd25b941">  461</a></span>    QSharedPointer&lt;SymbolData&gt; <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#ac5c3057ca675fab315360edbcd25b941">m_symbolData</a>;  <span class="comment">// 符号数据</span></div>
+<div class="line"><a id="l00462" name="l00462"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a6c335e23cfd706cf4c84ef09c1c004d4">  462</a></span>    QSharedPointer&lt;FootprintData&gt; <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a6c335e23cfd706cf4c84ef09c1c004d4">m_footprintData</a>;  <span class="comment">// 封装数据</span></div>
+<div class="line"><a id="l00463" name="l00463"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a291f425ffde6d4298c286103a5d64f50">  463</a></span>    QSharedPointer&lt;Model3DData&gt; <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a291f425ffde6d4298c286103a5d64f50">m_model3DData</a>;  <span class="comment">// 3D 模型数据</span></div>
+<div class="line"><a id="l00464" name="l00464"></a><span class="lineno">  464</span> </div>
+<div class="line"><a id="l00465" name="l00465"></a><span class="lineno">  465</span>    <span class="comment">// Debug 导出用的原始数据</span></div>
+<div class="line"><a id="l00466" name="l00466"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#ae190889bddb9aa49fdd5c4e4feb12f52">  466</a></span>    QByteArray <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#ae190889bddb9aa49fdd5c4e4feb12f52">m_cinfoJsonRaw</a>;  <span class="comment">// 元器件信息原始 JSON</span></div>
+<div class="line"><a id="l00467" name="l00467"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#a66816623a8195cc6521feebaea410379">  467</a></span>    QByteArray <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#a66816623a8195cc6521feebaea410379">m_cadJsonRaw</a>;  <span class="comment">// CAD 数据原始 JSON（包含符号和封装）</span></div>
+<div class="line"><a id="l00468" name="l00468"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ComponentData.html#ade7de8f4a68bd2f51b587c196d6bd4cc">  468</a></span>    QByteArray <a class="code hl_variable" href="classEasyKiConverter_1_1ComponentData.html#ade7de8f4a68bd2f51b587c196d6bd4cc">m_model3DObjRaw</a>;  <span class="comment">// 3D 模型 OBJ 原始数据</span></div>
+<div class="line"><a id="l00469" name="l00469"></a><span class="lineno">  469</span>};</div>
+</div>
+<div class="line"><a id="l00470" name="l00470"></a><span class="lineno">  470</span> </div>
+<div class="line"><a id="l00471" name="l00471"></a><span class="lineno">  471</span>}  <span class="comment">// namespace EasyKiConverter</span></div>
+<div class="line"><a id="l00472" name="l00472"></a><span class="lineno">  472</span> </div>
+<div class="line"><a id="l00473" name="l00473"></a><span class="lineno">  473</span><span class="preprocessor">#endif  </span><span class="comment">// COMPONENTDATA_H</span></div>
+<div class="ttc" id="aFootprintData_8h_html"><div class="ttname"><a href="FootprintData_8h.html">FootprintData.h</a></div></div>
+<div class="ttc" id="aModel3DData_8h_html"><div class="ttname"><a href="Model3DData_8h.html">Model3DData.h</a></div><div class="ttdoc">定义三维模型的坐标、原始数据和序列化接口。</div></div>
+<div class="ttc" id="aSymbolData_8h_html"><div class="ttname"><a href="SymbolData_8h.html">SymbolData.h</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html">EasyKiConverter::ComponentData</a></div><div class="ttdoc">元件数据</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00020">ComponentData.h:20</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a0e1095660ebd2dddbcf96953dabb77d5"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a0e1095660ebd2dddbcf96953dabb77d5">EasyKiConverter::ComponentData::model3DObjRaw</a></div><div class="ttdeci">QByteArray model3DObjRaw() const</div><div class="ttdoc">返回三维模型 OBJ 原始数据。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00400">ComponentData.h:400</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a0fd4432c6915982099d14bc7d2532d1e"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a0fd4432c6915982099d14bc7d2532d1e">EasyKiConverter::ComponentData::validate</a></div><div class="ttdeci">QString validate() const</div><div class="ttdoc">返回组件数据的校验错误。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8cpp_source.html#l00182">ComponentData.cpp:182</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a10a42ba5b0cb85e51217b2195d98450f"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a10a42ba5b0cb85e51217b2195d98450f">EasyKiConverter::ComponentData::datasheet</a></div><div class="ttdeci">QString datasheet() const</div><div class="ttdoc">返回数据手册链接。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00187">ComponentData.h:187</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a121c930a52d897d5fa88574636214777"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a121c930a52d897d5fa88574636214777">EasyKiConverter::ComponentData::addPreviewImage</a></div><div class="ttdeci">void addPreviewImage(const QString &amp;imageUrl)</div><div class="ttdoc">追加非空且未重复的预览图链接。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00219">ComponentData.h:219</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a1325216e0fa349ea45f673aabfa9f74c"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a1325216e0fa349ea45f673aabfa9f74c">EasyKiConverter::ComponentData::m_prefix</a></div><div class="ttdeci">QString m_prefix</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00451">ComponentData.h:451</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a15536620849261c70cc4a1945b71cf66"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a15536620849261c70cc4a1945b71cf66">EasyKiConverter::ComponentData::m_package</a></div><div class="ttdeci">QString m_package</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00452">ComponentData.h:452</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a15dd9c5ccc408c1cb2f1f7acd5ba6e9e"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a15dd9c5ccc408c1cb2f1f7acd5ba6e9e">EasyKiConverter::ComponentData::setDatasheetFormat</a></div><div class="ttdeci">void setDatasheetFormat(const QString &amp;format)</div><div class="ttdoc">设置数据手册格式。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00310">ComponentData.h:310</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a1ab78029e6dd556f15ec829f0fd6fd34"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a1ab78029e6dd556f15ec829f0fd6fd34">EasyKiConverter::ComponentData::setCadFromCache</a></div><div class="ttdeci">void setCadFromCache(bool fromCache)</div><div class="ttdoc">标记本次 CAD 数据的读取来源，不写入持久化缓存。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00037">ComponentData.h:37</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a1b095da965e77132bca0accee4d185f9"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a1b095da965e77132bca0accee4d185f9">EasyKiConverter::ComponentData::footprintData</a></div><div class="ttdeci">QSharedPointer&lt; FootprintData &gt; footprintData() const</div><div class="ttdoc">返回封装数据。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00334">ComponentData.h:334</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a24e7a1dc1db0a1c131e538c52837ffa2"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a24e7a1dc1db0a1c131e538c52837ffa2">EasyKiConverter::ComponentData::m_datasheet</a></div><div class="ttdeci">QString m_datasheet</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00455">ComponentData.h:455</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a266a8ec65c8dc5d297faf3f9cb7cd83a"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a266a8ec65c8dc5d297faf3f9cb7cd83a">EasyKiConverter::ComponentData::setManufacturerPart</a></div><div class="ttdeci">void setManufacturerPart(const QString &amp;manufacturerPart)</div><div class="ttdoc">设置制造商部件号。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00179">ComponentData.h:179</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a288f0e0fc13aaa0b6048b259e1abac18"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a288f0e0fc13aaa0b6048b259e1abac18">EasyKiConverter::ComponentData::previewFromCache</a></div><div class="ttdeci">bool previewFromCache() const</div><div class="ttdoc">判断预览图是否来自内存缓存。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00074">ComponentData.h:74</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a291f425ffde6d4298c286103a5d64f50"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a291f425ffde6d4298c286103a5d64f50">EasyKiConverter::ComponentData::m_model3DData</a></div><div class="ttdeci">QSharedPointer&lt; Model3DData &gt; m_model3DData</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00463">ComponentData.h:463</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a29d225ab5c6fa0f92c7d38263489d85d"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a29d225ab5c6fa0f92c7d38263489d85d">EasyKiConverter::ComponentData::lcscId</a></div><div class="ttdeci">QString lcscId() const</div><div class="ttdoc">返回 LCSC 元件编号。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00091">ComponentData.h:91</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a2fb818fc822d85d0be19a2468764ff79"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a2fb818fc822d85d0be19a2468764ff79">EasyKiConverter::ComponentData::fromJson</a></div><div class="ttdeci">bool fromJson(const QJsonObject &amp;json)</div><div class="ttdoc">从 JSON 替换当前组件数据。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8cpp_source.html#l00088">ComponentData.cpp:88</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a3262255f131913cd21e5dfd573abf2b4"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a3262255f131913cd21e5dfd573abf2b4">EasyKiConverter::ComponentData::cinfoJsonRaw</a></div><div class="ttdeci">QByteArray cinfoJsonRaw() const</div><div class="ttdoc">返回元件信息原始 JSON。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00368">ComponentData.h:368</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a341674e2541a2541e28df702952440f1"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a341674e2541a2541e28df702952440f1">EasyKiConverter::ComponentData::addPreviewImageData</a></div><div class="ttdeci">void addPreviewImageData(const QByteArray &amp;data, int imageIndex=-1)</div><div class="ttdoc">按索引写入预览图数据并避免覆盖已有内容。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00247">ComponentData.h:247</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a3794aea2890532e86058de1d08dccff1"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a3794aea2890532e86058de1d08dccff1">EasyKiConverter::ComponentData::m_previewImages</a></div><div class="ttdeci">QStringList m_previewImages</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00458">ComponentData.h:458</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a3c1ea4752daca2c2aa956f7b956545df"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a3c1ea4752daca2c2aa956f7b956545df">EasyKiConverter::ComponentData::m_previewImageData</a></div><div class="ttdeci">QList&lt; QByteArray &gt; m_previewImageData</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00459">ComponentData.h:459</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a41f0d37a5d952cf3d207a2e4071de2e9"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a41f0d37a5d952cf3d207a2e4071de2e9">EasyKiConverter::ComponentData::setPreviewImages</a></div><div class="ttdeci">void setPreviewImages(const QStringList &amp;images)</div><div class="ttdoc">设置预览图链接列表。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00211">ComponentData.h:211</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a47620c202d18563951710ba113f3ea7f"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a47620c202d18563951710ba113f3ea7f">EasyKiConverter::ComponentData::setLcscId</a></div><div class="ttdeci">void setLcscId(const QString &amp;id)</div><div class="ttdoc">设置 LCSC 元件编号。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00099">ComponentData.h:99</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a4762414fd3d3e2ec37082b88cb729f53"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a4762414fd3d3e2ec37082b88cb729f53">EasyKiConverter::ComponentData::toJson</a></div><div class="ttdeci">QJsonObject toJson() const</div><div class="ttdoc">将组件数据序列化为 JSON。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8cpp_source.html#l00046">ComponentData.cpp:46</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a47e06ec5191ef6fda1be965d52d3ed11"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a47e06ec5191ef6fda1be965d52d3ed11">EasyKiConverter::ComponentData::m_datasheetFormat</a></div><div class="ttdeci">QString m_datasheetFormat</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00457">ComponentData.h:457</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a55a0cba7e79af53b0eafc38dff725eaa"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a55a0cba7e79af53b0eafc38dff725eaa">EasyKiConverter::ComponentData::setCadJsonRaw</a></div><div class="ttdeci">void setCadJsonRaw(const QByteArray &amp;data)</div><div class="ttdoc">设置 CAD 原始 JSON。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00392">ComponentData.h:392</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a58030c545f6b4bf1f17239d664848efa"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a58030c545f6b4bf1f17239d664848efa">EasyKiConverter::ComponentData::setModel3DObjRaw</a></div><div class="ttdeci">void setModel3DObjRaw(const QByteArray &amp;data)</div><div class="ttdoc">设置三维模型 OBJ 原始数据。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00408">ComponentData.h:408</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a5aa78ee8043ad8f15c37a80246dcc031"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a5aa78ee8043ad8f15c37a80246dcc031">EasyKiConverter::ComponentData::cadJsonRaw</a></div><div class="ttdeci">QByteArray cadJsonRaw() const</div><div class="ttdoc">返回 CAD 原始 JSON。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00384">ComponentData.h:384</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a5cd02e5363d663a2693353ec482fa0fd"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a5cd02e5363d663a2693353ec482fa0fd">EasyKiConverter::ComponentData::datasheetData</a></div><div class="ttdeci">QByteArray datasheetData() const</div><div class="ttdoc">返回数据手册原始数据。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00285">ComponentData.h:285</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a5d30f196434f1d1e41c220343a2ba0bd"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a5d30f196434f1d1e41c220343a2ba0bd">EasyKiConverter::ComponentData::setPrefix</a></div><div class="ttdeci">void setPrefix(const QString &amp;prefix)</div><div class="ttdoc">设置元件参考标识前缀。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00131">ComponentData.h:131</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a63ab63aedc610f2cbfd4b40912b79194"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a63ab63aedc610f2cbfd4b40912b79194">EasyKiConverter::ComponentData::markMemoryReuse</a></div><div class="ttdeci">void markMemoryReuse()</div><div class="ttdoc">标记本次请求复用了内存中已有的组件数据。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8cpp_source.html#l00011">ComponentData.cpp:11</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a6516880a7a378b49b4910ffdb6f88490"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a6516880a7a378b49b4910ffdb6f88490">EasyKiConverter::ComponentData::setManufacturer</a></div><div class="ttdeci">void setManufacturer(const QString &amp;manufacturer)</div><div class="ttdoc">设置制造商名称。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00163">ComponentData.h:163</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a663c03090206e2c5789c1f096d5cfcdc"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a663c03090206e2c5789c1f096d5cfcdc">EasyKiConverter::ComponentData::m_lcscId</a></div><div class="ttdeci">QString m_lcscId</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00449">ComponentData.h:449</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a66816623a8195cc6521feebaea410379"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a66816623a8195cc6521feebaea410379">EasyKiConverter::ComponentData::m_cadJsonRaw</a></div><div class="ttdeci">QByteArray m_cadJsonRaw</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00467">ComponentData.h:467</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a6995b2dcdc602a894a1429668ad032e8"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a6995b2dcdc602a894a1429668ad032e8">EasyKiConverter::ComponentData::m_modelObjFromCache</a></div><div class="ttdeci">bool m_modelObjFromCache</div><div class="ttdoc">预加载 OBJ 是否来自缓存。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00445">ComponentData.h:445</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a6a0c37c3799dd509fb5568bdb025657b"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a6a0c37c3799dd509fb5568bdb025657b">EasyKiConverter::ComponentData::setModel3DData</a></div><div class="ttdeci">void setModel3DData(const QSharedPointer&lt; Model3DData &gt; &amp;data)</div><div class="ttdoc">设置独立的三维模型数据。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00358">ComponentData.h:358</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a6c335e23cfd706cf4c84ef09c1c004d4"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a6c335e23cfd706cf4c84ef09c1c004d4">EasyKiConverter::ComponentData::m_footprintData</a></div><div class="ttdeci">QSharedPointer&lt; FootprintData &gt; m_footprintData</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00462">ComponentData.h:462</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a6c520de6381d7e73168ccf47c65c160d"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a6c520de6381d7e73168ccf47c65c160d">EasyKiConverter::ComponentData::setPackage</a></div><div class="ttdeci">void setPackage(const QString &amp;package)</div><div class="ttdoc">设置封装名称。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00147">ComponentData.h:147</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a82ce0fba1654d8c49a3a181a389be927"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a82ce0fba1654d8c49a3a181a389be927">EasyKiConverter::ComponentData::previewImages</a></div><div class="ttdeci">QStringList previewImages() const</div><div class="ttdoc">返回预览图链接列表。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00203">ComponentData.h:203</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a84819ceb7b38a7c9c5f34d97a14e5662"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a84819ceb7b38a7c9c5f34d97a14e5662">EasyKiConverter::ComponentData::model3DData</a></div><div class="ttdeci">QSharedPointer&lt; Model3DData &gt; model3DData() const</div><div class="ttdoc">返回独立的三维模型数据。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00350">ComponentData.h:350</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a8574cb34510c8d70e047dfd592bf2572"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a8574cb34510c8d70e047dfd592bf2572">EasyKiConverter::ComponentData::setDatasheetData</a></div><div class="ttdeci">void setDatasheetData(const QByteArray &amp;data)</div><div class="ttdoc">设置数据手册原始数据。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00293">ComponentData.h:293</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a8afb853593279cfae88424d9cec30c78"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a8afb853593279cfae88424d9cec30c78">EasyKiConverter::ComponentData::package</a></div><div class="ttdeci">QString package() const</div><div class="ttdoc">返回封装名称。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00139">ComponentData.h:139</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a8d9dd81702aeca77417a212fca7c1ec8"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a8d9dd81702aeca77417a212fca7c1ec8">EasyKiConverter::ComponentData::m_manufacturerPart</a></div><div class="ttdeci">QString m_manufacturerPart</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00454">ComponentData.h:454</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a904d4d19e9ba717a1c95daf42330ceca"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a904d4d19e9ba717a1c95daf42330ceca">EasyKiConverter::ComponentData::isValid</a></div><div class="ttdeci">bool isValid() const</div><div class="ttdoc">检查组件数据是否有效。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8cpp_source.html#l00150">ComponentData.cpp:150</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a92b9ae41cc163bebcc02de80e88ea388"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a92b9ae41cc163bebcc02de80e88ea388">EasyKiConverter::ComponentData::setName</a></div><div class="ttdeci">void setName(const QString &amp;name)</div><div class="ttdoc">设置元件名称。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00115">ComponentData.h:115</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a931a818ca96446f0f09fd6aa6b29ead0"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a931a818ca96446f0f09fd6aa6b29ead0">EasyKiConverter::ComponentData::setSymbolData</a></div><div class="ttdeci">void setSymbolData(const QSharedPointer&lt; SymbolData &gt; &amp;data)</div><div class="ttdoc">设置符号数据。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00326">ComponentData.h:326</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a944b36f9b04e3c397fe5aefea4d070ae"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a944b36f9b04e3c397fe5aefea4d070ae">EasyKiConverter::ComponentData::m_datasheetData</a></div><div class="ttdeci">QByteArray m_datasheetData</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00456">ComponentData.h:456</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a97d37b16897f0523d352c7f2295e0c0e"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a97d37b16897f0523d352c7f2295e0c0e">EasyKiConverter::ComponentData::m_modelStepFromCache</a></div><div class="ttdeci">bool m_modelStepFromCache</div><div class="ttdoc">预加载 STEP 是否来自内存缓存。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00446">ComponentData.h:446</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a9822915ba6e252b28fced79bb32d07fe"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a9822915ba6e252b28fced79bb32d07fe">EasyKiConverter::ComponentData::modelObjFromCache</a></div><div class="ttdeci">bool modelObjFromCache() const</div><div class="ttdoc">判断预加载 OBJ 是否来自模型缓存。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00045">ComponentData.h:45</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_a9d2ed26b3d61d803f21d4e63f6298270"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#a9d2ed26b3d61d803f21d4e63f6298270">EasyKiConverter::ComponentData::ComponentData</a></div><div class="ttdeci">ComponentData()</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8cpp_source.html#l00026">ComponentData.cpp:26</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_aa4c929d070aafb354dcf827e05a24118"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#aa4c929d070aafb354dcf827e05a24118">EasyKiConverter::ComponentData::m_previewFromCache</a></div><div class="ttdeci">bool m_previewFromCache</div><div class="ttdoc">预加载图片是否来自内存缓存。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00448">ComponentData.h:448</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_ab46b464ef6ce4de8dcffc84dd3b7491b"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#ab46b464ef6ce4de8dcffc84dd3b7491b">EasyKiConverter::ComponentData::symbolData</a></div><div class="ttdeci">QSharedPointer&lt; SymbolData &gt; symbolData() const</div><div class="ttdoc">返回符号数据。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00318">ComponentData.h:318</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_abb7e8e9d8bbebd4a3e6252e0b3126496"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#abb7e8e9d8bbebd4a3e6252e0b3126496">EasyKiConverter::ComponentData::m_name</a></div><div class="ttdeci">QString m_name</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00450">ComponentData.h:450</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_ac16167660a4580e56506bd5651b1ca87"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#ac16167660a4580e56506bd5651b1ca87">EasyKiConverter::ComponentData::setDatasheet</a></div><div class="ttdeci">void setDatasheet(const QString &amp;datasheet)</div><div class="ttdoc">设置数据手册链接。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00195">ComponentData.h:195</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_ac3e8be5d6b7947f4b181afd1c24b68ad"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#ac3e8be5d6b7947f4b181afd1c24b68ad">EasyKiConverter::ComponentData::cadFromCache</a></div><div class="ttdeci">bool cadFromCache() const</div><div class="ttdoc">判断本次 CAD 数据是否从缓存读取。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00029">ComponentData.h:29</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_ac4228dc782feaa6903bb2ed70585121b"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#ac4228dc782feaa6903bb2ed70585121b">EasyKiConverter::ComponentData::setCinfoJsonRaw</a></div><div class="ttdeci">void setCinfoJsonRaw(const QByteArray &amp;data)</div><div class="ttdoc">设置元件信息原始 JSON。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00376">ComponentData.h:376</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_ac5c3057ca675fab315360edbcd25b941"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#ac5c3057ca675fab315360edbcd25b941">EasyKiConverter::ComponentData::m_symbolData</a></div><div class="ttdeci">QSharedPointer&lt; SymbolData &gt; m_symbolData</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00461">ComponentData.h:461</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_ac6496d57334d5b8085cf5333bb29d11d"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#ac6496d57334d5b8085cf5333bb29d11d">EasyKiConverter::ComponentData::manufacturer</a></div><div class="ttdeci">QString manufacturer() const</div><div class="ttdoc">返回制造商名称。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00155">ComponentData.h:155</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_acb6c0d9aa414d2ebfb09cbdffcec2b80"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#acb6c0d9aa414d2ebfb09cbdffcec2b80">EasyKiConverter::ComponentData::m_cadFromCache</a></div><div class="ttdeci">bool m_cadFromCache</div><div class="ttdoc">本次 CAD 数据是否来自缓存。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00444">ComponentData.h:444</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_ad00b8a3668870d47ee1d0d6eed52307a"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#ad00b8a3668870d47ee1d0d6eed52307a">EasyKiConverter::ComponentData::previewImageData</a></div><div class="ttdeci">QList&lt; QByteArray &gt; previewImageData() const</div><div class="ttdoc">返回按预览图索引排列的图片数据。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00229">ComponentData.h:229</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_ad5cf35e78bc76456e53bd1612d97df42"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#ad5cf35e78bc76456e53bd1612d97df42">EasyKiConverter::ComponentData::m_datasheetFromCache</a></div><div class="ttdeci">bool m_datasheetFromCache</div><div class="ttdoc">预加载数据手册是否来自内存缓存。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00447">ComponentData.h:447</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_ad8a67f3f102680911b15de9c123a8afa"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#ad8a67f3f102680911b15de9c123a8afa">EasyKiConverter::ComponentData::modelStepFromCache</a></div><div class="ttdeci">bool modelStepFromCache() const</div><div class="ttdoc">判断预加载 STEP 是否来自内存缓存。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00082">ComponentData.h:82</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_ad9f5477c261e7367c0f2871443021e68"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#ad9f5477c261e7367c0f2871443021e68">EasyKiConverter::ComponentData::name</a></div><div class="ttdeci">QString name() const</div><div class="ttdoc">返回元件名称。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00107">ComponentData.h:107</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_ade7de8f4a68bd2f51b587c196d6bd4cc"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#ade7de8f4a68bd2f51b587c196d6bd4cc">EasyKiConverter::ComponentData::m_model3DObjRaw</a></div><div class="ttdeci">QByteArray m_model3DObjRaw</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00468">ComponentData.h:468</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_ae0868fe2635239da0a0fe65169d253b3"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#ae0868fe2635239da0a0fe65169d253b3">EasyKiConverter::ComponentData::datasheetFormat</a></div><div class="ttdeci">QString datasheetFormat() const</div><div class="ttdoc">返回数据手册格式。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00302">ComponentData.h:302</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_ae190889bddb9aa49fdd5c4e4feb12f52"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#ae190889bddb9aa49fdd5c4e4feb12f52">EasyKiConverter::ComponentData::m_cinfoJsonRaw</a></div><div class="ttdeci">QByteArray m_cinfoJsonRaw</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00466">ComponentData.h:466</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_ae9c909490445364acb4366fbe824e8f8"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#ae9c909490445364acb4366fbe824e8f8">EasyKiConverter::ComponentData::m_manufacturer</a></div><div class="ttdeci">QString m_manufacturer</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00453">ComponentData.h:453</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_aecf55a0400df8892429c66fae9ccca8e"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#aecf55a0400df8892429c66fae9ccca8e">EasyKiConverter::ComponentData::prefix</a></div><div class="ttdeci">QString prefix() const</div><div class="ttdoc">返回元件参考标识前缀。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00123">ComponentData.h:123</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_af2aca2d2a6cdce5d365000d54bb365a9"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#af2aca2d2a6cdce5d365000d54bb365a9">EasyKiConverter::ComponentData::setModelObjFromCache</a></div><div class="ttdeci">void setModelObjFromCache(bool fromCache)</div><div class="ttdoc">标记预加载 OBJ 的来源。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00053">ComponentData.h:53</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_af2f8293ca7878cf45739e79ef1b7a27f"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#af2f8293ca7878cf45739e79ef1b7a27f">EasyKiConverter::ComponentData::setFootprintData</a></div><div class="ttdeci">void setFootprintData(const QSharedPointer&lt; FootprintData &gt; &amp;data)</div><div class="ttdoc">设置封装数据。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00342">ComponentData.h:342</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_af3fef5301ebafb1ae0792a2bc32202d0"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#af3fef5301ebafb1ae0792a2bc32202d0">EasyKiConverter::ComponentData::setPreviewImageData</a></div><div class="ttdeci">void setPreviewImageData(const QList&lt; QByteArray &gt; &amp;data)</div><div class="ttdoc">设置按预览图索引排列的图片数据。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00237">ComponentData.h:237</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_af4760b3717c894da380015df020157f4"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#af4760b3717c894da380015df020157f4">EasyKiConverter::ComponentData::clear</a></div><div class="ttdeci">void clear()</div><div class="ttdoc">清空组件及其关联数据。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8cpp_source.html#l00225">ComponentData.cpp:225</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_af6236912a2f918ecf3f5ecd4904aca87"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#af6236912a2f918ecf3f5ecd4904aca87">EasyKiConverter::ComponentData::manufacturerPart</a></div><div class="ttdeci">QString manufacturerPart() const</div><div class="ttdoc">返回制造商部件号。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00171">ComponentData.h:171</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_afe5bf55d9740aaad713e69261bb61fd0"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#afe5bf55d9740aaad713e69261bb61fd0">EasyKiConverter::ComponentData::~ComponentData</a></div><div class="ttdeci">~ComponentData()=default</div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ComponentData_html_afefdf7eec16f6fe42be817acdbf0ee77"><div class="ttname"><a href="classEasyKiConverter_1_1ComponentData.html#afefdf7eec16f6fe42be817acdbf0ee77">EasyKiConverter::ComponentData::datasheetFromCache</a></div><div class="ttdeci">bool datasheetFromCache() const</div><div class="ttdoc">判断数据手册是否来自内存缓存。</div><div class="ttdef"><b>Definition</b> <a href="ComponentData_8h_source.html#l00066">ComponentData.h:66</a></div></div>
+<div class="ttc" id="anamespaceEasyKiConverter_html"><div class="ttname"><a href="namespaceEasyKiConverter.html">EasyKiConverter</a></div><div class="ttdef"><b>Definition</b> <a href="AllegroFootprintModel_8h_source.html#l00015">AllegroFootprintModel.h:15</a></div></div>
+</div><!-- fragment --></div><!-- contents -->
+</div><!-- doc-content -->
+<!-- start footer part -->
+<div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
+  <ul>
+    <li class="navelem"><a class="el" href="dir_1ae4179d5e953611aae20c997279e02c.html">models</a></li><li class="navelem"><a class="el" href="ComponentData_8h.html">ComponentData.h</a></li>
+    <li class="footer">制作者 <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.9.8 </li>
+  </ul>
+</div>
+</body>
+</html>

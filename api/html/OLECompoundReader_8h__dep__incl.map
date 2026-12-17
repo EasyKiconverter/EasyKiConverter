@@ -1,0 +1,18 @@
+<map id="core/altium/compound/OLECompoundReader.h" name="core/altium/compound/OLECompoundReader.h">
+<area shape="rect" id="Node000001" title=" " alt="" coords="278,5,457,45"/>
+<area shape="rect" id="Node000002" href="$OLECompoundReader_8cpp.html" title=" " alt="" coords="5,93,199,133"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="297,52,161,96,159,91,295,47"/>
+<area shape="rect" id="Node000003" href="$AltiumPcbLibReader_8h.html" title=" " alt="" coords="223,93,391,133"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="348,58,323,95,318,92,344,55"/>
+<area shape="rect" id="Node000005" href="$AltiumPcbLibWriter_8cpp.html" title=" " alt="" coords="299,181,476,221"/>
+<area shape="poly" id="edge8_Node000001_Node000005" title=" " alt="" coords="390,56,406,93,409,117,407,141,397,182,392,181,402,140,404,117,401,94,385,58"/>
+<area shape="rect" id="Node000006" href="$AltiumSchLibReader_8h.html" title=" " alt="" coords="507,93,675,133"/>
+<area shape="poly" id="edge5_Node000001_Node000006" title=" " alt="" coords="430,48,543,91,541,96,428,53"/>
+<area shape="rect" id="Node000004" href="$AltiumPcbLibReader_8cpp.html" title=" " alt="" coords="92,181,275,221"/>
+<area shape="poly" id="edge3_Node000003_Node000004" title=" " alt="" coords="270,143,212,183,209,179,267,139"/>
+<area shape="poly" id="edge4_Node000003_Node000005" title=" " alt="" coords="336,142,372,179,368,183,332,145"/>
+<area shape="rect" id="Node000007" href="$AltiumSchLibReader_8cpp.html" title=" " alt="" coords="500,181,683,221"/>
+<area shape="poly" id="edge6_Node000006_Node000007" title=" " alt="" coords="594,147,594,181,589,181,589,147"/>
+<area shape="rect" id="Node000008" href="$AltiumSchLibWriter_8cpp.html" title=" " alt="" coords="707,181,884,221"/>
+<area shape="poly" id="edge7_Node000006_Node000008" title=" " alt="" coords="650,136,752,179,750,184,648,141"/>
+</map>

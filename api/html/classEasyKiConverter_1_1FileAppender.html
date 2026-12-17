@@ -1,0 +1,2173 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "https://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="zh">
+<head>
+<meta http-equiv="Content-Type" content="text/xhtml;charset=UTF-8"/>
+<meta http-equiv="X-UA-Compatible" content="IE=11"/>
+<meta name="generator" content="Doxygen 1.9.8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>EasyKiConverter: EasyKiConverter::FileAppender类 参考</title>
+<link href="tabs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="jquery.js"></script>
+<script type="text/javascript" src="dynsections.js"></script>
+<link href="navtree.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="resize.js"></script>
+<script type="text/javascript" src="navtreedata.js"></script>
+<script type="text/javascript" src="navtree.js"></script>
+<link href="search/search.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="search/searchdata.js"></script>
+<script type="text/javascript" src="search/search.js"></script>
+<script type="text/x-mathjax-config">
+MathJax.Hub.Config({
+  extensions: ["tex2jax.js"],
+  jax: ["input/TeX","output/HTML-CSS"],
+});
+</script>
+<script type="text/javascript" async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/MathJax.js"></script>
+<link href="doxygen.css" rel="stylesheet" type="text/css" />
+</head>
+<body>
+<div id="top"><!-- do not remove this div, it is closed by doxygen! -->
+<div id="titlearea">
+<table cellspacing="0" cellpadding="0">
+ <tbody>
+ <tr id="projectrow">
+  <td id="projectalign">
+   <div id="projectname">EasyKiConverter<span id="projectnumber">&#160;3.1.16</span>
+   </div>
+   <div id="projectbrief">LCSC/EasyEDA 元件转 KiCad 库文件转换器</div>
+  </td>
+ </tr>
+ </tbody>
+</table>
+</div>
+<!-- end header part -->
+<!-- 制作者 Doxygen 1.9.8 -->
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+var searchBox = new SearchBox("searchBox", "search/",'.html');
+/* @license-end */
+</script>
+<script type="text/javascript" src="menudata.js"></script>
+<script type="text/javascript" src="menu.js"></script>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(function() {
+  initMenu('',true,false,'search.php','搜索');
+  $(document).ready(function() { init_search(); });
+});
+/* @license-end */
+</script>
+<div id="main-nav"></div>
+</div><!-- top -->
+<div id="side-nav" class="ui-resizable side-nav-resizable">
+  <div id="nav-tree">
+    <div id="nav-tree-contents">
+      <div id="nav-sync" class="sync"></div>
+    </div>
+  </div>
+  <div id="splitbar" style="-moz-user-select:none;" 
+       class="ui-resizable-handle">
+  </div>
+</div>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(document).ready(function(){initNavTree('classEasyKiConverter_1_1FileAppender.html',''); initResizable(); });
+/* @license-end */
+</script>
+<div id="doc-content">
+<!-- window showing the filter options -->
+<div id="MSearchSelectWindow"
+     onmouseover="return searchBox.OnSearchSelectShow()"
+     onmouseout="return searchBox.OnSearchSelectHide()"
+     onkeydown="return searchBox.OnSearchSelectKey(event)">
+</div>
+
+<!-- iframe showing the search results (closed by default) -->
+<div id="MSearchResultsWindow">
+<div id="MSearchResults">
+<div class="SRPage">
+<div id="SRIndex">
+<div id="SRResults"></div>
+<div class="SRStatus" id="Loading">载入中...</div>
+<div class="SRStatus" id="Searching">搜索中...</div>
+<div class="SRStatus" id="NoMatches">未找到</div>
+</div>
+</div>
+</div>
+</div>
+
+<div class="header">
+  <div class="summary">
+<a href="#nested-classes">类</a> &#124;
+<a href="#pub-methods">Public 成员函数</a> &#124;
+<a href="#pri-methods">Private 成员函数</a> &#124;
+<a href="#pri-attribs">Private 属性</a> &#124;
+<a href="classEasyKiConverter_1_1FileAppender-members.html">所有成员列表</a>  </div>
+  <div class="headertitle"><div class="title">EasyKiConverter::FileAppender类 参考</div></div>
+</div><!--header-->
+<div class="contents">
+
+<p>文件日志输出器  
+ <a href="classEasyKiConverter_1_1FileAppender.html#details">更多...</a></p>
+
+<p><code>#include &lt;<a class="el" href="FileAppender_8h_source.html">FileAppender.h</a>&gt;</code></p>
+<div id="dynsection-0" onclick="return toggleVisibility(this)" class="dynheader closed" style="cursor:pointer;">
+  <img id="dynsection-0-trigger" src="closed.png" alt="+"/> 类 EasyKiConverter::FileAppender 继承关系图:</div>
+<div id="dynsection-0-summary" class="dynsummary" style="display:block;">
+</div>
+<div id="dynsection-0-content" class="dyncontent" style="display:none;">
+<div class="center"><iframe scrolling="no" frameborder="0" src="classEasyKiConverter_1_1FileAppender__inherit__graph.svg" width="226" height="1258"><p><b>This browser is not able to show SVG: try Firefox, Chrome, Safari, or Opera instead.</b></p></iframe></div>
+</div>
+<div id="dynsection-1" onclick="return toggleVisibility(this)" class="dynheader closed" style="cursor:pointer;">
+  <img id="dynsection-1-trigger" src="closed.png" alt="+"/> EasyKiConverter::FileAppender 的协作图:</div>
+<div id="dynsection-1-summary" class="dynsummary" style="display:block;">
+</div>
+<div id="dynsection-1-content" class="dyncontent" style="display:none;">
+<div class="center"><iframe scrolling="no" frameborder="0" src="classEasyKiConverter_1_1FileAppender__coll__graph.svg" width="226" height="1010"><p><b>This browser is not able to show SVG: try Firefox, Chrome, Safari, or Opera instead.</b></p></iframe></div>
+</div>
+<table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="nested-classes" name="nested-classes"></a>
+类</h2></td></tr>
+<tr class="memitem:"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structEasyKiConverter_1_1FileAppender_1_1FlushMarker.html">FlushMarker</a></td></tr>
+<tr class="separator:"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structEasyKiConverter_1_1FileAppender_1_1QueueEntry.html">QueueEntry</a></td></tr>
+<tr class="separator:"><td class="memSeparator" colspan="2">&#160;</td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="pub-methods" name="pub-methods"></a>
+Public 成员函数</h2></td></tr>
+<tr class="memitem:a15107b27fd7503f14752df3a0662f5f4" id="r_a15107b27fd7503f14752df3a0662f5f4"><td class="memItemLeft" align="right" valign="top">&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a15107b27fd7503f14752df3a0662f5f4">FileAppender</a> (const QString &amp;<a class="el" href="classEasyKiConverter_1_1FileAppender.html#af038dfce21941416e1b21d97bcf6de40">filePath</a>, qint64 <a class="el" href="classEasyKiConverter_1_1FileAppender.html#a2a9d8f6ff66f7e1d53606bfb4d224b1f">maxSize</a>=10 *1024 *1024, int <a class="el" href="classEasyKiConverter_1_1FileAppender.html#ae05a1d78a3b3a34ec1a93edfb8c6017f">maxFiles</a>=5, bool async=true, bool sharedFile=false, bool deferred=false)</td></tr>
+<tr class="memdesc:a15107b27fd7503f14752df3a0662f5f4"><td class="mdescLeft">&#160;</td><td class="mdescRight">构造函数  <br /></td></tr>
+<tr class="separator:a15107b27fd7503f14752df3a0662f5f4"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ad462fecf7a0284206dc526f81325241c" id="r_ad462fecf7a0284206dc526f81325241c"><td class="memItemLeft" align="right" valign="top">&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#ad462fecf7a0284206dc526f81325241c">~FileAppender</a> () override</td></tr>
+<tr class="memdesc:ad462fecf7a0284206dc526f81325241c"><td class="mdescLeft">&#160;</td><td class="mdescRight">析构函数  <br /></td></tr>
+<tr class="separator:ad462fecf7a0284206dc526f81325241c"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a413179f36a1f41aeda58a9c478b8f298" id="r_a413179f36a1f41aeda58a9c478b8f298"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a413179f36a1f41aeda58a9c478b8f298">append</a> (const <a class="el" href="structEasyKiConverter_1_1LogRecord.html">LogRecord</a> &amp;record, const QString &amp;formatted) override</td></tr>
+<tr class="memdesc:a413179f36a1f41aeda58a9c478b8f298"><td class="mdescLeft">&#160;</td><td class="mdescRight">输出日志到文件  <br /></td></tr>
+<tr class="separator:a413179f36a1f41aeda58a9c478b8f298"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ab5cbb6860e03bb98cd776cb54b073832" id="r_ab5cbb6860e03bb98cd776cb54b073832"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#ab5cbb6860e03bb98cd776cb54b073832">appendFinalRecord</a> (const <a class="el" href="structEasyKiConverter_1_1LogRecord.html">LogRecord</a> &amp;record, const QDeadlineTimer &amp;deadline)</td></tr>
+<tr class="memdesc:ab5cbb6860e03bb98cd776cb54b073832"><td class="mdescLeft">&#160;</td><td class="mdescRight">使用辅助进程限时追加并刷新同步日志的最后一条记录。  <br /></td></tr>
+<tr class="separator:ab5cbb6860e03bb98cd776cb54b073832"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a788d36cf0b69b16e12ba0f6a3896f135" id="r_a788d36cf0b69b16e12ba0f6a3896f135"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a788d36cf0b69b16e12ba0f6a3896f135">flush</a> () override</td></tr>
+<tr class="memdesc:a788d36cf0b69b16e12ba0f6a3896f135"><td class="mdescLeft">&#160;</td><td class="mdescRight">刷新缓冲区到文件  <br /></td></tr>
+<tr class="separator:a788d36cf0b69b16e12ba0f6a3896f135"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a1441e2217978fb77f8b0f010b766042f" id="r_a1441e2217978fb77f8b0f010b766042f"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a1441e2217978fb77f8b0f010b766042f">flushWithTimeout</a> (int timeoutMs) override</td></tr>
+<tr class="memdesc:a1441e2217978fb77f8b0f010b766042f"><td class="mdescLeft">&#160;</td><td class="mdescRight">等待写线程完成此前消息及文件缓冲刷新。  <br /></td></tr>
+<tr class="separator:a1441e2217978fb77f8b0f010b766042f"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a030859e563f0136bcb6dfd1d5d54be94" id="r_a030859e563f0136bcb6dfd1d5d54be94"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a030859e563f0136bcb6dfd1d5d54be94">close</a> () override</td></tr>
+<tr class="memdesc:a030859e563f0136bcb6dfd1d5d54be94"><td class="mdescLeft">&#160;</td><td class="mdescRight">关闭文件和后台线程  <br /></td></tr>
+<tr class="separator:a030859e563f0136bcb6dfd1d5d54be94"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ab4c2032266e969de6750be0b6738d10f" id="r_ab4c2032266e969de6750be0b6738d10f"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#ab4c2032266e969de6750be0b6738d10f">closeWithTimeout</a> (int timeoutMs) override</td></tr>
+<tr class="memdesc:ab4c2032266e969de6750be0b6738d10f"><td class="mdescLeft">&#160;</td><td class="mdescRight">停止接收日志并等待写线程协作退出。  <br /></td></tr>
+<tr class="separator:ab4c2032266e969de6750be0b6738d10f"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:afe8449c167523a531c5b5f719977c302" id="r_afe8449c167523a531c5b5f719977c302"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#afe8449c167523a531c5b5f719977c302">setMaxSize</a> (qint64 <a class="el" href="classEasyKiConverter_1_1FileAppender.html#a2a9d8f6ff66f7e1d53606bfb4d224b1f">maxSize</a>)</td></tr>
+<tr class="memdesc:afe8449c167523a531c5b5f719977c302"><td class="mdescLeft">&#160;</td><td class="mdescRight">设置最大文件大小  <br /></td></tr>
+<tr class="separator:afe8449c167523a531c5b5f719977c302"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a2a9d8f6ff66f7e1d53606bfb4d224b1f" id="r_a2a9d8f6ff66f7e1d53606bfb4d224b1f"><td class="memItemLeft" align="right" valign="top">qint64&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a2a9d8f6ff66f7e1d53606bfb4d224b1f">maxSize</a> () const</td></tr>
+<tr class="memdesc:a2a9d8f6ff66f7e1d53606bfb4d224b1f"><td class="mdescLeft">&#160;</td><td class="mdescRight">获取最大文件大小  <br /></td></tr>
+<tr class="separator:a2a9d8f6ff66f7e1d53606bfb4d224b1f"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a09393291b94e8f9a7cdea6df63f7bfc8" id="r_a09393291b94e8f9a7cdea6df63f7bfc8"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a09393291b94e8f9a7cdea6df63f7bfc8">setMaxFiles</a> (int <a class="el" href="classEasyKiConverter_1_1FileAppender.html#ae05a1d78a3b3a34ec1a93edfb8c6017f">maxFiles</a>)</td></tr>
+<tr class="memdesc:a09393291b94e8f9a7cdea6df63f7bfc8"><td class="mdescLeft">&#160;</td><td class="mdescRight">设置最大文件数  <br /></td></tr>
+<tr class="separator:a09393291b94e8f9a7cdea6df63f7bfc8"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ae05a1d78a3b3a34ec1a93edfb8c6017f" id="r_ae05a1d78a3b3a34ec1a93edfb8c6017f"><td class="memItemLeft" align="right" valign="top">int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#ae05a1d78a3b3a34ec1a93edfb8c6017f">maxFiles</a> () const</td></tr>
+<tr class="memdesc:ae05a1d78a3b3a34ec1a93edfb8c6017f"><td class="mdescLeft">&#160;</td><td class="mdescRight">获取最大文件数  <br /></td></tr>
+<tr class="separator:ae05a1d78a3b3a34ec1a93edfb8c6017f"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:af038dfce21941416e1b21d97bcf6de40" id="r_af038dfce21941416e1b21d97bcf6de40"><td class="memItemLeft" align="right" valign="top">QString&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#af038dfce21941416e1b21d97bcf6de40">filePath</a> () const</td></tr>
+<tr class="memdesc:af038dfce21941416e1b21d97bcf6de40"><td class="mdescLeft">&#160;</td><td class="mdescRight">获取当前日志文件路径  <br /></td></tr>
+<tr class="separator:af038dfce21941416e1b21d97bcf6de40"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a3afc2c9e34ec83ec925d5f463fabdf0a" id="r_a3afc2c9e34ec83ec925d5f463fabdf0a"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a3afc2c9e34ec83ec925d5f463fabdf0a">isAsync</a> () const</td></tr>
+<tr class="memdesc:a3afc2c9e34ec83ec925d5f463fabdf0a"><td class="mdescLeft">&#160;</td><td class="mdescRight">是否启用异步写入  <br /></td></tr>
+<tr class="separator:a3afc2c9e34ec83ec925d5f463fabdf0a"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a0985f49ad8980d6468b729d0ef9b722a" id="r_a0985f49ad8980d6468b729d0ef9b722a"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a0985f49ad8980d6468b729d0ef9b722a">setMaxQueueSize</a> (int <a class="el" href="classEasyKiConverter_1_1FileAppender.html#a2a9d8f6ff66f7e1d53606bfb4d224b1f">maxSize</a>)</td></tr>
+<tr class="memdesc:a0985f49ad8980d6468b729d0ef9b722a"><td class="mdescLeft">&#160;</td><td class="mdescRight">设置异步队列最大大小  <br /></td></tr>
+<tr class="separator:a0985f49ad8980d6468b729d0ef9b722a"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:aa5e5e85e0c07361e4a792819baf36d53" id="r_aa5e5e85e0c07361e4a792819baf36d53"><td class="memItemLeft" align="right" valign="top">int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#aa5e5e85e0c07361e4a792819baf36d53">maxQueueSize</a> () const</td></tr>
+<tr class="memdesc:aa5e5e85e0c07361e4a792819baf36d53"><td class="mdescLeft">&#160;</td><td class="mdescRight">获取异步队列最大大小  <br /></td></tr>
+<tr class="separator:aa5e5e85e0c07361e4a792819baf36d53"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a60b31ce56be99f6596febdda933f692e" id="r_a60b31ce56be99f6596febdda933f692e"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a60b31ce56be99f6596febdda933f692e">isValidPath</a> () const</td></tr>
+<tr class="memdesc:a60b31ce56be99f6596febdda933f692e"><td class="mdescLeft">&#160;</td><td class="mdescRight">检查文件路径是否可接收消息；延迟模式在首次入队后异步确认打开结果。  <br /></td></tr>
+<tr class="separator:a60b31ce56be99f6596febdda933f692e"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:afc6997a24c8ada8a69c332fa12636b45" id="r_afc6997a24c8ada8a69c332fa12636b45"><td class="memItemLeft" align="right" valign="top">QString&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#afc6997a24c8ada8a69c332fa12636b45">lastError</a> () const</td></tr>
+<tr class="memdesc:afc6997a24c8ada8a69c332fa12636b45"><td class="mdescLeft">&#160;</td><td class="mdescRight">获取最后一次错误信息  <br /></td></tr>
+<tr class="separator:afc6997a24c8ada8a69c332fa12636b45"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="inherit_header pub_methods_classEasyKiConverter_1_1IAppender"><td colspan="2" onclick="javascript:toggleInherit('pub_methods_classEasyKiConverter_1_1IAppender')"><img src="closed.png" alt="-"/>&#160;Public 成员函数 继承自 <a class="el" href="classEasyKiConverter_1_1IAppender.html">EasyKiConverter::IAppender</a></td></tr>
+<tr class="memitem:a9d96f6aa55f877aa34ec1a6f18b97426 inherit pub_methods_classEasyKiConverter_1_1IAppender" id="r_a9d96f6aa55f877aa34ec1a6f18b97426"><td class="memItemLeft" align="right" valign="top">virtual&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1IAppender.html#a9d96f6aa55f877aa34ec1a6f18b97426">~IAppender</a> ()=default</td></tr>
+<tr class="separator:a9d96f6aa55f877aa34ec1a6f18b97426 inherit pub_methods_classEasyKiConverter_1_1IAppender"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a168a03cd8642939823f2f715fc285e0d inherit pub_methods_classEasyKiConverter_1_1IAppender" id="r_a168a03cd8642939823f2f715fc285e0d"><td class="memItemLeft" align="right" valign="top">virtual void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1IAppender.html#a168a03cd8642939823f2f715fc285e0d">appendRecord</a> (const <a class="el" href="structEasyKiConverter_1_1LogRecord.html">LogRecord</a> &amp;record)</td></tr>
+<tr class="memdesc:a168a03cd8642939823f2f715fc285e0d inherit pub_methods_classEasyKiConverter_1_1IAppender"><td class="mdescLeft">&#160;</td><td class="mdescRight">对已通过级别过滤的记录执行格式化和写入，允许输出器在格式化前处理正文。  <br /></td></tr>
+<tr class="separator:a168a03cd8642939823f2f715fc285e0d inherit pub_methods_classEasyKiConverter_1_1IAppender"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a73bd1217f6add0ba5862d10c65908cd9 inherit pub_methods_classEasyKiConverter_1_1IAppender" id="r_a73bd1217f6add0ba5862d10c65908cd9"><td class="memItemLeft" align="right" valign="top">virtual bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1IAppender.html#a73bd1217f6add0ba5862d10c65908cd9">acceptsLevel</a> (<a class="el" href="namespaceEasyKiConverter.html#a701580bbc1aa964bacf32bd217fdfe2e">LogLevel</a> level) const</td></tr>
+<tr class="memdesc:a73bd1217f6add0ba5862d10c65908cd9 inherit pub_methods_classEasyKiConverter_1_1IAppender"><td class="mdescLeft">&#160;</td><td class="mdescRight">判断输出器是否接受指定日志级别。  <br /></td></tr>
+<tr class="separator:a73bd1217f6add0ba5862d10c65908cd9 inherit pub_methods_classEasyKiConverter_1_1IAppender"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a9afdfd9fc4c186b1d6db2ad201a4b665 inherit pub_methods_classEasyKiConverter_1_1IAppender" id="r_a9afdfd9fc4c186b1d6db2ad201a4b665"><td class="memItemLeft" align="right" valign="top">virtual bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1IAppender.html#a9afdfd9fc4c186b1d6db2ad201a4b665">acceptsUnconfiguredLevel</a> (<a class="el" href="namespaceEasyKiConverter.html#a701580bbc1aa964bacf32bd217fdfe2e">LogLevel</a> level) const</td></tr>
+<tr class="memdesc:a9afdfd9fc4c186b1d6db2ad201a4b665 inherit pub_methods_classEasyKiConverter_1_1IAppender"><td class="mdescLeft">&#160;</td><td class="mdescRight">判断输出器是否独立接收被常规配置过滤的级别。  <br /></td></tr>
+<tr class="separator:a9afdfd9fc4c186b1d6db2ad201a4b665 inherit pub_methods_classEasyKiConverter_1_1IAppender"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:afdc058792cfa40470269123fb637a32d inherit pub_methods_classEasyKiConverter_1_1IAppender" id="r_afdc058792cfa40470269123fb637a32d"><td class="memItemLeft" align="right" valign="top">virtual bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1IAppender.html#afdc058792cfa40470269123fb637a32d">acceptsProgress</a> () const</td></tr>
+<tr class="memdesc:afdc058792cfa40470269123fb637a32d inherit pub_methods_classEasyKiConverter_1_1IAppender"><td class="mdescLeft">&#160;</td><td class="mdescRight">判断输出器是否接收不受级别过滤的用户进度。  <br /></td></tr>
+<tr class="separator:afdc058792cfa40470269123fb637a32d inherit pub_methods_classEasyKiConverter_1_1IAppender"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a7930be3f316561f1cb86d0c659cfed56 inherit pub_methods_classEasyKiConverter_1_1IAppender" id="r_a7930be3f316561f1cb86d0c659cfed56"><td class="memItemLeft" align="right" valign="top">virtual bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1IAppender.html#a7930be3f316561f1cb86d0c659cfed56">affectsOutcome</a> () const</td></tr>
+<tr class="memdesc:a7930be3f316561f1cb86d0c659cfed56 inherit pub_methods_classEasyKiConverter_1_1IAppender"><td class="mdescLeft">&#160;</td><td class="mdescRight">判断输出失败是否改变调用方的整体成功状态。  <br /></td></tr>
+<tr class="separator:a7930be3f316561f1cb86d0c659cfed56 inherit pub_methods_classEasyKiConverter_1_1IAppender"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ad43635c600f52460742a5af08ee8cee6 inherit pub_methods_classEasyKiConverter_1_1IAppender" id="r_ad43635c600f52460742a5af08ee8cee6"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1IAppender.html#ad43635c600f52460742a5af08ee8cee6">setFormatter</a> (QSharedPointer&lt; <a class="el" href="classEasyKiConverter_1_1IFormatter.html">IFormatter</a> &gt; <a class="el" href="classEasyKiConverter_1_1IAppender.html#ab34fc0ddc23e09f5f911e1ecdf51501b">formatter</a>)</td></tr>
+<tr class="memdesc:ad43635c600f52460742a5af08ee8cee6 inherit pub_methods_classEasyKiConverter_1_1IAppender"><td class="mdescLeft">&#160;</td><td class="mdescRight">设置格式化器  <br /></td></tr>
+<tr class="separator:ad43635c600f52460742a5af08ee8cee6 inherit pub_methods_classEasyKiConverter_1_1IAppender"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ab34fc0ddc23e09f5f911e1ecdf51501b inherit pub_methods_classEasyKiConverter_1_1IAppender" id="r_ab34fc0ddc23e09f5f911e1ecdf51501b"><td class="memItemLeft" align="right" valign="top">QSharedPointer&lt; <a class="el" href="classEasyKiConverter_1_1IFormatter.html">IFormatter</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1IAppender.html#ab34fc0ddc23e09f5f911e1ecdf51501b">formatter</a> () const</td></tr>
+<tr class="memdesc:ab34fc0ddc23e09f5f911e1ecdf51501b inherit pub_methods_classEasyKiConverter_1_1IAppender"><td class="mdescLeft">&#160;</td><td class="mdescRight">获取格式化器  <br /></td></tr>
+<tr class="separator:ab34fc0ddc23e09f5f911e1ecdf51501b inherit pub_methods_classEasyKiConverter_1_1IAppender"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a368af03a4f8301b63d13293debf251c1 inherit pub_methods_classEasyKiConverter_1_1IAppender" id="r_a368af03a4f8301b63d13293debf251c1"><td class="memItemLeft" align="right" valign="top">QString&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1IAppender.html#a368af03a4f8301b63d13293debf251c1">formatRecord</a> (const <a class="el" href="structEasyKiConverter_1_1LogRecord.html">LogRecord</a> &amp;record) const</td></tr>
+<tr class="memdesc:a368af03a4f8301b63d13293debf251c1 inherit pub_methods_classEasyKiConverter_1_1IAppender"><td class="mdescLeft">&#160;</td><td class="mdescRight">格式化日志记录（使用设置的格式化器）  <br /></td></tr>
+<tr class="separator:a368af03a4f8301b63d13293debf251c1 inherit pub_methods_classEasyKiConverter_1_1IAppender"><td class="memSeparator" colspan="2">&#160;</td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="pri-methods" name="pri-methods"></a>
+Private 成员函数</h2></td></tr>
+<tr class="memitem:a261432dea9cda076dff43dadd5196e81" id="r_a261432dea9cda076dff43dadd5196e81"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a261432dea9cda076dff43dadd5196e81">validateAndNormalizePath</a> (const QString &amp;<a class="el" href="classEasyKiConverter_1_1FileAppender.html#af038dfce21941416e1b21d97bcf6de40">filePath</a>)</td></tr>
+<tr class="memdesc:a261432dea9cda076dff43dadd5196e81"><td class="mdescLeft">&#160;</td><td class="mdescRight">验证和规范化文件路径  <br /></td></tr>
+<tr class="separator:a261432dea9cda076dff43dadd5196e81"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a3e44bb27953a4a938d8cc4dd6310db79" id="r_a3e44bb27953a4a938d8cc4dd6310db79"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a3e44bb27953a4a938d8cc4dd6310db79">isPathInAllowedDir</a> (const QString &amp;<a class="el" href="CacheDirectoryMigrator_8cpp.html#a34b772573db9a14b1acb61b24709ae73">path</a>) const</td></tr>
+<tr class="memdesc:a3e44bb27953a4a938d8cc4dd6310db79"><td class="mdescLeft">&#160;</td><td class="mdescRight">检查路径是否在允许的目录范围内  <br /></td></tr>
+<tr class="separator:a3e44bb27953a4a938d8cc4dd6310db79"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a35953228663ebb0b90cb732cc2845503" id="r_a35953228663ebb0b90cb732cc2845503"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a35953228663ebb0b90cb732cc2845503">openFile</a> ()</td></tr>
+<tr class="memdesc:a35953228663ebb0b90cb732cc2845503"><td class="mdescLeft">&#160;</td><td class="mdescRight">打开日志文件  <br /></td></tr>
+<tr class="separator:a35953228663ebb0b90cb732cc2845503"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:abb9d55012e5578274f26f433ecfdc1ff" id="r_abb9d55012e5578274f26f433ecfdc1ff"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#abb9d55012e5578274f26f433ecfdc1ff">rollOver</a> ()</td></tr>
+<tr class="memdesc:abb9d55012e5578274f26f433ecfdc1ff"><td class="mdescLeft">&#160;</td><td class="mdescRight">滚动日志文件  <br /></td></tr>
+<tr class="separator:abb9d55012e5578274f26f433ecfdc1ff"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a3f33d619a1e03636796f3fdfd3697b74" id="r_a3f33d619a1e03636796f3fdfd3697b74"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a3f33d619a1e03636796f3fdfd3697b74">cleanupOldFiles</a> ()</td></tr>
+<tr class="memdesc:a3f33d619a1e03636796f3fdfd3697b74"><td class="mdescLeft">&#160;</td><td class="mdescRight">清理旧日志文件  <br /></td></tr>
+<tr class="separator:a3f33d619a1e03636796f3fdfd3697b74"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a28aff288143deaafe5f42de32e82ecd7" id="r_a28aff288143deaafe5f42de32e82ecd7"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a28aff288143deaafe5f42de32e82ecd7">writerThreadFunc</a> ()</td></tr>
+<tr class="memdesc:a28aff288143deaafe5f42de32e82ecd7"><td class="mdescLeft">&#160;</td><td class="mdescRight">后台写入线程函数  <br /></td></tr>
+<tr class="separator:a28aff288143deaafe5f42de32e82ecd7"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a2d2c7e950bf420e2920742c7789f82a0" id="r_a2d2c7e950bf420e2920742c7789f82a0"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a2d2c7e950bf420e2920742c7789f82a0">writeDirect</a> (const QString &amp;formatted)</td></tr>
+<tr class="memdesc:a2d2c7e950bf420e2920742c7789f82a0"><td class="mdescLeft">&#160;</td><td class="mdescRight">直接写入（同步模式或关闭时使用）  <br /></td></tr>
+<tr class="separator:a2d2c7e950bf420e2920742c7789f82a0"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:abe17a0ca0cfb2ca778930d7d4fcc54ac" id="r_abe17a0ca0cfb2ca778930d7d4fcc54ac"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#abe17a0ca0cfb2ca778930d7d4fcc54ac">needsRollover</a> () const</td></tr>
+<tr class="memdesc:abe17a0ca0cfb2ca778930d7d4fcc54ac"><td class="mdescLeft">&#160;</td><td class="mdescRight">检查是否需要滚动  <br /></td></tr>
+<tr class="separator:abe17a0ca0cfb2ca778930d7d4fcc54ac"><td class="memSeparator" colspan="2">&#160;</td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="pri-attribs" name="pri-attribs"></a>
+Private 属性</h2></td></tr>
+<tr class="memitem:af3e745b7e0fd806179e1dd7b16a79771" id="r_af3e745b7e0fd806179e1dd7b16a79771"><td class="memItemLeft" align="right" valign="top">QString&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#af3e745b7e0fd806179e1dd7b16a79771">m_filePath</a></td></tr>
+<tr class="memdesc:af3e745b7e0fd806179e1dd7b16a79771"><td class="mdescLeft">&#160;</td><td class="mdescRight">当前日志文件路径。  <br /></td></tr>
+<tr class="separator:af3e745b7e0fd806179e1dd7b16a79771"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a6eb75d3ed93c9d4e66740e89015ca400" id="r_a6eb75d3ed93c9d4e66740e89015ca400"><td class="memItemLeft" align="right" valign="top">QString&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a6eb75d3ed93c9d4e66740e89015ca400">m_workerInputPath</a></td></tr>
+<tr class="memdesc:a6eb75d3ed93c9d4e66740e89015ca400"><td class="mdescLeft">&#160;</td><td class="mdescRight">子进程验证前的原始日志路径。  <br /></td></tr>
+<tr class="separator:a6eb75d3ed93c9d4e66740e89015ca400"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a4131112bfbc3bf88c68476056d269e5e" id="r_a4131112bfbc3bf88c68476056d269e5e"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a4131112bfbc3bf88c68476056d269e5e">m_sharedFile</a> = false</td></tr>
+<tr class="memdesc:a4131112bfbc3bf88c68476056d269e5e"><td class="mdescLeft">&#160;</td><td class="mdescRight">是否由辅助进程协调同一文件的跨进程写入。  <br /></td></tr>
+<tr class="separator:a4131112bfbc3bf88c68476056d269e5e"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:af8d347a56d8cc00402d4fe0baef55b76" id="r_af8d347a56d8cc00402d4fe0baef55b76"><td class="memItemLeft" align="right" valign="top">QString&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#af8d347a56d8cc00402d4fe0baef55b76">m_canonicalPath</a></td></tr>
+<tr class="memdesc:af8d347a56d8cc00402d4fe0baef55b76"><td class="mdescLeft">&#160;</td><td class="mdescRight">解析后的规范化日志路径。  <br /></td></tr>
+<tr class="separator:af8d347a56d8cc00402d4fe0baef55b76"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a6b96755d0815415e15ff49fdc3c94dd1" id="r_a6b96755d0815415e15ff49fdc3c94dd1"><td class="memItemLeft" align="right" valign="top">QString&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a6b96755d0815415e15ff49fdc3c94dd1">m_baseDir</a></td></tr>
+<tr class="memdesc:a6b96755d0815415e15ff49fdc3c94dd1"><td class="mdescLeft">&#160;</td><td class="mdescRight">日志文件所在基础目录。  <br /></td></tr>
+<tr class="separator:a6b96755d0815415e15ff49fdc3c94dd1"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ad2d6f31cdfc86d0fdd8ddc1387818b1e" id="r_ad2d6f31cdfc86d0fdd8ddc1387818b1e"><td class="memItemLeft" align="right" valign="top">std::atomic&lt; qint64 &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#ad2d6f31cdfc86d0fdd8ddc1387818b1e">m_maxSize</a></td></tr>
+<tr class="memdesc:ad2d6f31cdfc86d0fdd8ddc1387818b1e"><td class="mdescLeft">&#160;</td><td class="mdescRight">单个日志文件的最大字节数。  <br /></td></tr>
+<tr class="separator:ad2d6f31cdfc86d0fdd8ddc1387818b1e"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ab34871d933b7a4c5662580e4745c0ec9" id="r_ab34871d933b7a4c5662580e4745c0ec9"><td class="memItemLeft" align="right" valign="top">std::atomic_int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#ab34871d933b7a4c5662580e4745c0ec9">m_maxFiles</a></td></tr>
+<tr class="memdesc:ab34871d933b7a4c5662580e4745c0ec9"><td class="mdescLeft">&#160;</td><td class="mdescRight">保留的历史日志文件数量上限。  <br /></td></tr>
+<tr class="separator:ab34871d933b7a4c5662580e4745c0ec9"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a89ba8c9261901b39fa434833fe15cb73" id="r_a89ba8c9261901b39fa434833fe15cb73"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a89ba8c9261901b39fa434833fe15cb73">m_async</a></td></tr>
+<tr class="memdesc:a89ba8c9261901b39fa434833fe15cb73"><td class="mdescLeft">&#160;</td><td class="mdescRight">是否使用异步写入线程。  <br /></td></tr>
+<tr class="separator:a89ba8c9261901b39fa434833fe15cb73"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a051994d8b710f223ca4dda79d191d284" id="r_a051994d8b710f223ca4dda79d191d284"><td class="memItemLeft" align="right" valign="top">int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a051994d8b710f223ca4dda79d191d284">m_maxQueueSize</a> = 10000</td></tr>
+<tr class="memdesc:a051994d8b710f223ca4dda79d191d284"><td class="mdescLeft">&#160;</td><td class="mdescRight">异步日志队列大小上限。  <br /></td></tr>
+<tr class="separator:a051994d8b710f223ca4dda79d191d284"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a0c6694ebac8d13b459cf1c278123f9a0" id="r_a0c6694ebac8d13b459cf1c278123f9a0"><td class="memItemLeft" align="right" valign="top">std::atomic_bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a0c6694ebac8d13b459cf1c278123f9a0">m_pathValid</a> {false}</td></tr>
+<tr class="memdesc:a0c6694ebac8d13b459cf1c278123f9a0"><td class="mdescLeft">&#160;</td><td class="mdescRight">当前路径是否允许提交日志。  <br /></td></tr>
+<tr class="separator:a0c6694ebac8d13b459cf1c278123f9a0"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ae7dda12441dab5406375ac59d5186deb" id="r_ae7dda12441dab5406375ac59d5186deb"><td class="memItemLeft" align="right" valign="top">QString&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#ae7dda12441dab5406375ac59d5186deb">m_lastError</a></td></tr>
+<tr class="memdesc:ae7dda12441dab5406375ac59d5186deb"><td class="mdescLeft">&#160;</td><td class="mdescRight">最近一次路径或文件操作错误。  <br /></td></tr>
+<tr class="separator:ae7dda12441dab5406375ac59d5186deb"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a55e156d4e489cc161be1045d7f30cfd6" id="r_a55e156d4e489cc161be1045d7f30cfd6"><td class="memItemLeft" align="right" valign="top">QFile&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a55e156d4e489cc161be1045d7f30cfd6">m_file</a></td></tr>
+<tr class="memdesc:a55e156d4e489cc161be1045d7f30cfd6"><td class="mdescLeft">&#160;</td><td class="mdescRight">当前打开的日志文件。  <br /></td></tr>
+<tr class="separator:a55e156d4e489cc161be1045d7f30cfd6"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:abb61feb06e1c5f269aa96c0974e690c7" id="r_abb61feb06e1c5f269aa96c0974e690c7"><td class="memItemLeft" align="right" valign="top">QRecursiveMutex&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#abb61feb06e1c5f269aa96c0974e690c7">m_fileMutex</a></td></tr>
+<tr class="memdesc:abb61feb06e1c5f269aa96c0974e690c7"><td class="mdescLeft">&#160;</td><td class="mdescRight">支持嵌套调用的文件递归锁。  <br /></td></tr>
+<tr class="separator:abb61feb06e1c5f269aa96c0974e690c7"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a44375cb8b708cea8427bf41dfe699386" id="r_a44375cb8b708cea8427bf41dfe699386"><td class="memItemLeft" align="right" valign="top">QMutex&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a44375cb8b708cea8427bf41dfe699386">m_closeMutex</a></td></tr>
+<tr class="memdesc:a44375cb8b708cea8427bf41dfe699386"><td class="mdescLeft">&#160;</td><td class="mdescRight">串行化关闭操作及线程对象生命周期。  <br /></td></tr>
+<tr class="separator:a44375cb8b708cea8427bf41dfe699386"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a458684b4d0cd3164cc241f6a0deab0be" id="r_a458684b4d0cd3164cc241f6a0deab0be"><td class="memItemLeft" align="right" valign="top">QThread *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a458684b4d0cd3164cc241f6a0deab0be">m_writerThread</a> = nullptr</td></tr>
+<tr class="memdesc:a458684b4d0cd3164cc241f6a0deab0be"><td class="mdescLeft">&#160;</td><td class="mdescRight">异步日志写入线程。  <br /></td></tr>
+<tr class="separator:a458684b4d0cd3164cc241f6a0deab0be"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a0adb1a92c8cef311fde829f3db0beece" id="r_a0adb1a92c8cef311fde829f3db0beece"><td class="memItemLeft" align="right" valign="top">QQueue&lt; <a class="el" href="structEasyKiConverter_1_1FileAppender_1_1QueueEntry.html">QueueEntry</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a0adb1a92c8cef311fde829f3db0beece">m_writeQueue</a></td></tr>
+<tr class="memdesc:a0adb1a92c8cef311fde829f3db0beece"><td class="mdescLeft">&#160;</td><td class="mdescRight">待写入的日志消息和刷新屏障队列。  <br /></td></tr>
+<tr class="separator:a0adb1a92c8cef311fde829f3db0beece"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:abba7f2896c5e47135416730f252e0e4f" id="r_abba7f2896c5e47135416730f252e0e4f"><td class="memItemLeft" align="right" valign="top">QMutex&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#abba7f2896c5e47135416730f252e0e4f">m_queueMutex</a></td></tr>
+<tr class="memdesc:abba7f2896c5e47135416730f252e0e4f"><td class="mdescLeft">&#160;</td><td class="mdescRight">保护日志消息队列的互斥量。  <br /></td></tr>
+<tr class="separator:abba7f2896c5e47135416730f252e0e4f"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a3cdc2c88fb04be97ba94bce36e77bce1" id="r_a3cdc2c88fb04be97ba94bce36e77bce1"><td class="memItemLeft" align="right" valign="top">QWaitCondition&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a3cdc2c88fb04be97ba94bce36e77bce1">m_queueCondition</a></td></tr>
+<tr class="memdesc:a3cdc2c88fb04be97ba94bce36e77bce1"><td class="mdescLeft">&#160;</td><td class="mdescRight">唤醒异步写入线程的条件变量。  <br /></td></tr>
+<tr class="separator:a3cdc2c88fb04be97ba94bce36e77bce1"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a353ea8d801c702ca35a04773d29c9ca8" id="r_a353ea8d801c702ca35a04773d29c9ca8"><td class="memItemLeft" align="right" valign="top">QWaitCondition&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a353ea8d801c702ca35a04773d29c9ca8">m_flushCondition</a></td></tr>
+<tr class="memdesc:a353ea8d801c702ca35a04773d29c9ca8"><td class="mdescLeft">&#160;</td><td class="mdescRight">等待写线程确认刷新的条件变量。  <br /></td></tr>
+<tr class="separator:a353ea8d801c702ca35a04773d29c9ca8"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a28c61bd10867589a48464059041f08a9" id="r_a28c61bd10867589a48464059041f08a9"><td class="memItemLeft" align="right" valign="top">QWaitCondition&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a28c61bd10867589a48464059041f08a9">m_initCondition</a></td></tr>
+<tr class="memdesc:a28c61bd10867589a48464059041f08a9"><td class="mdescLeft">&#160;</td><td class="mdescRight">等待文件日志子进程完成初始化。  <br /></td></tr>
+<tr class="separator:a28c61bd10867589a48464059041f08a9"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ac6818445a8b1f96f63d1659f843b03af" id="r_ac6818445a8b1f96f63d1659f843b03af"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#ac6818445a8b1f96f63d1659f843b03af">m_deferred</a> = false</td></tr>
+<tr class="memdesc:ac6818445a8b1f96f63d1659f843b03af"><td class="mdescLeft">&#160;</td><td class="mdescRight">是否仍在等待首条记录，由队列锁保护。  <br /></td></tr>
+<tr class="separator:ac6818445a8b1f96f63d1659f843b03af"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ad723442802b9635e77a6276ac793a29f" id="r_ad723442802b9635e77a6276ac793a29f"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#ad723442802b9635e77a6276ac793a29f">m_initDone</a> = false</td></tr>
+<tr class="memdesc:ad723442802b9635e77a6276ac793a29f"><td class="mdescLeft">&#160;</td><td class="mdescRight">子进程是否已完成初始化。  <br /></td></tr>
+<tr class="separator:ad723442802b9635e77a6276ac793a29f"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ac4658e400a9f3befe960552cdbcb4c74" id="r_ac4658e400a9f3befe960552cdbcb4c74"><td class="memItemLeft" align="right" valign="top">std::atomic_bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#ac4658e400a9f3befe960552cdbcb4c74">m_abortWrite</a> {false}</td></tr>
+<tr class="memdesc:ac4658e400a9f3befe960552cdbcb4c74"><td class="mdescLeft">&#160;</td><td class="mdescRight">关闭超时后请求取消子进程通信。  <br /></td></tr>
+<tr class="separator:ac4658e400a9f3befe960552cdbcb4c74"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a0f8bc4791089c2b3123c3381fd4cd88a" id="r_a0f8bc4791089c2b3123c3381fd4cd88a"><td class="memItemLeft" align="right" valign="top">int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a0f8bc4791089c2b3123c3381fd4cd88a">m_pendingMessages</a> = 0</td></tr>
+<tr class="memdesc:a0f8bc4791089c2b3123c3381fd4cd88a"><td class="mdescLeft">&#160;</td><td class="mdescRight">当前队列中的普通消息数量。  <br /></td></tr>
+<tr class="separator:a0f8bc4791089c2b3123c3381fd4cd88a"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ad08fe1529b9c1f36b309a21cb771146f" id="r_ad08fe1529b9c1f36b309a21cb771146f"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#ad08fe1529b9c1f36b309a21cb771146f">m_accepting</a> = true</td></tr>
+<tr class="memdesc:ad08fe1529b9c1f36b309a21cb771146f"><td class="mdescLeft">&#160;</td><td class="mdescRight">是否仍接受异步消息。  <br /></td></tr>
+<tr class="separator:ad08fe1529b9c1f36b309a21cb771146f"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a384fee0c9e47899d0971f73dff4f9218" id="r_a384fee0c9e47899d0971f73dff4f9218"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a384fee0c9e47899d0971f73dff4f9218">m_writeFailed</a> = false</td></tr>
+<tr class="memdesc:a384fee0c9e47899d0971f73dff4f9218"><td class="mdescLeft">&#160;</td><td class="mdescRight">写线程是否检测到写入错误。  <br /></td></tr>
+<tr class="separator:a384fee0c9e47899d0971f73dff4f9218"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a1d0d738fadb9eb81d3c5f79d0adcd8ca" id="r_a1d0d738fadb9eb81d3c5f79d0adcd8ca"><td class="memItemLeft" align="right" valign="top">QAtomicInt&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a1d0d738fadb9eb81d3c5f79d0adcd8ca">m_running</a></td></tr>
+<tr class="memdesc:a1d0d738fadb9eb81d3c5f79d0adcd8ca"><td class="mdescLeft">&#160;</td><td class="mdescRight">异步写入线程运行状态。  <br /></td></tr>
+<tr class="separator:a1d0d738fadb9eb81d3c5f79d0adcd8ca"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a88f63be3456e56dfe61382a850a1fc34" id="r_a88f63be3456e56dfe61382a850a1fc34"><td class="memItemLeft" align="right" valign="top">QAtomicInt&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a88f63be3456e56dfe61382a850a1fc34">m_queueOverflow</a></td></tr>
+<tr class="memdesc:a88f63be3456e56dfe61382a850a1fc34"><td class="mdescLeft">&#160;</td><td class="mdescRight">队列溢出标志。  <br /></td></tr>
+<tr class="separator:a88f63be3456e56dfe61382a850a1fc34"><td class="memSeparator" colspan="2">&#160;</td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="inherited" name="inherited"></a>
+额外继承的成员函数</h2></td></tr>
+<tr class="inherit_header pro_attribs_classEasyKiConverter_1_1IAppender"><td colspan="2" onclick="javascript:toggleInherit('pro_attribs_classEasyKiConverter_1_1IAppender')"><img src="closed.png" alt="-"/>&#160;Protected 属性 继承自 <a class="el" href="classEasyKiConverter_1_1IAppender.html">EasyKiConverter::IAppender</a></td></tr>
+<tr class="memitem:ab7e30e85930f9573428f0ba23aa30caa inherit pro_attribs_classEasyKiConverter_1_1IAppender" id="r_ab7e30e85930f9573428f0ba23aa30caa"><td class="memItemLeft" align="right" valign="top">QSharedPointer&lt; <a class="el" href="classEasyKiConverter_1_1IFormatter.html">IFormatter</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1IAppender.html#ab7e30e85930f9573428f0ba23aa30caa">m_formatter</a></td></tr>
+<tr class="memdesc:ab7e30e85930f9573428f0ba23aa30caa inherit pro_attribs_classEasyKiConverter_1_1IAppender"><td class="mdescLeft">&#160;</td><td class="mdescRight">当前日志格式化器。  <br /></td></tr>
+<tr class="separator:ab7e30e85930f9573428f0ba23aa30caa inherit pro_attribs_classEasyKiConverter_1_1IAppender"><td class="memSeparator" colspan="2">&#160;</td></tr>
+</table>
+<a name="details" id="details"></a><h2 class="groupheader">详细描述</h2>
+<div class="textblock"><p>文件日志输出器 </p>
+<p>支持以下特性：</p><ul>
+<li>按大小滚动（默认 10MB）</li>
+<li>保留历史文件数量限制</li>
+<li>异步写入（后台线程）</li>
+<li>缓冲刷新</li>
+<li>路径安全验证</li>
+<li>有界队列防止内存溢出 </li>
+</ul>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8h_source.html">FileAppender.h</a> 第 <a class="el" href="FileAppender_8h_source.html#l00030">30</a> 行定义.</p>
+</div><h2 class="groupheader">构造及析构函数说明</h2>
+<a id="a15107b27fd7503f14752df3a0662f5f4" name="a15107b27fd7503f14752df3a0662f5f4"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a15107b27fd7503f14752df3a0662f5f4">&#9670;&#160;</a></span>FileAppender()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">EasyKiConverter::FileAppender::FileAppender </td>
+          <td>(</td>
+          <td class="paramtype">const QString &amp;&#160;</td>
+          <td class="paramname"><em>filePath</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">qint64&#160;</td>
+          <td class="paramname"><em>maxSize</em> = <code>10&#160;*&#160;1024&#160;*&#160;1024</code>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">int&#160;</td>
+          <td class="paramname"><em>maxFiles</em> = <code>5</code>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">bool&#160;</td>
+          <td class="paramname"><em>async</em> = <code>true</code>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">bool&#160;</td>
+          <td class="paramname"><em>sharedFile</em> = <code>false</code>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">bool&#160;</td>
+          <td class="paramname"><em>deferred</em> = <code>false</code>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">explicit</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>构造函数 </p>
+<p>创建文件输出器并验证日志文件路径。</p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">filePath</td><td>日志文件路径 </td></tr>
+    <tr><td class="paramname">maxSize</td><td>最大文件大小（字节），超过此大小会滚动 </td></tr>
+    <tr><td class="paramname">maxFiles</td><td>最大保留文件数（包含当前文件） </td></tr>
+    <tr><td class="paramname">async</td><td>是否启用异步写入 </td></tr>
+    <tr><td class="paramname">sharedFile</td><td>是否跨进程协调文件写入和滚动。 </td></tr>
+    <tr><td class="paramname">deferred</td><td>是否等首条异步消息入队时才启动写线程。</td></tr>
+    <tr><td class="paramname">filePath</td><td>日志文件路径。 </td></tr>
+    <tr><td class="paramname">maxSize</td><td>单个日志文件允许的最大字节数。 </td></tr>
+    <tr><td class="paramname">maxFiles</td><td>保留的日志文件数量上限。 </td></tr>
+    <tr><td class="paramname">async</td><td>是否启用异步日志写入。 </td></tr>
+    <tr><td class="paramname">sharedFile</td><td>是否启用跨进程协调。 </td></tr>
+    <tr><td class="paramname">deferred</td><td>是否延迟启动异步日志写线程。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<p>&lt; 子进程是否在启动时限内完成初始化。</p>
+<p>&lt; 等待写线程报告初始化结果。</p>
+<p>&lt; 子进程启动和文件打开的总等待时间。</p>
+<p>&lt; 保存初始化超时诊断。</p>
+<p>&lt; 日志文件的文件信息。</p>
+<p>&lt; 日志文件所在目录。</p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8cpp_source.html">FileAppender.cpp</a> 第 <a class="el" href="FileAppender_8cpp_source.html#l00040">40</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="FileAppender_8h_source.html#l00125">filePath()</a>, <a class="el" href="FileAppender_8h_source.html#l00204">m_abortWrite</a>, <a class="el" href="FileAppender_8h_source.html#l00186">m_async</a>, <a class="el" href="FileAppender_8h_source.html#l00202">m_deferred</a>, <a class="el" href="FileAppender_8h_source.html#l00191">m_file</a>, <a class="el" href="FileAppender_8h_source.html#l00192">m_fileMutex</a>, <a class="el" href="FileAppender_8h_source.html#l00179">m_filePath</a>, <a class="el" href="FileAppender_8h_source.html#l00201">m_initCondition</a>, <a class="el" href="FileAppender_8h_source.html#l00203">m_initDone</a>, <a class="el" href="FileAppender_8h_source.html#l00189">m_lastError</a>, <a class="el" href="FileAppender_8h_source.html#l00188">m_pathValid</a>, <a class="el" href="FileAppender_8h_source.html#l00198">m_queueMutex</a>, <a class="el" href="FileAppender_8h_source.html#l00208">m_running</a>, <a class="el" href="FileAppender_8h_source.html#l00180">m_workerInputPath</a>, <a class="el" href="FileAppender_8h_source.html#l00196">m_writerThread</a>, <a class="el" href="FileAppender_8cpp_source.html#l00402">openFile()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00137">validateAndNormalizePath()</a> , 以及 <a class="el" href="FileAppender_8cpp_source.html#l00565">writerThreadFunc()</a>.</p>
+
+</div>
+</div>
+<a id="ad462fecf7a0284206dc526f81325241c" name="ad462fecf7a0284206dc526f81325241c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad462fecf7a0284206dc526f81325241c">&#9670;&#160;</a></span>~FileAppender()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">EasyKiConverter::FileAppender::~FileAppender </td>
+          <td>(</td>
+          <td class="paramname"></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">override</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>析构函数 </p>
+<p>关闭文件输出器并刷新剩余日志。 </p>
+<p>&lt; 写线程结束后关闭文件。</p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8cpp_source.html">FileAppender.cpp</a> 第 <a class="el" href="FileAppender_8cpp_source.html#l00121">121</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="FileAppender_8cpp_source.html#l00350">closeWithTimeout()</a>, <a class="el" href="FileAppender_8h_source.html#l00204">m_abortWrite</a>, <a class="el" href="FileAppender_8h_source.html#l00191">m_file</a>, <a class="el" href="FileAppender_8h_source.html#l00192">m_fileMutex</a> , 以及 <a class="el" href="FileAppender_8h_source.html#l00196">m_writerThread</a>.</p>
+
+</div>
+</div>
+<h2 class="groupheader">成员函数说明</h2>
+<a id="a413179f36a1f41aeda58a9c478b8f298" name="a413179f36a1f41aeda58a9c478b8f298"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a413179f36a1f41aeda58a9c478b8f298">&#9670;&#160;</a></span>append()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">void EasyKiConverter::FileAppender::append </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="structEasyKiConverter_1_1LogRecord.html">LogRecord</a> &amp;&#160;</td>
+          <td class="paramname"><em>record</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const QString &amp;&#160;</td>
+          <td class="paramname"><em>formatted</em>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">override</span><span class="mlabel">virtual</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>输出日志到文件 </p>
+<p>将日志记录追加到文件或异步队列。</p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">record</td><td>待写入的日志记录。 </td></tr>
+    <tr><td class="paramname">formatted</td><td>已格式化的日志文本。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<p>&lt; 防止同步关闭时重新打开文件。</p>
+
+<p>实现了 <a class="el" href="classEasyKiConverter_1_1IAppender.html#a88ac663ea15b08356fa96fc092ab1045">EasyKiConverter::IAppender</a>.</p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8cpp_source.html">FileAppender.cpp</a> 第 <a class="el" href="FileAppender_8cpp_source.html#l00218">218</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="FileAppender_8h_source.html#l00206">m_accepting</a>, <a class="el" href="FileAppender_8h_source.html#l00186">m_async</a>, <a class="el" href="FileAppender_8h_source.html#l00202">m_deferred</a>, <a class="el" href="FileAppender_8h_source.html#l00192">m_fileMutex</a>, <a class="el" href="FileAppender_8h_source.html#l00187">m_maxQueueSize</a>, <a class="el" href="FileAppender_8h_source.html#l00188">m_pathValid</a>, <a class="el" href="FileAppender_8h_source.html#l00205">m_pendingMessages</a>, <a class="el" href="FileAppender_8h_source.html#l00199">m_queueCondition</a>, <a class="el" href="FileAppender_8h_source.html#l00198">m_queueMutex</a>, <a class="el" href="FileAppender_8h_source.html#l00209">m_queueOverflow</a>, <a class="el" href="FileAppender_8h_source.html#l00207">m_writeFailed</a>, <a class="el" href="FileAppender_8h_source.html#l00197">m_writeQueue</a>, <a class="el" href="FileAppender_8h_source.html#l00196">m_writerThread</a> , 以及 <a class="el" href="FileAppender_8cpp_source.html#l00673">writeDirect()</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="ErrorLogAppender_8h_source.html#l00084">EasyKiConverter::ErrorLogAppender::append()</a>, <a class="el" href="ErrorLogAppender_8h_source.html#l00070">EasyKiConverter::ErrorLogAppender::appendRecord()</a> , 以及 <a class="el" href="Logger_8cpp_source.html#l00134">EasyKiConverter::Logger::log()</a>.</p>
+
+</div>
+</div>
+<a id="ab5cbb6860e03bb98cd776cb54b073832" name="ab5cbb6860e03bb98cd776cb54b073832"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ab5cbb6860e03bb98cd776cb54b073832">&#9670;&#160;</a></span>appendFinalRecord()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool EasyKiConverter::FileAppender::appendFinalRecord </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="structEasyKiConverter_1_1LogRecord.html">LogRecord</a> &amp;&#160;</td>
+          <td class="paramname"><em>record</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const QDeadlineTimer &amp;&#160;</td>
+          <td class="paramname"><em>deadline</em>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>使用辅助进程限时追加并刷新同步日志的最后一条记录。 </p>
+<p>将同步文件的最后一次磁盘操作交给可终止的辅助进程。</p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">record</td><td>即将终止进程的致命记录。 </td></tr>
+    <tr><td class="paramname">deadline</td><td>与其他致命输出共用的截止时间。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>文件确认写入且已刷新时返回 true。</dd></dl>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">record</td><td>需要写入的致命记录。 </td></tr>
+    <tr><td class="paramname">deadline</td><td>整个致命记录分发的截止时间。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>辅助进程确认写入并刷新时返回 true。 </dd></dl>
+<p>&lt; 防止同步写入或滚动同时访问目标。</p>
+<p>&lt; 保留显式文件的常规格式。</p>
+<p>&lt; 由子进程承担文件打开、滚动和写入。</p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8cpp_source.html">FileAppender.cpp</a> 第 <a class="el" href="FileAppender_8cpp_source.html#l00268">268</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="FileLogProcess_8cpp_source.html#l00145">EasyKiConverter::FileLogProcess::append()</a>, <a class="el" href="IAppender_8h_source.html#l00121">EasyKiConverter::IAppender::formatRecord()</a>, <a class="el" href="FileLogProcess_8h_source.html#l00034">EasyKiConverter::FileLogProcess::limitReapingTo()</a>, <a class="el" href="FileAppender_8h_source.html#l00206">m_accepting</a>, <a class="el" href="FileAppender_8h_source.html#l00186">m_async</a>, <a class="el" href="FileAppender_8h_source.html#l00192">m_fileMutex</a>, <a class="el" href="FileAppender_8h_source.html#l00179">m_filePath</a>, <a class="el" href="FileAppender_8h_source.html#l00188">m_pathValid</a>, <a class="el" href="FileAppender_8h_source.html#l00181">m_sharedFile</a>, <a class="el" href="FileAppender_8h_source.html#l00118">maxFiles()</a>, <a class="el" href="FileAppender_8h_source.html#l00103">maxSize()</a> , 以及 <a class="el" href="FileLogProcess_8cpp_source.html#l00051">EasyKiConverter::FileLogProcess::open()</a>.</p>
+
+</div>
+</div>
+<a id="a3f33d619a1e03636796f3fdfd3697b74" name="a3f33d619a1e03636796f3fdfd3697b74"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3f33d619a1e03636796f3fdfd3697b74">&#9670;&#160;</a></span>cleanupOldFiles()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool EasyKiConverter::FileAppender::cleanupOldFiles </td>
+          <td>(</td>
+          <td class="paramname"></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>清理旧日志文件 </p>
+<p>删除超过数量限制的历史日志文件。</p>
+<dl class="section return"><dt>返回</dt><dd>旧文件已删除或不存在时返回 true。</dd>
+<dd>
+删除成功或无需删除时返回 true。 </dd></dl>
+<p>&lt; 日志文件所在目录。</p>
+<p>&lt; 日志文件基础名称。</p>
+<p>&lt; 日志文件完整扩展名。</p>
+<p>&lt; 历史文件扩展名。</p>
+<p>匹配本日志器生成的历史文件名。</p>
+<p>&lt; 目录中的文件。</p>
+<p>&lt; 按名称筛选的历史日志文件列表。</p>
+<p>&lt; 扩展名及分隔符的长度。</p>
+<p>&lt; 不含扩展名的左侧文件名。</p>
+<p>&lt; 不含扩展名的右侧文件名。</p>
+<p>&lt; 左侧文件序号分隔符。</p>
+<p>&lt; 右侧文件序号分隔符。</p>
+<p>&lt; 左侧序号是否有效。</p>
+<p>&lt; 右侧序号是否有效。</p>
+<p>&lt; 左侧序号。</p>
+<p>&lt; 右侧序号。</p>
+<p>&lt; 当前待删除的超限日志路径。</p>
+<p>&lt; 当前需要删除的历史日志文件。</p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8cpp_source.html">FileAppender.cpp</a> 第 <a class="el" href="FileAppender_8cpp_source.html#l00511">511</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="OLECompoundReader_8cpp_source.html#l00066">left</a>, <a class="el" href="FileAppender_8h_source.html#l00179">m_filePath</a>, <a class="el" href="OLECompoundReader_8cpp_source.html#l00071">name</a> , 以及 <a class="el" href="OLECompoundReader_8cpp_source.html#l00067">right</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00424">rollOver()</a>.</p>
+
+</div>
+</div>
+<a id="a030859e563f0136bcb6dfd1d5d54be94" name="a030859e563f0136bcb6dfd1d5d54be94"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a030859e563f0136bcb6dfd1d5d54be94">&#9670;&#160;</a></span>close()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">void EasyKiConverter::FileAppender::close </td>
+          <td>(</td>
+          <td class="paramname"></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">override</span><span class="mlabel">virtual</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>关闭文件和后台线程 </p>
+<p>停止异步线程并关闭日志文件。 </p>
+
+<p>重载 <a class="el" href="classEasyKiConverter_1_1IAppender.html#a255910b59213994b3c4235773ba13e3c">EasyKiConverter::IAppender</a> .</p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8cpp_source.html">FileAppender.cpp</a> 第 <a class="el" href="FileAppender_8cpp_source.html#l00341">341</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="FileAppender_8cpp_source.html#l00350">closeWithTimeout()</a>.</p>
+
+</div>
+</div>
+<a id="ab4c2032266e969de6750be0b6738d10f" name="ab4c2032266e969de6750be0b6738d10f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ab4c2032266e969de6750be0b6738d10f">&#9670;&#160;</a></span>closeWithTimeout()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool EasyKiConverter::FileAppender::closeWithTimeout </td>
+          <td>(</td>
+          <td class="paramtype">int&#160;</td>
+          <td class="paramname"><em>timeoutMs</em></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">override</span><span class="mlabel">virtual</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>停止接收日志并等待写线程协作退出。 </p>
+<p>协作关闭写线程；超时时保留线程对象以供后续重试。</p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">timeoutMs</td><td>最长等待时间（毫秒）。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>成功退出且没有写入错误时返回 true。</dd></dl>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">timeoutMs</td><td>最大等待时间（毫秒）。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>写线程和文件成功关闭时返回 true。 </dd></dl>
+<p>&lt; 关闭操作的统一截止时间。</p>
+<p>&lt; 自动释放关闭锁。</p>
+<p>&lt; 防止关闭后继续入队。</p>
+<p>&lt; 读取写线程的最终刷新结果。</p>
+<p>&lt; 最终文件刷新结果。</p>
+<p>&lt; 自动释放文件锁。</p>
+
+<p>重载 <a class="el" href="classEasyKiConverter_1_1IAppender.html#a27f992a5e9a4207ed08f87f1d9cbe819">EasyKiConverter::IAppender</a> .</p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8cpp_source.html">FileAppender.cpp</a> 第 <a class="el" href="FileAppender_8cpp_source.html#l00350">350</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="IAppender_8h_source.html#l00061">EasyKiConverter::IAppender::affectsOutcome()</a>, <a class="el" href="FileAppender_8h_source.html#l00204">m_abortWrite</a>, <a class="el" href="FileAppender_8h_source.html#l00206">m_accepting</a>, <a class="el" href="FileAppender_8h_source.html#l00186">m_async</a>, <a class="el" href="FileAppender_8h_source.html#l00193">m_closeMutex</a>, <a class="el" href="FileAppender_8h_source.html#l00191">m_file</a>, <a class="el" href="FileAppender_8h_source.html#l00192">m_fileMutex</a>, <a class="el" href="FileAppender_8h_source.html#l00179">m_filePath</a>, <a class="el" href="FileAppender_8h_source.html#l00189">m_lastError</a>, <a class="el" href="FileAppender_8h_source.html#l00188">m_pathValid</a>, <a class="el" href="FileAppender_8h_source.html#l00199">m_queueCondition</a>, <a class="el" href="FileAppender_8h_source.html#l00198">m_queueMutex</a>, <a class="el" href="FileAppender_8h_source.html#l00208">m_running</a>, <a class="el" href="FileAppender_8h_source.html#l00207">m_writeFailed</a> , 以及 <a class="el" href="FileAppender_8h_source.html#l00196">m_writerThread</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00121">~FileAppender()</a> , 以及 <a class="el" href="FileAppender_8cpp_source.html#l00341">close()</a>.</p>
+
+</div>
+</div>
+<a id="af038dfce21941416e1b21d97bcf6de40" name="af038dfce21941416e1b21d97bcf6de40"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af038dfce21941416e1b21d97bcf6de40">&#9670;&#160;</a></span>filePath()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">QString EasyKiConverter::FileAppender::filePath </td>
+          <td>(</td>
+          <td class="paramname"></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>获取当前日志文件路径 </p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8h_source.html">FileAppender.h</a> 第 <a class="el" href="FileAppender_8h_source.html#l00125">125</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="FileAppender_8h_source.html#l00179">m_filePath</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00040">FileAppender()</a> , 以及 <a class="el" href="FileAppender_8cpp_source.html#l00137">validateAndNormalizePath()</a>.</p>
+
+</div>
+</div>
+<a id="a788d36cf0b69b16e12ba0f6a3896f135" name="a788d36cf0b69b16e12ba0f6a3896f135"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a788d36cf0b69b16e12ba0f6a3896f135">&#9670;&#160;</a></span>flush()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">void EasyKiConverter::FileAppender::flush </td>
+          <td>(</td>
+          <td class="paramname"></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">override</span><span class="mlabel">virtual</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>刷新缓冲区到文件 </p>
+<p>刷新异步队列和日志文件。 </p>
+
+<p>重载 <a class="el" href="classEasyKiConverter_1_1IAppender.html#a2b09e32e3b1f33d455781031901f82ca">EasyKiConverter::IAppender</a> .</p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8cpp_source.html">FileAppender.cpp</a> 第 <a class="el" href="FileAppender_8cpp_source.html#l00286">286</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="FileAppender_8cpp_source.html#l00295">flushWithTimeout()</a>.</p>
+
+</div>
+</div>
+<a id="a1441e2217978fb77f8b0f010b766042f" name="a1441e2217978fb77f8b0f010b766042f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a1441e2217978fb77f8b0f010b766042f">&#9670;&#160;</a></span>flushWithTimeout()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool EasyKiConverter::FileAppender::flushWithTimeout </td>
+          <td>(</td>
+          <td class="paramtype">int&#160;</td>
+          <td class="paramname"><em>timeoutMs</em></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">override</span><span class="mlabel">virtual</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>等待写线程完成此前消息及文件缓冲刷新。 </p>
+<p>等待写线程确认队列屏障和文件刷新。</p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">timeoutMs</td><td>最大等待时间（毫秒）。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>刷新成功时返回 true；超时或写入失败时返回 false。</dd></dl>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">timeoutMs</td><td>最长等待时间（毫秒）。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>超时、文件不可用或写入失败时返回 false。 </dd></dl>
+<p>&lt; 整个等待过程的截止时间。</p>
+<p>&lt; 自动释放文件锁。</p>
+<p>&lt; 自动释放队列锁。</p>
+<p>&lt; 此次刷新的队列屏障。</p>
+
+<p>重载 <a class="el" href="classEasyKiConverter_1_1IAppender.html#a085628bc780a18695eb85af8a0428924">EasyKiConverter::IAppender</a> .</p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8cpp_source.html">FileAppender.cpp</a> 第 <a class="el" href="FileAppender_8cpp_source.html#l00295">295</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="FileAppender_8h_source.html#l00206">m_accepting</a>, <a class="el" href="FileAppender_8h_source.html#l00186">m_async</a>, <a class="el" href="FileAppender_8h_source.html#l00202">m_deferred</a>, <a class="el" href="FileAppender_8h_source.html#l00191">m_file</a>, <a class="el" href="FileAppender_8h_source.html#l00192">m_fileMutex</a>, <a class="el" href="FileAppender_8h_source.html#l00179">m_filePath</a>, <a class="el" href="FileAppender_8h_source.html#l00200">m_flushCondition</a>, <a class="el" href="FileAppender_8h_source.html#l00203">m_initDone</a>, <a class="el" href="FileAppender_8h_source.html#l00189">m_lastError</a>, <a class="el" href="FileAppender_8h_source.html#l00188">m_pathValid</a>, <a class="el" href="FileAppender_8h_source.html#l00199">m_queueCondition</a>, <a class="el" href="FileAppender_8h_source.html#l00198">m_queueMutex</a>, <a class="el" href="FileAppender_8h_source.html#l00207">m_writeFailed</a> , 以及 <a class="el" href="FileAppender_8h_source.html#l00197">m_writeQueue</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00286">flush()</a>.</p>
+
+</div>
+</div>
+<a id="a3afc2c9e34ec83ec925d5f463fabdf0a" name="a3afc2c9e34ec83ec925d5f463fabdf0a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3afc2c9e34ec83ec925d5f463fabdf0a">&#9670;&#160;</a></span>isAsync()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool EasyKiConverter::FileAppender::isAsync </td>
+          <td>(</td>
+          <td class="paramname"></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>是否启用异步写入 </p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8h_source.html">FileAppender.h</a> 第 <a class="el" href="FileAppender_8h_source.html#l00132">132</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="FileAppender_8h_source.html#l00186">m_async</a>.</p>
+
+</div>
+</div>
+<a id="a3e44bb27953a4a938d8cc4dd6310db79" name="a3e44bb27953a4a938d8cc4dd6310db79"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3e44bb27953a4a938d8cc4dd6310db79">&#9670;&#160;</a></span>isPathInAllowedDir()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool EasyKiConverter::FileAppender::isPathInAllowedDir </td>
+          <td>(</td>
+          <td class="paramtype">const QString &amp;&#160;</td>
+          <td class="paramname"><em>path</em></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>检查路径是否在允许的目录范围内 </p>
+<p>检查路径是否位于允许的日志目录范围内。</p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">path</td><td>待检查的日志文件路径。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>路径位于允许目录内时返回 true。 </dd></dl>
+<p>&lt; 允许的日志根目录列表。</p>
+<p>&lt; 系统临时目录。</p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8cpp_source.html">FileAppender.cpp</a> 第 <a class="el" href="FileAppender_8cpp_source.html#l00181">181</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="CacheDirectoryMigrator_8cpp_source.html#l00023">path</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00402">openFile()</a> , 以及 <a class="el" href="FileAppender_8cpp_source.html#l00137">validateAndNormalizePath()</a>.</p>
+
+</div>
+</div>
+<a id="a60b31ce56be99f6596febdda933f692e" name="a60b31ce56be99f6596febdda933f692e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a60b31ce56be99f6596febdda933f692e">&#9670;&#160;</a></span>isValidPath()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool EasyKiConverter::FileAppender::isValidPath </td>
+          <td>(</td>
+          <td class="paramname"></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>检查文件路径是否可接收消息；延迟模式在首次入队后异步确认打开结果。 </p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8h_source.html">FileAppender.h</a> 第 <a class="el" href="FileAppender_8h_source.html#l00156">156</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="FileAppender_8h_source.html#l00188">m_pathValid</a>.</p>
+
+</div>
+</div>
+<a id="afc6997a24c8ada8a69c332fa12636b45" name="afc6997a24c8ada8a69c332fa12636b45"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#afc6997a24c8ada8a69c332fa12636b45">&#9670;&#160;</a></span>lastError()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">QString EasyKiConverter::FileAppender::lastError </td>
+          <td>(</td>
+          <td class="paramname"></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>获取最后一次错误信息 </p>
+<p>&lt; 保护与滚动线程共享的错误文本。</p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8h_source.html">FileAppender.h</a> 第 <a class="el" href="FileAppender_8h_source.html#l00163">163</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="FileAppender_8h_source.html#l00192">m_fileMutex</a> , 以及 <a class="el" href="FileAppender_8h_source.html#l00189">m_lastError</a>.</p>
+
+</div>
+</div>
+<a id="ae05a1d78a3b3a34ec1a93edfb8c6017f" name="ae05a1d78a3b3a34ec1a93edfb8c6017f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ae05a1d78a3b3a34ec1a93edfb8c6017f">&#9670;&#160;</a></span>maxFiles()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int EasyKiConverter::FileAppender::maxFiles </td>
+          <td>(</td>
+          <td class="paramname"></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>获取最大文件数 </p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8h_source.html">FileAppender.h</a> 第 <a class="el" href="FileAppender_8h_source.html#l00118">118</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="FileAppender_8h_source.html#l00185">m_maxFiles</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00268">appendFinalRecord()</a> , 以及 <a class="el" href="FileAppender_8h_source.html#l00111">setMaxFiles()</a>.</p>
+
+</div>
+</div>
+<a id="aa5e5e85e0c07361e4a792819baf36d53" name="aa5e5e85e0c07361e4a792819baf36d53"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa5e5e85e0c07361e4a792819baf36d53">&#9670;&#160;</a></span>maxQueueSize()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int EasyKiConverter::FileAppender::maxQueueSize </td>
+          <td>(</td>
+          <td class="paramname"></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>获取异步队列最大大小 </p>
+<p>&lt; 保护队列大小配置。</p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8h_source.html">FileAppender.h</a> 第 <a class="el" href="FileAppender_8h_source.html#l00148">148</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="FileAppender_8h_source.html#l00187">m_maxQueueSize</a> , 以及 <a class="el" href="FileAppender_8h_source.html#l00198">m_queueMutex</a>.</p>
+
+</div>
+</div>
+<a id="a2a9d8f6ff66f7e1d53606bfb4d224b1f" name="a2a9d8f6ff66f7e1d53606bfb4d224b1f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a2a9d8f6ff66f7e1d53606bfb4d224b1f">&#9670;&#160;</a></span>maxSize()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">qint64 EasyKiConverter::FileAppender::maxSize </td>
+          <td>(</td>
+          <td class="paramname"></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>获取最大文件大小 </p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8h_source.html">FileAppender.h</a> 第 <a class="el" href="FileAppender_8h_source.html#l00103">103</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="FileAppender_8h_source.html#l00184">m_maxSize</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00268">appendFinalRecord()</a>, <a class="el" href="FileAppender_8h_source.html#l00140">setMaxQueueSize()</a> , 以及 <a class="el" href="FileAppender_8h_source.html#l00096">setMaxSize()</a>.</p>
+
+</div>
+</div>
+<a id="abe17a0ca0cfb2ca778930d7d4fcc54ac" name="abe17a0ca0cfb2ca778930d7d4fcc54ac"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#abe17a0ca0cfb2ca778930d7d4fcc54ac">&#9670;&#160;</a></span>needsRollover()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool EasyKiConverter::FileAppender::needsRollover </td>
+          <td>(</td>
+          <td class="paramname"></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>检查是否需要滚动 </p>
+<p>判断日志文件是否达到滚动大小限制。 </p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8cpp_source.html">FileAppender.cpp</a> 第 <a class="el" href="FileAppender_8cpp_source.html#l00707">707</a> 行定义.</p>
+
+</div>
+</div>
+<a id="a35953228663ebb0b90cb732cc2845503" name="a35953228663ebb0b90cb732cc2845503"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a35953228663ebb0b90cb732cc2845503">&#9670;&#160;</a></span>openFile()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool EasyKiConverter::FileAppender::openFile </td>
+          <td>(</td>
+          <td class="paramname"></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>打开日志文件 </p>
+<p>打开当前日志文件并验证路径安全性。 </p>
+<p>&lt; 当前日志文件的文件信息。</p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8cpp_source.html">FileAppender.cpp</a> 第 <a class="el" href="FileAppender_8cpp_source.html#l00402">402</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="FileAppender_8cpp_source.html#l00181">isPathInAllowedDir()</a>, <a class="el" href="FileAppender_8h_source.html#l00191">m_file</a>, <a class="el" href="FileAppender_8h_source.html#l00192">m_fileMutex</a> , 以及 <a class="el" href="FileAppender_8h_source.html#l00179">m_filePath</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00040">FileAppender()</a> , 以及 <a class="el" href="FileAppender_8cpp_source.html#l00424">rollOver()</a>.</p>
+
+</div>
+</div>
+<a id="abb9d55012e5578274f26f433ecfdc1ff" name="abb9d55012e5578274f26f433ecfdc1ff"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#abb9d55012e5578274f26f433ecfdc1ff">&#9670;&#160;</a></span>rollOver()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool EasyKiConverter::FileAppender::rollOver </td>
+          <td>(</td>
+          <td class="paramname"></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>滚动日志文件 </p>
+<p>滚动当前日志文件并清理旧文件。</p>
+<dl class="section return"><dt>返回</dt><dd>滚动和重新打开成功时返回 true。 </dd></dl>
+<p>&lt; 当前日志文件的路径信息。</p>
+<p>&lt; 滚动时间。</p>
+<p>&lt; 同秒文件前缀。</p>
+<p>&lt; 历史文件扩展名。</p>
+<p>&lt; 历史日志所在目录。</p>
+<p>&lt; 日志目录中的文件。</p>
+<p>&lt; 同秒已使用的最大合法序号。</p>
+<p>&lt; 文件序号。</p>
+<p>&lt; 文件名中的序号是否有效。</p>
+<p>&lt; 当前文件的序号值。</p>
+<p>&lt; 新文件的滚动序号。</p>
+<p>&lt; 本次滚动的目标路径。</p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8cpp_source.html">FileAppender.cpp</a> 第 <a class="el" href="FileAppender_8cpp_source.html#l00424">424</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="FileAppender_8cpp_source.html#l00511">cleanupOldFiles()</a>, <a class="el" href="FileAppender_8h_source.html#l00191">m_file</a>, <a class="el" href="FileAppender_8h_source.html#l00192">m_fileMutex</a>, <a class="el" href="FileAppender_8h_source.html#l00179">m_filePath</a>, <a class="el" href="FileAppender_8h_source.html#l00189">m_lastError</a>, <a class="el" href="FileAppender_8h_source.html#l00185">m_maxFiles</a>, <a class="el" href="FileAppender_8h_source.html#l00188">m_pathValid</a>, <a class="el" href="OLECompoundReader_8cpp_source.html#l00071">name</a>, <a class="el" href="FileAppender_8cpp_source.html#l00402">openFile()</a>, <a class="el" href="SvgPathParser_8cpp_source.html#l00019">valid</a> , 以及 <a class="el" href="AltiumSchComponentRecordWriter_8cpp_source.html#l00020">value</a>.</p>
+
+</div>
+</div>
+<a id="a09393291b94e8f9a7cdea6df63f7bfc8" name="a09393291b94e8f9a7cdea6df63f7bfc8"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a09393291b94e8f9a7cdea6df63f7bfc8">&#9670;&#160;</a></span>setMaxFiles()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">void EasyKiConverter::FileAppender::setMaxFiles </td>
+          <td>(</td>
+          <td class="paramtype">int&#160;</td>
+          <td class="paramname"><em>maxFiles</em></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>设置最大文件数 </p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">maxFiles</td><td>最大保留文件数。 </td></tr>
+  </table>
+  </dd>
+</dl>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8h_source.html">FileAppender.h</a> 第 <a class="el" href="FileAppender_8h_source.html#l00111">111</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="FileAppender_8h_source.html#l00185">m_maxFiles</a> , 以及 <a class="el" href="FileAppender_8h_source.html#l00118">maxFiles()</a>.</p>
+
+</div>
+</div>
+<a id="a0985f49ad8980d6468b729d0ef9b722a" name="a0985f49ad8980d6468b729d0ef9b722a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a0985f49ad8980d6468b729d0ef9b722a">&#9670;&#160;</a></span>setMaxQueueSize()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">void EasyKiConverter::FileAppender::setMaxQueueSize </td>
+          <td>(</td>
+          <td class="paramtype">int&#160;</td>
+          <td class="paramname"><em>maxSize</em></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>设置异步队列最大大小 </p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">maxSize</td><td>最大消息数（0 表示无限制，默认 10000） </td></tr>
+  </table>
+  </dd>
+</dl>
+<p>&lt; 保护队列大小配置。</p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8h_source.html">FileAppender.h</a> 第 <a class="el" href="FileAppender_8h_source.html#l00140">140</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="FileAppender_8h_source.html#l00187">m_maxQueueSize</a>, <a class="el" href="FileAppender_8h_source.html#l00198">m_queueMutex</a> , 以及 <a class="el" href="FileAppender_8h_source.html#l00103">maxSize()</a>.</p>
+
+</div>
+</div>
+<a id="afe8449c167523a531c5b5f719977c302" name="afe8449c167523a531c5b5f719977c302"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#afe8449c167523a531c5b5f719977c302">&#9670;&#160;</a></span>setMaxSize()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">void EasyKiConverter::FileAppender::setMaxSize </td>
+          <td>(</td>
+          <td class="paramtype">qint64&#160;</td>
+          <td class="paramname"><em>maxSize</em></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>设置最大文件大小 </p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">maxSize</td><td>最大文件大小（字节）。 </td></tr>
+  </table>
+  </dd>
+</dl>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8h_source.html">FileAppender.h</a> 第 <a class="el" href="FileAppender_8h_source.html#l00096">96</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="FileAppender_8h_source.html#l00184">m_maxSize</a> , 以及 <a class="el" href="FileAppender_8h_source.html#l00103">maxSize()</a>.</p>
+
+</div>
+</div>
+<a id="a261432dea9cda076dff43dadd5196e81" name="a261432dea9cda076dff43dadd5196e81"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a261432dea9cda076dff43dadd5196e81">&#9670;&#160;</a></span>validateAndNormalizePath()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool EasyKiConverter::FileAppender::validateAndNormalizePath </td>
+          <td>(</td>
+          <td class="paramtype">const QString &amp;&#160;</td>
+          <td class="paramname"><em>filePath</em></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>验证和规范化文件路径 </p>
+<p>校验并规范化日志文件路径。</p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">filePath</td><td>待校验的日志文件路径。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>路径安全且规范化成功时返回 true。 </dd></dl>
+<p>&lt; 待校验的清理后路径文本。</p>
+<p>&lt; 输入日志路径的文件信息。</p>
+<p>&lt; 日志路径的绝对形式。</p>
+<p>&lt; 日志文件所在的绝对目录。</p>
+<p>&lt; 解析符号链接后的目录路径。</p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8cpp_source.html">FileAppender.cpp</a> 第 <a class="el" href="FileAppender_8cpp_source.html#l00137">137</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="FileAppender_8h_source.html#l00125">filePath()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00181">isPathInAllowedDir()</a>, <a class="el" href="FileAppender_8h_source.html#l00183">m_baseDir</a>, <a class="el" href="FileAppender_8h_source.html#l00182">m_canonicalPath</a> , 以及 <a class="el" href="FileAppender_8h_source.html#l00179">m_filePath</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00040">FileAppender()</a>.</p>
+
+</div>
+</div>
+<a id="a2d2c7e950bf420e2920742c7789f82a0" name="a2d2c7e950bf420e2920742c7789f82a0"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a2d2c7e950bf420e2920742c7789f82a0">&#9670;&#160;</a></span>writeDirect()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool EasyKiConverter::FileAppender::writeDirect </td>
+          <td>(</td>
+          <td class="paramtype">const QString &amp;&#160;</td>
+          <td class="paramname"><em>formatted</em></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>直接写入（同步模式或关闭时使用） </p>
+<p>将格式化文本写入文件并按需触发滚动。</p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">formatted</td><td>已格式化的日志文本。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<p>&lt; UTF-8 编码的日志正文。</p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8cpp_source.html">FileAppender.cpp</a> 第 <a class="el" href="FileAppender_8cpp_source.html#l00673">673</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00218">append()</a>.</p>
+
+</div>
+</div>
+<a id="a28aff288143deaafe5f42de32e82ecd7" name="a28aff288143deaafe5f42de32e82ecd7"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a28aff288143deaafe5f42de32e82ecd7">&#9670;&#160;</a></span>writerThreadFunc()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">void EasyKiConverter::FileAppender::writerThreadFunc </td>
+          <td>(</td>
+          <td class="paramname"></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>后台写入线程函数 </p>
+<p>消费异步日志队列并写入文件。 </p>
+<p>&lt; 当前写线程管理的文件日志子进程。</p>
+<p>&lt; 文件初始化结果。</p>
+<p>&lt; 保存子进程初始化诊断。</p>
+<p>&lt; 通知构造线程初始化已完成。</p>
+<p>&lt; 子进程是否已经报告设备或通信失败。</p>
+<p>&lt; 本轮发送给子进程的日志批次。</p>
+<p>&lt; 日志批次之后需要确认的刷新屏障。</p>
+<p>&lt; 队列排空且已请求关闭。</p>
+<p>&lt; 保护消息队列和刷新屏障。</p>
+<p>&lt; 当前批次的近似 UTF-16 字符数。</p>
+<p>&lt; 本轮取出的普通日志记录。</p>
+<p>&lt; 保存子进程的写入错误。</p>
+<p>&lt; 停止接收无法写入的新消息。</p>
+<p>&lt; 保存子进程的刷新错误。</p>
+<p>&lt; 确认等待中的刷新屏障。</p>
+<p>&lt; 保存子进程的最终关闭错误。</p>
+<p>&lt; 保留失败状态并唤醒刷新等待者。</p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8cpp_source.html">FileAppender.cpp</a> 第 <a class="el" href="FileAppender_8cpp_source.html#l00565">565</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="FileLogProcess_8cpp_source.html#l00145">EasyKiConverter::FileLogProcess::append()</a>, <a class="el" href="FileLogProcess_8cpp_source.html#l00169">EasyKiConverter::FileLogProcess::close()</a>, <a class="el" href="FileLogProcess_8cpp_source.html#l00160">EasyKiConverter::FileLogProcess::flush()</a>, <a class="el" href="FileLogProcess_8h_source.html#l00100">EasyKiConverter::FileLogProcess::lastError()</a>, <a class="el" href="FileAppender_8h_source.html#l00175">EasyKiConverter::FileAppender::QueueEntry::message</a>, <a class="el" href="FileLogProcess_8cpp_source.html#l00051">EasyKiConverter::FileLogProcess::open()</a> , 以及 <a class="el" href="FileLogProcess_8cpp_source.html#l00199">EasyKiConverter::FileLogProcess::terminate()</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00040">FileAppender()</a>.</p>
+
+</div>
+</div>
+<h2 class="groupheader">类成员变量说明</h2>
+<a id="ac4658e400a9f3befe960552cdbcb4c74" name="ac4658e400a9f3befe960552cdbcb4c74"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ac4658e400a9f3befe960552cdbcb4c74">&#9670;&#160;</a></span>m_abortWrite</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::atomic_bool EasyKiConverter::FileAppender::m_abortWrite {false}</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>关闭超时后请求取消子进程通信。 </p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8h_source.html">FileAppender.h</a> 第 <a class="el" href="FileAppender_8h_source.html#l00204">204</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00040">FileAppender()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00121">~FileAppender()</a> , 以及 <a class="el" href="FileAppender_8cpp_source.html#l00350">closeWithTimeout()</a>.</p>
+
+</div>
+</div>
+<a id="ad08fe1529b9c1f36b309a21cb771146f" name="ad08fe1529b9c1f36b309a21cb771146f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad08fe1529b9c1f36b309a21cb771146f">&#9670;&#160;</a></span>m_accepting</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool EasyKiConverter::FileAppender::m_accepting = true</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>是否仍接受异步消息。 </p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8h_source.html">FileAppender.h</a> 第 <a class="el" href="FileAppender_8h_source.html#l00206">206</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00218">append()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00268">appendFinalRecord()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00350">closeWithTimeout()</a> , 以及 <a class="el" href="FileAppender_8cpp_source.html#l00295">flushWithTimeout()</a>.</p>
+
+</div>
+</div>
+<a id="a89ba8c9261901b39fa434833fe15cb73" name="a89ba8c9261901b39fa434833fe15cb73"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a89ba8c9261901b39fa434833fe15cb73">&#9670;&#160;</a></span>m_async</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool EasyKiConverter::FileAppender::m_async</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>是否使用异步写入线程。 </p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8h_source.html">FileAppender.h</a> 第 <a class="el" href="FileAppender_8h_source.html#l00186">186</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00040">FileAppender()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00218">append()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00268">appendFinalRecord()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00350">closeWithTimeout()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00295">flushWithTimeout()</a> , 以及 <a class="el" href="FileAppender_8h_source.html#l00132">isAsync()</a>.</p>
+
+</div>
+</div>
+<a id="a6b96755d0815415e15ff49fdc3c94dd1" name="a6b96755d0815415e15ff49fdc3c94dd1"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a6b96755d0815415e15ff49fdc3c94dd1">&#9670;&#160;</a></span>m_baseDir</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">QString EasyKiConverter::FileAppender::m_baseDir</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>日志文件所在基础目录。 </p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8h_source.html">FileAppender.h</a> 第 <a class="el" href="FileAppender_8h_source.html#l00183">183</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00137">validateAndNormalizePath()</a>.</p>
+
+</div>
+</div>
+<a id="af8d347a56d8cc00402d4fe0baef55b76" name="af8d347a56d8cc00402d4fe0baef55b76"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af8d347a56d8cc00402d4fe0baef55b76">&#9670;&#160;</a></span>m_canonicalPath</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">QString EasyKiConverter::FileAppender::m_canonicalPath</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>解析后的规范化日志路径。 </p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8h_source.html">FileAppender.h</a> 第 <a class="el" href="FileAppender_8h_source.html#l00182">182</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00137">validateAndNormalizePath()</a>.</p>
+
+</div>
+</div>
+<a id="a44375cb8b708cea8427bf41dfe699386" name="a44375cb8b708cea8427bf41dfe699386"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a44375cb8b708cea8427bf41dfe699386">&#9670;&#160;</a></span>m_closeMutex</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">QMutex EasyKiConverter::FileAppender::m_closeMutex</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>串行化关闭操作及线程对象生命周期。 </p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8h_source.html">FileAppender.h</a> 第 <a class="el" href="FileAppender_8h_source.html#l00193">193</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00350">closeWithTimeout()</a>.</p>
+
+</div>
+</div>
+<a id="ac6818445a8b1f96f63d1659f843b03af" name="ac6818445a8b1f96f63d1659f843b03af"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ac6818445a8b1f96f63d1659f843b03af">&#9670;&#160;</a></span>m_deferred</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool EasyKiConverter::FileAppender::m_deferred = false</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>是否仍在等待首条记录，由队列锁保护。 </p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8h_source.html">FileAppender.h</a> 第 <a class="el" href="FileAppender_8h_source.html#l00202">202</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00040">FileAppender()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00218">append()</a> , 以及 <a class="el" href="FileAppender_8cpp_source.html#l00295">flushWithTimeout()</a>.</p>
+
+</div>
+</div>
+<a id="a55e156d4e489cc161be1045d7f30cfd6" name="a55e156d4e489cc161be1045d7f30cfd6"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a55e156d4e489cc161be1045d7f30cfd6">&#9670;&#160;</a></span>m_file</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">QFile EasyKiConverter::FileAppender::m_file</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>当前打开的日志文件。 </p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8h_source.html">FileAppender.h</a> 第 <a class="el" href="FileAppender_8h_source.html#l00191">191</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00040">FileAppender()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00121">~FileAppender()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00350">closeWithTimeout()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00295">flushWithTimeout()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00402">openFile()</a> , 以及 <a class="el" href="FileAppender_8cpp_source.html#l00424">rollOver()</a>.</p>
+
+</div>
+</div>
+<a id="abb61feb06e1c5f269aa96c0974e690c7" name="abb61feb06e1c5f269aa96c0974e690c7"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#abb61feb06e1c5f269aa96c0974e690c7">&#9670;&#160;</a></span>m_fileMutex</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">QRecursiveMutex EasyKiConverter::FileAppender::m_fileMutex</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">mutable</span><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>支持嵌套调用的文件递归锁。 </p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8h_source.html">FileAppender.h</a> 第 <a class="el" href="FileAppender_8h_source.html#l00192">192</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00040">FileAppender()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00121">~FileAppender()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00218">append()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00268">appendFinalRecord()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00350">closeWithTimeout()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00295">flushWithTimeout()</a>, <a class="el" href="FileAppender_8h_source.html#l00163">lastError()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00402">openFile()</a> , 以及 <a class="el" href="FileAppender_8cpp_source.html#l00424">rollOver()</a>.</p>
+
+</div>
+</div>
+<a id="af3e745b7e0fd806179e1dd7b16a79771" name="af3e745b7e0fd806179e1dd7b16a79771"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af3e745b7e0fd806179e1dd7b16a79771">&#9670;&#160;</a></span>m_filePath</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">QString EasyKiConverter::FileAppender::m_filePath</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>当前日志文件路径。 </p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8h_source.html">FileAppender.h</a> 第 <a class="el" href="FileAppender_8h_source.html#l00179">179</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00040">FileAppender()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00268">appendFinalRecord()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00511">cleanupOldFiles()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00350">closeWithTimeout()</a>, <a class="el" href="FileAppender_8h_source.html#l00125">filePath()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00295">flushWithTimeout()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00402">openFile()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00424">rollOver()</a> , 以及 <a class="el" href="FileAppender_8cpp_source.html#l00137">validateAndNormalizePath()</a>.</p>
+
+</div>
+</div>
+<a id="a353ea8d801c702ca35a04773d29c9ca8" name="a353ea8d801c702ca35a04773d29c9ca8"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a353ea8d801c702ca35a04773d29c9ca8">&#9670;&#160;</a></span>m_flushCondition</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">QWaitCondition EasyKiConverter::FileAppender::m_flushCondition</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>等待写线程确认刷新的条件变量。 </p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8h_source.html">FileAppender.h</a> 第 <a class="el" href="FileAppender_8h_source.html#l00200">200</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00295">flushWithTimeout()</a>.</p>
+
+</div>
+</div>
+<a id="a28c61bd10867589a48464059041f08a9" name="a28c61bd10867589a48464059041f08a9"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a28c61bd10867589a48464059041f08a9">&#9670;&#160;</a></span>m_initCondition</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">QWaitCondition EasyKiConverter::FileAppender::m_initCondition</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>等待文件日志子进程完成初始化。 </p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8h_source.html">FileAppender.h</a> 第 <a class="el" href="FileAppender_8h_source.html#l00201">201</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00040">FileAppender()</a>.</p>
+
+</div>
+</div>
+<a id="ad723442802b9635e77a6276ac793a29f" name="ad723442802b9635e77a6276ac793a29f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad723442802b9635e77a6276ac793a29f">&#9670;&#160;</a></span>m_initDone</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool EasyKiConverter::FileAppender::m_initDone = false</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>子进程是否已完成初始化。 </p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8h_source.html">FileAppender.h</a> 第 <a class="el" href="FileAppender_8h_source.html#l00203">203</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00040">FileAppender()</a> , 以及 <a class="el" href="FileAppender_8cpp_source.html#l00295">flushWithTimeout()</a>.</p>
+
+</div>
+</div>
+<a id="ae7dda12441dab5406375ac59d5186deb" name="ae7dda12441dab5406375ac59d5186deb"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ae7dda12441dab5406375ac59d5186deb">&#9670;&#160;</a></span>m_lastError</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">QString EasyKiConverter::FileAppender::m_lastError</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>最近一次路径或文件操作错误。 </p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8h_source.html">FileAppender.h</a> 第 <a class="el" href="FileAppender_8h_source.html#l00189">189</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00040">FileAppender()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00350">closeWithTimeout()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00295">flushWithTimeout()</a>, <a class="el" href="FileAppender_8h_source.html#l00163">lastError()</a> , 以及 <a class="el" href="FileAppender_8cpp_source.html#l00424">rollOver()</a>.</p>
+
+</div>
+</div>
+<a id="ab34871d933b7a4c5662580e4745c0ec9" name="ab34871d933b7a4c5662580e4745c0ec9"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ab34871d933b7a4c5662580e4745c0ec9">&#9670;&#160;</a></span>m_maxFiles</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::atomic_int EasyKiConverter::FileAppender::m_maxFiles</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>保留的历史日志文件数量上限。 </p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8h_source.html">FileAppender.h</a> 第 <a class="el" href="FileAppender_8h_source.html#l00185">185</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8h_source.html#l00118">maxFiles()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00424">rollOver()</a> , 以及 <a class="el" href="FileAppender_8h_source.html#l00111">setMaxFiles()</a>.</p>
+
+</div>
+</div>
+<a id="a051994d8b710f223ca4dda79d191d284" name="a051994d8b710f223ca4dda79d191d284"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a051994d8b710f223ca4dda79d191d284">&#9670;&#160;</a></span>m_maxQueueSize</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">int EasyKiConverter::FileAppender::m_maxQueueSize = 10000</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>异步日志队列大小上限。 </p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8h_source.html">FileAppender.h</a> 第 <a class="el" href="FileAppender_8h_source.html#l00187">187</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00218">append()</a>, <a class="el" href="FileAppender_8h_source.html#l00148">maxQueueSize()</a> , 以及 <a class="el" href="FileAppender_8h_source.html#l00140">setMaxQueueSize()</a>.</p>
+
+</div>
+</div>
+<a id="ad2d6f31cdfc86d0fdd8ddc1387818b1e" name="ad2d6f31cdfc86d0fdd8ddc1387818b1e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad2d6f31cdfc86d0fdd8ddc1387818b1e">&#9670;&#160;</a></span>m_maxSize</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::atomic&lt;qint64&gt; EasyKiConverter::FileAppender::m_maxSize</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>单个日志文件的最大字节数。 </p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8h_source.html">FileAppender.h</a> 第 <a class="el" href="FileAppender_8h_source.html#l00184">184</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8h_source.html#l00103">maxSize()</a> , 以及 <a class="el" href="FileAppender_8h_source.html#l00096">setMaxSize()</a>.</p>
+
+</div>
+</div>
+<a id="a0c6694ebac8d13b459cf1c278123f9a0" name="a0c6694ebac8d13b459cf1c278123f9a0"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a0c6694ebac8d13b459cf1c278123f9a0">&#9670;&#160;</a></span>m_pathValid</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::atomic_bool EasyKiConverter::FileAppender::m_pathValid {false}</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>当前路径是否允许提交日志。 </p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8h_source.html">FileAppender.h</a> 第 <a class="el" href="FileAppender_8h_source.html#l00188">188</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00040">FileAppender()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00218">append()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00268">appendFinalRecord()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00350">closeWithTimeout()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00295">flushWithTimeout()</a>, <a class="el" href="FileAppender_8h_source.html#l00156">isValidPath()</a> , 以及 <a class="el" href="FileAppender_8cpp_source.html#l00424">rollOver()</a>.</p>
+
+</div>
+</div>
+<a id="a0f8bc4791089c2b3123c3381fd4cd88a" name="a0f8bc4791089c2b3123c3381fd4cd88a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a0f8bc4791089c2b3123c3381fd4cd88a">&#9670;&#160;</a></span>m_pendingMessages</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">int EasyKiConverter::FileAppender::m_pendingMessages = 0</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>当前队列中的普通消息数量。 </p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8h_source.html">FileAppender.h</a> 第 <a class="el" href="FileAppender_8h_source.html#l00205">205</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00218">append()</a>.</p>
+
+</div>
+</div>
+<a id="a3cdc2c88fb04be97ba94bce36e77bce1" name="a3cdc2c88fb04be97ba94bce36e77bce1"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3cdc2c88fb04be97ba94bce36e77bce1">&#9670;&#160;</a></span>m_queueCondition</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">QWaitCondition EasyKiConverter::FileAppender::m_queueCondition</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>唤醒异步写入线程的条件变量。 </p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8h_source.html">FileAppender.h</a> 第 <a class="el" href="FileAppender_8h_source.html#l00199">199</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00218">append()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00350">closeWithTimeout()</a> , 以及 <a class="el" href="FileAppender_8cpp_source.html#l00295">flushWithTimeout()</a>.</p>
+
+</div>
+</div>
+<a id="abba7f2896c5e47135416730f252e0e4f" name="abba7f2896c5e47135416730f252e0e4f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#abba7f2896c5e47135416730f252e0e4f">&#9670;&#160;</a></span>m_queueMutex</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">QMutex EasyKiConverter::FileAppender::m_queueMutex</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">mutable</span><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>保护日志消息队列的互斥量。 </p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8h_source.html">FileAppender.h</a> 第 <a class="el" href="FileAppender_8h_source.html#l00198">198</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00040">FileAppender()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00218">append()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00350">closeWithTimeout()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00295">flushWithTimeout()</a>, <a class="el" href="FileAppender_8h_source.html#l00148">maxQueueSize()</a> , 以及 <a class="el" href="FileAppender_8h_source.html#l00140">setMaxQueueSize()</a>.</p>
+
+</div>
+</div>
+<a id="a88f63be3456e56dfe61382a850a1fc34" name="a88f63be3456e56dfe61382a850a1fc34"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a88f63be3456e56dfe61382a850a1fc34">&#9670;&#160;</a></span>m_queueOverflow</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">QAtomicInt EasyKiConverter::FileAppender::m_queueOverflow</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>队列溢出标志。 </p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8h_source.html">FileAppender.h</a> 第 <a class="el" href="FileAppender_8h_source.html#l00209">209</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00218">append()</a>.</p>
+
+</div>
+</div>
+<a id="a1d0d738fadb9eb81d3c5f79d0adcd8ca" name="a1d0d738fadb9eb81d3c5f79d0adcd8ca"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a1d0d738fadb9eb81d3c5f79d0adcd8ca">&#9670;&#160;</a></span>m_running</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">QAtomicInt EasyKiConverter::FileAppender::m_running</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>异步写入线程运行状态。 </p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8h_source.html">FileAppender.h</a> 第 <a class="el" href="FileAppender_8h_source.html#l00208">208</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00040">FileAppender()</a> , 以及 <a class="el" href="FileAppender_8cpp_source.html#l00350">closeWithTimeout()</a>.</p>
+
+</div>
+</div>
+<a id="a4131112bfbc3bf88c68476056d269e5e" name="a4131112bfbc3bf88c68476056d269e5e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a4131112bfbc3bf88c68476056d269e5e">&#9670;&#160;</a></span>m_sharedFile</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool EasyKiConverter::FileAppender::m_sharedFile = false</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>是否由辅助进程协调同一文件的跨进程写入。 </p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8h_source.html">FileAppender.h</a> 第 <a class="el" href="FileAppender_8h_source.html#l00181">181</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00268">appendFinalRecord()</a>.</p>
+
+</div>
+</div>
+<a id="a6eb75d3ed93c9d4e66740e89015ca400" name="a6eb75d3ed93c9d4e66740e89015ca400"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a6eb75d3ed93c9d4e66740e89015ca400">&#9670;&#160;</a></span>m_workerInputPath</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">QString EasyKiConverter::FileAppender::m_workerInputPath</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>子进程验证前的原始日志路径。 </p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8h_source.html">FileAppender.h</a> 第 <a class="el" href="FileAppender_8h_source.html#l00180">180</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00040">FileAppender()</a>.</p>
+
+</div>
+</div>
+<a id="a384fee0c9e47899d0971f73dff4f9218" name="a384fee0c9e47899d0971f73dff4f9218"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a384fee0c9e47899d0971f73dff4f9218">&#9670;&#160;</a></span>m_writeFailed</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool EasyKiConverter::FileAppender::m_writeFailed = false</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>写线程是否检测到写入错误。 </p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8h_source.html">FileAppender.h</a> 第 <a class="el" href="FileAppender_8h_source.html#l00207">207</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00218">append()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00350">closeWithTimeout()</a> , 以及 <a class="el" href="FileAppender_8cpp_source.html#l00295">flushWithTimeout()</a>.</p>
+
+</div>
+</div>
+<a id="a0adb1a92c8cef311fde829f3db0beece" name="a0adb1a92c8cef311fde829f3db0beece"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a0adb1a92c8cef311fde829f3db0beece">&#9670;&#160;</a></span>m_writeQueue</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">QQueue&lt;<a class="el" href="structEasyKiConverter_1_1FileAppender_1_1QueueEntry.html">QueueEntry</a>&gt; EasyKiConverter::FileAppender::m_writeQueue</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>待写入的日志消息和刷新屏障队列。 </p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8h_source.html">FileAppender.h</a> 第 <a class="el" href="FileAppender_8h_source.html#l00197">197</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00218">append()</a> , 以及 <a class="el" href="FileAppender_8cpp_source.html#l00295">flushWithTimeout()</a>.</p>
+
+</div>
+</div>
+<a id="a458684b4d0cd3164cc241f6a0deab0be" name="a458684b4d0cd3164cc241f6a0deab0be"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a458684b4d0cd3164cc241f6a0deab0be">&#9670;&#160;</a></span>m_writerThread</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">QThread* EasyKiConverter::FileAppender::m_writerThread = nullptr</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>异步日志写入线程。 </p>
+
+<p class="definition">在文件 <a class="el" href="FileAppender_8h_source.html">FileAppender.h</a> 第 <a class="el" href="FileAppender_8h_source.html#l00196">196</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00040">FileAppender()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00121">~FileAppender()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00218">append()</a> , 以及 <a class="el" href="FileAppender_8cpp_source.html#l00350">closeWithTimeout()</a>.</p>
+
+</div>
+</div>
+<hr/>该类的文档由以下文件生成:<ul>
+<li>utils/logging/<a class="el" href="FileAppender_8h_source.html">FileAppender.h</a></li>
+<li>utils/logging/<a class="el" href="FileAppender_8cpp_source.html">FileAppender.cpp</a></li>
+</ul>
+</div><!-- contents -->
+</div><!-- doc-content -->
+<!-- start footer part -->
+<div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
+  <ul>
+    <li class="navelem"><a class="el" href="namespaceEasyKiConverter.html">EasyKiConverter</a></li><li class="navelem"><a class="el" href="classEasyKiConverter_1_1FileAppender.html">FileAppender</a></li>
+    <li class="footer">制作者 <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.9.8 </li>
+  </ul>
+</div>
+</body>
+</html>

@@ -1,0 +1,244 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "https://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="zh">
+<head>
+<meta http-equiv="Content-Type" content="text/xhtml;charset=UTF-8"/>
+<meta http-equiv="X-UA-Compatible" content="IE=11"/>
+<meta name="generator" content="Doxygen 1.9.8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>EasyKiConverter: main.cpp 文件参考</title>
+<link href="tabs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="jquery.js"></script>
+<script type="text/javascript" src="dynsections.js"></script>
+<link href="navtree.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="resize.js"></script>
+<script type="text/javascript" src="navtreedata.js"></script>
+<script type="text/javascript" src="navtree.js"></script>
+<link href="search/search.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="search/searchdata.js"></script>
+<script type="text/javascript" src="search/search.js"></script>
+<script type="text/x-mathjax-config">
+MathJax.Hub.Config({
+  extensions: ["tex2jax.js"],
+  jax: ["input/TeX","output/HTML-CSS"],
+});
+</script>
+<script type="text/javascript" async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/MathJax.js"></script>
+<link href="doxygen.css" rel="stylesheet" type="text/css" />
+</head>
+<body>
+<div id="top"><!-- do not remove this div, it is closed by doxygen! -->
+<div id="titlearea">
+<table cellspacing="0" cellpadding="0">
+ <tbody>
+ <tr id="projectrow">
+  <td id="projectalign">
+   <div id="projectname">EasyKiConverter<span id="projectnumber">&#160;3.1.16</span>
+   </div>
+   <div id="projectbrief">LCSC/EasyEDA 元件转 KiCad 库文件转换器</div>
+  </td>
+ </tr>
+ </tbody>
+</table>
+</div>
+<!-- end header part -->
+<!-- 制作者 Doxygen 1.9.8 -->
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+var searchBox = new SearchBox("searchBox", "search/",'.html');
+/* @license-end */
+</script>
+<script type="text/javascript" src="menudata.js"></script>
+<script type="text/javascript" src="menu.js"></script>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(function() {
+  initMenu('',true,false,'search.php','搜索');
+  $(document).ready(function() { init_search(); });
+});
+/* @license-end */
+</script>
+<div id="main-nav"></div>
+</div><!-- top -->
+<div id="side-nav" class="ui-resizable side-nav-resizable">
+  <div id="nav-tree">
+    <div id="nav-tree-contents">
+      <div id="nav-sync" class="sync"></div>
+    </div>
+  </div>
+  <div id="splitbar" style="-moz-user-select:none;" 
+       class="ui-resizable-handle">
+  </div>
+</div>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(document).ready(function(){initNavTree('main_8cpp.html',''); initResizable(); });
+/* @license-end */
+</script>
+<div id="doc-content">
+<!-- window showing the filter options -->
+<div id="MSearchSelectWindow"
+     onmouseover="return searchBox.OnSearchSelectShow()"
+     onmouseout="return searchBox.OnSearchSelectHide()"
+     onkeydown="return searchBox.OnSearchSelectKey(event)">
+</div>
+
+<!-- iframe showing the search results (closed by default) -->
+<div id="MSearchResultsWindow">
+<div id="MSearchResults">
+<div class="SRPage">
+<div id="SRIndex">
+<div id="SRResults"></div>
+<div class="SRStatus" id="Loading">载入中...</div>
+<div class="SRStatus" id="Searching">搜索中...</div>
+<div class="SRStatus" id="NoMatches">未找到</div>
+</div>
+</div>
+</div>
+</div>
+
+<div class="header">
+  <div class="summary">
+<a href="#func-members">函数</a>  </div>
+  <div class="headertitle"><div class="title">main.cpp 文件参考</div></div>
+</div><!--header-->
+<div class="contents">
+<div class="textblock"><code>#include &quot;Version.h&quot;</code><br />
+<code>#include &quot;<a class="el" href="LanguageManager_8h_source.html">core/LanguageManager.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="NetworkClient_8h_source.html">core/network/NetworkClient.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="ComponentCacheService_8h_source.html">services/ComponentCacheService.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="ConfigService_8h_source.html">services/ConfigService.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="UpdateCheckerService_8h_source.html">services/UpdateCheckerService.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="ExportProgress_8h_source.html">services/export/ExportProgress.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="ParallelExportService_8h_source.html">services/export/ParallelExportService.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="TempFileManager_8h_source.html">services/export/TempFileManager.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="ComponentListViewModel_8h_source.html">ui/viewmodels/ComponentListViewModel.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="ExportProgressViewModel_8h_source.html">ui/viewmodels/ExportProgressViewModel.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="ExportSettingsViewModel_8h_source.html">ui/viewmodels/ExportSettingsViewModel.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="ExportTargetModel_8h_source.html">ui/viewmodels/ExportTargetModel.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="ThemeSettingsViewModel_8h_source.html">ui/viewmodels/ThemeSettingsViewModel.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="CommandLineParser_8h_source.html">utils/CommandLineParser.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="FileUtils_8h_source.html">utils/FileUtils.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="CliConverter_8h_source.html">utils/cli/CliConverter.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="CliMachine_8h_source.html">utils/cli/CliMachine.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="CompletionGenerator_8h_source.html">utils/cli/CompletionGenerator.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="ErrorLogAppender_8h_source.html">utils/logging/ErrorLogAppender.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="FileLogWorker_8h_source.html">utils/logging/FileLogWorker.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="Log_8h_source.html">utils/logging/Log.h</a>&quot;</code><br />
+<code>#include &lt;QApplication&gt;</code><br />
+<code>#include &lt;QDebug&gt;</code><br />
+<code>#include &lt;QDir&gt;</code><br />
+<code>#include &lt;QFile&gt;</code><br />
+<code>#include &lt;QFileInfo&gt;</code><br />
+<code>#include &lt;QGuiApplication&gt;</code><br />
+<code>#include &lt;QIcon&gt;</code><br />
+<code>#include &lt;QImage&gt;</code><br />
+<code>#include &lt;QJsonDocument&gt;</code><br />
+<code>#include &lt;QPoint&gt;</code><br />
+<code>#include &lt;QPointer&gt;</code><br />
+<code>#include &lt;QProcess&gt;</code><br />
+<code>#include &lt;QQmlApplicationEngine&gt;</code><br />
+<code>#include &lt;QQmlContext&gt;</code><br />
+<code>#include &lt;QQmlEngine&gt;</code><br />
+<code>#include &lt;QQuickStyle&gt;</code><br />
+<code>#include &lt;QQuickWindow&gt;</code><br />
+<code>#include &lt;QScreen&gt;</code><br />
+<code>#include &lt;QSize&gt;</code><br />
+<code>#include &lt;QStandardPaths&gt;</code><br />
+<code>#include &lt;QSurfaceFormat&gt;</code><br />
+<code>#include &lt;QTextStream&gt;</code><br />
+<code>#include &lt;QTimer&gt;</code><br />
+<code>#include &lt;QUrl&gt;</code><br />
+<code>#include &lt;QWindow&gt;</code><br />
+<code>#include &lt;cstdio&gt;</code><br />
+</div><div class="textblock"><div id="dynsection-0" onclick="return toggleVisibility(this)" class="dynheader closed" style="cursor:pointer;">
+  <img id="dynsection-0-trigger" src="closed.png" alt="+"/> main.cpp 的引用(Include)关系图:</div>
+<div id="dynsection-0-summary" class="dynsummary" style="display:block;">
+</div>
+<div id="dynsection-0-content" class="dyncontent" style="display:none;">
+<div class="center"><iframe scrolling="no" frameborder="0" src="main_8cpp__incl.svg" width="5779" height="359"><p><b>This browser is not able to show SVG: try Firefox, Chrome, Safari, or Opera instead.</b></p></iframe></div>
+</div>
+</div>
+<p><a href="main_8cpp_source.html">浏览源代码.</a></p>
+<table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="func-members" name="func-members"></a>
+函数</h2></td></tr>
+<tr class="memitem:a0ddf1224851353fc92bfbff6f499fa97" id="r_a0ddf1224851353fc92bfbff6f499fa97"><td class="memItemLeft" align="right" valign="top">int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="main_8cpp.html#a0ddf1224851353fc92bfbff6f499fa97">main</a> (int argc, char *argv[])</td></tr>
+<tr class="memdesc:a0ddf1224851353fc92bfbff6f499fa97"><td class="mdescLeft">&#160;</td><td class="mdescRight">初始化应用程序、命令行模式和图形界面模式。  <br /></td></tr>
+<tr class="separator:a0ddf1224851353fc92bfbff6f499fa97"><td class="memSeparator" colspan="2">&#160;</td></tr>
+</table>
+<h2 class="groupheader">函数说明</h2>
+<a id="a0ddf1224851353fc92bfbff6f499fa97" name="a0ddf1224851353fc92bfbff6f499fa97"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a0ddf1224851353fc92bfbff6f499fa97">&#9670;&#160;</a></span>main()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int main </td>
+          <td>(</td>
+          <td class="paramtype">int&#160;</td>
+          <td class="paramname"><em>argc</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">char *&#160;</td>
+          <td class="paramname"><em>argv</em>[]&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>初始化应用程序、命令行模式和图形界面模式。 </p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">argc</td><td>命令行参数数量。 </td></tr>
+    <tr><td class="paramname">argv</td><td>命令行参数数组。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<p>&lt; 内部日志子进程的 Qt 应用对象。</p>
+<p>&lt; 参数解析失败时仍保留命令行调用意图。</p>
+<p>&lt; 解析失败时保留机器可读输出意图。</p>
+<p>&lt; 是否请求查询目标能力。</p>
+<p>&lt; 是否请求只读重试计划。</p>
+<p>&lt; 无效命令诊断。</p>
+<p>&lt; 子命令错误。</p>
+<p>&lt; 报告读取或校验错误。</p>
+<p>&lt; 只读重试计划。</p>
+<p>&lt; 本次任务实际使用的普通日志路径。</p>
+<p>&lt; 本地输入和输出路径检查错误。</p>
+<p>&lt; 本地执行计划。</p>
+<p>&lt; 显式日志文件初始化失败的诊断。</p>
+<p>&lt; 默认错误文件不得与本次输入、报告或输出目录重叠。</p>
+<p>&lt; 日志输出是否在时限内完成。</p>
+<p>&lt; 转换结果；前置输入失败时为空。</p>
+<p>&lt; 日志失败前的完整导出结果。</p>
+<p>&lt; 机器可读结果的整体状态。</p>
+<p>&lt; 报告失败前的导出状态。</p>
+<p>将 Qt 图形 API 枚举转换为日志中的可读名称。</p>
+<p>&lt; GUI 日志初始化失败的诊断。</p>
+<p>&lt; GUI 实际使用的普通日志路径。</p>
+<p>&lt; GUI 显式文件冲突时只拒绝该输出器。</p>
+
+<p class="definition">在文件 <a class="el" href="main_8cpp_source.html">main.cpp</a> 第 <a class="el" href="main_8cpp_source.html#l00529">529</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="ComponentService_8cpp_source.html#l00520">EasyKiConverter::ComponentService::cancelAllPendingRequests()</a>, <a class="el" href="ParallelExportService_8cpp_source.html#l00390">EasyKiConverter::ParallelExportService::cancelExport()</a>, <a class="el" href="CliMachine_8cpp_source.html#l00199">EasyKiConverter::CliMachine::capabilities()</a>, <a class="el" href="UpdateCheckerService_8cpp_source.html#l00235">EasyKiConverter::UpdateCheckerService::checkForUpdates()</a>, <a class="el" href="CommandLineParser_8cpp_source.html#l00699">EasyKiConverter::CommandLineParser::cliHelpText()</a>, <a class="el" href="CommandLineParser_8cpp_source.html#l00798">EasyKiConverter::CommandLineParser::completeType()</a>, <a class="el" href="CommandLineParser_8cpp_source.html#l00784">EasyKiConverter::CommandLineParser::completionShell()</a>, <a class="el" href="CommandLineParser_8cpp_source.html#l00206">EasyKiConverter::CommandLineParser::configFile()</a>, <a class="el" href="classEasyKiConverter_1_1ThemeSettingsViewModel.html#aee172007e272e61d98163c5b5eb77498">EasyKiConverter::ThemeSettingsViewModel::darkModeChanged()</a>, <a class="el" href="CliMachine_8cpp_source.html#l00352">EasyKiConverter::CliMachine::defaultErrorLogPath()</a>, <a class="el" href="TestableSingleton_8h_source.html#l00047">EasyKiConverter::TestableSingleton&lt; NetworkClient &gt;::destroyInstance()</a>, <a class="el" href="CommandLineParser_8h_source.html#l00117">EasyKiConverter::CommandLineParser::dryRun()</a>, <a class="el" href="CliMachine_8cpp_source.html#l00231">EasyKiConverter::CliMachine::error()</a>, <a class="el" href="CliConverter_8cpp_source.html#l00054">EasyKiConverter::CliConverter::errorMessage()</a>, <a class="el" href="CliConverter_8cpp_source.html#l00038">EasyKiConverter::CliConverter::execute()</a>, <a class="el" href="Logger_8cpp_source.html#l00351">EasyKiConverter::Logger::flushWithTimeout()</a>, <a class="el" href="CommandLineParser_8h_source.html#l00085">EasyKiConverter::CommandLineParser::fromReport()</a>, <a class="el" href="CompletionGenerator_8cpp_source.html#l00012">EasyKiConverter::CompletionGenerator::generate()</a>, <a class="el" href="ConfigService_8cpp_source.html#l00526">EasyKiConverter::ConfigService::getDarkMode()</a>, <a class="el" href="CommandLineParser_8cpp_source.html#l00805">EasyKiConverter::CommandLineParser::hasConvertCommand()</a>, <a class="el" href="CommandLineParser_8cpp_source.html#l00284">EasyKiConverter::CommandLineParser::helpText()</a>, <a class="el" href="LanguageManager_8cpp_source.html#l00035">EasyKiConverter::LanguageManager::instance()</a>, <a class="el" href="ComponentCacheService_8cpp_source.html#l00065">EasyKiConverter::ComponentCacheService::instance()</a>, <a class="el" href="ConfigService_8cpp_source.html#l00057">EasyKiConverter::ConfigService::instance()</a>, <a class="el" href="Logger_8cpp_source.html#l00023">EasyKiConverter::Logger::instance()</a>, <a class="el" href="TestableSingleton_8h_source.html#l00032">EasyKiConverter::TestableSingleton&lt; NetworkClient &gt;::instance()</a>, <a class="el" href="CommandLineParser_8cpp_source.html#l00542">EasyKiConverter::CommandLineParser::isCliMode()</a>, <a class="el" href="CommandLineParser_8cpp_source.html#l00791">EasyKiConverter::CommandLineParser::isCompleteRequested()</a>, <a class="el" href="CommandLineParser_8cpp_source.html#l00777">EasyKiConverter::CommandLineParser::isCompletionRequested()</a>, <a class="el" href="CommandLineParser_8cpp_source.html#l00185">EasyKiConverter::CommandLineParser::isDebugMode()</a>, <a class="el" href="CommandLineParser_8cpp_source.html#l00221">EasyKiConverter::CommandLineParser::isLanguageSet()</a>, <a class="el" href="CommandLineParser_8cpp_source.html#l00242">EasyKiConverter::CommandLineParser::isPortableMode()</a>, <a class="el" href="ParallelExportService_8cpp_source.html#l00461">EasyKiConverter::ParallelExportService::isRunning()</a>, <a class="el" href="CommandLineParser_8cpp_source.html#l00249">EasyKiConverter::CommandLineParser::isSyncLogging()</a>, <a class="el" href="CommandLineParser_8cpp_source.html#l00235">EasyKiConverter::CommandLineParser::isThemeSet()</a>, <a class="el" href="CliConverter_8cpp_source.html#l00068">EasyKiConverter::CliConverter::jsonResult()</a>, <a class="el" href="CommandLineParser_8cpp_source.html#l00213">EasyKiConverter::CommandLineParser::language()</a>, <a class="el" href="ConfigService_8cpp_source.html#l00071">EasyKiConverter::ConfigService::loadConfig()</a>, <a class="el" href="ExportTargetModel_8cpp_source.html#l00141">EasyKiConverter::ExportTargetModel::loadPlugins()</a>, <a class="el" href="Logger_8cpp_source.html#l00250">EasyKiConverter::Logger::logError()</a>, <a class="el" href="CommandLineParser_8cpp_source.html#l00192">EasyKiConverter::CommandLineParser::logLevel()</a>, <a class="el" href="CliMachine_8cpp_source.html#l00408">EasyKiConverter::CliMachine::logPathError()</a>, <a class="el" href="CommandLineParser_8h_source.html#l00125">EasyKiConverter::CommandLineParser::offline()</a>, <a class="el" href="CommandLineParser_8cpp_source.html#l00147">EasyKiConverter::CommandLineParser::parse()</a>, <a class="el" href="CommandLineParser_8h_source.html#l00093">EasyKiConverter::CommandLineParser::parseError()</a>, <a class="el" href="CompletionGenerator_8cpp_source.html#l00042">EasyKiConverter::CompletionGenerator::parseShell()</a>, <a class="el" href="CommandLineParser_8cpp_source.html#l00313">EasyKiConverter::CommandLineParser::positionalArguments()</a>, <a class="el" href="CliMachine_8cpp_source.html#l00499">EasyKiConverter::CliMachine::preflight()</a>, <a class="el" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2afddb66ff4235e2c3a32a974e749f70e6">EasyKiConverter::ErrorDiagnostic::QmlCreation</a>, <a class="el" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2a8a9daf3fa29bc57e23f413d49f61934a">EasyKiConverter::ErrorDiagnostic::QmlRoot</a>, <a class="el" href="TempFileManager_8cpp_source.html#l00359">EasyKiConverter::TempFileManager::recoverIncompleteTransactions()</a>, <a class="el" href="classEasyKiConverter_1_1LanguageManager.html#af4f34d48f31cb2ba57e562f6918f183f">EasyKiConverter::LanguageManager::refreshRequired()</a>, <a class="el" href="CliMachine_8cpp_source.html#l00034">EasyKiConverter::CliMachine::retryPlan()</a>, <a class="el" href="ConsoleLogWorker_8cpp_source.html#l00034">EasyKiConverter::runConsoleLogWorker()</a>, <a class="el" href="FileLogWorker_8cpp_source.html#l00123">EasyKiConverter::runFileLogWorker()</a>, <a class="el" href="ParallelExportService_8cpp_source.html#l00175">EasyKiConverter::ParallelExportService::setComponentService()</a>, <a class="el" href="CommandLineParser_8h_source.html#l00061">EasyKiConverter::CommandLineParser::setInputPlan()</a>, <a class="el" href="NetworkClient_8h_source.html#l00035">EasyKiConverter::NetworkClient::setOffline()</a>, <a class="el" href="ExportSettingsViewModel_8cpp_source.html#l00361">EasyKiConverter::ExportSettingsViewModel::setTargetModel()</a>, <a class="el" href="CommandLineParser_8cpp_source.html#l00228">EasyKiConverter::CommandLineParser::theme()</a>, <a class="el" href="namespaceEasyKiConverter.html#aff134bbe6cc1ac962014dd264d0ee04fa71ff71526d15db86eb50fcac245d183b">EasyKiConverter::UI</a>, <a class="el" href="QtLogAdapter_8cpp_source.html#l00031">EasyKiConverter::QtLogAdapter::uninstall()</a>, <a class="el" href="CommandLineParser_8cpp_source.html#l00320">EasyKiConverter::CommandLineParser::validate()</a> , 以及 <a class="el" href="CommandLineParser_8cpp_source.html#l00327">EasyKiConverter::CommandLineParser::validationError()</a>.</p>
+
+</div>
+</div>
+</div><!-- contents -->
+</div><!-- doc-content -->
+<!-- start footer part -->
+<div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
+  <ul>
+    <li class="navelem"><a class="el" href="main_8cpp.html">main.cpp</a></li>
+    <li class="footer">制作者 <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.9.8 </li>
+  </ul>
+</div>
+</body>
+</html>

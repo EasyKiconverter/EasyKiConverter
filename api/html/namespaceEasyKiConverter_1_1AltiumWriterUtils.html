@@ -1,0 +1,576 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "https://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="zh">
+<head>
+<meta http-equiv="Content-Type" content="text/xhtml;charset=UTF-8"/>
+<meta http-equiv="X-UA-Compatible" content="IE=11"/>
+<meta name="generator" content="Doxygen 1.9.8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>EasyKiConverter: EasyKiConverter::AltiumWriterUtils 命名空间参考</title>
+<link href="tabs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="jquery.js"></script>
+<script type="text/javascript" src="dynsections.js"></script>
+<link href="navtree.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="resize.js"></script>
+<script type="text/javascript" src="navtreedata.js"></script>
+<script type="text/javascript" src="navtree.js"></script>
+<link href="search/search.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="search/searchdata.js"></script>
+<script type="text/javascript" src="search/search.js"></script>
+<script type="text/x-mathjax-config">
+MathJax.Hub.Config({
+  extensions: ["tex2jax.js"],
+  jax: ["input/TeX","output/HTML-CSS"],
+});
+</script>
+<script type="text/javascript" async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/MathJax.js"></script>
+<link href="doxygen.css" rel="stylesheet" type="text/css" />
+</head>
+<body>
+<div id="top"><!-- do not remove this div, it is closed by doxygen! -->
+<div id="titlearea">
+<table cellspacing="0" cellpadding="0">
+ <tbody>
+ <tr id="projectrow">
+  <td id="projectalign">
+   <div id="projectname">EasyKiConverter<span id="projectnumber">&#160;3.1.16</span>
+   </div>
+   <div id="projectbrief">LCSC/EasyEDA 元件转 KiCad 库文件转换器</div>
+  </td>
+ </tr>
+ </tbody>
+</table>
+</div>
+<!-- end header part -->
+<!-- 制作者 Doxygen 1.9.8 -->
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+var searchBox = new SearchBox("searchBox", "search/",'.html');
+/* @license-end */
+</script>
+<script type="text/javascript" src="menudata.js"></script>
+<script type="text/javascript" src="menu.js"></script>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(function() {
+  initMenu('',true,false,'search.php','搜索');
+  $(document).ready(function() { init_search(); });
+});
+/* @license-end */
+</script>
+<div id="main-nav"></div>
+</div><!-- top -->
+<div id="side-nav" class="ui-resizable side-nav-resizable">
+  <div id="nav-tree">
+    <div id="nav-tree-contents">
+      <div id="nav-sync" class="sync"></div>
+    </div>
+  </div>
+  <div id="splitbar" style="-moz-user-select:none;" 
+       class="ui-resizable-handle">
+  </div>
+</div>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(document).ready(function(){initNavTree('namespaceEasyKiConverter_1_1AltiumWriterUtils.html',''); initResizable(); });
+/* @license-end */
+</script>
+<div id="doc-content">
+<!-- window showing the filter options -->
+<div id="MSearchSelectWindow"
+     onmouseover="return searchBox.OnSearchSelectShow()"
+     onmouseout="return searchBox.OnSearchSelectHide()"
+     onkeydown="return searchBox.OnSearchSelectKey(event)">
+</div>
+
+<!-- iframe showing the search results (closed by default) -->
+<div id="MSearchResultsWindow">
+<div id="MSearchResults">
+<div class="SRPage">
+<div id="SRIndex">
+<div id="SRResults"></div>
+<div class="SRStatus" id="Loading">载入中...</div>
+<div class="SRStatus" id="Searching">搜索中...</div>
+<div class="SRStatus" id="NoMatches">未找到</div>
+</div>
+</div>
+</div>
+</div>
+
+<div class="header">
+  <div class="summary">
+<a href="#func-members">函数</a>  </div>
+  <div class="headertitle"><div class="title">EasyKiConverter::AltiumWriterUtils 命名空间参考</div></div>
+</div><!--header-->
+<div class="contents">
+
+<p>Altium 写入器共享工具  
+<a href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#details">更多...</a></p>
+<table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="func-members" name="func-members"></a>
+函数</h2></td></tr>
+<tr class="memitem:a358fa6cdb75f74071c5011b503787182" id="r_a358fa6cdb75f74071c5011b503787182"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#a358fa6cdb75f74071c5011b503787182">isValidImageStorageName</a> (const QString &amp;<a class="el" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>)</td></tr>
+<tr class="memdesc:a358fa6cdb75f74071c5011b503787182"><td class="mdescLeft">&#160;</td><td class="mdescRight">校验嵌入图片在 SchLib Storage 中使用的文件名。  <br /></td></tr>
+<tr class="separator:a358fa6cdb75f74071c5011b503787182"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a29c52a458efe7ad0230c190edb0de983" id="r_a29c52a458efe7ad0230c190edb0de983"><td class="memItemLeft" align="right" valign="top">QString&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#a29c52a458efe7ad0230c190edb0de983">ensureStepExtension</a> (const QString &amp;<a class="el" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>)</td></tr>
+<tr class="memdesc:a29c52a458efe7ad0230c190edb0de983"><td class="mdescLeft">&#160;</td><td class="mdescRight">为嵌入的 3D 模型名补齐文件扩展名。  <br /></td></tr>
+<tr class="separator:a29c52a458efe7ad0230c190edb0de983"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a8f51cc591c60f3a5ac7589da428402be" id="r_a8f51cc591c60f3a5ac7589da428402be"><td class="memItemLeft" align="right" valign="top">QString&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#a8f51cc591c60f3a5ac7589da428402be">getSectionKey</a> (const QString &amp;<a class="el" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>)</td></tr>
+<tr class="memdesc:a8f51cc591c60f3a5ac7589da428402be"><td class="mdescLeft">&#160;</td><td class="mdescRight">获取元件的 Section Key（OLE 存储键）  <br /></td></tr>
+<tr class="separator:a8f51cc591c60f3a5ac7589da428402be"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a788beae2350e52bd164eeacf475d12c9" id="r_a788beae2350e52bd164eeacf475d12c9"><td class="memItemLeft" align="right" valign="top">QStringList&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#a788beae2350e52bd164eeacf475d12c9">makeUniqueSectionKeys</a> (const QStringList &amp;names, const QStringList &amp;reservedKeys)</td></tr>
+<tr class="memdesc:a788beae2350e52bd164eeacf475d12c9"><td class="mdescLeft">&#160;</td><td class="mdescRight">为一组库条目生成互不冲突的 CFB storage 名称  <br /></td></tr>
+<tr class="separator:a788beae2350e52bd164eeacf475d12c9"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ae49ece8600a9604776e66295a8f64e78" id="r_ae49ece8600a9604776e66295a8f64e78"><td class="memItemLeft" align="right" valign="top">QStringList&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#ae49ece8600a9604776e66295a8f64e78">makeUniqueSectionKeys</a> (const QStringList &amp;names)</td></tr>
+<tr class="memdesc:ae49ece8600a9604776e66295a8f64e78"><td class="mdescLeft">&#160;</td><td class="mdescRight">为一组库条目生成互不冲突的 CFB storage 名称  <br /></td></tr>
+<tr class="separator:ae49ece8600a9604776e66295a8f64e78"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a1b08ea2833f7fb28127c531a56f31842" id="r_a1b08ea2833f7fb28127c531a56f31842"><td class="memItemLeft" align="right" valign="top">QString&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#a1b08ea2833f7fb28127c531a56f31842">parameterValueIgnoreCase</a> (const QMap&lt; QString, QString &gt; &amp;parameters, const QString &amp;<a class="el" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>)</td></tr>
+<tr class="memdesc:a1b08ea2833f7fb28127c531a56f31842"><td class="mdescLeft">&#160;</td><td class="mdescRight">按名称读取参数表中的值，名称匹配不区分大小写  <br /></td></tr>
+<tr class="separator:a1b08ea2833f7fb28127c531a56f31842"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ad2ff58ac169cd6d103fcac8d3f82e058" id="r_ad2ff58ac169cd6d103fcac8d3f82e058"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#ad2ff58ac169cd6d103fcac8d3f82e058">parameterExistsIgnoreCase</a> (const QMap&lt; QString, QString &gt; &amp;parameters, const QString &amp;<a class="el" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>)</td></tr>
+<tr class="memdesc:ad2ff58ac169cd6d103fcac8d3f82e058"><td class="mdescLeft">&#160;</td><td class="mdescRight">判断参数表中是否存在指定名称的键，名称匹配不区分大小写  <br /></td></tr>
+<tr class="separator:ad2ff58ac169cd6d103fcac8d3f82e058"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a9ef2a06b7d05cdd2aee1335506765add" id="r_a9ef2a06b7d05cdd2aee1335506765add"><td class="memItemLeft" align="right" valign="top">int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#a9ef2a06b7d05cdd2aee1335506765add">parameterIntIgnoreCase</a> (const QMap&lt; QString, QString &gt; &amp;parameters, const QString &amp;<a class="el" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>, int fallback)</td></tr>
+<tr class="memdesc:a9ef2a06b7d05cdd2aee1335506765add"><td class="mdescLeft">&#160;</td><td class="mdescRight">按名称读取整数参数，名称匹配不区分大小写  <br /></td></tr>
+<tr class="separator:a9ef2a06b7d05cdd2aee1335506765add"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a3c4105dd654aeab23c22d36ed77d7e53" id="r_a3c4105dd654aeab23c22d36ed77d7e53"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#a3c4105dd654aeab23c22d36ed77d7e53">stepModelChecksum</a> (const QByteArray &amp;stepPayload)</td></tr>
+<tr class="memdesc:a3c4105dd654aeab23c22d36ed77d7e53"><td class="mdescLeft">&#160;</td><td class="mdescRight">计算 Altium 3D 模型校验和（未压缩 STEP 载荷的位置加权字节和，模 2^32）。  <br /></td></tr>
+<tr class="separator:a3c4105dd654aeab23c22d36ed77d7e53"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:af84e6da207dc3b735a41aab90af0ebd1" id="r_af84e6da207dc3b735a41aab90af0ebd1"><td class="memItemLeft" align="right" valign="top">QString&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#af84e6da207dc3b735a41aab90af0ebd1">toAltiumLatin1</a> (const QString &amp;<a class="el" href="AltiumSchComponentRecordWriter_8cpp.html#a0c0d1b18d3033cb858562e5e8636c18f">value</a>)</td></tr>
+<tr class="memdesc:af84e6da207dc3b735a41aab90af0ebd1"><td class="mdescLeft">&#160;</td><td class="mdescRight">把文本折算为 Altium 短字符串要求的 Latin-1 编码。  <br /></td></tr>
+<tr class="separator:af84e6da207dc3b735a41aab90af0ebd1"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a7ecba8ce87444b3581820dbffe082391" id="r_a7ecba8ce87444b3581820dbffe082391"><td class="memItemLeft" align="right" valign="top">QString&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#a7ecba8ce87444b3581820dbffe082391">bodyIdentifierCodes</a> (const QString &amp;<a class="el" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>)</td></tr>
+<tr class="memdesc:a7ecba8ce87444b3581820dbffe082391"><td class="mdescLeft">&#160;</td><td class="mdescRight">将封装名编码为 Altium IDENTIFIER 字段（ASCII 码点逗号列表）。  <br /></td></tr>
+<tr class="separator:a7ecba8ce87444b3581820dbffe082391"><td class="memSeparator" colspan="2">&#160;</td></tr>
+</table>
+<a name="details" id="details"></a><h2 class="groupheader">详细描述</h2>
+<div class="textblock"><p>Altium 写入器共享工具 </p>
+<p>提供 SchLib 和 PcbLib 写入器共用的工具函数。 </p>
+</div><h2 class="groupheader">函数说明</h2>
+<a id="a7ecba8ce87444b3581820dbffe082391" name="a7ecba8ce87444b3581820dbffe082391"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a7ecba8ce87444b3581820dbffe082391">&#9670;&#160;</a></span>bodyIdentifierCodes()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">QString EasyKiConverter::AltiumWriterUtils::bodyIdentifierCodes </td>
+          <td>(</td>
+          <td class="paramtype">const QString &amp;&#160;</td>
+          <td class="paramname"><em>name</em></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>将封装名编码为 Altium IDENTIFIER 字段（ASCII 码点逗号列表）。 </p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">name</td><td>封装名称。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>形如 "67,48,52,48,50" 的码点列表；空名返回空串。 </dd></dl>
+
+<p class="definition">在文件 <a class="el" href="AltiumWriterUtils_8h_source.html">AltiumWriterUtils.h</a> 第 <a class="el" href="AltiumWriterUtils_8h_source.html#l00259">259</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="OLECompoundReader_8cpp_source.html#l00071">name</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="ExporterAltiumFootprint_8cpp_source.html#l00746">EasyKiConverter::ExporterAltiumFootprint::generateComponentBody()</a>.</p>
+
+</div>
+</div>
+<a id="a29c52a458efe7ad0230c190edb0de983" name="a29c52a458efe7ad0230c190edb0de983"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a29c52a458efe7ad0230c190edb0de983">&#9670;&#160;</a></span>ensureStepExtension()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">QString EasyKiConverter::AltiumWriterUtils::ensureStepExtension </td>
+          <td>(</td>
+          <td class="paramtype">const QString &amp;&#160;</td>
+          <td class="paramname"><em>name</em></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>为嵌入的 3D 模型名补齐文件扩展名。 </p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">name</td><td>不含目录的模型名。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>缺少 STEP 扩展名时追加 <code>.step</code> 后的名称。</dd></dl>
+<p>Altium Model Server 按嵌入模型名的扩展名分发解析器；缺少扩展名的 STEP 记录会让 TKLCAF.dll 崩溃（访问违例），三维模型不再渲染。 元件名常含小数点（如 BD2.5-D1.5），故只按尾部扩展名判断。 </p>
+
+<p class="definition">在文件 <a class="el" href="AltiumWriterUtils_8h_source.html">AltiumWriterUtils.h</a> 第 <a class="el" href="AltiumWriterUtils_8h_source.html#l00066">66</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="OLECompoundReader_8cpp_source.html#l00071">name</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="ExporterAltiumFootprint_8cpp_source.html#l00200">EasyKiConverter::ExporterAltiumFootprint::convertFootprint()</a>.</p>
+
+</div>
+</div>
+<a id="a8f51cc591c60f3a5ac7589da428402be" name="a8f51cc591c60f3a5ac7589da428402be"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a8f51cc591c60f3a5ac7589da428402be">&#9670;&#160;</a></span>getSectionKey()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">QString EasyKiConverter::AltiumWriterUtils::getSectionKey </td>
+          <td>(</td>
+          <td class="paramtype">const QString &amp;&#160;</td>
+          <td class="paramname"><em>name</em></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>获取元件的 Section Key（OLE 存储键） </p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">name</td><td>元件名称 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>符合 CFB 31 字符限制的安全键名</dd></dl>
+<p>Altium OLE 复合文档中，每个元件存储在以 SectionKey 命名的存储区中。 本项目在 <a class="el" href="namespaceEasyKiConverter_1_1IR.html">IR</a> 名称与物理 storage 名称之间建立显式映射：保留常用可读字符， 其余字符归一化，并由 <a class="el" href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#a788beae2350e52bd164eeacf475d12c9" title="为一组库条目生成互不冲突的 CFB storage 名称">makeUniqueSectionKeys()</a> 按 CFB 的大小写规则消除冲突。</p>
+<div class="fragment"><div class="line">QString <a class="code hl_variable" href="UpdateCheckerService_8cpp.html#a3a6daab86f22e8ccb8130ef57414f0eb">key</a> = <a class="code hl_function" href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#a8f51cc591c60f3a5ac7589da428402be">getSectionKey</a>(<span class="stringliteral">&quot;Resistor/0402&quot;</span>);</div>
+<div class="line"><span class="comment">// key = &quot;Resistor_0402&quot;</span></div>
+<div class="ttc" id="aUpdateCheckerService_8cpp_html_a3a6daab86f22e8ccb8130ef57414f0eb"><div class="ttname"><a href="UpdateCheckerService_8cpp.html#a3a6daab86f22e8ccb8130ef57414f0eb">key</a></div><div class="ttdeci">std::array&lt; int, 6 &gt; key</div><div class="ttdoc">主版本、功能版本、补丁、阶段、日期和序号。</div><div class="ttdef"><b>Definition</b> <a href="UpdateCheckerService_8cpp_source.html#l00032">UpdateCheckerService.cpp:32</a></div></div>
+<div class="ttc" id="anamespaceEasyKiConverter_1_1AltiumWriterUtils_html_a8f51cc591c60f3a5ac7589da428402be"><div class="ttname"><a href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#a8f51cc591c60f3a5ac7589da428402be">EasyKiConverter::AltiumWriterUtils::getSectionKey</a></div><div class="ttdeci">QString getSectionKey(const QString &amp;name)</div><div class="ttdoc">获取元件的 Section Key（OLE 存储键）</div><div class="ttdef"><b>Definition</b> <a href="AltiumWriterUtils_8h_source.html#l00090">AltiumWriterUtils.h:90</a></div></div>
+</div><!-- fragment --> 
+<p class="definition">在文件 <a class="el" href="AltiumWriterUtils_8h_source.html">AltiumWriterUtils.h</a> 第 <a class="el" href="AltiumWriterUtils_8h_source.html#l00090">90</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="UpdateCheckerService_8cpp_source.html#l00032">key</a> , 以及 <a class="el" href="OLECompoundReader_8cpp_source.html#l00071">name</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="AltiumSchLibWriter_8cpp_source.html#l00038">EasyKiConverter::AltiumSchLibWriter::getSectionKey()</a> , 以及 <a class="el" href="AltiumWriterUtils_8h_source.html#l00113">makeUniqueSectionKeys()</a>.</p>
+
+</div>
+</div>
+<a id="a358fa6cdb75f74071c5011b503787182" name="a358fa6cdb75f74071c5011b503787182"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a358fa6cdb75f74071c5011b503787182">&#9670;&#160;</a></span>isValidImageStorageName()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool EasyKiConverter::AltiumWriterUtils::isValidImageStorageName </td>
+          <td>(</td>
+          <td class="paramtype">const QString &amp;&#160;</td>
+          <td class="paramname"><em>name</em></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>校验嵌入图片在 SchLib Storage 中使用的文件名。 </p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">name</td><td>不包含目录的文件名 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>文件名是否符合 Storage 和 Windows 文件名约束 </dd></dl>
+
+<p class="definition">在文件 <a class="el" href="AltiumWriterUtils_8h_source.html">AltiumWriterUtils.h</a> 第 <a class="el" href="AltiumWriterUtils_8h_source.html#l00022">22</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="OLECompoundReader_8cpp_source.html#l00071">name</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="AltiumSchImageStorageWriter_8cpp_source.html#l00024">EasyKiConverter::AltiumSchImageStorageWriter::prepareNames()</a> , 以及 <a class="el" href="AltiumSchLibReader_8cpp_source.html#l00746">EasyKiConverter::AltiumSchLibReader::readImageStorage()</a>.</p>
+
+</div>
+</div>
+<a id="ae49ece8600a9604776e66295a8f64e78" name="ae49ece8600a9604776e66295a8f64e78"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ae49ece8600a9604776e66295a8f64e78">&#9670;&#160;</a></span>makeUniqueSectionKeys() <span class="overload">[1/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">QStringList EasyKiConverter::AltiumWriterUtils::makeUniqueSectionKeys </td>
+          <td>(</td>
+          <td class="paramtype">const QStringList &amp;&#160;</td>
+          <td class="paramname"><em>names</em></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>为一组库条目生成互不冲突的 CFB storage 名称 </p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">names</td><td>原始库条目名称列表</td></tr>
+  </table>
+  </dd>
+</dl>
+<p>CFB 名称比较不区分大小写；截断后的冲突通过 _2、_3 后缀消解。 </p>
+
+<p class="definition">在文件 <a class="el" href="AltiumWriterUtils_8h_source.html">AltiumWriterUtils.h</a> 第 <a class="el" href="AltiumWriterUtils_8h_source.html#l00137">137</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="AltiumWriterUtils_8h_source.html#l00113">makeUniqueSectionKeys()</a>.</p>
+
+</div>
+</div>
+<a id="a788beae2350e52bd164eeacf475d12c9" name="a788beae2350e52bd164eeacf475d12c9"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a788beae2350e52bd164eeacf475d12c9">&#9670;&#160;</a></span>makeUniqueSectionKeys() <span class="overload">[2/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">QStringList EasyKiConverter::AltiumWriterUtils::makeUniqueSectionKeys </td>
+          <td>(</td>
+          <td class="paramtype">const QStringList &amp;&#160;</td>
+          <td class="paramname"><em>names</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const QStringList &amp;&#160;</td>
+          <td class="paramname"><em>reservedKeys</em>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>为一组库条目生成互不冲突的 CFB storage 名称 </p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">names</td><td>原始库条目名称列表 </td></tr>
+    <tr><td class="paramname">reservedKeys</td><td>已被占用的存储键；生成的键避开这些键（大小写折叠比较）。</td></tr>
+  </table>
+  </dd>
+</dl>
+<p>CFB 名称比较不区分大小写；截断后的冲突通过 _2、_3 后缀消解。 追加写入已有库时使用 reservedKeys 保留既有组件的存储键。 </p>
+
+<p class="definition">在文件 <a class="el" href="AltiumWriterUtils_8h_source.html">AltiumWriterUtils.h</a> 第 <a class="el" href="AltiumWriterUtils_8h_source.html#l00113">113</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="AltiumWriterUtils_8h_source.html#l00090">getSectionKey()</a> , 以及 <a class="el" href="OLECompoundReader_8cpp_source.html#l00071">name</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="AltiumWriterUtils_8h_source.html#l00137">makeUniqueSectionKeys()</a>, <a class="el" href="AltiumPcbLibReader_8cpp_source.html#l00491">EasyKiConverter::AltiumPcbLibReader::open()</a>, <a class="el" href="AltiumPcbLibWriter_8cpp_source.html#l00090">EasyKiConverter::AltiumPcbLibWriter::write()</a>, <a class="el" href="AltiumSchLibWriter_8cpp_source.html#l00089">EasyKiConverter::AltiumSchLibWriter::write()</a>, <a class="el" href="AltiumPcbLibWriter_8cpp_source.html#l00143">EasyKiConverter::AltiumPcbLibWriter::writeAppending()</a> , 以及 <a class="el" href="AltiumSchLibWriter_8cpp_source.html#l00413">EasyKiConverter::AltiumSchLibWriter::writeAppending()</a>.</p>
+
+</div>
+</div>
+<a id="ad2ff58ac169cd6d103fcac8d3f82e058" name="ad2ff58ac169cd6d103fcac8d3f82e058"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad2ff58ac169cd6d103fcac8d3f82e058">&#9670;&#160;</a></span>parameterExistsIgnoreCase()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool EasyKiConverter::AltiumWriterUtils::parameterExistsIgnoreCase </td>
+          <td>(</td>
+          <td class="paramtype">const QMap&lt; QString, QString &gt; &amp;&#160;</td>
+          <td class="paramname"><em>parameters</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const QString &amp;&#160;</td>
+          <td class="paramname"><em>name</em>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>判断参数表中是否存在指定名称的键，名称匹配不区分大小写 </p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">parameters</td><td>参数键值表 </td></tr>
+    <tr><td class="paramname">name</td><td>参数名称 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>存在对应键时返回 true </dd></dl>
+
+<p class="definition">在文件 <a class="el" href="AltiumWriterUtils_8h_source.html">AltiumWriterUtils.h</a> 第 <a class="el" href="AltiumWriterUtils_8h_source.html#l00167">167</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="OLECompoundReader_8cpp_source.html#l00071">name</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="AltiumSchLibReader_8cpp_source.html#l00579">EasyKiConverter::AltiumSchLibReader::readComponentRecords()</a>.</p>
+
+</div>
+</div>
+<a id="a9ef2a06b7d05cdd2aee1335506765add" name="a9ef2a06b7d05cdd2aee1335506765add"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a9ef2a06b7d05cdd2aee1335506765add">&#9670;&#160;</a></span>parameterIntIgnoreCase()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int EasyKiConverter::AltiumWriterUtils::parameterIntIgnoreCase </td>
+          <td>(</td>
+          <td class="paramtype">const QMap&lt; QString, QString &gt; &amp;&#160;</td>
+          <td class="paramname"><em>parameters</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const QString &amp;&#160;</td>
+          <td class="paramname"><em>name</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">int&#160;</td>
+          <td class="paramname"><em>fallback</em>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>按名称读取整数参数，名称匹配不区分大小写 </p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">parameters</td><td>参数键值表 </td></tr>
+    <tr><td class="paramname">name</td><td>参数名称 </td></tr>
+    <tr><td class="paramname">fallback</td><td>参数缺失或无效时的回退值 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>参数值或回退值 </dd></dl>
+
+<p class="definition">在文件 <a class="el" href="AltiumWriterUtils_8h_source.html">AltiumWriterUtils.h</a> 第 <a class="el" href="AltiumWriterUtils_8h_source.html#l00184">184</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="OLECompoundReader_8cpp_source.html#l00071">name</a>, <a class="el" href="AltiumWriterUtils_8h_source.html#l00150">parameterValueIgnoreCase()</a> , 以及 <a class="el" href="AltiumSchComponentRecordWriter_8cpp_source.html#l00020">value</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="AltiumSchLibReader_8cpp_source.html#l00320">EasyKiConverter::AltiumSchLibReader::open()</a>.</p>
+
+</div>
+</div>
+<a id="a1b08ea2833f7fb28127c531a56f31842" name="a1b08ea2833f7fb28127c531a56f31842"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a1b08ea2833f7fb28127c531a56f31842">&#9670;&#160;</a></span>parameterValueIgnoreCase()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">QString EasyKiConverter::AltiumWriterUtils::parameterValueIgnoreCase </td>
+          <td>(</td>
+          <td class="paramtype">const QMap&lt; QString, QString &gt; &amp;&#160;</td>
+          <td class="paramname"><em>parameters</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const QString &amp;&#160;</td>
+          <td class="paramname"><em>name</em>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>按名称读取参数表中的值，名称匹配不区分大小写 </p>
+<p>Altium 实际保存的 SchLib FileHeader 字段大小写混用（如 CompCount、LibRef0）， 与本写入器的全大写拼写不同；精确匹配失败时按大小写折叠回退查找。 读取与追加合并共用，保证两种拼写的库都能解析并按原拼写回写。 </p><dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">parameters</td><td>参数键值表 </td></tr>
+    <tr><td class="paramname">name</td><td>参数名称 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>参数值；不存在时返回空字符串 </dd></dl>
+
+<p class="definition">在文件 <a class="el" href="AltiumWriterUtils_8h_source.html">AltiumWriterUtils.h</a> 第 <a class="el" href="AltiumWriterUtils_8h_source.html#l00150">150</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="OLECompoundReader_8cpp_source.html#l00071">name</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="AltiumSchLibReader_8cpp_source.html#l00320">EasyKiConverter::AltiumSchLibReader::open()</a>, <a class="el" href="AltiumWriterUtils_8h_source.html#l00184">parameterIntIgnoreCase()</a>, <a class="el" href="AltiumSchLibReader_8cpp_source.html#l00746">EasyKiConverter::AltiumSchLibReader::readImageStorage()</a>, <a class="el" href="AltiumSchLibWriter_8cpp_source.html#l00413">EasyKiConverter::AltiumSchLibWriter::writeAppending()</a> , 以及 <a class="el" href="AltiumSchLibraryHeaderWriter_8cpp_source.html#l00127">EasyKiConverter::AltiumSchLibraryHeaderWriter::writeMergedFileHeader()</a>.</p>
+
+</div>
+</div>
+<a id="a3c4105dd654aeab23c22d36ed77d7e53" name="a3c4105dd654aeab23c22d36ed77d7e53"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3c4105dd654aeab23c22d36ed77d7e53">&#9670;&#160;</a></span>stepModelChecksum()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t EasyKiConverter::AltiumWriterUtils::stepModelChecksum </td>
+          <td>(</td>
+          <td class="paramtype">const QByteArray &amp;&#160;</td>
+          <td class="paramname"><em>stepPayload</em></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>计算 Altium 3D 模型校验和（未压缩 STEP 载荷的位置加权字节和，模 2^32）。 </p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">stepPayload</td><td>未压缩的 STEP 字节。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>32 位校验和。</dd></dl>
+<p>与 Altium 3D 引擎一致：字节 i 的权重为 i==0 ? 1 : i。 </p>
+
+<p class="definition">在文件 <a class="el" href="AltiumWriterUtils_8h_source.html">AltiumWriterUtils.h</a> 第 <a class="el" href="AltiumWriterUtils_8h_source.html#l00196">196</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="AltiumPcbLibWriter_8cpp_source.html#l00905">EasyKiConverter::AltiumPcbLibWriter::buildModelMetadataEntry()</a> , 以及 <a class="el" href="ExporterAltiumFootprint_8cpp_source.html#l00746">EasyKiConverter::ExporterAltiumFootprint::generateComponentBody()</a>.</p>
+
+</div>
+</div>
+<a id="af84e6da207dc3b735a41aab90af0ebd1" name="af84e6da207dc3b735a41aab90af0ebd1"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af84e6da207dc3b735a41aab90af0ebd1">&#9670;&#160;</a></span>toAltiumLatin1()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">QString EasyKiConverter::AltiumWriterUtils::toAltiumLatin1 </td>
+          <td>(</td>
+          <td class="paramtype">const QString &amp;&#160;</td>
+          <td class="paramname"><em>value</em></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>把文本折算为 Altium 短字符串要求的 Latin-1 编码。 </p>
+<p>常见 Unicode 变体（⁺ ⁻ − 全角符号、希腊 μ 等）折算回 ASCII/Latin-1； 其余无法编码的字符替换为 ?。SchLib 与 PcbLib 导出共用，保证同一元件 的符号名与封装名折算结果一致（Altium 按名称匹配两者）。 </p><dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">value</td><td>原始文本。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>Latin-1 安全的文本。 </dd></dl>
+
+<p class="definition">在文件 <a class="el" href="AltiumWriterUtils_8h_source.html">AltiumWriterUtils.h</a> 第 <a class="el" href="AltiumWriterUtils_8h_source.html#l00213">213</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="AltiumWriterUtils_8h_source.html#l00213">toAltiumLatin1()</a> , 以及 <a class="el" href="AltiumSchComponentRecordWriter_8cpp_source.html#l00020">value</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="AltiumFootprintNames_8cpp_source.html#l00060">EasyKiConverter::altiumFootprintNames()</a>, <a class="el" href="AltiumSymbolImplementationConverter_8cpp_source.html#l00014">EasyKiConverter::AltiumSymbolImplementationConverter::convert()</a>, <a class="el" href="ExporterAltiumFootprint_8cpp_source.html#l00200">EasyKiConverter::ExporterAltiumFootprint::convertFootprint()</a>, <a class="el" href="ExporterAltiumFootprint_8cpp_source.html#l00460">EasyKiConverter::ExporterAltiumFootprint::convertPad()</a>, <a class="el" href="ExporterAltiumFootprint_8cpp_source.html#l00600">EasyKiConverter::ExporterAltiumFootprint::convertText()</a> , 以及 <a class="el" href="AltiumWriterUtils_8h_source.html#l00213">toAltiumLatin1()</a>.</p>
+
+</div>
+</div>
+</div><!-- contents -->
+</div><!-- doc-content -->
+<!-- start footer part -->
+<div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
+  <ul>
+    <li class="navelem"><a class="el" href="namespaceEasyKiConverter.html">EasyKiConverter</a></li><li class="navelem"><a class="el" href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html">AltiumWriterUtils</a></li>
+    <li class="footer">制作者 <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.9.8 </li>
+  </ul>
+</div>
+</body>
+</html>

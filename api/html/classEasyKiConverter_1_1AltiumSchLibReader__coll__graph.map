@@ -1,0 +1,5 @@
+<map id="EasyKiConverter::AltiumSchLibReader" name="EasyKiConverter::AltiumSchLibReader">
+<area shape="rect" id="Node000001" title="Altium SchLib 库级读取器" alt="" coords="5,488,252,968"/>
+<area shape="rect" id="Node000002" href="$classEasyKiConverter_1_1OLECompoundReader.html" title="OLE 复合文档 V3 只读解析器" alt="" coords="16,5,241,425"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="131,426,131,472,126,472,126,426"/>
+</map>

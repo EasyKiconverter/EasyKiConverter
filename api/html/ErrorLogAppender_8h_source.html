@@ -1,0 +1,222 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "https://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="zh">
+<head>
+<meta http-equiv="Content-Type" content="text/xhtml;charset=UTF-8"/>
+<meta http-equiv="X-UA-Compatible" content="IE=11"/>
+<meta name="generator" content="Doxygen 1.9.8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>EasyKiConverter: utils/logging/ErrorLogAppender.h 源文件</title>
+<link href="tabs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="jquery.js"></script>
+<script type="text/javascript" src="dynsections.js"></script>
+<link href="navtree.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="resize.js"></script>
+<script type="text/javascript" src="navtreedata.js"></script>
+<script type="text/javascript" src="navtree.js"></script>
+<link href="search/search.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="search/searchdata.js"></script>
+<script type="text/javascript" src="search/search.js"></script>
+<script type="text/x-mathjax-config">
+MathJax.Hub.Config({
+  extensions: ["tex2jax.js"],
+  jax: ["input/TeX","output/HTML-CSS"],
+});
+</script>
+<script type="text/javascript" async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/MathJax.js"></script>
+<link href="doxygen.css" rel="stylesheet" type="text/css" />
+</head>
+<body>
+<div id="top"><!-- do not remove this div, it is closed by doxygen! -->
+<div id="titlearea">
+<table cellspacing="0" cellpadding="0">
+ <tbody>
+ <tr id="projectrow">
+  <td id="projectalign">
+   <div id="projectname">EasyKiConverter<span id="projectnumber">&#160;3.1.16</span>
+   </div>
+   <div id="projectbrief">LCSC/EasyEDA 元件转 KiCad 库文件转换器</div>
+  </td>
+ </tr>
+ </tbody>
+</table>
+</div>
+<!-- end header part -->
+<!-- 制作者 Doxygen 1.9.8 -->
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+var searchBox = new SearchBox("searchBox", "search/",'.html');
+/* @license-end */
+</script>
+<script type="text/javascript" src="menudata.js"></script>
+<script type="text/javascript" src="menu.js"></script>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(function() {
+  initMenu('',true,false,'search.php','搜索');
+  $(document).ready(function() { init_search(); });
+});
+/* @license-end */
+</script>
+<div id="main-nav"></div>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(document).ready(function() { init_codefold(0); });
+/* @license-end */
+</script>
+</div><!-- top -->
+<div id="side-nav" class="ui-resizable side-nav-resizable">
+  <div id="nav-tree">
+    <div id="nav-tree-contents">
+      <div id="nav-sync" class="sync"></div>
+    </div>
+  </div>
+  <div id="splitbar" style="-moz-user-select:none;" 
+       class="ui-resizable-handle">
+  </div>
+</div>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(document).ready(function(){initNavTree('ErrorLogAppender_8h_source.html',''); initResizable(); });
+/* @license-end */
+</script>
+<div id="doc-content">
+<!-- window showing the filter options -->
+<div id="MSearchSelectWindow"
+     onmouseover="return searchBox.OnSearchSelectShow()"
+     onmouseout="return searchBox.OnSearchSelectHide()"
+     onkeydown="return searchBox.OnSearchSelectKey(event)">
+</div>
+
+<!-- iframe showing the search results (closed by default) -->
+<div id="MSearchResultsWindow">
+<div id="MSearchResults">
+<div class="SRPage">
+<div id="SRIndex">
+<div id="SRResults"></div>
+<div class="SRStatus" id="Loading">载入中...</div>
+<div class="SRStatus" id="Searching">搜索中...</div>
+<div class="SRStatus" id="NoMatches">未找到</div>
+</div>
+</div>
+</div>
+</div>
+
+<div class="header">
+  <div class="headertitle"><div class="title">ErrorLogAppender.h</div></div>
+</div><!--header-->
+<div class="contents">
+<a href="ErrorLogAppender_8h.html">浏览该文件的文档.</a><div class="fragment"><div class="line"><a id="l00001" name="l00001"></a><span class="lineno">    1</span><span class="preprocessor">#ifndef ERRORLOGAPPENDER_H</span></div>
+<div class="line"><a id="l00002" name="l00002"></a><span class="lineno">    2</span><span class="preprocessor">#define ERRORLOGAPPENDER_H</span></div>
+<div class="line"><a id="l00003" name="l00003"></a><span class="lineno">    3</span> </div>
+<div class="line"><a id="l00004" name="l00004"></a><span class="lineno">    4</span><span class="preprocessor">#include &quot;<a class="code" href="ErrorLogFormatter_8h.html">ErrorLogFormatter.h</a>&quot;</span></div>
+<div class="line"><a id="l00005" name="l00005"></a><span class="lineno">    5</span><span class="preprocessor">#include &quot;<a class="code" href="FileAppender_8h.html">FileAppender.h</a>&quot;</span></div>
+<div class="line"><a id="l00006" name="l00006"></a><span class="lineno">    6</span><span class="preprocessor">#include &quot;<a class="code" href="PatternFormatter_8h.html">PatternFormatter.h</a>&quot;</span></div>
+<div class="line"><a id="l00007" name="l00007"></a><span class="lineno">    7</span> </div>
+<div class="line"><a id="l00008" name="l00008"></a><span class="lineno">    8</span><span class="keyword">namespace </span><a class="code hl_namespace" href="namespaceEasyKiConverter.html">EasyKiConverter</a> {</div>
+<div class="line"><a id="l00009" name="l00009"></a><span class="lineno">    9</span> </div>
+<div class="foldopen" id="foldopen00013" data-start="{" data-end="};">
+<div class="line"><a id="l00013" name="l00013"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ErrorLogAppender.html">   13</a></span><span class="keyword">class </span><a class="code hl_class" href="classEasyKiConverter_1_1ErrorLogAppender.html">ErrorLogAppender</a> : <span class="keyword">public</span> <a class="code hl_class" href="classEasyKiConverter_1_1FileAppender.html">FileAppender</a> {</div>
+<div class="line"><a id="l00014" name="l00014"></a><span class="lineno">   14</span><span class="keyword">public</span>:</div>
+<div class="foldopen" id="foldopen00022" data-start="{" data-end="}">
+<div class="line"><a id="l00022" name="l00022"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ErrorLogAppender.html#a56d564f212495408f285b131c957af01">   22</a></span>    <span class="keyword">explicit</span> <a class="code hl_function" href="classEasyKiConverter_1_1ErrorLogAppender.html#a56d564f212495408f285b131c957af01">ErrorLogAppender</a>(<span class="keyword">const</span> QString&amp; <a class="code hl_function" href="classEasyKiConverter_1_1FileAppender.html#af038dfce21941416e1b21d97bcf6de40">filePath</a>,</div>
+<div class="line"><a id="l00023" name="l00023"></a><span class="lineno">   23</span>                              qint64 <a class="code hl_function" href="classEasyKiConverter_1_1FileAppender.html#a2a9d8f6ff66f7e1d53606bfb4d224b1f">maxSize</a> = 10 * 1024 * 1024,</div>
+<div class="line"><a id="l00024" name="l00024"></a><span class="lineno">   24</span>                              <span class="keywordtype">int</span> <a class="code hl_function" href="classEasyKiConverter_1_1FileAppender.html#ae05a1d78a3b3a34ec1a93edfb8c6017f">maxFiles</a> = 5,</div>
+<div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span>                              <span class="keywordtype">bool</span> includeConfigured = <span class="keyword">false</span>)</div>
+<div class="line"><a id="l00026" name="l00026"></a><span class="lineno">   26</span>        : <a class="code hl_class" href="classEasyKiConverter_1_1FileAppender.html">FileAppender</a>(<a class="code hl_function" href="classEasyKiConverter_1_1FileAppender.html#af038dfce21941416e1b21d97bcf6de40">filePath</a>, <a class="code hl_function" href="classEasyKiConverter_1_1FileAppender.html#a2a9d8f6ff66f7e1d53606bfb4d224b1f">maxSize</a>, <a class="code hl_function" href="classEasyKiConverter_1_1FileAppender.html#ae05a1d78a3b3a34ec1a93edfb8c6017f">maxFiles</a>, true, true, !includeConfigured)</div>
+<div class="line"><a id="l00027" name="l00027"></a><span class="lineno">   27</span>        , <a class="code hl_variable" href="classEasyKiConverter_1_1ErrorLogAppender.html#a6e1c0c4a59e22876c79481a2c0e09dcd">m_includeConfigured</a>(includeConfigured) {</div>
+<div class="line"><a id="l00028" name="l00028"></a><span class="lineno">   28</span>        <span class="comment">// 仅在正文脱敏完成后添加时间、级别和模块。</span></div>
+<div class="line"><a id="l00029" name="l00029"></a><span class="lineno">   29</span>        <a class="code hl_function" href="classEasyKiConverter_1_1IAppender.html#ad43635c600f52460742a5af08ee8cee6">setFormatter</a>(QSharedPointer&lt;PatternFormatter&gt;::create(<a class="code hl_function" href="classEasyKiConverter_1_1PatternFormatter.html#a977ef5397f9d9321dad1c1c544c03d23">PatternFormatter::simplePattern</a>()));</div>
+<div class="line"><a id="l00030" name="l00030"></a><span class="lineno">   30</span>    }</div>
+</div>
+<div class="line"><a id="l00031" name="l00031"></a><span class="lineno">   31</span> </div>
+<div class="foldopen" id="foldopen00037" data-start="{" data-end="}">
+<div class="line"><a id="l00037" name="l00037"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ErrorLogAppender.html#abca088590eb041005c25bbfc18802c6f">   37</a></span>    <span class="keywordtype">bool</span> <a class="code hl_function" href="classEasyKiConverter_1_1ErrorLogAppender.html#abca088590eb041005c25bbfc18802c6f">acceptsLevel</a>(<a class="code hl_enumeration" href="namespaceEasyKiConverter.html#a701580bbc1aa964bacf32bd217fdfe2e">LogLevel</a> level)<span class="keyword"> const override </span>{</div>
+<div class="line"><a id="l00038" name="l00038"></a><span class="lineno">   38</span>        <span class="keywordflow">return</span> <a class="code hl_variable" href="classEasyKiConverter_1_1ErrorLogAppender.html#a6e1c0c4a59e22876c79481a2c0e09dcd">m_includeConfigured</a> || level == <a class="code hl_enumvalue" href="namespaceEasyKiConverter.html#a701580bbc1aa964bacf32bd217fdfe2ea902b0d55fddef6f8d651fe1035b7d4bd">LogLevel::Error</a> || level == <a class="code hl_enumvalue" href="namespaceEasyKiConverter.html#a701580bbc1aa964bacf32bd217fdfe2ea882384ec38ce8d9582b57e70861730e4">LogLevel::Fatal</a>;</div>
+<div class="line"><a id="l00039" name="l00039"></a><span class="lineno">   39</span>    }</div>
+</div>
+<div class="line"><a id="l00040" name="l00040"></a><span class="lineno">   40</span> </div>
+<div class="foldopen" id="foldopen00046" data-start="{" data-end="}">
+<div class="line"><a id="l00046" name="l00046"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ErrorLogAppender.html#a2757635db755a3a820a9d08d8efebc57">   46</a></span>    <span class="keywordtype">bool</span> <a class="code hl_function" href="classEasyKiConverter_1_1ErrorLogAppender.html#a2757635db755a3a820a9d08d8efebc57">acceptsUnconfiguredLevel</a>(<a class="code hl_enumeration" href="namespaceEasyKiConverter.html#a701580bbc1aa964bacf32bd217fdfe2e">LogLevel</a> level)<span class="keyword"> const override </span>{</div>
+<div class="line"><a id="l00047" name="l00047"></a><span class="lineno">   47</span>        <span class="keywordflow">return</span> level == <a class="code hl_enumvalue" href="namespaceEasyKiConverter.html#a701580bbc1aa964bacf32bd217fdfe2ea902b0d55fddef6f8d651fe1035b7d4bd">LogLevel::Error</a> || level == <a class="code hl_enumvalue" href="namespaceEasyKiConverter.html#a701580bbc1aa964bacf32bd217fdfe2ea882384ec38ce8d9582b57e70861730e4">LogLevel::Fatal</a>;</div>
+<div class="line"><a id="l00048" name="l00048"></a><span class="lineno">   48</span>    }</div>
+</div>
+<div class="line"><a id="l00049" name="l00049"></a><span class="lineno">   49</span> </div>
+<div class="foldopen" id="foldopen00054" data-start="{" data-end="}">
+<div class="line"><a id="l00054" name="l00054"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ErrorLogAppender.html#ab1ce3798563b68e0733aabf87cc72acb">   54</a></span>    <span class="keywordtype">bool</span> <a class="code hl_function" href="classEasyKiConverter_1_1ErrorLogAppender.html#ab1ce3798563b68e0733aabf87cc72acb">acceptsProgress</a>()<span class="keyword"> const override </span>{</div>
+<div class="line"><a id="l00055" name="l00055"></a><span class="lineno">   55</span>        <span class="keywordflow">return</span> <a class="code hl_variable" href="classEasyKiConverter_1_1ErrorLogAppender.html#a6e1c0c4a59e22876c79481a2c0e09dcd">m_includeConfigured</a>;</div>
+<div class="line"><a id="l00056" name="l00056"></a><span class="lineno">   56</span>    }</div>
+</div>
+<div class="line"><a id="l00057" name="l00057"></a><span class="lineno">   57</span> </div>
+<div class="foldopen" id="foldopen00062" data-start="{" data-end="}">
+<div class="line"><a id="l00062" name="l00062"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ErrorLogAppender.html#a39db88bd1d634bae8a8265be56cc2ad0">   62</a></span>    <span class="keywordtype">bool</span> <a class="code hl_function" href="classEasyKiConverter_1_1ErrorLogAppender.html#a39db88bd1d634bae8a8265be56cc2ad0">affectsOutcome</a>()<span class="keyword"> const override </span>{</div>
+<div class="line"><a id="l00063" name="l00063"></a><span class="lineno">   63</span>        <span class="keywordflow">return</span> <a class="code hl_variable" href="classEasyKiConverter_1_1ErrorLogAppender.html#a6e1c0c4a59e22876c79481a2c0e09dcd">m_includeConfigured</a>;</div>
+<div class="line"><a id="l00064" name="l00064"></a><span class="lineno">   64</span>    }</div>
+</div>
+<div class="line"><a id="l00065" name="l00065"></a><span class="lineno">   65</span> </div>
+<div class="foldopen" id="foldopen00070" data-start="{" data-end="}">
+<div class="line"><a id="l00070" name="l00070"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ErrorLogAppender.html#a7599c4d0628f27243fd925cc2c8a0477">   70</a></span>    <span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1ErrorLogAppender.html#a7599c4d0628f27243fd925cc2c8a0477">appendRecord</a>(<span class="keyword">const</span> <a class="code hl_struct" href="structEasyKiConverter_1_1LogRecord.html">LogRecord</a>&amp; record)<span class="keyword"> override </span>{</div>
+<div class="line"><a id="l00071" name="l00071"></a><span class="lineno">   71</span>        <span class="keywordflow">if</span> (!<a class="code hl_function" href="classEasyKiConverter_1_1ErrorLogAppender.html#abca088590eb041005c25bbfc18802c6f">acceptsLevel</a>(record.<a class="code hl_variable" href="structEasyKiConverter_1_1LogRecord.html#a1e13cfdb0c21a7d8dc57249c4ee8feed">level</a>))</div>
+<div class="line"><a id="l00072" name="l00072"></a><span class="lineno">   72</span>            <span class="keywordflow">return</span>;</div>
+<div class="line"><a id="l00073" name="l00073"></a><span class="lineno">   73</span>        <a class="code hl_struct" href="structEasyKiConverter_1_1LogRecord.html">LogRecord</a> safe = record;  </div>
+<div class="line"><a id="l00074" name="l00074"></a><span class="lineno">   74</span>        safe.<a class="code hl_variable" href="structEasyKiConverter_1_1LogRecord.html#a41b76de3d661da075697c80d0623f67d">message</a> = <a class="code hl_function" href="classEasyKiConverter_1_1ErrorLogFormatter.html#a24b97bfa78e242c449becc97710f5ea8">ErrorLogFormatter::persistentMessage</a>(record);</div>
+<div class="line"><a id="l00075" name="l00075"></a><span class="lineno">   75</span>        safe.<a class="code hl_variable" href="structEasyKiConverter_1_1LogRecord.html#a19eb31a414582d2d726f69e5dc75c163">diagnostic</a>.clear();  <span class="comment">// 已生成安全正文，常规格式化器无需再次添加上下文。</span></div>
+<div class="line"><a id="l00076" name="l00076"></a><span class="lineno">   76</span>        <a class="code hl_function" href="classEasyKiConverter_1_1FileAppender.html#a413179f36a1f41aeda58a9c478b8f298">FileAppender::append</a>(safe, <a class="code hl_function" href="classEasyKiConverter_1_1IAppender.html#a368af03a4f8301b63d13293debf251c1">formatRecord</a>(safe));</div>
+<div class="line"><a id="l00077" name="l00077"></a><span class="lineno">   77</span>    }</div>
+</div>
+<div class="line"><a id="l00078" name="l00078"></a><span class="lineno">   78</span> </div>
+<div class="foldopen" id="foldopen00084" data-start="{" data-end="}">
+<div class="line"><a id="l00084" name="l00084"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ErrorLogAppender.html#afba4b1cf7e8fef134642ba393f65f702">   84</a></span>    <span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1ErrorLogAppender.html#afba4b1cf7e8fef134642ba393f65f702">append</a>(<span class="keyword">const</span> <a class="code hl_struct" href="structEasyKiConverter_1_1LogRecord.html">LogRecord</a>&amp; record, <span class="keyword">const</span> QString&amp; formatted)<span class="keyword"> override </span>{</div>
+<div class="line"><a id="l00085" name="l00085"></a><span class="lineno">   85</span>        <span class="keywordflow">if</span> (<a class="code hl_function" href="classEasyKiConverter_1_1ErrorLogAppender.html#abca088590eb041005c25bbfc18802c6f">acceptsLevel</a>(record.<a class="code hl_variable" href="structEasyKiConverter_1_1LogRecord.html#a1e13cfdb0c21a7d8dc57249c4ee8feed">level</a>))</div>
+<div class="line"><a id="l00086" name="l00086"></a><span class="lineno">   86</span>            <a class="code hl_function" href="classEasyKiConverter_1_1FileAppender.html#a413179f36a1f41aeda58a9c478b8f298">FileAppender::append</a>(record, <a class="code hl_function" href="classEasyKiConverter_1_1ErrorLogFormatter.html#a957d41ee58c8e4495ff2ebdca6cdf9ab">ErrorLogFormatter::sanitize</a>(formatted));</div>
+<div class="line"><a id="l00087" name="l00087"></a><span class="lineno">   87</span>    }</div>
+</div>
+<div class="line"><a id="l00088" name="l00088"></a><span class="lineno">   88</span> </div>
+<div class="line"><a id="l00089" name="l00089"></a><span class="lineno">   89</span><span class="keyword">private</span>:</div>
+<div class="line"><a id="l00090" name="l00090"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ErrorLogAppender.html#a6e1c0c4a59e22876c79481a2c0e09dcd">   90</a></span>    <span class="keywordtype">bool</span> <a class="code hl_variable" href="classEasyKiConverter_1_1ErrorLogAppender.html#a6e1c0c4a59e22876c79481a2c0e09dcd">m_includeConfigured</a>;  </div>
+<div class="line"><a id="l00091" name="l00091"></a><span class="lineno">   91</span>};</div>
+</div>
+<div class="line"><a id="l00092" name="l00092"></a><span class="lineno">   92</span> </div>
+<div class="line"><a id="l00093" name="l00093"></a><span class="lineno">   93</span>}  <span class="comment">// namespace EasyKiConverter</span></div>
+<div class="line"><a id="l00094" name="l00094"></a><span class="lineno">   94</span> </div>
+<div class="line"><a id="l00095" name="l00095"></a><span class="lineno">   95</span><span class="preprocessor">#endif  </span><span class="comment">// ERRORLOGAPPENDER_H</span></div>
+<div class="ttc" id="aErrorLogFormatter_8h_html"><div class="ttname"><a href="ErrorLogFormatter_8h.html">ErrorLogFormatter.h</a></div></div>
+<div class="ttc" id="aFileAppender_8h_html"><div class="ttname"><a href="FileAppender_8h.html">FileAppender.h</a></div></div>
+<div class="ttc" id="aPatternFormatter_8h_html"><div class="ttname"><a href="PatternFormatter_8h.html">PatternFormatter.h</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ErrorLogAppender_html"><div class="ttname"><a href="classEasyKiConverter_1_1ErrorLogAppender.html">EasyKiConverter::ErrorLogAppender</a></div><div class="ttdoc">独立于常规日志级别的错误文件输出器。</div><div class="ttdef"><b>Definition</b> <a href="ErrorLogAppender_8h_source.html#l00013">ErrorLogAppender.h:13</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ErrorLogAppender_html_a2757635db755a3a820a9d08d8efebc57"><div class="ttname"><a href="classEasyKiConverter_1_1ErrorLogAppender.html#a2757635db755a3a820a9d08d8efebc57">EasyKiConverter::ErrorLogAppender::acceptsUnconfiguredLevel</a></div><div class="ttdeci">bool acceptsUnconfiguredLevel(LogLevel level) const override</div><div class="ttdoc">允许错误和致命记录独立于常规级别配置。</div><div class="ttdef"><b>Definition</b> <a href="ErrorLogAppender_8h_source.html#l00046">ErrorLogAppender.h:46</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ErrorLogAppender_html_a39db88bd1d634bae8a8265be56cc2ad0"><div class="ttname"><a href="classEasyKiConverter_1_1ErrorLogAppender.html#a39db88bd1d634bae8a8265be56cc2ad0">EasyKiConverter::ErrorLogAppender::affectsOutcome</a></div><div class="ttdeci">bool affectsOutcome() const override</div><div class="ttdoc">默认错误日志失败不改变导出结果，显式指定时保留现有语义。</div><div class="ttdef"><b>Definition</b> <a href="ErrorLogAppender_8h_source.html#l00062">ErrorLogAppender.h:62</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ErrorLogAppender_html_a56d564f212495408f285b131c957af01"><div class="ttname"><a href="classEasyKiConverter_1_1ErrorLogAppender.html#a56d564f212495408f285b131c957af01">EasyKiConverter::ErrorLogAppender::ErrorLogAppender</a></div><div class="ttdeci">ErrorLogAppender(const QString &amp;filePath, qint64 maxSize=10 *1024 *1024, int maxFiles=5, bool includeConfigured=false)</div><div class="ttdoc">创建使用跨进程锁和有界异步队列的错误文件输出器。</div><div class="ttdef"><b>Definition</b> <a href="ErrorLogAppender_8h_source.html#l00022">ErrorLogAppender.h:22</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ErrorLogAppender_html_a6e1c0c4a59e22876c79481a2c0e09dcd"><div class="ttname"><a href="classEasyKiConverter_1_1ErrorLogAppender.html#a6e1c0c4a59e22876c79481a2c0e09dcd">EasyKiConverter::ErrorLogAppender::m_includeConfigured</a></div><div class="ttdeci">bool m_includeConfigured</div><div class="ttdoc">是否同时承载用户指定到同一路径的日志。</div><div class="ttdef"><b>Definition</b> <a href="ErrorLogAppender_8h_source.html#l00090">ErrorLogAppender.h:90</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ErrorLogAppender_html_a7599c4d0628f27243fd925cc2c8a0477"><div class="ttname"><a href="classEasyKiConverter_1_1ErrorLogAppender.html#a7599c4d0628f27243fd925cc2c8a0477">EasyKiConverter::ErrorLogAppender::appendRecord</a></div><div class="ttdeci">void appendRecord(const LogRecord &amp;record) override</div><div class="ttdoc">格式化前限制正文长度，保留日志元数据和受控导出上下文。</div><div class="ttdef"><b>Definition</b> <a href="ErrorLogAppender_8h_source.html#l00070">ErrorLogAppender.h:70</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ErrorLogAppender_html_ab1ce3798563b68e0733aabf87cc72acb"><div class="ttname"><a href="classEasyKiConverter_1_1ErrorLogAppender.html#ab1ce3798563b68e0733aabf87cc72acb">EasyKiConverter::ErrorLogAppender::acceptsProgress</a></div><div class="ttdeci">bool acceptsProgress() const override</div><div class="ttdoc">同一路径被显式指定时保留进度输出。</div><div class="ttdef"><b>Definition</b> <a href="ErrorLogAppender_8h_source.html#l00054">ErrorLogAppender.h:54</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ErrorLogAppender_html_abca088590eb041005c25bbfc18802c6f"><div class="ttname"><a href="classEasyKiConverter_1_1ErrorLogAppender.html#abca088590eb041005c25bbfc18802c6f">EasyKiConverter::ErrorLogAppender::acceptsLevel</a></div><div class="ttdeci">bool acceptsLevel(LogLevel level) const override</div><div class="ttdoc">判断默认错误文件是否接受该级别。</div><div class="ttdef"><b>Definition</b> <a href="ErrorLogAppender_8h_source.html#l00037">ErrorLogAppender.h:37</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ErrorLogAppender_html_afba4b1cf7e8fef134642ba393f65f702"><div class="ttname"><a href="classEasyKiConverter_1_1ErrorLogAppender.html#afba4b1cf7e8fef134642ba393f65f702">EasyKiConverter::ErrorLogAppender::append</a></div><div class="ttdeci">void append(const LogRecord &amp;record, const QString &amp;formatted) override</div><div class="ttdoc">对直写进度或外部已格式化记录执行一次脱敏后入队。</div><div class="ttdef"><b>Definition</b> <a href="ErrorLogAppender_8h_source.html#l00084">ErrorLogAppender.h:84</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ErrorLogFormatter_html_a24b97bfa78e242c449becc97710f5ea8"><div class="ttname"><a href="classEasyKiConverter_1_1ErrorLogFormatter.html#a24b97bfa78e242c449becc97710f5ea8">EasyKiConverter::ErrorLogFormatter::persistentMessage</a></div><div class="ttdeci">static QString persistentMessage(const LogRecord &amp;record)</div><div class="ttdoc">结构化诊断仅使用经过业务层验证的字段，不拼入原始错误。</div><div class="ttdef"><b>Definition</b> <a href="ErrorLogFormatter_8h_source.html#l00039">ErrorLogFormatter.h:39</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ErrorLogFormatter_html_a957d41ee58c8e4495ff2ebdca6cdf9ab"><div class="ttname"><a href="classEasyKiConverter_1_1ErrorLogFormatter.html#a957d41ee58c8e4495ff2ebdca6cdf9ab">EasyKiConverter::ErrorLogFormatter::sanitize</a></div><div class="ttdeci">static QString sanitize(const QString &amp;message)</div><div class="ttdoc">未经审核的正文只保留省略提示，不推断凭据、请求或诊断边界。</div><div class="ttdef"><b>Definition</b> <a href="ErrorLogFormatter_8h_source.html#l00030">ErrorLogFormatter.h:30</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1FileAppender_html"><div class="ttname"><a href="classEasyKiConverter_1_1FileAppender.html">EasyKiConverter::FileAppender</a></div><div class="ttdoc">文件日志输出器</div><div class="ttdef"><b>Definition</b> <a href="FileAppender_8h_source.html#l00030">FileAppender.h:30</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1FileAppender_html_a2a9d8f6ff66f7e1d53606bfb4d224b1f"><div class="ttname"><a href="classEasyKiConverter_1_1FileAppender.html#a2a9d8f6ff66f7e1d53606bfb4d224b1f">EasyKiConverter::FileAppender::maxSize</a></div><div class="ttdeci">qint64 maxSize() const</div><div class="ttdoc">获取最大文件大小</div><div class="ttdef"><b>Definition</b> <a href="FileAppender_8h_source.html#l00103">FileAppender.h:103</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1FileAppender_html_a413179f36a1f41aeda58a9c478b8f298"><div class="ttname"><a href="classEasyKiConverter_1_1FileAppender.html#a413179f36a1f41aeda58a9c478b8f298">EasyKiConverter::FileAppender::append</a></div><div class="ttdeci">void append(const LogRecord &amp;record, const QString &amp;formatted) override</div><div class="ttdoc">输出日志到文件</div><div class="ttdef"><b>Definition</b> <a href="FileAppender_8cpp_source.html#l00218">FileAppender.cpp:218</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1FileAppender_html_ae05a1d78a3b3a34ec1a93edfb8c6017f"><div class="ttname"><a href="classEasyKiConverter_1_1FileAppender.html#ae05a1d78a3b3a34ec1a93edfb8c6017f">EasyKiConverter::FileAppender::maxFiles</a></div><div class="ttdeci">int maxFiles() const</div><div class="ttdoc">获取最大文件数</div><div class="ttdef"><b>Definition</b> <a href="FileAppender_8h_source.html#l00118">FileAppender.h:118</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1FileAppender_html_af038dfce21941416e1b21d97bcf6de40"><div class="ttname"><a href="classEasyKiConverter_1_1FileAppender.html#af038dfce21941416e1b21d97bcf6de40">EasyKiConverter::FileAppender::filePath</a></div><div class="ttdeci">QString filePath() const</div><div class="ttdoc">获取当前日志文件路径</div><div class="ttdef"><b>Definition</b> <a href="FileAppender_8h_source.html#l00125">FileAppender.h:125</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1IAppender_html_a368af03a4f8301b63d13293debf251c1"><div class="ttname"><a href="classEasyKiConverter_1_1IAppender.html#a368af03a4f8301b63d13293debf251c1">EasyKiConverter::IAppender::formatRecord</a></div><div class="ttdeci">QString formatRecord(const LogRecord &amp;record) const</div><div class="ttdoc">格式化日志记录（使用设置的格式化器）</div><div class="ttdef"><b>Definition</b> <a href="IAppender_8h_source.html#l00121">IAppender.h:121</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1IAppender_html_ad43635c600f52460742a5af08ee8cee6"><div class="ttname"><a href="classEasyKiConverter_1_1IAppender.html#ad43635c600f52460742a5af08ee8cee6">EasyKiConverter::IAppender::setFormatter</a></div><div class="ttdeci">void setFormatter(QSharedPointer&lt; IFormatter &gt; formatter)</div><div class="ttdoc">设置格式化器</div><div class="ttdef"><b>Definition</b> <a href="IAppender_8h_source.html#l00106">IAppender.h:106</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1PatternFormatter_html_a977ef5397f9d9321dad1c1c544c03d23"><div class="ttname"><a href="classEasyKiConverter_1_1PatternFormatter.html#a977ef5397f9d9321dad1c1c544c03d23">EasyKiConverter::PatternFormatter::simplePattern</a></div><div class="ttdeci">static QString simplePattern()</div><div class="ttdoc">获取简单模式（不含文件位置）</div><div class="ttdef"><b>Definition</b> <a href="PatternFormatter_8h_source.html#l00074">PatternFormatter.h:74</a></div></div>
+<div class="ttc" id="anamespaceEasyKiConverter_html"><div class="ttname"><a href="namespaceEasyKiConverter.html">EasyKiConverter</a></div><div class="ttdef"><b>Definition</b> <a href="AllegroFootprintModel_8h_source.html#l00015">AllegroFootprintModel.h:15</a></div></div>
+<div class="ttc" id="anamespaceEasyKiConverter_html_a701580bbc1aa964bacf32bd217fdfe2e"><div class="ttname"><a href="namespaceEasyKiConverter.html#a701580bbc1aa964bacf32bd217fdfe2e">EasyKiConverter::LogLevel</a></div><div class="ttdeci">LogLevel</div><div class="ttdoc">日志级别枚举</div><div class="ttdef"><b>Definition</b> <a href="LogLevel_8h_source.html#l00013">LogLevel.h:13</a></div></div>
+<div class="ttc" id="anamespaceEasyKiConverter_html_a701580bbc1aa964bacf32bd217fdfe2ea882384ec38ce8d9582b57e70861730e4"><div class="ttname"><a href="namespaceEasyKiConverter.html#a701580bbc1aa964bacf32bd217fdfe2ea882384ec38ce8d9582b57e70861730e4">EasyKiConverter::LogLevel::Fatal</a></div><div class="ttdeci">@ Fatal</div><div class="ttdoc">致命错误</div></div>
+<div class="ttc" id="anamespaceEasyKiConverter_html_a701580bbc1aa964bacf32bd217fdfe2ea902b0d55fddef6f8d651fe1035b7d4bd"><div class="ttname"><a href="namespaceEasyKiConverter.html#a701580bbc1aa964bacf32bd217fdfe2ea902b0d55fddef6f8d651fe1035b7d4bd">EasyKiConverter::LogLevel::Error</a></div><div class="ttdeci">@ Error</div><div class="ttdoc">错误信息</div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1LogRecord_html"><div class="ttname"><a href="structEasyKiConverter_1_1LogRecord.html">EasyKiConverter::LogRecord</a></div><div class="ttdoc">日志记录结构</div><div class="ttdef"><b>Definition</b> <a href="LogRecord_8h_source.html#l00021">LogRecord.h:21</a></div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1LogRecord_html_a19eb31a414582d2d726f69e5dc75c163"><div class="ttname"><a href="structEasyKiConverter_1_1LogRecord.html#a19eb31a414582d2d726f69e5dc75c163">EasyKiConverter::LogRecord::diagnostic</a></div><div class="ttdeci">QSharedPointer&lt; const ErrorDiagnostic &gt; diagnostic</div><div class="ttdoc">可选的只读诊断，普通消息不分配对象。</div><div class="ttdef"><b>Definition</b> <a href="LogRecord_8h_source.html#l00030">LogRecord.h:30</a></div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1LogRecord_html_a1e13cfdb0c21a7d8dc57249c4ee8feed"><div class="ttname"><a href="structEasyKiConverter_1_1LogRecord.html#a1e13cfdb0c21a7d8dc57249c4ee8feed">EasyKiConverter::LogRecord::level</a></div><div class="ttdeci">LogLevel level</div><div class="ttdoc">日志级别</div><div class="ttdef"><b>Definition</b> <a href="LogRecord_8h_source.html#l00022">LogRecord.h:22</a></div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1LogRecord_html_a41b76de3d661da075697c80d0623f67d"><div class="ttname"><a href="structEasyKiConverter_1_1LogRecord.html#a41b76de3d661da075697c80d0623f67d">EasyKiConverter::LogRecord::message</a></div><div class="ttdeci">QString message</div><div class="ttdoc">日志消息</div><div class="ttdef"><b>Definition</b> <a href="LogRecord_8h_source.html#l00024">LogRecord.h:24</a></div></div>
+</div><!-- fragment --></div><!-- contents -->
+</div><!-- doc-content -->
+<!-- start footer part -->
+<div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
+  <ul>
+    <li class="navelem"><a class="el" href="dir_cbdb8362360e11eafe2fa3bc74cf0ffd.html">utils</a></li><li class="navelem"><a class="el" href="dir_fb798ecc4aaad6bce5c96e231ca5fd90.html">logging</a></li><li class="navelem"><a class="el" href="ErrorLogAppender_8h.html">ErrorLogAppender.h</a></li>
+    <li class="footer">制作者 <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.9.8 </li>
+  </ul>
+</div>
+</body>
+</html>

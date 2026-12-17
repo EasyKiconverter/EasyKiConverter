@@ -1,0 +1,35 @@
+<map id="core/altium" name="core/altium">
+<area shape="rect" id="node1" href="dir_2326a73db588470b78463e2a7b79ca38.html" title="interfaces" alt="" coords="307,136,394,161"/>
+<area shape="rect" id="node2" href="dir_f90f91cbf7b973d2ec9d8c4dc24c1c5f.html" title="ir" alt="" coords="254,356,293,381"/>
+<area shape="poly" id="edge1" href="dir_000001_000011.html" alt="" coords="219,86,313,128,311,133,216,90"/>
+<area shape="rect" id="edge1-headlabel" href="dir_000001_000011.html" title="2" alt="" coords="307,113,316,128"/>
+<area shape="poly" id="edge5" href="dir_000001_000012.html" alt="" coords="225,78,328,98,378,114,396,123,409,134,423,164,423,194,414,225,396,255,349,309,302,350,298,346,345,306,392,252,409,223,418,194,418,165,405,138,393,128,375,119,327,103,224,83"/>
+<area shape="rect" id="edge5-headlabel" href="dir_000001_000012.html" title="12" alt="" coords="300,344,318,359"/>
+<area shape="rect" id="node5" href="dir_81543c6b7878730e47e49c95e68d8479.html" title="models" alt="" coords="65,209,135,235"/>
+<area shape="poly" id="edge4" href="dir_000001_000016.html" alt="" coords="185,90,149,137,114,198,110,195,144,135,180,87"/>
+<area shape="rect" id="edge4-headlabel" href="dir_000001_000016.html" title="32" alt="" coords="113,189,130,204"/>
+<area shape="rect" id="node7" href="dir_56f847198c0ccc8b1dcbc43eadb2d0cc.html" title="utils" alt="" coords="120,283,171,308"/>
+<area shape="poly" id="edge3" href="dir_000001_000028.html" alt="" coords="173,90,144,109,110,137,78,171,54,210,52,221,53,231,65,249,85,265,109,277,106,282,82,269,61,253,48,232,47,221,50,208,74,167,107,133,141,105,170,86"/>
+<area shape="rect" id="edge3-headlabel" href="dir_000001_000028.html" title="57" alt="" coords="98,263,115,277"/>
+<area shape="rect" id="node8" href="dir_4b0a7f407ec41a4fc3d6e08c8e7af107.html" title="writers" alt="" coords="159,136,225,161"/>
+<area shape="poly" id="edge2" href="dir_000001_000034.html" alt="" coords="195,88,195,122,189,122,189,88"/>
+<area shape="rect" id="edge2-headlabel" href="dir_000001_000034.html" title="2" alt="" coords="196,110,205,125"/>
+<area shape="rect" id="node4" href="dir_10cc05afe08788a169b8a286b8397029.html" title="compound" alt="" coords="195,283,285,308"/>
+<area shape="rect" id="node6" href="dir_918585fee400f91062d4b15fa5a5b3e6.html" title="readers" alt="" coords="187,209,258,235"/>
+<area shape="poly" id="edge6" href="dir_000024_000005.html" alt="" coords="228,234,237,269,231,270,223,236"/>
+<area shape="rect" id="edge6-headlabel" href="dir_000024_000005.html" title="2" alt="" coords="236,256,246,270"/>
+<area shape="poly" id="edge7" href="dir_000024_000028.html" alt="" coords="212,237,170,275,166,271,208,233"/>
+<area shape="rect" id="edge7-headlabel" href="dir_000024_000028.html" title="5" alt="" coords="172,269,182,284"/>
+<area shape="poly" id="edge8" href="dir_000028_000012.html" alt="" coords="166,306,184,316,243,349,241,353,181,321,163,310"/>
+<area shape="rect" id="edge8-headlabel" href="dir_000028_000012.html" title="2" alt="" coords="237,334,246,349"/>
+<area shape="poly" id="edge9" href="dir_000034_000005.html" alt="" coords="218,159,248,179,261,192,272,208,276,225,274,242,260,272,255,270,269,240,271,225,267,210,257,196,244,183,215,164"/>
+<area shape="rect" id="edge9-headlabel" href="dir_000034_000005.html" title="4" alt="" coords="263,265,272,279"/>
+<area shape="poly" id="edge11" href="dir_000034_000016.html" alt="" coords="179,163,127,203,124,199,176,159"/>
+<area shape="rect" id="edge11-headlabel" href="dir_000034_000016.html" title="20" alt="" coords="126,197,143,212"/>
+<area shape="poly" id="edge12" href="dir_000034_000024.html" alt="" coords="200,161,215,196,210,198,195,163"/>
+<area shape="rect" id="edge12-headlabel" href="dir_000034_000024.html" title="2" alt="" coords="214,182,223,197"/>
+<area shape="poly" id="edge10" href="dir_000034_000028.html" alt="" coords="191,163,156,270,151,269,186,161"/>
+<area shape="rect" id="edge10-headlabel" href="dir_000034_000028.html" title="28" alt="" coords="154,260,171,275"/>
+<area shape="rect" id="clust2" href="dir_1333824a0f8f59d34138c3c3865a5a2e.html" alt="" coords="27,52,296,319"/>
+<area shape="rect" id="clust1" href="dir_4270bfced15e0e73154b13468c7c9ad9.html" title="core" alt="" coords="16,16,432,392"/>
+</map>

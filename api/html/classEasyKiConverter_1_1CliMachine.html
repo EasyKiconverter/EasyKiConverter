@@ -1,0 +1,884 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "https://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="zh">
+<head>
+<meta http-equiv="Content-Type" content="text/xhtml;charset=UTF-8"/>
+<meta http-equiv="X-UA-Compatible" content="IE=11"/>
+<meta name="generator" content="Doxygen 1.9.8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>EasyKiConverter: EasyKiConverter::CliMachine类 参考</title>
+<link href="tabs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="jquery.js"></script>
+<script type="text/javascript" src="dynsections.js"></script>
+<link href="navtree.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="resize.js"></script>
+<script type="text/javascript" src="navtreedata.js"></script>
+<script type="text/javascript" src="navtree.js"></script>
+<link href="search/search.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="search/searchdata.js"></script>
+<script type="text/javascript" src="search/search.js"></script>
+<script type="text/x-mathjax-config">
+MathJax.Hub.Config({
+  extensions: ["tex2jax.js"],
+  jax: ["input/TeX","output/HTML-CSS"],
+});
+</script>
+<script type="text/javascript" async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/MathJax.js"></script>
+<link href="doxygen.css" rel="stylesheet" type="text/css" />
+</head>
+<body>
+<div id="top"><!-- do not remove this div, it is closed by doxygen! -->
+<div id="titlearea">
+<table cellspacing="0" cellpadding="0">
+ <tbody>
+ <tr id="projectrow">
+  <td id="projectalign">
+   <div id="projectname">EasyKiConverter<span id="projectnumber">&#160;3.1.16</span>
+   </div>
+   <div id="projectbrief">LCSC/EasyEDA 元件转 KiCad 库文件转换器</div>
+  </td>
+ </tr>
+ </tbody>
+</table>
+</div>
+<!-- end header part -->
+<!-- 制作者 Doxygen 1.9.8 -->
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+var searchBox = new SearchBox("searchBox", "search/",'.html');
+/* @license-end */
+</script>
+<script type="text/javascript" src="menudata.js"></script>
+<script type="text/javascript" src="menu.js"></script>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(function() {
+  initMenu('',true,false,'search.php','搜索');
+  $(document).ready(function() { init_search(); });
+});
+/* @license-end */
+</script>
+<div id="main-nav"></div>
+</div><!-- top -->
+<div id="side-nav" class="ui-resizable side-nav-resizable">
+  <div id="nav-tree">
+    <div id="nav-tree-contents">
+      <div id="nav-sync" class="sync"></div>
+    </div>
+  </div>
+  <div id="splitbar" style="-moz-user-select:none;" 
+       class="ui-resizable-handle">
+  </div>
+</div>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(document).ready(function(){initNavTree('classEasyKiConverter_1_1CliMachine.html',''); initResizable(); });
+/* @license-end */
+</script>
+<div id="doc-content">
+<!-- window showing the filter options -->
+<div id="MSearchSelectWindow"
+     onmouseover="return searchBox.OnSearchSelectShow()"
+     onmouseout="return searchBox.OnSearchSelectHide()"
+     onkeydown="return searchBox.OnSearchSelectKey(event)">
+</div>
+
+<!-- iframe showing the search results (closed by default) -->
+<div id="MSearchResultsWindow">
+<div id="MSearchResults">
+<div class="SRPage">
+<div id="SRIndex">
+<div id="SRResults"></div>
+<div class="SRStatus" id="Loading">载入中...</div>
+<div class="SRStatus" id="Searching">搜索中...</div>
+<div class="SRStatus" id="NoMatches">未找到</div>
+</div>
+</div>
+</div>
+</div>
+
+<div class="header">
+  <div class="summary">
+<a href="#pub-static-methods">静态 Public 成员函数</a> &#124;
+<a href="classEasyKiConverter_1_1CliMachine-members.html">所有成员列表</a>  </div>
+  <div class="headertitle"><div class="title">EasyKiConverter::CliMachine类 参考<span class="mlabels"><span class="mlabel">final</span></span></div></div>
+</div><!--header-->
+<div class="contents">
+
+<p>提供不初始化网络服务的 CLI 能力查询和本地预检。  
+ <a href="classEasyKiConverter_1_1CliMachine.html#details">更多...</a></p>
+
+<p><code>#include &lt;<a class="el" href="CliMachine_8h_source.html">CliMachine.h</a>&gt;</code></p>
+<div id="dynsection-0" onclick="return toggleVisibility(this)" class="dynheader closed" style="cursor:pointer;">
+  <img id="dynsection-0-trigger" src="closed.png" alt="+"/> EasyKiConverter::CliMachine 的协作图:</div>
+<div id="dynsection-0-summary" class="dynsummary" style="display:block;">
+</div>
+<div id="dynsection-0-content" class="dyncontent" style="display:none;">
+<div class="center"><iframe scrolling="no" frameborder="0" src="classEasyKiConverter_1_1CliMachine__coll__graph.svg" width="214" height="276"><p><b>This browser is not able to show SVG: try Firefox, Chrome, Safari, or Opera instead.</b></p></iframe></div>
+</div>
+<table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="pub-static-methods" name="pub-static-methods"></a>
+静态 Public 成员函数</h2></td></tr>
+<tr class="memitem:a1aeff357a6f2de085a7a1f7181a52ff0" id="r_a1aeff357a6f2de085a7a1f7181a52ff0"><td class="memItemLeft" align="right" valign="top">static QJsonObject&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1CliMachine.html#a1aeff357a6f2de085a7a1f7181a52ff0">capabilities</a> (const QString &amp;version)</td></tr>
+<tr class="memdesc:a1aeff357a6f2de085a7a1f7181a52ff0"><td class="mdescLeft">&#160;</td><td class="mdescRight">生成当前版本的目标能力清单。  <br /></td></tr>
+<tr class="separator:a1aeff357a6f2de085a7a1f7181a52ff0"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:af30980a3023e55357094e9b3f35975ea" id="r_af30980a3023e55357094e9b3f35975ea"><td class="memItemLeft" align="right" valign="top">static QJsonObject&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1CliMachine.html#af30980a3023e55357094e9b3f35975ea">preflight</a> (const <a class="el" href="classEasyKiConverter_1_1CommandLineParser.html">CommandLineParser</a> &amp;parser, const QString &amp;version, QString &amp;<a class="el" href="classEasyKiConverter_1_1CliMachine.html#adc83fa6066f822b7e9bb013f9464ab03">error</a>, const QString &amp;logPath={})</td></tr>
+<tr class="memdesc:af30980a3023e55357094e9b3f35975ea"><td class="mdescLeft">&#160;</td><td class="mdescRight">只读解析输入并检查本地输出计划。  <br /></td></tr>
+<tr class="separator:af30980a3023e55357094e9b3f35975ea"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a8630e108467907f674afb938a32b6c0d" id="r_a8630e108467907f674afb938a32b6c0d"><td class="memItemLeft" align="right" valign="top">static QJsonObject&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1CliMachine.html#a8630e108467907f674afb938a32b6c0d">retryPlan</a> (const QString &amp;<a class="el" href="CacheDirectoryMigrator_8cpp.html#a34b772573db9a14b1acb61b24709ae73">path</a>, const QString &amp;version, QString &amp;<a class="el" href="classEasyKiConverter_1_1CliMachine.html#adc83fa6066f822b7e9bb013f9464ab03">error</a>)</td></tr>
+<tr class="memdesc:a8630e108467907f674afb938a32b6c0d"><td class="mdescLeft">&#160;</td><td class="mdescRight">只读检查导出报告并生成保守的重试计划。  <br /></td></tr>
+<tr class="separator:a8630e108467907f674afb938a32b6c0d"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:afe23269833bcd6fb70f26f667f6c1c18" id="r_afe23269833bcd6fb70f26f667f6c1c18"><td class="memItemLeft" align="right" valign="top">static QString&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1CliMachine.html#afe23269833bcd6fb70f26f667f6c1c18">reportPathError</a> (const <a class="el" href="classEasyKiConverter_1_1CommandLineParser.html">CommandLineParser</a> &amp;parser)</td></tr>
+<tr class="memdesc:afe23269833bcd6fb70f26f667f6c1c18"><td class="mdescLeft">&#160;</td><td class="mdescRight">检查报告路径与输入、输出及覆盖策略是否冲突。  <br /></td></tr>
+<tr class="separator:afe23269833bcd6fb70f26f667f6c1c18"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a0cef90c31005d686fb1e00ec95029c4a" id="r_a0cef90c31005d686fb1e00ec95029c4a"><td class="memItemLeft" align="right" valign="top">static QString&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1CliMachine.html#a0cef90c31005d686fb1e00ec95029c4a">defaultErrorLogPath</a> ()</td></tr>
+<tr class="memdesc:a0cef90c31005d686fb1e00ec95029c4a"><td class="mdescLeft">&#160;</td><td class="mdescRight">获取 GUI 和 CLI 共用的默认错误日志路径。  <br /></td></tr>
+<tr class="separator:a0cef90c31005d686fb1e00ec95029c4a"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a07fb8505282e5eeca16b1f2f7ea1647f" id="r_a07fb8505282e5eeca16b1f2f7ea1647f"><td class="memItemLeft" align="right" valign="top">static bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1CliMachine.html#a07fb8505282e5eeca16b1f2f7ea1647f">sharesErrorLog</a> (const QString &amp;<a class="el" href="CacheDirectoryMigrator_8cpp.html#a34b772573db9a14b1acb61b24709ae73">path</a>)</td></tr>
+<tr class="memdesc:a07fb8505282e5eeca16b1f2f7ea1647f"><td class="mdescLeft">&#160;</td><td class="mdescRight">判断显式路径能否与默认错误日志共用输出器。  <br /></td></tr>
+<tr class="separator:a07fb8505282e5eeca16b1f2f7ea1647f"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a1b5d58e9999b46a19a2451596765339d" id="r_a1b5d58e9999b46a19a2451596765339d"><td class="memItemLeft" align="right" valign="top">static QString&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1CliMachine.html#a1b5d58e9999b46a19a2451596765339d">logPathError</a> (const <a class="el" href="classEasyKiConverter_1_1CommandLineParser.html">CommandLineParser</a> &amp;parser, const QString &amp;logPath)</td></tr>
+<tr class="memdesc:a1b5d58e9999b46a19a2451596765339d"><td class="mdescLeft">&#160;</td><td class="mdescRight">检查日志文件是否与输入、报告或导出目录冲突。  <br /></td></tr>
+<tr class="separator:a1b5d58e9999b46a19a2451596765339d"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a925ce2c7f7bf47b1a6e924564a2f3f83" id="r_a925ce2c7f7bf47b1a6e924564a2f3f83"><td class="memItemLeft" align="right" valign="top">static QString&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1CliMachine.html#a925ce2c7f7bf47b1a6e924564a2f3f83">resolvePath</a> (const QString &amp;<a class="el" href="CacheDirectoryMigrator_8cpp.html#a34b772573db9a14b1acb61b24709ae73">path</a>)</td></tr>
+<tr class="memdesc:a925ce2c7f7bf47b1a6e924564a2f3f83"><td class="mdescLeft">&#160;</td><td class="mdescRight">解析已存在的符号链接并保留尚未创建的路径分量。  <br /></td></tr>
+<tr class="separator:a925ce2c7f7bf47b1a6e924564a2f3f83"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:adc83fa6066f822b7e9bb013f9464ab03" id="r_adc83fa6066f822b7e9bb013f9464ab03"><td class="memItemLeft" align="right" valign="top">static QJsonObject&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1CliMachine.html#adc83fa6066f822b7e9bb013f9464ab03">error</a> (const QString &amp;version, const QString &amp;code, const QString &amp;message)</td></tr>
+<tr class="memdesc:adc83fa6066f822b7e9bb013f9464ab03"><td class="mdescLeft">&#160;</td><td class="mdescRight">创建机器可读的错误结果。  <br /></td></tr>
+<tr class="separator:adc83fa6066f822b7e9bb013f9464ab03"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a1f2287c817ecbb632e66547939a9c7cd" id="r_a1f2287c817ecbb632e66547939a9c7cd"><td class="memItemLeft" align="right" valign="top">static QString&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1CliMachine.html#a1f2287c817ecbb632e66547939a9c7cd">downloadReason</a> (const QString &amp;message, bool *retryable)</td></tr>
+<tr class="memdesc:a1f2287c817ecbb632e66547939a9c7cd"><td class="mdescLeft">&#160;</td><td class="mdescRight">将下载诊断转换为稳定原因码。  <br /></td></tr>
+<tr class="separator:a1f2287c817ecbb632e66547939a9c7cd"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:acfe4be8048d8fe2dd9433c9136fd637a" id="r_acfe4be8048d8fe2dd9433c9136fd637a"><td class="memItemLeft" align="right" valign="top">static QString&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1CliMachine.html#acfe4be8048d8fe2dd9433c9136fd637a">networkReason</a> (const <a class="el" href="structEasyKiConverter_1_1NetworkDiagnostic.html">NetworkDiagnostic</a> &amp;diagnostic, bool *retryable)</td></tr>
+<tr class="memdesc:acfe4be8048d8fe2dd9433c9136fd637a"><td class="mdescLeft">&#160;</td><td class="mdescRight">根据结构化网络诊断生成稳定原因码。  <br /></td></tr>
+<tr class="separator:acfe4be8048d8fe2dd9433c9136fd637a"><td class="memSeparator" colspan="2">&#160;</td></tr>
+</table>
+<a name="details" id="details"></a><h2 class="groupheader">详细描述</h2>
+<div class="textblock"><p>提供不初始化网络服务的 CLI 能力查询和本地预检。 </p>
+
+<p class="definition">在文件 <a class="el" href="CliMachine_8h_source.html">CliMachine.h</a> 第 <a class="el" href="CliMachine_8h_source.html#l00013">13</a> 行定义.</p>
+</div><h2 class="groupheader">成员函数说明</h2>
+<a id="a1aeff357a6f2de085a7a1f7181a52ff0" name="a1aeff357a6f2de085a7a1f7181a52ff0"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a1aeff357a6f2de085a7a1f7181a52ff0">&#9670;&#160;</a></span>capabilities()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">QJsonObject EasyKiConverter::CliMachine::capabilities </td>
+          <td>(</td>
+          <td class="paramtype">const QString &amp;&#160;</td>
+          <td class="paramname"><em>version</em></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>生成当前版本的目标能力清单。 </p>
+<p>生成可机器读取的已接入目标格式列表。</p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">version</td><td>程序版本。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>版本化能力清单。</dd></dl>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">version</td><td>程序版本。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>版本化能力对象。 </dd></dl>
+<p>&lt; 各目标的可用能力。</p>
+<p>&lt; 目标支持的产物类型。</p>
+
+<p class="definition">在文件 <a class="el" href="CliMachine_8cpp_source.html">CliMachine.cpp</a> 第 <a class="el" href="CliMachine_8cpp_source.html#l00199">199</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="TargetCapabilities_8h_source.html#l00029">EasyKiConverter::targetCapabilities()</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="main_8cpp_source.html#l00529">main()</a>.</p>
+
+</div>
+</div>
+<a id="a0cef90c31005d686fb1e00ec95029c4a" name="a0cef90c31005d686fb1e00ec95029c4a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a0cef90c31005d686fb1e00ec95029c4a">&#9670;&#160;</a></span>defaultErrorLogPath()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">QString EasyKiConverter::CliMachine::defaultErrorLogPath </td>
+          <td>(</td>
+          <td class="paramname"></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>获取 GUI 和 CLI 共用的默认错误日志路径。 </p>
+<p>计算默认错误文件路径，不在预检期间创建目录。</p>
+<dl class="section return"><dt>返回</dt><dd>应用本地数据目录下的日志路径，目录不可用时为空。</dd>
+<dd>
+默认文件路径，无法确定应用数据目录时为空。 </dd></dl>
+<p>&lt; 应用本地数据目录。</p>
+
+<p class="definition">在文件 <a class="el" href="CliMachine_8cpp_source.html">CliMachine.cpp</a> 第 <a class="el" href="CliMachine_8cpp_source.html#l00352">352</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="CliMachine_8cpp_source.html#l00408">logPathError()</a>, <a class="el" href="main_8cpp_source.html#l00529">main()</a> , 以及 <a class="el" href="CliMachine_8cpp_source.html#l00363">sharesErrorLog()</a>.</p>
+
+</div>
+</div>
+<a id="a1f2287c817ecbb632e66547939a9c7cd" name="a1f2287c817ecbb632e66547939a9c7cd"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a1f2287c817ecbb632e66547939a9c7cd">&#9670;&#160;</a></span>downloadReason()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">QString EasyKiConverter::CliMachine::downloadReason </td>
+          <td>(</td>
+          <td class="paramtype">const QString &amp;&#160;</td>
+          <td class="paramname"><em>message</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">bool *&#160;</td>
+          <td class="paramname"><em>retryable</em>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>将下载诊断转换为稳定原因码。 </p>
+<p>从旧版纯文本错误中识别下载故障。</p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">message</td><td>下载阶段返回的错误信息。 </td></tr>
+    <tr><td class="paramname">retryable</td><td>接收是否可重试的结果。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>稳定原因码。</dd></dl>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">message</td><td>旧版诊断文本。 </td></tr>
+    <tr><td class="paramname">retryable</td><td>接收是否可以重试。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>稳定原因码。 </dd></dl>
+<p>&lt; HTTP 状态码匹配规则。</p>
+<p>&lt; 当前诊断中的状态码。</p>
+<p>&lt; 服务端返回的 HTTP 状态码。</p>
+
+<p class="definition">在文件 <a class="el" href="CliMachine_8cpp_source.html">CliMachine.cpp</a> 第 <a class="el" href="CliMachine_8cpp_source.html#l00278">278</a> 行定义.</p>
+
+</div>
+</div>
+<a id="adc83fa6066f822b7e9bb013f9464ab03" name="adc83fa6066f822b7e9bb013f9464ab03"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#adc83fa6066f822b7e9bb013f9464ab03">&#9670;&#160;</a></span>error()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">QJsonObject EasyKiConverter::CliMachine::error </td>
+          <td>(</td>
+          <td class="paramtype">const QString &amp;&#160;</td>
+          <td class="paramname"><em>version</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const QString &amp;&#160;</td>
+          <td class="paramname"><em>code</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const QString &amp;&#160;</td>
+          <td class="paramname"><em>message</em>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>创建机器可读的错误结果。 </p>
+<p>生成稳定结构的机器可读错误。</p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">version</td><td>程序版本。 </td></tr>
+    <tr><td class="paramname">code</td><td>稳定错误码。 </td></tr>
+    <tr><td class="paramname">message</td><td>可读错误信息。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>版本化错误对象。</dd></dl>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">version</td><td>程序版本。 </td></tr>
+    <tr><td class="paramname">code</td><td>错误分类。 </td></tr>
+    <tr><td class="paramname">message</td><td>错误说明。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>JSON 错误对象。 </dd></dl>
+
+<p class="definition">在文件 <a class="el" href="CliMachine_8cpp_source.html">CliMachine.cpp</a> 第 <a class="el" href="CliMachine_8cpp_source.html#l00231">231</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="CliMachine_8cpp_source.html#l00408">logPathError()</a>, <a class="el" href="main_8cpp_source.html#l00529">main()</a>, <a class="el" href="CliMachine_8cpp_source.html#l00499">preflight()</a>, <a class="el" href="CliMachine_8cpp_source.html#l00310">reportPathError()</a> , 以及 <a class="el" href="CliMachine_8cpp_source.html#l00034">retryPlan()</a>.</p>
+
+</div>
+</div>
+<a id="a1b5d58e9999b46a19a2451596765339d" name="a1b5d58e9999b46a19a2451596765339d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a1b5d58e9999b46a19a2451596765339d">&#9670;&#160;</a></span>logPathError()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">QString EasyKiConverter::CliMachine::logPathError </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="classEasyKiConverter_1_1CommandLineParser.html">CommandLineParser</a> &amp;&#160;</td>
+          <td class="paramname"><em>parser</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const QString &amp;&#160;</td>
+          <td class="paramname"><em>logPath</em>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>检查日志文件是否与输入、报告或导出目录冲突。 </p>
+<p>在打开文件日志之前排除输入、报告和所有潜在导出路径。</p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">parser</td><td>已解析的命令行参数。 </td></tr>
+    <tr><td class="paramname">logPath</td><td>待检查的日志文件路径。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>路径存在冲突时返回诊断，否则返回空字符串。</dd></dl>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">parser</td><td>已解析的命令行参数。 </td></tr>
+    <tr><td class="paramname">logPath</td><td>待检查的日志文件路径。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>存在冲突时返回诊断，否则返回空字符串。 </dd></dl>
+<p>&lt; 解析符号链接后的日志路径。</p>
+<p>&lt; 是否使用默认日志的锁与滚动策略。</p>
+<p>&lt; 需要保护的默认日志文件。</p>
+<p>&lt; 解析目录别名后的默认日志。</p>
+<p>&lt; 本次任务选择的配置文件。</p>
+<p>&lt; 初始化或导出期间可能访问的资源。</p>
+<p>&lt; 配置文件或默认值指定的缓存目录。</p>
+<p>&lt; 只读获取实际生效的缓存配置。</p>
+<p>&lt; 只读配置解析结果。</p>
+<p>&lt; 配置文件中已有的缓存设置。</p>
+<p>&lt; 日志入口的路径信息。</p>
+<p>&lt; 保留末级链接名称的日志路径。</p>
+<p>&lt; 已解析现有祖先的任务路径。</p>
+<p>&lt; 同时保护符号链接自身，避免滚动清理删除任务入口。</p>
+<p>&lt; 保留末级链接的任务路径。</p>
+<p>&lt; 可能由日志系统打开或删除的现有文件。</p>
+<p>&lt; 检查现有文件硬链接数量时的错误。</p>
+<p>&lt; 本地编码路径。</p>
+<p>&lt; 目标文件的硬链接数量。</p>
+
+<p class="definition">在文件 <a class="el" href="CliMachine_8cpp_source.html">CliMachine.cpp</a> 第 <a class="el" href="CliMachine_8cpp_source.html#l00408">408</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="CommandLineParser_8cpp_source.html#l00263">EasyKiConverter::CommandLineParser::cacheDir()</a>, <a class="el" href="ConfigService_8cpp_source.html#l00017">EasyKiConverter::ConfigService::defaultCacheDir()</a>, <a class="el" href="ConfigService_8cpp_source.html#l00025">EasyKiConverter::ConfigService::defaultConfigPath()</a>, <a class="el" href="CliMachine_8cpp_source.html#l00352">defaultErrorLogPath()</a>, <a class="el" href="CliMachine_8cpp_source.html#l00231">error()</a>, <a class="el" href="CommandLineParser_8cpp_source.html#l00556">EasyKiConverter::CommandLineParser::inputFile()</a>, <a class="el" href="CommandLineParser_8cpp_source.html#l00256">EasyKiConverter::CommandLineParser::isCacheDirSet()</a>, <a class="el" href="CommandLineParser_8h_source.html#l00101">EasyKiConverter::CommandLineParser::jsonReportPath()</a>, <a class="el" href="CliMachine_8cpp_source.html#l00378">EasyKiConverter::logOverlaps()</a>, <a class="el" href="CommandLineParser_8cpp_source.html#l00563">EasyKiConverter::CommandLineParser::outputDir()</a>, <a class="el" href="CacheDirectoryMigrator_8cpp_source.html#l00023">path</a>, <a class="el" href="CliMachine_8cpp_source.html#l00143">EasyKiConverter::resolvedPath()</a>, <a class="el" href="CliMachine_8cpp_source.html#l00186">EasyKiConverter::selectedConfigPath()</a> , 以及 <a class="el" href="CliMachine_8cpp_source.html#l00363">sharesErrorLog()</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="main_8cpp_source.html#l00529">main()</a> , 以及 <a class="el" href="CliMachine_8cpp_source.html#l00499">preflight()</a>.</p>
+
+</div>
+</div>
+<a id="acfe4be8048d8fe2dd9433c9136fd637a" name="acfe4be8048d8fe2dd9433c9136fd637a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#acfe4be8048d8fe2dd9433c9136fd637a">&#9670;&#160;</a></span>networkReason()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">QString EasyKiConverter::CliMachine::networkReason </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="structEasyKiConverter_1_1NetworkDiagnostic.html">NetworkDiagnostic</a> &amp;&#160;</td>
+          <td class="paramname"><em>diagnostic</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">bool *&#160;</td>
+          <td class="paramname"><em>retryable</em>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>根据结构化网络诊断生成稳定原因码。 </p>
+<p>分类结构化网络错误，不依赖用户可见文本。</p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">diagnostic</td><td>网络请求返回的诊断信息。 </td></tr>
+    <tr><td class="paramname">retryable</td><td>接收是否可以重试。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>稳定原因码；信息不足时返回通用错误。</dd></dl>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">diagnostic</td><td>请求的结构化诊断。 </td></tr>
+    <tr><td class="paramname">retryable</td><td>接收是否可重试的结果。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>稳定原因码。 </dd></dl>
+
+<p class="definition">在文件 <a class="el" href="CliMachine_8cpp_source.html">CliMachine.cpp</a> 第 <a class="el" href="CliMachine_8cpp_source.html#l00245">245</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="namespaceEasyKiConverter.html#a02b5c9ccdbd5a1eb434c81b4fd61454fa0e22fe7d45f8e5632a4abf369b24e29c">EasyKiConverter::Canceled</a>, <a class="el" href="INetworkClient_8h_source.html#l00310">EasyKiConverter::NetworkDiagnostic::errorType</a>, <a class="el" href="namespaceEasyKiConverter.html#a02b5c9ccdbd5a1eb434c81b4fd61454fa38c300f4fc9ce8a77aad4a30de05cad8">EasyKiConverter::NotFound</a>, <a class="el" href="namespaceEasyKiConverter.html#a02b5c9ccdbd5a1eb434c81b4fd61454fa8d9da4bc0e49a50e09ac9f7e56789d39">EasyKiConverter::Offline</a>, <a class="el" href="namespaceEasyKiConverter.html#a02b5c9ccdbd5a1eb434c81b4fd61454fa50ef7598e6d8e1f977ea8b4687079cbf">EasyKiConverter::RateLimited</a>, <a class="el" href="INetworkClient_8h_source.html#l00309">EasyKiConverter::NetworkDiagnostic::statusCode</a>, <a class="el" href="namespaceEasyKiConverter.html#a02b5c9ccdbd5a1eb434c81b4fd61454fac85a251cc457840f1e032f1b733e9398">EasyKiConverter::Timeout</a> , 以及 <a class="el" href="INetworkClient_8h_source.html#l00324">EasyKiConverter::NetworkDiagnostic::wasCanceled</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="CliMachine_8cpp_source.html#l00034">retryPlan()</a> , 以及 <a class="el" href="BaseConverter_8cpp_source.html#l00093">EasyKiConverter::BaseConverter::runExport()</a>.</p>
+
+</div>
+</div>
+<a id="af30980a3023e55357094e9b3f35975ea" name="af30980a3023e55357094e9b3f35975ea"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af30980a3023e55357094e9b3f35975ea">&#9670;&#160;</a></span>preflight()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">QJsonObject EasyKiConverter::CliMachine::preflight </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="classEasyKiConverter_1_1CommandLineParser.html">CommandLineParser</a> &amp;&#160;</td>
+          <td class="paramname"><em>parser</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const QString &amp;&#160;</td>
+          <td class="paramname"><em>version</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">QString &amp;&#160;</td>
+          <td class="paramname"><em>error</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const QString &amp;&#160;</td>
+          <td class="paramname"><em>logPath</em> = <code>{}</code>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>只读解析输入并检查本地输出计划。 </p>
+<p>检查输入和目标路径而不创建配置、缓存或导出文件。</p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">parser</td><td>已通过参数校验的命令行参数。 </td></tr>
+    <tr><td class="paramname">version</td><td>程序版本。 </td></tr>
+    <tr><td class="paramname">error</td><td>接收预检错误。 </td></tr>
+    <tr><td class="paramname">logPath</td><td>本次启动固定的普通日志路径，省略时读取显式参数。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>版本化预检结果。</dd></dl>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">parser</td><td>已解析参数。 </td></tr>
+    <tr><td class="paramname">version</td><td>程序版本。 </td></tr>
+    <tr><td class="paramname">error</td><td>接收错误说明。 </td></tr>
+    <tr><td class="paramname">logPath</td><td>包括自动调试日志在内的实际普通日志路径。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>预检计划；失败时返回版本化错误对象。 </dd></dl>
+<p>&lt; 本次启动将读取的配置路径。</p>
+<p>&lt; 读取前检查配置目标的文件类型。</p>
+<p>&lt; 待处理的规范化元器件编号。</p>
+<p>&lt; 无效输入及其行号。</p>
+<p>&lt; 重复输入及其行号。</p>
+<p>&lt; 非空输入记录数量。</p>
+<p>&lt; 是否能够统计全部原始记录。</p>
+<p>&lt; BOM 编号单元格诊断。</p>
+<p>&lt; 规范化单个编号。</p>
+<p>&lt; 列表文件或标准输入。</p>
+<p>&lt; UTF-8 输入流。</p>
+<p>&lt; 已接受的规范化编号。</p>
+<p>&lt; 当前物理行号。</p>
+<p>&lt; 当前输入记录。</p>
+<p>&lt; 规范化编号。</p>
+<p>&lt; 已加入计划的编号。</p>
+<p>&lt; 去重并保持原始顺序的编号。</p>
+<p>&lt; 当前规范化编号。</p>
+<p>&lt; 输入诊断汇总。</p>
+<p>&lt; 输出目录的绝对路径。</p>
+<p>&lt; 输出目录的现有状态。</p>
+<p>&lt; 用于检查写入权限的最近存在的父路径。</p>
+<p>&lt; 当前路径的父目录。</p>
+<p>&lt; 所选目标的能力定义。</p>
+<p>&lt; 安全库名称。</p>
+<p>&lt; 可在预检阶段确定的库路径。</p>
+<p>&lt; 当前库文件或目录路径。</p>
+<p>&lt; 目标库的文件系统状态。</p>
+<p>&lt; 目标库是否已经存在。</p>
+<p>&lt; 符号导出器描述。</p>
+<p>&lt; 封装导出器描述。</p>
+<p>&lt; 预检失败结果。</p>
+<p>&lt; 本次选择的导出产物。</p>
+
+<p class="definition">在文件 <a class="el" href="CliMachine_8cpp_source.html">CliMachine.cpp</a> 第 <a class="el" href="CliMachine_8cpp_source.html#l00499">499</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="CommandLineParser_8cpp_source.html#l00549">EasyKiConverter::CommandLineParser::cliMode()</a>, <a class="el" href="CommandLineParser_8cpp_source.html#l00577">EasyKiConverter::CommandLineParser::componentId()</a>, <a class="el" href="classEasyKiConverter_1_1CommandLineParser.html#a5c902bfa2a7f922a55a692b1e489b5e5ab883bca62dae0a6120c96ed9e4df5092">EasyKiConverter::CommandLineParser::ConvertBatch</a>, <a class="el" href="classEasyKiConverter_1_1CommandLineParser.html#a5c902bfa2a7f922a55a692b1e489b5e5a9f755a94f2112c25635d6515df8f0b37">EasyKiConverter::CommandLineParser::ConvertBom</a>, <a class="el" href="classEasyKiConverter_1_1CommandLineParser.html#a5c902bfa2a7f922a55a692b1e489b5e5a343375a949f16c0f9ba4823edce87b98">EasyKiConverter::CommandLineParser::ConvertComponent</a>, <a class="el" href="CliMachine_8cpp_source.html#l00231">error()</a>, <a class="el" href="CommandLineParser_8cpp_source.html#l00556">EasyKiConverter::CommandLineParser::inputFile()</a>, <a class="el" href="CommandLineParser_8cpp_source.html#l00199">EasyKiConverter::CommandLineParser::logFile()</a>, <a class="el" href="CliMachine_8cpp_source.html#l00408">logPathError()</a>, <a class="el" href="FileReader_8cpp_source.html#l00030">EasyKiConverter::FileReader::readBomFile()</a>, <a class="el" href="CliMachine_8cpp_source.html#l00186">EasyKiConverter::selectedConfigPath()</a>, <a class="el" href="BomParser_8cpp_source.html#l00087">EasyKiConverter::BomParser::validateId()</a> , 以及 <a class="el" href="AltiumSchComponentRecordWriter_8cpp_source.html#l00020">value</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="main_8cpp_source.html#l00529">main()</a>.</p>
+
+</div>
+</div>
+<a id="afe23269833bcd6fb70f26f667f6c1c18" name="afe23269833bcd6fb70f26f667f6c1c18"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#afe23269833bcd6fb70f26f667f6c1c18">&#9670;&#160;</a></span>reportPathError()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">QString EasyKiConverter::CliMachine::reportPathError </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="classEasyKiConverter_1_1CommandLineParser.html">CommandLineParser</a> &amp;&#160;</td>
+          <td class="paramname"><em>parser</em></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>检查报告路径与输入、输出及覆盖策略是否冲突。 </p>
+<p>检查报告路径，禁止与导出结果或输入文件冲突。</p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">parser</td><td>已解析的命令行参数。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>错误说明；路径安全时为空。</dd></dl>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">parser</td><td>当前命令行参数。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>路径不安全时的错误说明。 </dd></dl>
+<p>&lt; 路径检查错误。</p>
+<p>&lt; 报告目标的实际路径。</p>
+<p>&lt; 导出目录的实际路径。</p>
+<p>&lt; 路径比较规则。</p>
+<p>&lt; 目录前缀。</p>
+<p>&lt; 报告目标的文件状态。</p>
+<p>&lt; 报告文件的父目录。</p>
+
+<p class="definition">在文件 <a class="el" href="CliMachine_8cpp_source.html">CliMachine.cpp</a> 第 <a class="el" href="CliMachine_8cpp_source.html#l00310">310</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="CliMachine_8cpp_source.html#l00231">error()</a>, <a class="el" href="CommandLineParser_8cpp_source.html#l00556">EasyKiConverter::CommandLineParser::inputFile()</a>, <a class="el" href="CommandLineParser_8h_source.html#l00101">EasyKiConverter::CommandLineParser::jsonReportPath()</a>, <a class="el" href="CommandLineParser_8cpp_source.html#l00563">EasyKiConverter::CommandLineParser::outputDir()</a>, <a class="el" href="CommandLineParser_8cpp_source.html#l00670">EasyKiConverter::CommandLineParser::overwriteExistingFiles()</a> , 以及 <a class="el" href="CliMachine_8cpp_source.html#l00143">EasyKiConverter::resolvedPath()</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="BaseConverter_8cpp_source.html#l00093">EasyKiConverter::BaseConverter::runExport()</a>.</p>
+
+</div>
+</div>
+<a id="a925ce2c7f7bf47b1a6e924564a2f3f83" name="a925ce2c7f7bf47b1a6e924564a2f3f83"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a925ce2c7f7bf47b1a6e924564a2f3f83">&#9670;&#160;</a></span>resolvePath()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">QString EasyKiConverter::CliMachine::resolvePath </td>
+          <td>(</td>
+          <td class="paramtype">const QString &amp;&#160;</td>
+          <td class="paramname"><em>path</em></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>解析已存在的符号链接并保留尚未创建的路径分量。 </p>
+<p>解析已有符号链接并返回绝对路径。</p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">path</td><td>待解析的路径。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>绝对路径；链接循环或无法解析时返回空字符串。</dd></dl>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">path</td><td>待解析的路径。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>路径无法解析时返回空字符串。 </dd></dl>
+
+<p class="definition">在文件 <a class="el" href="CliMachine_8cpp_source.html">CliMachine.cpp</a> 第 <a class="el" href="CliMachine_8cpp_source.html#l00177">177</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="CacheDirectoryMigrator_8cpp_source.html#l00023">path</a> , 以及 <a class="el" href="CliMachine_8cpp_source.html#l00143">EasyKiConverter::resolvedPath()</a>.</p>
+
+</div>
+</div>
+<a id="a8630e108467907f674afb938a32b6c0d" name="a8630e108467907f674afb938a32b6c0d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a8630e108467907f674afb938a32b6c0d">&#9670;&#160;</a></span>retryPlan()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">QJsonObject EasyKiConverter::CliMachine::retryPlan </td>
+          <td>(</td>
+          <td class="paramtype">const QString &amp;&#160;</td>
+          <td class="paramname"><em>path</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const QString &amp;&#160;</td>
+          <td class="paramname"><em>version</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">QString &amp;&#160;</td>
+          <td class="paramname"><em>error</em>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>只读检查导出报告并生成保守的重试计划。 </p>
+<p>从已保存报告生成只读、保守的重试计划。</p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">path</td><td>导出报告路径。 </td></tr>
+    <tr><td class="paramname">version</td><td>程序版本。 </td></tr>
+    <tr><td class="paramname">error</td><td>接收校验错误。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>版本化重试计划或错误对象。</dd></dl>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">path</td><td>报告路径。 </td></tr>
+    <tr><td class="paramname">version</td><td>程序版本。 </td></tr>
+    <tr><td class="paramname">error</td><td>接收读取或格式错误。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>版本化计划或错误结果。 </dd></dl>
+<p>&lt; 待读取的导出报告。</p>
+<p>&lt; 报告 JSON 的解析状态。</p>
+<p>&lt; 解析后的报告。</p>
+<p>&lt; 报告对象。</p>
+<p>&lt; 明确标记为临时故障的产物。</p>
+<p>&lt; 已生成或复用的产物。</p>
+<p>&lt; 未被选入重试的失败产物数。</p>
+<p>&lt; 已跳过的产物数。</p>
+<p>&lt; 逐器件结果。</p>
+<p>&lt; 当前器件的产物结果。</p>
+<p>&lt; 当前产物的状态详情。</p>
+<p>&lt; 当前产物状态。</p>
+<p>&lt; 产物原因码。</p>
+<p>&lt; 网络原因码。</p>
+<p>&lt; 明确不能自动重试的原因。</p>
+<p>&lt; 只接受明确的临时故障原因码。</p>
+<p>&lt; 是否为可确认的临时故障。</p>
+<p>&lt; 报告中的目标格式。</p>
+<p>&lt; 与导出器共用的目标能力。</p>
+<p>&lt; 是否可识别目标格式。</p>
+<p>&lt; 是否具有目标与路径信息。</p>
+<p>&lt; 是否支持追加。</p>
+
+<p class="definition">在文件 <a class="el" href="CliMachine_8cpp_source.html">CliMachine.cpp</a> 第 <a class="el" href="CliMachine_8cpp_source.html#l00034">34</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="CliMachine_8cpp_source.html#l00231">error()</a>, <a class="el" href="TargetCapabilities_8h_source.html#l00061">EasyKiConverter::findTargetCapability()</a>, <a class="el" href="CliMachine_8cpp_source.html#l00245">networkReason()</a>, <a class="el" href="CacheDirectoryMigrator_8cpp_source.html#l00023">path</a>, <a class="el" href="BomParser_8cpp_source.html#l00087">EasyKiConverter::BomParser::validateId()</a> , 以及 <a class="el" href="TargetCapabilities_8h_source.html#l00022">EasyKiConverter::TargetCapability::writeModes</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="main_8cpp_source.html#l00529">main()</a>.</p>
+
+</div>
+</div>
+<a id="a07fb8505282e5eeca16b1f2f7ea1647f" name="a07fb8505282e5eeca16b1f2f7ea1647f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a07fb8505282e5eeca16b1f2f7ea1647f">&#9670;&#160;</a></span>sharesErrorLog()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool EasyKiConverter::CliMachine::sharesErrorLog </td>
+          <td>(</td>
+          <td class="paramtype">const QString &amp;&#160;</td>
+          <td class="paramname"><em>path</em></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>判断显式路径能否与默认错误日志共用输出器。 </p>
+<p>比较日志实际路径，合并经目录别名指向同一文件的输出。</p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">path</td><td>显式日志路径。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>解析后为同一路径时返回 true。</dd></dl>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">path</td><td>待判断的普通日志路径。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>与默认日志路径一致时返回 true。 </dd></dl>
+<p>&lt; 默认错误日志的物理路径入口。</p>
+<p>&lt; 显式文件的规范化路径。</p>
+
+<p class="definition">在文件 <a class="el" href="CliMachine_8cpp_source.html">CliMachine.cpp</a> 第 <a class="el" href="CliMachine_8cpp_source.html#l00363">363</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="CliMachine_8cpp_source.html#l00352">defaultErrorLogPath()</a>, <a class="el" href="CliMachine_8cpp_source.html#l00345">EasyKiConverter::logPathCase</a>, <a class="el" href="CacheDirectoryMigrator_8cpp_source.html#l00023">path</a> , 以及 <a class="el" href="CliMachine_8cpp_source.html#l00143">EasyKiConverter::resolvedPath()</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="CliMachine_8cpp_source.html#l00408">logPathError()</a>.</p>
+
+</div>
+</div>
+<hr/>该类的文档由以下文件生成:<ul>
+<li>utils/cli/<a class="el" href="CliMachine_8h_source.html">CliMachine.h</a></li>
+<li>utils/cli/<a class="el" href="CliMachine_8cpp_source.html">CliMachine.cpp</a></li>
+</ul>
+</div><!-- contents -->
+</div><!-- doc-content -->
+<!-- start footer part -->
+<div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
+  <ul>
+    <li class="navelem"><a class="el" href="namespaceEasyKiConverter.html">EasyKiConverter</a></li><li class="navelem"><a class="el" href="classEasyKiConverter_1_1CliMachine.html">CliMachine</a></li>
+    <li class="footer">制作者 <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.9.8 </li>
+  </ul>
+</div>
+</body>
+</html>

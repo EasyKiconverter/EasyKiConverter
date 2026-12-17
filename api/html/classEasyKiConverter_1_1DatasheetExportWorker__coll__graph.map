@@ -1,0 +1,13 @@
+<map id="EasyKiConverter::DatasheetExportWorker" name="EasyKiConverter::DatasheetExportWorker">
+<area shape="rect" id="Node000001" title="数据手册导出Worker" alt="" coords="195,533,392,933"/>
+<area shape="rect" id="Node000002" title=" " alt="" coords="5,205,72,271"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="44,284,56,372,69,422,86,470,109,513,137,555,197,631,193,634,132,558,105,516,82,472,63,423,51,373,38,284"/>
+<area shape="rect" id="Node000003" title=" " alt="" coords="96,205,181,271"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="150,284,169,371,196,470,217,532,212,534,191,471,164,372,145,285"/>
+<area shape="rect" id="Node000004" href="$classEasyKiConverter_1_1IExportWorker.html" title="导出Worker接口" alt="" coords="205,158,381,318"/>
+<area shape="poly" id="edge3_Node000001_Node000004" title=" " alt="" coords="296,332,296,533,291,533,291,332"/>
+<area shape="rect" id="Node000005" href="$structEasyKiConverter_1_1ExportItemStatus.html" title="单个导出项的状态信息" alt="" coords="405,68,608,408"/>
+<area shape="poly" id="edge4_Node000001_Node000005" title=" " alt="" coords="436,409,388,519,384,517,431,407"/>
+<area shape="rect" id="Node000006" href="$structEasyKiConverter_1_1ExportOptions.html" title="导出选项配置" alt="" coords="633,5,866,471"/>
+<area shape="poly" id="edge5_Node000001_Node000006" title=" " alt="" coords="634,457,622,472,572,526,517,576,407,661,404,657,513,572,568,522,618,469,630,454"/>
+</map>

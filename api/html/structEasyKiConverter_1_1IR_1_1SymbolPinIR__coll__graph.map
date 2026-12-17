@@ -1,0 +1,7 @@
+<map id="EasyKiConverter::IR::SymbolPinIR" name="EasyKiConverter::IR::SymbolPinIR">
+<area shape="rect" id="Node000001" title="通用符号引脚" alt="" coords="91,308,236,588"/>
+<area shape="rect" id="Node000002" href="$structEasyKiConverter_1_1IR_1_1SymbolPinStyle.html" title="引脚样式（电气语义层）" alt="" coords="5,55,148,195"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="98,195,124,291,119,293,93,196"/>
+<area shape="rect" id="Node000003" href="$structEasyKiConverter_1_1IR_1_1SymbolPinDisplay.html" title="引脚显示控制" alt="" coords="172,5,331,245"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="221,246,208,293,203,291,216,245"/>
+</map>

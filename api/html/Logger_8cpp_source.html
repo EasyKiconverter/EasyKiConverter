@@ -1,0 +1,645 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "https://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="zh">
+<head>
+<meta http-equiv="Content-Type" content="text/xhtml;charset=UTF-8"/>
+<meta http-equiv="X-UA-Compatible" content="IE=11"/>
+<meta name="generator" content="Doxygen 1.9.8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>EasyKiConverter: utils/logging/Logger.cpp 源文件</title>
+<link href="tabs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="jquery.js"></script>
+<script type="text/javascript" src="dynsections.js"></script>
+<link href="navtree.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="resize.js"></script>
+<script type="text/javascript" src="navtreedata.js"></script>
+<script type="text/javascript" src="navtree.js"></script>
+<link href="search/search.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="search/searchdata.js"></script>
+<script type="text/javascript" src="search/search.js"></script>
+<script type="text/x-mathjax-config">
+MathJax.Hub.Config({
+  extensions: ["tex2jax.js"],
+  jax: ["input/TeX","output/HTML-CSS"],
+});
+</script>
+<script type="text/javascript" async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/MathJax.js"></script>
+<link href="doxygen.css" rel="stylesheet" type="text/css" />
+</head>
+<body>
+<div id="top"><!-- do not remove this div, it is closed by doxygen! -->
+<div id="titlearea">
+<table cellspacing="0" cellpadding="0">
+ <tbody>
+ <tr id="projectrow">
+  <td id="projectalign">
+   <div id="projectname">EasyKiConverter<span id="projectnumber">&#160;3.1.16</span>
+   </div>
+   <div id="projectbrief">LCSC/EasyEDA 元件转 KiCad 库文件转换器</div>
+  </td>
+ </tr>
+ </tbody>
+</table>
+</div>
+<!-- end header part -->
+<!-- 制作者 Doxygen 1.9.8 -->
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+var searchBox = new SearchBox("searchBox", "search/",'.html');
+/* @license-end */
+</script>
+<script type="text/javascript" src="menudata.js"></script>
+<script type="text/javascript" src="menu.js"></script>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(function() {
+  initMenu('',true,false,'search.php','搜索');
+  $(document).ready(function() { init_search(); });
+});
+/* @license-end */
+</script>
+<div id="main-nav"></div>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(document).ready(function() { init_codefold(0); });
+/* @license-end */
+</script>
+</div><!-- top -->
+<div id="side-nav" class="ui-resizable side-nav-resizable">
+  <div id="nav-tree">
+    <div id="nav-tree-contents">
+      <div id="nav-sync" class="sync"></div>
+    </div>
+  </div>
+  <div id="splitbar" style="-moz-user-select:none;" 
+       class="ui-resizable-handle">
+  </div>
+</div>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(document).ready(function(){initNavTree('Logger_8cpp_source.html',''); initResizable(); });
+/* @license-end */
+</script>
+<div id="doc-content">
+<!-- window showing the filter options -->
+<div id="MSearchSelectWindow"
+     onmouseover="return searchBox.OnSearchSelectShow()"
+     onmouseout="return searchBox.OnSearchSelectHide()"
+     onkeydown="return searchBox.OnSearchSelectKey(event)">
+</div>
+
+<!-- iframe showing the search results (closed by default) -->
+<div id="MSearchResultsWindow">
+<div id="MSearchResults">
+<div class="SRPage">
+<div id="SRIndex">
+<div id="SRResults"></div>
+<div class="SRStatus" id="Loading">载入中...</div>
+<div class="SRStatus" id="Searching">搜索中...</div>
+<div class="SRStatus" id="NoMatches">未找到</div>
+</div>
+</div>
+</div>
+</div>
+
+<div class="header">
+  <div class="headertitle"><div class="title">Logger.cpp</div></div>
+</div><!--header-->
+<div class="contents">
+<a href="Logger_8cpp.html">浏览该文件的文档.</a><div class="fragment"><div class="line"><a id="l00001" name="l00001"></a><span class="lineno">    1</span><span class="preprocessor">#include &quot;<a class="code" href="Logger_8h.html">Logger.h</a>&quot;</span></div>
+<div class="line"><a id="l00002" name="l00002"></a><span class="lineno">    2</span> </div>
+<div class="line"><a id="l00003" name="l00003"></a><span class="lineno">    3</span><span class="preprocessor">#include &quot;<a class="code" href="ConsoleAppender_8h.html">ConsoleAppender.h</a>&quot;</span></div>
+<div class="line"><a id="l00004" name="l00004"></a><span class="lineno">    4</span><span class="preprocessor">#include &quot;<a class="code" href="ErrorLogFormatter_8h.html">ErrorLogFormatter.h</a>&quot;</span></div>
+<div class="line"><a id="l00005" name="l00005"></a><span class="lineno">    5</span><span class="preprocessor">#include &quot;<a class="code" href="FileAppender_8h.html">FileAppender.h</a>&quot;</span></div>
+<div class="line"><a id="l00006" name="l00006"></a><span class="lineno">    6</span><span class="preprocessor">#include &quot;<a class="code" href="FileLogProcess_8h.html">FileLogProcess.h</a>&quot;</span></div>
+<div class="line"><a id="l00007" name="l00007"></a><span class="lineno">    7</span><span class="preprocessor">#include &quot;<a class="code" href="PatternFormatter_8h.html">PatternFormatter.h</a>&quot;</span></div>
+<div class="line"><a id="l00008" name="l00008"></a><span class="lineno">    8</span> </div>
+<div class="line"><a id="l00009" name="l00009"></a><span class="lineno">    9</span><span class="preprocessor">#include &lt;QDateTime&gt;</span></div>
+<div class="line"><a id="l00010" name="l00010"></a><span class="lineno">   10</span><span class="preprocessor">#include &lt;QDeadlineTimer&gt;</span></div>
+<div class="line"><a id="l00011" name="l00011"></a><span class="lineno">   11</span><span class="preprocessor">#include &lt;QMutexLocker&gt;</span></div>
+<div class="line"><a id="l00012" name="l00012"></a><span class="lineno">   12</span><span class="preprocessor">#include &lt;QReadLocker&gt;</span></div>
+<div class="line"><a id="l00013" name="l00013"></a><span class="lineno">   13</span><span class="preprocessor">#include &lt;QThread&gt;</span></div>
+<div class="line"><a id="l00014" name="l00014"></a><span class="lineno">   14</span><span class="preprocessor">#include &lt;QWriteLocker&gt;</span></div>
+<div class="line"><a id="l00015" name="l00015"></a><span class="lineno">   15</span> </div>
+<div class="line"><a id="l00016" name="l00016"></a><span class="lineno">   16</span><span class="keyword">namespace </span><a class="code hl_namespace" href="namespaceEasyKiConverter.html">EasyKiConverter</a> {</div>
+<div class="line"><a id="l00017" name="l00017"></a><span class="lineno">   17</span> </div>
+<div class="line"><a id="l00018" name="l00018"></a><span class="lineno">   18</span>QThreadStorage&lt;QString&gt; <a class="code hl_variable" href="classEasyKiConverter_1_1Logger.html#a1fb081640296ef24d0f026e93b86a87b">Logger::s_threadNames</a>;  </div>
+<div class="line"><a id="l00019" name="l00019"></a><span class="lineno">   19</span> </div>
+<div class="foldopen" id="foldopen00023" data-start="{" data-end="}">
+<div class="line"><a id="l00023" name="l00023"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Logger.html#ac897a3e163426d988143b4f4140283ee">   23</a></span><a class="code hl_class" href="classEasyKiConverter_1_1Logger.html">Logger</a>* <a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#ac897a3e163426d988143b4f4140283ee">Logger::instance</a>() {</div>
+<div class="line"><a id="l00024" name="l00024"></a><span class="lineno">   24</span>    <span class="keyword">static</span> <a class="code hl_class" href="classEasyKiConverter_1_1Logger.html">Logger</a> <a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#ac897a3e163426d988143b4f4140283ee">instance</a>;  </div>
+<div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span>    <span class="keywordflow">return</span> &amp;<a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#ac897a3e163426d988143b4f4140283ee">instance</a>;</div>
+<div class="line"><a id="l00026" name="l00026"></a><span class="lineno">   26</span>}</div>
+</div>
+<div class="line"><a id="l00027" name="l00027"></a><span class="lineno">   27</span> </div>
+<div class="line"><a id="l00031" name="l00031"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Logger.html#aa89f05f1090afb79fd8924ffcdaf5ecd">   31</a></span><a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#aa89f05f1090afb79fd8924ffcdaf5ecd">Logger::Logger</a>() {}</div>
+<div class="line"><a id="l00032" name="l00032"></a><span class="lineno">   32</span> </div>
+<div class="foldopen" id="foldopen00036" data-start="{" data-end="}">
+<div class="line"><a id="l00036" name="l00036"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Logger.html#ad09e0862c712e5cea1e4cb5a60a3d96f">   36</a></span><a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#ad09e0862c712e5cea1e4cb5a60a3d96f">Logger::~Logger</a>() {</div>
+<div class="line"><a id="l00037" name="l00037"></a><span class="lineno">   37</span>    <a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#a8fbb5274aade629211c80fa1cd437aa3">close</a>();</div>
+<div class="line"><a id="l00038" name="l00038"></a><span class="lineno">   38</span>}</div>
+</div>
+<div class="line"><a id="l00039" name="l00039"></a><span class="lineno">   39</span> </div>
+<div class="foldopen" id="foldopen00044" data-start="{" data-end="}">
+<div class="line"><a id="l00044" name="l00044"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Logger.html#a6081160804805022cfaa6cc4aebf9c8a">   44</a></span><span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#a6081160804805022cfaa6cc4aebf9c8a">Logger::setGlobalLevel</a>(<a class="code hl_enumeration" href="namespaceEasyKiConverter.html#a701580bbc1aa964bacf32bd217fdfe2e">LogLevel</a> level) {</div>
+<div class="line"><a id="l00045" name="l00045"></a><span class="lineno">   45</span>    <a class="code hl_variable" href="classEasyKiConverter_1_1Logger.html#aa9dda15db46a0a61d51513677b95eb30">m_globalLevel</a>.storeRelaxed(<span class="keyword">static_cast&lt;</span><span class="keywordtype">int</span><span class="keyword">&gt;</span>(level));</div>
+<div class="line"><a id="l00046" name="l00046"></a><span class="lineno">   46</span>}</div>
+</div>
+<div class="line"><a id="l00047" name="l00047"></a><span class="lineno">   47</span> </div>
+<div class="foldopen" id="foldopen00053" data-start="{" data-end="}">
+<div class="line"><a id="l00053" name="l00053"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Logger.html#a0b6ed77b85c43cfdac1783ed8e2ee11d">   53</a></span><span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#a0b6ed77b85c43cfdac1783ed8e2ee11d">Logger::setModuleLevel</a>(<a class="code hl_enumeration" href="namespaceEasyKiConverter.html#aff134bbe6cc1ac962014dd264d0ee04f">LogModule</a> module, <a class="code hl_enumeration" href="namespaceEasyKiConverter.html#a701580bbc1aa964bacf32bd217fdfe2e">LogLevel</a> level) {</div>
+<div class="line"><a id="l00054" name="l00054"></a><span class="lineno">   54</span>    QWriteLocker locker(&amp;<a class="code hl_variable" href="classEasyKiConverter_1_1Logger.html#a5de646ff8484585b1e000bdd1a68c477">m_moduleLevelsLock</a>);  </div>
+<div class="line"><a id="l00055" name="l00055"></a><span class="lineno">   55</span>    <a class="code hl_variable" href="classEasyKiConverter_1_1Logger.html#afb5aa482515e8a783d5fead06bab7db1">m_moduleLevels</a>[module] = level;</div>
+<div class="line"><a id="l00056" name="l00056"></a><span class="lineno">   56</span>}</div>
+</div>
+<div class="line"><a id="l00057" name="l00057"></a><span class="lineno">   57</span> </div>
+<div class="foldopen" id="foldopen00062" data-start="{" data-end="}">
+<div class="line"><a id="l00062" name="l00062"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Logger.html#ac7d1cdb85db824625787495b1f475cc7">   62</a></span><a class="code hl_enumeration" href="namespaceEasyKiConverter.html#a701580bbc1aa964bacf32bd217fdfe2e">LogLevel</a> <a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#ac7d1cdb85db824625787495b1f475cc7">Logger::moduleLevel</a>(<a class="code hl_enumeration" href="namespaceEasyKiConverter.html#aff134bbe6cc1ac962014dd264d0ee04f">LogModule</a> module)<span class="keyword"> const </span>{</div>
+<div class="line"><a id="l00063" name="l00063"></a><span class="lineno">   63</span>    QReadLocker locker(&amp;<a class="code hl_variable" href="classEasyKiConverter_1_1Logger.html#a5de646ff8484585b1e000bdd1a68c477">m_moduleLevelsLock</a>);  </div>
+<div class="line"><a id="l00064" name="l00064"></a><span class="lineno">   64</span>    <span class="keywordflow">return</span> <a class="code hl_variable" href="classEasyKiConverter_1_1Logger.html#afb5aa482515e8a783d5fead06bab7db1">m_moduleLevels</a>.value(module, <span class="keyword">static_cast&lt;</span><a class="code hl_enumeration" href="namespaceEasyKiConverter.html#a701580bbc1aa964bacf32bd217fdfe2e">LogLevel</a><span class="keyword">&gt;</span>(<a class="code hl_variable" href="classEasyKiConverter_1_1Logger.html#aa9dda15db46a0a61d51513677b95eb30">m_globalLevel</a>.loadRelaxed()));</div>
+<div class="line"><a id="l00065" name="l00065"></a><span class="lineno">   65</span>}</div>
+</div>
+<div class="line"><a id="l00066" name="l00066"></a><span class="lineno">   66</span> </div>
+<div class="foldopen" id="foldopen00071" data-start="{" data-end="}">
+<div class="line"><a id="l00071" name="l00071"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Logger.html#aa98fa2dde04a08bed5efc686d2d75563">   71</a></span><span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#aa98fa2dde04a08bed5efc686d2d75563">Logger::clearModuleLevel</a>(<a class="code hl_enumeration" href="namespaceEasyKiConverter.html#aff134bbe6cc1ac962014dd264d0ee04f">LogModule</a> module) {</div>
+<div class="line"><a id="l00072" name="l00072"></a><span class="lineno">   72</span>    QWriteLocker locker(&amp;<a class="code hl_variable" href="classEasyKiConverter_1_1Logger.html#a5de646ff8484585b1e000bdd1a68c477">m_moduleLevelsLock</a>);  </div>
+<div class="line"><a id="l00073" name="l00073"></a><span class="lineno">   73</span>    <a class="code hl_variable" href="classEasyKiConverter_1_1Logger.html#afb5aa482515e8a783d5fead06bab7db1">m_moduleLevels</a>.remove(module);</div>
+<div class="line"><a id="l00074" name="l00074"></a><span class="lineno">   74</span>}</div>
+</div>
+<div class="line"><a id="l00075" name="l00075"></a><span class="lineno">   75</span> </div>
+<div class="foldopen" id="foldopen00079" data-start="{" data-end="}">
+<div class="line"><a id="l00079" name="l00079"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Logger.html#a8d89d353350e82045159144b6b4e2f86">   79</a></span><span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#a8d89d353350e82045159144b6b4e2f86">Logger::clearAllModuleLevels</a>() {</div>
+<div class="line"><a id="l00080" name="l00080"></a><span class="lineno">   80</span>    QWriteLocker locker(&amp;<a class="code hl_variable" href="classEasyKiConverter_1_1Logger.html#a5de646ff8484585b1e000bdd1a68c477">m_moduleLevelsLock</a>);  </div>
+<div class="line"><a id="l00081" name="l00081"></a><span class="lineno">   81</span>    <a class="code hl_variable" href="classEasyKiConverter_1_1Logger.html#afb5aa482515e8a783d5fead06bab7db1">m_moduleLevels</a>.clear();</div>
+<div class="line"><a id="l00082" name="l00082"></a><span class="lineno">   82</span>}</div>
+</div>
+<div class="line"><a id="l00083" name="l00083"></a><span class="lineno">   83</span> </div>
+<div class="foldopen" id="foldopen00088" data-start="{" data-end="}">
+<div class="line"><a id="l00088" name="l00088"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Logger.html#aa3f2366091f9dca5c986fc2d1ef6f037">   88</a></span><span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#aa3f2366091f9dca5c986fc2d1ef6f037">Logger::addAppender</a>(QSharedPointer&lt;IAppender&gt; appender) {</div>
+<div class="line"><a id="l00089" name="l00089"></a><span class="lineno">   89</span>    QMutexLocker locker(&amp;<a class="code hl_variable" href="classEasyKiConverter_1_1Logger.html#a815434cbace5b658ddfff232e533a9d1">m_appendersMutex</a>);  </div>
+<div class="line"><a id="l00090" name="l00090"></a><span class="lineno">   90</span>    <span class="keywordflow">if</span> (!<a class="code hl_variable" href="classEasyKiConverter_1_1Logger.html#a2bb5f4d9fb726d58630982458bb60c41">m_appenders</a>.contains(appender)) {</div>
+<div class="line"><a id="l00091" name="l00091"></a><span class="lineno">   91</span>        <a class="code hl_variable" href="classEasyKiConverter_1_1Logger.html#a2bb5f4d9fb726d58630982458bb60c41">m_appenders</a>.append(appender);</div>
+<div class="line"><a id="l00092" name="l00092"></a><span class="lineno">   92</span>    }</div>
+<div class="line"><a id="l00093" name="l00093"></a><span class="lineno">   93</span>}</div>
+</div>
+<div class="line"><a id="l00094" name="l00094"></a><span class="lineno">   94</span> </div>
+<div class="foldopen" id="foldopen00099" data-start="{" data-end="}">
+<div class="line"><a id="l00099" name="l00099"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Logger.html#af5653712190ee391983ed18281cffe8a">   99</a></span><span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#af5653712190ee391983ed18281cffe8a">Logger::removeAppender</a>(QSharedPointer&lt;IAppender&gt; appender) {</div>
+<div class="line"><a id="l00100" name="l00100"></a><span class="lineno">  100</span>    QMutexLocker locker(&amp;<a class="code hl_variable" href="classEasyKiConverter_1_1Logger.html#a815434cbace5b658ddfff232e533a9d1">m_appendersMutex</a>);  </div>
+<div class="line"><a id="l00101" name="l00101"></a><span class="lineno">  101</span>    <a class="code hl_variable" href="classEasyKiConverter_1_1Logger.html#a2bb5f4d9fb726d58630982458bb60c41">m_appenders</a>.removeOne(appender);</div>
+<div class="line"><a id="l00102" name="l00102"></a><span class="lineno">  102</span>}</div>
+</div>
+<div class="line"><a id="l00103" name="l00103"></a><span class="lineno">  103</span> </div>
+<div class="foldopen" id="foldopen00107" data-start="{" data-end="}">
+<div class="line"><a id="l00107" name="l00107"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Logger.html#a59e8f39c4a7583a1d2179656c4e3f74c">  107</a></span><span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#a59e8f39c4a7583a1d2179656c4e3f74c">Logger::clearAppenders</a>() {</div>
+<div class="line"><a id="l00108" name="l00108"></a><span class="lineno">  108</span>    QList&lt;QSharedPointer&lt;IAppender&gt;&gt; removed;  </div>
+<div class="line"><a id="l00109" name="l00109"></a><span class="lineno">  109</span>    {</div>
+<div class="line"><a id="l00110" name="l00110"></a><span class="lineno">  110</span>        QMutexLocker locker(&amp;<a class="code hl_variable" href="classEasyKiConverter_1_1Logger.html#a815434cbace5b658ddfff232e533a9d1">m_appendersMutex</a>);  </div>
+<div class="line"><a id="l00111" name="l00111"></a><span class="lineno">  111</span>        removed.swap(<a class="code hl_variable" href="classEasyKiConverter_1_1Logger.html#a2bb5f4d9fb726d58630982458bb60c41">m_appenders</a>);</div>
+<div class="line"><a id="l00112" name="l00112"></a><span class="lineno">  112</span>    }</div>
+<div class="line"><a id="l00113" name="l00113"></a><span class="lineno">  113</span>    removed.clear();</div>
+<div class="line"><a id="l00114" name="l00114"></a><span class="lineno">  114</span>}</div>
+</div>
+<div class="line"><a id="l00115" name="l00115"></a><span class="lineno">  115</span> </div>
+<div class="foldopen" id="foldopen00119" data-start="{" data-end="}">
+<div class="line"><a id="l00119" name="l00119"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Logger.html#af6d31f92d15fcc5e6290a8c569d39770">  119</a></span>QList&lt;QSharedPointer&lt;IAppender&gt;&gt; <a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#af6d31f92d15fcc5e6290a8c569d39770">Logger::appenders</a>()<span class="keyword"> const </span>{</div>
+<div class="line"><a id="l00120" name="l00120"></a><span class="lineno">  120</span>    QMutexLocker locker(&amp;<a class="code hl_variable" href="classEasyKiConverter_1_1Logger.html#a815434cbace5b658ddfff232e533a9d1">m_appendersMutex</a>);  </div>
+<div class="line"><a id="l00121" name="l00121"></a><span class="lineno">  121</span>    <span class="keywordflow">return</span> <a class="code hl_variable" href="classEasyKiConverter_1_1Logger.html#a2bb5f4d9fb726d58630982458bb60c41">m_appenders</a>;</div>
+<div class="line"><a id="l00122" name="l00122"></a><span class="lineno">  122</span>}</div>
+</div>
+<div class="line"><a id="l00123" name="l00123"></a><span class="lineno">  123</span> </div>
+<div class="foldopen" id="foldopen00134" data-start="{" data-end="}">
+<div class="line"><a id="l00134" name="l00134"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Logger.html#a8ba04f758786576de1d781ee27297ff7">  134</a></span><span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#a8ba04f758786576de1d781ee27297ff7">Logger::log</a>(<a class="code hl_enumeration" href="namespaceEasyKiConverter.html#a701580bbc1aa964bacf32bd217fdfe2e">LogLevel</a> level,</div>
+<div class="line"><a id="l00135" name="l00135"></a><span class="lineno">  135</span>                 <a class="code hl_enumeration" href="namespaceEasyKiConverter.html#aff134bbe6cc1ac962014dd264d0ee04f">LogModule</a> module,</div>
+<div class="line"><a id="l00136" name="l00136"></a><span class="lineno">  136</span>                 <span class="keyword">const</span> QString&amp; message,</div>
+<div class="line"><a id="l00137" name="l00137"></a><span class="lineno">  137</span>                 <span class="keyword">const</span> <span class="keywordtype">char</span>* file,</div>
+<div class="line"><a id="l00138" name="l00138"></a><span class="lineno">  138</span>                 <span class="keyword">const</span> <span class="keywordtype">char</span>* function,</div>
+<div class="line"><a id="l00139" name="l00139"></a><span class="lineno">  139</span>                 <span class="keywordtype">int</span> line,</div>
+<div class="line"><a id="l00140" name="l00140"></a><span class="lineno">  140</span>                 <span class="keyword">const</span> QSharedPointer&lt;const ErrorDiagnostic&gt;&amp; diagnostic) {</div>
+<div class="line"><a id="l00141" name="l00141"></a><span class="lineno">  141</span>    <span class="comment">// 独立输出器可接收被常规配置过滤的错误。</span></div>
+<div class="line"><a id="l00142" name="l00142"></a><span class="lineno">  142</span>    <span class="keyword">const</span> <span class="keywordtype">bool</span> configured = <a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#afcd6e6da4eacd79bc95cf6784246d434">passesConfiguredLevel</a>(level, module);  </div>
+<div class="line"><a id="l00143" name="l00143"></a><span class="lineno">  143</span>    <span class="keywordflow">if</span> (!configured &amp;&amp; !<a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#a88dd2b8346238b3733ef84d5e7009460">shouldLog</a>(level, module)) {</div>
+<div class="line"><a id="l00144" name="l00144"></a><span class="lineno">  144</span>        <span class="keywordflow">return</span>;</div>
+<div class="line"><a id="l00145" name="l00145"></a><span class="lineno">  145</span>    }</div>
+<div class="line"><a id="l00146" name="l00146"></a><span class="lineno">  146</span> </div>
+<div class="line"><a id="l00147" name="l00147"></a><span class="lineno">  147</span>    <span class="comment">// 构建日志记录</span></div>
+<div class="line"><a id="l00148" name="l00148"></a><span class="lineno">  148</span>    <a class="code hl_struct" href="structEasyKiConverter_1_1LogRecord.html">LogRecord</a> record;  </div>
+<div class="line"><a id="l00149" name="l00149"></a><span class="lineno">  149</span>    record.<a class="code hl_variable" href="structEasyKiConverter_1_1LogRecord.html#a1e13cfdb0c21a7d8dc57249c4ee8feed">level</a> = level;</div>
+<div class="line"><a id="l00150" name="l00150"></a><span class="lineno">  150</span>    record.module = <span class="keyword">module</span>;</div>
+<div class="line"><a id="l00151" name="l00151"></a><span class="lineno">  151</span>    record.<a class="code hl_variable" href="structEasyKiConverter_1_1LogRecord.html#a19eb31a414582d2d726f69e5dc75c163">diagnostic</a> = diagnostic;</div>
+<div class="line"><a id="l00152" name="l00152"></a><span class="lineno">  152</span>    record.<a class="code hl_variable" href="structEasyKiConverter_1_1LogRecord.html#a41b76de3d661da075697c80d0623f67d">message</a> = message;</div>
+<div class="line"><a id="l00153" name="l00153"></a><span class="lineno">  153</span>    record.<a class="code hl_variable" href="structEasyKiConverter_1_1LogRecord.html#aeba890d5d3c99222722511e35b4be0a3">timestamp</a> = QDateTime::currentMSecsSinceEpoch();</div>
+<div class="line"><a id="l00154" name="l00154"></a><span class="lineno">  154</span>    record.<a class="code hl_variable" href="structEasyKiConverter_1_1LogRecord.html#a5488212fa38f5d45c30df4ea77f4a169">threadId</a> = QThread::currentThreadId();</div>
+<div class="line"><a id="l00155" name="l00155"></a><span class="lineno">  155</span> </div>
+<div class="line"><a id="l00156" name="l00156"></a><span class="lineno">  156</span>    <span class="keywordflow">if</span> (file) {</div>
+<div class="line"><a id="l00157" name="l00157"></a><span class="lineno">  157</span>        record.<a class="code hl_variable" href="structEasyKiConverter_1_1LogRecord.html#abeb14f39cab78b0d21c41b81269defcb">fileName</a> = QString::fromUtf8(file);</div>
+<div class="line"><a id="l00158" name="l00158"></a><span class="lineno">  158</span>    }</div>
+<div class="line"><a id="l00159" name="l00159"></a><span class="lineno">  159</span>    <span class="keywordflow">if</span> (function) {</div>
+<div class="line"><a id="l00160" name="l00160"></a><span class="lineno">  160</span>        record.<a class="code hl_variable" href="structEasyKiConverter_1_1LogRecord.html#a1d20cf6a4b483eff302a5fc624063d12">functionName</a> = QString::fromUtf8(function);</div>
+<div class="line"><a id="l00161" name="l00161"></a><span class="lineno">  161</span>    }</div>
+<div class="line"><a id="l00162" name="l00162"></a><span class="lineno">  162</span>    record.<a class="code hl_variable" href="structEasyKiConverter_1_1LogRecord.html#a4b447dafaa7e870e0f7d495d8dbc87af">line</a> = line;</div>
+<div class="line"><a id="l00163" name="l00163"></a><span class="lineno">  163</span> </div>
+<div class="line"><a id="l00164" name="l00164"></a><span class="lineno">  164</span>    <span class="comment">// 获取线程名称</span></div>
+<div class="line"><a id="l00165" name="l00165"></a><span class="lineno">  165</span>    <span class="keywordflow">if</span> (<a class="code hl_variable" href="classEasyKiConverter_1_1Logger.html#a1fb081640296ef24d0f026e93b86a87b">s_threadNames</a>.hasLocalData()) {</div>
+<div class="line"><a id="l00166" name="l00166"></a><span class="lineno">  166</span>        record.<a class="code hl_variable" href="structEasyKiConverter_1_1LogRecord.html#a8c94bfbffb25c46ac8c749967774bc2f">threadName</a> = <a class="code hl_variable" href="classEasyKiConverter_1_1Logger.html#a1fb081640296ef24d0f026e93b86a87b">s_threadNames</a>.localData();</div>
+<div class="line"><a id="l00167" name="l00167"></a><span class="lineno">  167</span>    }</div>
+<div class="line"><a id="l00168" name="l00168"></a><span class="lineno">  168</span> </div>
+<div class="line"><a id="l00169" name="l00169"></a><span class="lineno">  169</span>    <span class="comment">// 发射信号</span></div>
+<div class="line"><a id="l00170" name="l00170"></a><span class="lineno">  170</span>    emit <a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#af49af82c2f204e53952aa254676e184f">logRecord</a>(record);</div>
+<div class="line"><a id="l00171" name="l00171"></a><span class="lineno">  171</span> </div>
+<div class="line"><a id="l00172" name="l00172"></a><span class="lineno">  172</span>    <span class="comment">// 分发到各 Appender</span></div>
+<div class="line"><a id="l00173" name="l00173"></a><span class="lineno">  173</span>    <span class="keyword">const</span> <span class="keyword">auto</span> sinks = <a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#af6d31f92d15fcc5e6290a8c569d39770">appenders</a>();  </div>
+<div class="line"><a id="l00174" name="l00174"></a><span class="lineno">  174</span>    <span class="keyword">const</span> <span class="keywordtype">bool</span> terminating = level == <a class="code hl_enumvalue" href="namespaceEasyKiConverter.html#a701580bbc1aa964bacf32bd217fdfe2ea882384ec38ce8d9582b57e70861730e4">LogLevel::Fatal</a> &amp;&amp; diagnostic;  </div>
+<div class="line"><a id="l00175" name="l00175"></a><span class="lineno">  175</span>    QDeadlineTimer deadline;  </div>
+<div class="line"><a id="l00176" name="l00176"></a><span class="lineno">  176</span>    <span class="keywordtype">bool</span> failed = <span class="keyword">false</span>;  </div>
+<div class="line"><a id="l00177" name="l00177"></a><span class="lineno">  177</span>    <span class="keywordtype">bool</span> fatalConsole = <span class="keyword">false</span>;  </div>
+<div class="line"><a id="l00178" name="l00178"></a><span class="lineno">  178</span>    QList&lt;FileAppender*&gt; finalFiles;  </div>
+<div class="line"><a id="l00179" name="l00179"></a><span class="lineno">  179</span>    <span class="keywordflow">if</span> (terminating) {</div>
+<div class="line"><a id="l00180" name="l00180"></a><span class="lineno">  180</span>        deadline.setRemainingTime(2500);</div>
+<div class="line"><a id="l00181" name="l00181"></a><span class="lineno">  181</span>        <span class="comment">// appender：优先记录到独立错误文件，避免显式输出影响落盘。</span></div>
+<div class="line"><a id="l00182" name="l00182"></a><span class="lineno">  182</span>        <span class="keywordflow">for</span> (<span class="keyword">const</span> <span class="keyword">auto</span>&amp; appender : sinks) {</div>
+<div class="line"><a id="l00183" name="l00183"></a><span class="lineno">  183</span>            <span class="keywordflow">if</span> (!appender-&gt;acceptsUnconfiguredLevel(level) || !appender-&gt;acceptsLevel(level))</div>
+<div class="line"><a id="l00184" name="l00184"></a><span class="lineno">  184</span>                <span class="keywordflow">continue</span>;</div>
+<div class="line"><a id="l00185" name="l00185"></a><span class="lineno">  185</span>            appender-&gt;appendRecord(record);</div>
+<div class="line"><a id="l00186" name="l00186"></a><span class="lineno">  186</span>            <span class="keywordflow">if</span> (!appender-&gt;flushWithTimeout(<span class="keyword">static_cast&lt;</span><span class="keywordtype">int</span><span class="keyword">&gt;</span>(qMin&lt;qint64&gt;(2000, deadline.remainingTime()))))</div>
+<div class="line"><a id="l00187" name="l00187"></a><span class="lineno">  187</span>                failed = <span class="keyword">true</span>;</div>
+<div class="line"><a id="l00188" name="l00188"></a><span class="lineno">  188</span>        }</div>
+<div class="line"><a id="l00189" name="l00189"></a><span class="lineno">  189</span>    }</div>
+<div class="line"><a id="l00190" name="l00190"></a><span class="lineno">  190</span> </div>
+<div class="line"><a id="l00191" name="l00191"></a><span class="lineno">  191</span>    <span class="comment">// appender：当前接收日志的输出器。</span></div>
+<div class="line"><a id="l00192" name="l00192"></a><span class="lineno">  192</span>    <span class="keywordflow">for</span> (<span class="keyword">const</span> <span class="keyword">auto</span>&amp; appender : sinks) {</div>
+<div class="line"><a id="l00193" name="l00193"></a><span class="lineno">  193</span>        <span class="keywordflow">if</span> (!appender-&gt;acceptsLevel(level) || (!configured &amp;&amp; !appender-&gt;acceptsUnconfiguredLevel(level)))</div>
+<div class="line"><a id="l00194" name="l00194"></a><span class="lineno">  194</span>            <span class="keywordflow">continue</span>;</div>
+<div class="line"><a id="l00195" name="l00195"></a><span class="lineno">  195</span>        <span class="keywordflow">if</span> (terminating) {</div>
+<div class="line"><a id="l00196" name="l00196"></a><span class="lineno">  196</span>            <span class="keywordflow">if</span> (appender-&gt;acceptsUnconfiguredLevel(level))</div>
+<div class="line"><a id="l00197" name="l00197"></a><span class="lineno">  197</span>                <span class="keywordflow">continue</span>;</div>
+<div class="line"><a id="l00198" name="l00198"></a><span class="lineno">  198</span>            <span class="keywordflow">if</span> (<span class="keyword">dynamic_cast&lt;</span><a class="code hl_class" href="classEasyKiConverter_1_1ConsoleAppender.html">ConsoleAppender</a>*<span class="keyword">&gt;</span>(appender.data())) {</div>
+<div class="line"><a id="l00199" name="l00199"></a><span class="lineno">  199</span>                fatalConsole = <span class="keyword">true</span>;</div>
+<div class="line"><a id="l00200" name="l00200"></a><span class="lineno">  200</span>                <span class="keywordflow">continue</span>;</div>
+<div class="line"><a id="l00201" name="l00201"></a><span class="lineno">  201</span>            }</div>
+<div class="line"><a id="l00202" name="l00202"></a><span class="lineno">  202</span>            <span class="keyword">auto</span>* file = <span class="keyword">dynamic_cast&lt;</span><a class="code hl_class" href="classEasyKiConverter_1_1FileAppender.html">FileAppender</a>*<span class="keyword">&gt;</span>(appender.data());  </div>
+<div class="line"><a id="l00203" name="l00203"></a><span class="lineno">  203</span>            <span class="keywordflow">if</span> (file &amp;&amp; !file-&gt;isAsync()) {</div>
+<div class="line"><a id="l00204" name="l00204"></a><span class="lineno">  204</span>                finalFiles.<a class="code hl_function" href="classEasyKiConverter_1_1FileAppender.html#a413179f36a1f41aeda58a9c478b8f298">append</a>(file);</div>
+<div class="line"><a id="l00205" name="l00205"></a><span class="lineno">  205</span>                <span class="keywordflow">continue</span>;</div>
+<div class="line"><a id="l00206" name="l00206"></a><span class="lineno">  206</span>            }</div>
+<div class="line"><a id="l00207" name="l00207"></a><span class="lineno">  207</span>        }</div>
+<div class="line"><a id="l00208" name="l00208"></a><span class="lineno">  208</span>        appender-&gt;appendRecord(record);</div>
+<div class="line"><a id="l00209" name="l00209"></a><span class="lineno">  209</span>    }</div>
+<div class="line"><a id="l00210" name="l00210"></a><span class="lineno">  210</span>    <span class="keywordflow">if</span> (level == <a class="code hl_enumvalue" href="namespaceEasyKiConverter.html#a701580bbc1aa964bacf32bd217fdfe2ea882384ec38ce8d9582b57e70861730e4">LogLevel::Fatal</a>) {</div>
+<div class="line"><a id="l00211" name="l00211"></a><span class="lineno">  211</span>        <span class="keywordflow">if</span> (!terminating) {</div>
+<div class="line"><a id="l00212" name="l00212"></a><span class="lineno">  212</span>            <span class="comment">// appender：Qt 致命消息返回后也可能立即终止。</span></div>
+<div class="line"><a id="l00213" name="l00213"></a><span class="lineno">  213</span>            <span class="keywordflow">for</span> (<span class="keyword">const</span> <span class="keyword">auto</span>&amp; appender : sinks) {</div>
+<div class="line"><a id="l00214" name="l00214"></a><span class="lineno">  214</span>                <span class="keywordflow">if</span> (appender-&gt;acceptsUnconfiguredLevel(level) &amp;&amp; !appender-&gt;flushWithTimeout(2000))</div>
+<div class="line"><a id="l00215" name="l00215"></a><span class="lineno">  215</span>                    failed = <span class="keyword">true</span>;</div>
+<div class="line"><a id="l00216" name="l00216"></a><span class="lineno">  216</span>            }</div>
+<div class="line"><a id="l00217" name="l00217"></a><span class="lineno">  217</span>        }</div>
+<div class="line"><a id="l00218" name="l00218"></a><span class="lineno">  218</span>        <span class="keywordflow">if</span> (failed || fatalConsole) {</div>
+<div class="line"><a id="l00219" name="l00219"></a><span class="lineno">  219</span>            <span class="comment">// 绕过 Qt 和日志分发器，避免递归；多个输出器失败时也只报告一次。</span></div>
+<div class="line"><a id="l00220" name="l00220"></a><span class="lineno">  220</span>            <span class="keyword">const</span> <span class="keyword">auto</span> summary = QStringLiteral(<span class="stringliteral">&quot;[FATAL] [%1] %2\n&quot;</span>)</div>
+<div class="line"><a id="l00221" name="l00221"></a><span class="lineno">  221</span>                                     .arg(<a class="code hl_function" href="namespaceEasyKiConverter.html#a62574fc5349ca1ea1022191e68ee6baf">logModuleToString</a>(module), <a class="code hl_function" href="classEasyKiConverter_1_1ErrorLogFormatter.html#a24b97bfa78e242c449becc97710f5ea8">ErrorLogFormatter::persistentMessage</a>(record))</div>
+<div class="line"><a id="l00222" name="l00222"></a><span class="lineno">  222</span>                                     .toUtf8();  </div>
+<div class="line"><a id="l00223" name="l00223"></a><span class="lineno">  223</span>            <span class="keyword">const</span> QDeadlineTimer consoleLimit(500);  </div>
+<div class="line"><a id="l00224" name="l00224"></a><span class="lineno">  224</span>            <span class="keyword">const</span> QDeadlineTimer consoleDeadline = terminating ? qMin(consoleLimit, deadline) : consoleLimit;</div>
+<div class="line"><a id="l00226" name="l00226"></a><span class="lineno">  226</span>            <a class="code hl_class" href="classEasyKiConverter_1_1FileLogProcess.html">FileLogProcess</a> console;  </div>
+<div class="line"><a id="l00227" name="l00227"></a><span class="lineno">  227</span>            console.<a class="code hl_function" href="classEasyKiConverter_1_1FileLogProcess.html#a583ebd74e8b119aaffdbd3c58d0e0614">limitReapingTo</a>(consoleDeadline);</div>
+<div class="line"><a id="l00228" name="l00228"></a><span class="lineno">  228</span>            <span class="keywordflow">if</span> (!consoleDeadline.hasExpired() &amp;&amp;</div>
+<div class="line"><a id="l00229" name="l00229"></a><span class="lineno">  229</span>                console.<a class="code hl_function" href="classEasyKiConverter_1_1FileLogProcess.html#a495559de282b9d871e0dc8ddb860ff72">openConsole</a>(<span class="keyword">true</span>, <span class="keyword">static_cast&lt;</span><span class="keywordtype">int</span><span class="keyword">&gt;</span>(consoleDeadline.remainingTime())) &amp;&amp;</div>
+<div class="line"><a id="l00230" name="l00230"></a><span class="lineno">  230</span>                console.<a class="code hl_function" href="classEasyKiConverter_1_1FileLogProcess.html#a3e536595663ff8ed429973cdfed1f0e2">appendConsole</a>(summary, <span class="keyword">static_cast&lt;</span><span class="keywordtype">int</span><span class="keyword">&gt;</span>(consoleDeadline.remainingTime())))</div>
+<div class="line"><a id="l00231" name="l00231"></a><span class="lineno">  231</span>                (void)console.<a class="code hl_function" href="classEasyKiConverter_1_1FileLogProcess.html#a6b2d2be3953bd64f54888e01695d1cbb">close</a>(<span class="keyword">static_cast&lt;</span><span class="keywordtype">int</span><span class="keyword">&gt;</span>(consoleDeadline.remainingTime()));</div>
+<div class="line"><a id="l00232" name="l00232"></a><span class="lineno">  232</span>        }</div>
+<div class="line"><a id="l00233" name="l00233"></a><span class="lineno">  233</span>        <span class="comment">// file：保留显式文件的最后一条日志，且不挤占默认文件或控制台的时间。</span></div>
+<div class="line"><a id="l00234" name="l00234"></a><span class="lineno">  234</span>        <span class="keywordflow">for</span> (<span class="keyword">auto</span>* file : finalFiles) {</div>
+<div class="line"><a id="l00235" name="l00235"></a><span class="lineno">  235</span>            <span class="keywordflow">if</span> (deadline.hasExpired())</div>
+<div class="line"><a id="l00236" name="l00236"></a><span class="lineno">  236</span>                <span class="keywordflow">break</span>;</div>
+<div class="line"><a id="l00237" name="l00237"></a><span class="lineno">  237</span>            (void)file-&gt;appendFinalRecord(record, deadline);</div>
+<div class="line"><a id="l00238" name="l00238"></a><span class="lineno">  238</span>        }</div>
+<div class="line"><a id="l00239" name="l00239"></a><span class="lineno">  239</span>    }</div>
+<div class="line"><a id="l00240" name="l00240"></a><span class="lineno">  240</span>}</div>
+</div>
+<div class="line"><a id="l00241" name="l00241"></a><span class="lineno">  241</span> </div>
+<div class="foldopen" id="foldopen00250" data-start="{" data-end="}">
+<div class="line"><a id="l00250" name="l00250"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Logger.html#a938e8a58574fe8fd0d87f08fa10e3500">  250</a></span><span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#a938e8a58574fe8fd0d87f08fa10e3500">Logger::logError</a>(<a class="code hl_enumeration" href="namespaceEasyKiConverter.html#aff134bbe6cc1ac962014dd264d0ee04f">LogModule</a> module,</div>
+<div class="line"><a id="l00251" name="l00251"></a><span class="lineno">  251</span>                      <a class="code hl_enumeration" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2">ErrorDiagnostic::Event</a> event,</div>
+<div class="line"><a id="l00252" name="l00252"></a><span class="lineno">  252</span>                      <span class="keyword">const</span> QString&amp; message,</div>
+<div class="line"><a id="l00253" name="l00253"></a><span class="lineno">  253</span>                      <span class="keyword">const</span> QString&amp; stage,</div>
+<div class="line"><a id="l00254" name="l00254"></a><span class="lineno">  254</span>                      <span class="keyword">const</span> QString&amp; component) {</div>
+<div class="line"><a id="l00255" name="l00255"></a><span class="lineno">  255</span>    <span class="keyword">const</span> <span class="keyword">auto</span> diagnostic = QSharedPointer&lt;ErrorDiagnostic&gt;::create(event, stage, component);  </div>
+<div class="line"><a id="l00256" name="l00256"></a><span class="lineno">  256</span>    <span class="comment">// 元件服务初始化失败后将立即终止，必须在返回前限时刷新首条记录。</span></div>
+<div class="line"><a id="l00257" name="l00257"></a><span class="lineno">  257</span>    <span class="keyword">const</span> <span class="keyword">auto</span> level =</div>
+<div class="line"><a id="l00258" name="l00258"></a><span class="lineno">  258</span>        <span class="keyword">event</span> == <a class="code hl_enumvalue" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2a1ffb605cd4cbc6ba15df75e6d2009860">ErrorDiagnostic::Event::ServiceInit</a> ? <a class="code hl_enumvalue" href="namespaceEasyKiConverter.html#a701580bbc1aa964bacf32bd217fdfe2ea882384ec38ce8d9582b57e70861730e4">LogLevel::Fatal</a> : <a class="code hl_enumvalue" href="namespaceEasyKiConverter.html#a701580bbc1aa964bacf32bd217fdfe2ea902b0d55fddef6f8d651fe1035b7d4bd">LogLevel::Error</a>;  </div>
+<div class="line"><a id="l00259" name="l00259"></a><span class="lineno">  259</span>    <a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#a8ba04f758786576de1d781ee27297ff7">log</a>(level, module, message, <span class="keyword">nullptr</span>, <span class="keyword">nullptr</span>, 0, diagnostic);</div>
+<div class="line"><a id="l00260" name="l00260"></a><span class="lineno">  260</span>}</div>
+</div>
+<div class="line"><a id="l00261" name="l00261"></a><span class="lineno">  261</span> </div>
+<div class="foldopen" id="foldopen00266" data-start="{" data-end="}">
+<div class="line"><a id="l00266" name="l00266"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Logger.html#a4840d8845e59344a5e94241106a8238c">  266</a></span><span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#a4840d8845e59344a5e94241106a8238c">Logger::writeProgress</a>(<span class="keyword">const</span> QString&amp; message) {</div>
+<div class="line"><a id="l00267" name="l00267"></a><span class="lineno">  267</span>    <a class="code hl_struct" href="structEasyKiConverter_1_1LogRecord.html">LogRecord</a> record;  </div>
+<div class="line"><a id="l00268" name="l00268"></a><span class="lineno">  268</span>    record.<a class="code hl_variable" href="structEasyKiConverter_1_1LogRecord.html#a1e13cfdb0c21a7d8dc57249c4ee8feed">level</a> = <a class="code hl_enumvalue" href="namespaceEasyKiConverter.html#a701580bbc1aa964bacf32bd217fdfe2ea4059b0251f66a18cb56f544728796875">LogLevel::Info</a>;</div>
+<div class="line"><a id="l00269" name="l00269"></a><span class="lineno">  269</span>    record.module = <a class="code hl_enumvalue" href="namespaceEasyKiConverter.html#aff134bbe6cc1ac962014dd264d0ee04fa83168e6cb289d732cc78427b51f93153">LogModule::Core</a>;</div>
+<div class="line"><a id="l00270" name="l00270"></a><span class="lineno">  270</span>    record.<a class="code hl_variable" href="structEasyKiConverter_1_1LogRecord.html#a41b76de3d661da075697c80d0623f67d">message</a> = message;</div>
+<div class="line"><a id="l00271" name="l00271"></a><span class="lineno">  271</span>    <span class="keyword">const</span> <span class="keyword">auto</span> sinks = <a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#af6d31f92d15fcc5e6290a8c569d39770">appenders</a>();  </div>
+<div class="line"><a id="l00272" name="l00272"></a><span class="lineno">  272</span>    <span class="comment">// sink：当前接收进度的输出器。</span></div>
+<div class="line"><a id="l00273" name="l00273"></a><span class="lineno">  273</span>    <span class="keywordflow">for</span> (<span class="keyword">const</span> <span class="keyword">auto</span>&amp; sink : sinks) {</div>
+<div class="line"><a id="l00274" name="l00274"></a><span class="lineno">  274</span>        <span class="keywordflow">if</span> (sink-&gt;acceptsProgress() &amp;&amp; sink-&gt;acceptsLevel(record.<a class="code hl_variable" href="structEasyKiConverter_1_1LogRecord.html#a1e13cfdb0c21a7d8dc57249c4ee8feed">level</a>))</div>
+<div class="line"><a id="l00275" name="l00275"></a><span class="lineno">  275</span>            sink-&gt;append(record, message);</div>
+<div class="line"><a id="l00276" name="l00276"></a><span class="lineno">  276</span>    }</div>
+<div class="line"><a id="l00277" name="l00277"></a><span class="lineno">  277</span>}</div>
+</div>
+<div class="line"><a id="l00278" name="l00278"></a><span class="lineno">  278</span> </div>
+<div class="foldopen" id="foldopen00284" data-start="{" data-end="}">
+<div class="line"><a id="l00284" name="l00284"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Logger.html#a88dd2b8346238b3733ef84d5e7009460">  284</a></span><span class="keywordtype">bool</span> <a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#a88dd2b8346238b3733ef84d5e7009460">Logger::shouldLog</a>(<a class="code hl_enumeration" href="namespaceEasyKiConverter.html#a701580bbc1aa964bacf32bd217fdfe2e">LogLevel</a> level, <a class="code hl_enumeration" href="namespaceEasyKiConverter.html#aff134bbe6cc1ac962014dd264d0ee04f">LogModule</a> module)<span class="keyword"> const </span>{</div>
+<div class="line"><a id="l00285" name="l00285"></a><span class="lineno">  285</span>    <span class="keywordflow">if</span> (<a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#afcd6e6da4eacd79bc95cf6784246d434">passesConfiguredLevel</a>(level, module))</div>
+<div class="line"><a id="l00286" name="l00286"></a><span class="lineno">  286</span>        <span class="keywordflow">return</span> <span class="keyword">true</span>;</div>
+<div class="line"><a id="l00287" name="l00287"></a><span class="lineno">  287</span>    <span class="keyword">const</span> <span class="keyword">auto</span> sinks = <a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#af6d31f92d15fcc5e6290a8c569d39770">appenders</a>();  </div>
+<div class="line"><a id="l00288" name="l00288"></a><span class="lineno">  288</span>    <span class="comment">// sink：当前检查的日志输出器。</span></div>
+<div class="line"><a id="l00289" name="l00289"></a><span class="lineno">  289</span>    <span class="keywordflow">for</span> (<span class="keyword">const</span> <span class="keyword">auto</span>&amp; sink : sinks) {</div>
+<div class="line"><a id="l00290" name="l00290"></a><span class="lineno">  290</span>        <span class="keywordflow">if</span> (sink-&gt;acceptsUnconfiguredLevel(level) &amp;&amp; sink-&gt;acceptsLevel(level))</div>
+<div class="line"><a id="l00291" name="l00291"></a><span class="lineno">  291</span>            <span class="keywordflow">return</span> <span class="keyword">true</span>;</div>
+<div class="line"><a id="l00292" name="l00292"></a><span class="lineno">  292</span>    }</div>
+<div class="line"><a id="l00293" name="l00293"></a><span class="lineno">  293</span>    <span class="keywordflow">return</span> <span class="keyword">false</span>;</div>
+<div class="line"><a id="l00294" name="l00294"></a><span class="lineno">  294</span>}</div>
+</div>
+<div class="line"><a id="l00295" name="l00295"></a><span class="lineno">  295</span> </div>
+<div class="foldopen" id="foldopen00302" data-start="{" data-end="}">
+<div class="line"><a id="l00302" name="l00302"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Logger.html#afcd6e6da4eacd79bc95cf6784246d434">  302</a></span><span class="keywordtype">bool</span> <a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#afcd6e6da4eacd79bc95cf6784246d434">Logger::passesConfiguredLevel</a>(<a class="code hl_enumeration" href="namespaceEasyKiConverter.html#a701580bbc1aa964bacf32bd217fdfe2e">LogLevel</a> level, <a class="code hl_enumeration" href="namespaceEasyKiConverter.html#aff134bbe6cc1ac962014dd264d0ee04f">LogModule</a> module)<span class="keyword"> const </span>{</div>
+<div class="line"><a id="l00303" name="l00303"></a><span class="lineno">  303</span>    <span class="comment">// 快速路径：先检查全局级别（使用原子变量，无锁）</span></div>
+<div class="line"><a id="l00304" name="l00304"></a><span class="lineno">  304</span>    <span class="keywordtype">int</span> globalLvl = <a class="code hl_variable" href="classEasyKiConverter_1_1Logger.html#aa9dda15db46a0a61d51513677b95eb30">m_globalLevel</a>.loadRelaxed();  </div>
+<div class="line"><a id="l00305" name="l00305"></a><span class="lineno">  305</span>    <span class="keywordflow">if</span> (<span class="keyword">static_cast&lt;</span><span class="keywordtype">int</span><span class="keyword">&gt;</span>(level) &lt; globalLvl) {</div>
+<div class="line"><a id="l00306" name="l00306"></a><span class="lineno">  306</span>        <span class="comment">// 如果全局级别已经过滤掉了，直接返回</span></div>
+<div class="line"><a id="l00307" name="l00307"></a><span class="lineno">  307</span>        <span class="comment">// 但还需要检查模块级别（可能模块级别更低）</span></div>
+<div class="line"><a id="l00308" name="l00308"></a><span class="lineno">  308</span> </div>
+<div class="line"><a id="l00309" name="l00309"></a><span class="lineno">  309</span>        <span class="comment">// 检查模块级别（需要读锁）</span></div>
+<div class="line"><a id="l00310" name="l00310"></a><span class="lineno">  310</span>        QReadLocker locker(&amp;<a class="code hl_variable" href="classEasyKiConverter_1_1Logger.html#a5de646ff8484585b1e000bdd1a68c477">m_moduleLevelsLock</a>);  </div>
+<div class="line"><a id="l00311" name="l00311"></a><span class="lineno">  311</span>        <span class="keywordflow">if</span> (<a class="code hl_variable" href="classEasyKiConverter_1_1Logger.html#afb5aa482515e8a783d5fead06bab7db1">m_moduleLevels</a>.isEmpty()) {</div>
+<div class="line"><a id="l00312" name="l00312"></a><span class="lineno">  312</span>            <span class="keywordflow">return</span> <span class="keyword">false</span>;  <span class="comment">// 没有模块级别设置，全局过滤生效</span></div>
+<div class="line"><a id="l00313" name="l00313"></a><span class="lineno">  313</span>        }</div>
+<div class="line"><a id="l00314" name="l00314"></a><span class="lineno">  314</span> </div>
+<div class="line"><a id="l00315" name="l00315"></a><span class="lineno">  315</span>        <span class="keyword">auto</span> it = <a class="code hl_variable" href="classEasyKiConverter_1_1Logger.html#afb5aa482515e8a783d5fead06bab7db1">m_moduleLevels</a>.find(module);  </div>
+<div class="line"><a id="l00316" name="l00316"></a><span class="lineno">  316</span>        <span class="keywordflow">if</span> (it == <a class="code hl_variable" href="classEasyKiConverter_1_1Logger.html#afb5aa482515e8a783d5fead06bab7db1">m_moduleLevels</a>.end()) {</div>
+<div class="line"><a id="l00317" name="l00317"></a><span class="lineno">  317</span>            <span class="keywordflow">return</span> <span class="keyword">false</span>;  <span class="comment">// 该模块没有特定设置，全局过滤生效</span></div>
+<div class="line"><a id="l00318" name="l00318"></a><span class="lineno">  318</span>        }</div>
+<div class="line"><a id="l00319" name="l00319"></a><span class="lineno">  319</span> </div>
+<div class="line"><a id="l00320" name="l00320"></a><span class="lineno">  320</span>        <span class="comment">// 模块有特定设置，使用模块级别</span></div>
+<div class="line"><a id="l00321" name="l00321"></a><span class="lineno">  321</span>        <span class="keywordflow">return</span> <span class="keyword">static_cast&lt;</span><span class="keywordtype">int</span><span class="keyword">&gt;</span>(level) &gt;= <span class="keyword">static_cast&lt;</span><span class="keywordtype">int</span><span class="keyword">&gt;</span>(it.value());</div>
+<div class="line"><a id="l00322" name="l00322"></a><span class="lineno">  322</span>    }</div>
+<div class="line"><a id="l00323" name="l00323"></a><span class="lineno">  323</span> </div>
+<div class="line"><a id="l00324" name="l00324"></a><span class="lineno">  324</span>    <span class="comment">// 全局级别检查通过</span></div>
+<div class="line"><a id="l00325" name="l00325"></a><span class="lineno">  325</span>    <span class="comment">// 但还需要检查模块是否有更严格的级别设置</span></div>
+<div class="line"><a id="l00326" name="l00326"></a><span class="lineno">  326</span>    QReadLocker locker(&amp;<a class="code hl_variable" href="classEasyKiConverter_1_1Logger.html#a5de646ff8484585b1e000bdd1a68c477">m_moduleLevelsLock</a>);  </div>
+<div class="line"><a id="l00327" name="l00327"></a><span class="lineno">  327</span>    <span class="keyword">auto</span> it = <a class="code hl_variable" href="classEasyKiConverter_1_1Logger.html#afb5aa482515e8a783d5fead06bab7db1">m_moduleLevels</a>.find(module);  </div>
+<div class="line"><a id="l00328" name="l00328"></a><span class="lineno">  328</span>    <span class="keywordflow">if</span> (it != <a class="code hl_variable" href="classEasyKiConverter_1_1Logger.html#afb5aa482515e8a783d5fead06bab7db1">m_moduleLevels</a>.end()) {</div>
+<div class="line"><a id="l00329" name="l00329"></a><span class="lineno">  329</span>        <span class="keywordflow">return</span> <span class="keyword">static_cast&lt;</span><span class="keywordtype">int</span><span class="keyword">&gt;</span>(level) &gt;= <span class="keyword">static_cast&lt;</span><span class="keywordtype">int</span><span class="keyword">&gt;</span>(it.value());</div>
+<div class="line"><a id="l00330" name="l00330"></a><span class="lineno">  330</span>    }</div>
+<div class="line"><a id="l00331" name="l00331"></a><span class="lineno">  331</span> </div>
+<div class="line"><a id="l00332" name="l00332"></a><span class="lineno">  332</span>    <span class="keywordflow">return</span> <span class="keyword">true</span>;  <span class="comment">// 模块没有特定设置，使用全局结果</span></div>
+<div class="line"><a id="l00333" name="l00333"></a><span class="lineno">  333</span>}</div>
+</div>
+<div class="line"><a id="l00334" name="l00334"></a><span class="lineno">  334</span> </div>
+<div class="foldopen" id="foldopen00338" data-start="{" data-end="}">
+<div class="line"><a id="l00338" name="l00338"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Logger.html#aa5dc41b84b7240342d7ebd069ad12630">  338</a></span><span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#aa5dc41b84b7240342d7ebd069ad12630">Logger::flush</a>() {</div>
+<div class="line"><a id="l00339" name="l00339"></a><span class="lineno">  339</span>    <span class="keyword">const</span> <span class="keyword">auto</span> sinks = <a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#af6d31f92d15fcc5e6290a8c569d39770">appenders</a>();  </div>
+<div class="line"><a id="l00340" name="l00340"></a><span class="lineno">  340</span>    <span class="comment">// appender：当前需要刷新的输出器。</span></div>
+<div class="line"><a id="l00341" name="l00341"></a><span class="lineno">  341</span>    <span class="keywordflow">for</span> (<span class="keyword">const</span> <span class="keyword">auto</span>&amp; appender : sinks) {</div>
+<div class="line"><a id="l00342" name="l00342"></a><span class="lineno">  342</span>        appender-&gt;flush();</div>
+<div class="line"><a id="l00343" name="l00343"></a><span class="lineno">  343</span>    }</div>
+<div class="line"><a id="l00344" name="l00344"></a><span class="lineno">  344</span>}</div>
+</div>
+<div class="line"><a id="l00345" name="l00345"></a><span class="lineno">  345</span> </div>
+<div class="foldopen" id="foldopen00351" data-start="{" data-end="}">
+<div class="line"><a id="l00351" name="l00351"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Logger.html#a806004582093c373bf673e0dca56842d">  351</a></span><span class="keywordtype">bool</span> <a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#a806004582093c373bf673e0dca56842d">Logger::flushWithTimeout</a>(<span class="keywordtype">int</span> timeoutMs) {</div>
+<div class="line"><a id="l00352" name="l00352"></a><span class="lineno">  352</span>    <span class="keywordflow">if</span> (timeoutMs &lt; 0)</div>
+<div class="line"><a id="l00353" name="l00353"></a><span class="lineno">  353</span>        <span class="keywordflow">return</span> <span class="keyword">false</span>;</div>
+<div class="line"><a id="l00354" name="l00354"></a><span class="lineno">  354</span>    <span class="keyword">const</span> QDeadlineTimer deadline(timeoutMs);  </div>
+<div class="line"><a id="l00355" name="l00355"></a><span class="lineno">  355</span>    <span class="keyword">const</span> <span class="keyword">auto</span> sinks = <a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#af6d31f92d15fcc5e6290a8c569d39770">appenders</a>();  </div>
+<div class="line"><a id="l00356" name="l00356"></a><span class="lineno">  356</span>    <span class="keywordtype">bool</span> success = <span class="keyword">true</span>;  </div>
+<div class="line"><a id="l00357" name="l00357"></a><span class="lineno">  357</span>    <span class="comment">// sink：当前需要限时刷新的输出器。</span></div>
+<div class="line"><a id="l00358" name="l00358"></a><span class="lineno">  358</span>    <span class="keywordflow">for</span> (<span class="keyword">const</span> <span class="keyword">auto</span>&amp; sink : sinks) {</div>
+<div class="line"><a id="l00359" name="l00359"></a><span class="lineno">  359</span>        <span class="keyword">const</span> <span class="keywordtype">int</span> remaining = <span class="keyword">static_cast&lt;</span><span class="keywordtype">int</span><span class="keyword">&gt;</span>(qMax&lt;qint64&gt;(0, deadline.remainingTime()));  </div>
+<div class="line"><a id="l00360" name="l00360"></a><span class="lineno">  360</span>        <span class="keywordflow">if</span> (!sink-&gt;flushWithTimeout(remaining) &amp;&amp; sink-&gt;affectsOutcome())</div>
+<div class="line"><a id="l00361" name="l00361"></a><span class="lineno">  361</span>            success = <span class="keyword">false</span>;</div>
+<div class="line"><a id="l00362" name="l00362"></a><span class="lineno">  362</span>    }</div>
+<div class="line"><a id="l00363" name="l00363"></a><span class="lineno">  363</span>    <span class="keywordflow">return</span> success;</div>
+<div class="line"><a id="l00364" name="l00364"></a><span class="lineno">  364</span>}</div>
+</div>
+<div class="line"><a id="l00365" name="l00365"></a><span class="lineno">  365</span> </div>
+<div class="foldopen" id="foldopen00369" data-start="{" data-end="}">
+<div class="line"><a id="l00369" name="l00369"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Logger.html#a8fbb5274aade629211c80fa1cd437aa3">  369</a></span><span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#a8fbb5274aade629211c80fa1cd437aa3">Logger::close</a>() {</div>
+<div class="line"><a id="l00370" name="l00370"></a><span class="lineno">  370</span>    <span class="keyword">const</span> <span class="keyword">auto</span> sinks = <a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#af6d31f92d15fcc5e6290a8c569d39770">appenders</a>();  </div>
+<div class="line"><a id="l00371" name="l00371"></a><span class="lineno">  371</span>    <span class="comment">// appender：当前需要关闭的输出器。</span></div>
+<div class="line"><a id="l00372" name="l00372"></a><span class="lineno">  372</span>    <span class="keywordflow">for</span> (<span class="keyword">const</span> <span class="keyword">auto</span>&amp; appender : sinks) {</div>
+<div class="line"><a id="l00373" name="l00373"></a><span class="lineno">  373</span>        appender-&gt;close();</div>
+<div class="line"><a id="l00374" name="l00374"></a><span class="lineno">  374</span>    }</div>
+<div class="line"><a id="l00375" name="l00375"></a><span class="lineno">  375</span>}</div>
+</div>
+<div class="line"><a id="l00376" name="l00376"></a><span class="lineno">  376</span> </div>
+<div class="foldopen" id="foldopen00382" data-start="{" data-end="}">
+<div class="line"><a id="l00382" name="l00382"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Logger.html#adb5da3fe64846bacf51e5853efe43223">  382</a></span><span class="keywordtype">bool</span> <a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#adb5da3fe64846bacf51e5853efe43223">Logger::closeWithTimeout</a>(<span class="keywordtype">int</span> timeoutMs) {</div>
+<div class="line"><a id="l00383" name="l00383"></a><span class="lineno">  383</span>    <span class="keywordflow">if</span> (timeoutMs &lt; 0)</div>
+<div class="line"><a id="l00384" name="l00384"></a><span class="lineno">  384</span>        <span class="keywordflow">return</span> <span class="keyword">false</span>;</div>
+<div class="line"><a id="l00385" name="l00385"></a><span class="lineno">  385</span>    <span class="keyword">const</span> QDeadlineTimer deadline(timeoutMs);  </div>
+<div class="line"><a id="l00386" name="l00386"></a><span class="lineno">  386</span>    <span class="keyword">const</span> <span class="keyword">auto</span> sinks = <a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#af6d31f92d15fcc5e6290a8c569d39770">appenders</a>();  </div>
+<div class="line"><a id="l00387" name="l00387"></a><span class="lineno">  387</span>    <span class="keywordtype">bool</span> success = <span class="keyword">true</span>;  </div>
+<div class="line"><a id="l00388" name="l00388"></a><span class="lineno">  388</span>    <span class="comment">// sink：当前需要限时关闭的输出器。</span></div>
+<div class="line"><a id="l00389" name="l00389"></a><span class="lineno">  389</span>    <span class="keywordflow">for</span> (<span class="keyword">const</span> <span class="keyword">auto</span>&amp; sink : sinks) {</div>
+<div class="line"><a id="l00390" name="l00390"></a><span class="lineno">  390</span>        <span class="keyword">const</span> <span class="keywordtype">int</span> remaining = <span class="keyword">static_cast&lt;</span><span class="keywordtype">int</span><span class="keyword">&gt;</span>(qMax&lt;qint64&gt;(0, deadline.remainingTime()));  </div>
+<div class="line"><a id="l00391" name="l00391"></a><span class="lineno">  391</span>        <span class="keywordflow">if</span> (!sink-&gt;closeWithTimeout(remaining) &amp;&amp; sink-&gt;affectsOutcome())</div>
+<div class="line"><a id="l00392" name="l00392"></a><span class="lineno">  392</span>            success = <span class="keyword">false</span>;</div>
+<div class="line"><a id="l00393" name="l00393"></a><span class="lineno">  393</span>    }</div>
+<div class="line"><a id="l00394" name="l00394"></a><span class="lineno">  394</span>    <span class="keywordflow">return</span> success;</div>
+<div class="line"><a id="l00395" name="l00395"></a><span class="lineno">  395</span>}</div>
+</div>
+<div class="line"><a id="l00396" name="l00396"></a><span class="lineno">  396</span> </div>
+<div class="foldopen" id="foldopen00401" data-start="{" data-end="}">
+<div class="line"><a id="l00401" name="l00401"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Logger.html#a89d2099ad4773813f5bb9567d7fec274">  401</a></span><span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#a89d2099ad4773813f5bb9567d7fec274">Logger::setThreadName</a>(<span class="keyword">const</span> QString&amp; <a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>) {</div>
+<div class="line"><a id="l00402" name="l00402"></a><span class="lineno">  402</span>    <a class="code hl_variable" href="classEasyKiConverter_1_1Logger.html#a1fb081640296ef24d0f026e93b86a87b">s_threadNames</a>.setLocalData(<a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>);</div>
+<div class="line"><a id="l00403" name="l00403"></a><span class="lineno">  403</span>}</div>
+</div>
+<div class="line"><a id="l00404" name="l00404"></a><span class="lineno">  404</span> </div>
+<div class="foldopen" id="foldopen00408" data-start="{" data-end="}">
+<div class="line"><a id="l00408" name="l00408"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Logger.html#a52ae1ec093b96105f395d4c5ca4ac6eb">  408</a></span>QString <a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#a52ae1ec093b96105f395d4c5ca4ac6eb">Logger::threadName</a>()<span class="keyword"> const </span>{</div>
+<div class="line"><a id="l00409" name="l00409"></a><span class="lineno">  409</span>    <span class="keywordflow">if</span> (<a class="code hl_variable" href="classEasyKiConverter_1_1Logger.html#a1fb081640296ef24d0f026e93b86a87b">s_threadNames</a>.hasLocalData()) {</div>
+<div class="line"><a id="l00410" name="l00410"></a><span class="lineno">  410</span>        <span class="keywordflow">return</span> <a class="code hl_variable" href="classEasyKiConverter_1_1Logger.html#a1fb081640296ef24d0f026e93b86a87b">s_threadNames</a>.localData();</div>
+<div class="line"><a id="l00411" name="l00411"></a><span class="lineno">  411</span>    }</div>
+<div class="line"><a id="l00412" name="l00412"></a><span class="lineno">  412</span>    <span class="keywordflow">return</span> QString();</div>
+<div class="line"><a id="l00413" name="l00413"></a><span class="lineno">  413</span>}</div>
+</div>
+<div class="line"><a id="l00414" name="l00414"></a><span class="lineno">  414</span> </div>
+<div class="foldopen" id="foldopen00418" data-start="{" data-end="}">
+<div class="line"><a id="l00418" name="l00418"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Logger.html#a628df57d1cf2c610dd565e5b5ed76f55">  418</a></span><span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#a628df57d1cf2c610dd565e5b5ed76f55">Logger::clearThreadName</a>() {</div>
+<div class="line"><a id="l00419" name="l00419"></a><span class="lineno">  419</span>    <span class="keywordflow">if</span> (<a class="code hl_variable" href="classEasyKiConverter_1_1Logger.html#a1fb081640296ef24d0f026e93b86a87b">s_threadNames</a>.hasLocalData()) {</div>
+<div class="line"><a id="l00420" name="l00420"></a><span class="lineno">  420</span>        <a class="code hl_variable" href="classEasyKiConverter_1_1Logger.html#a1fb081640296ef24d0f026e93b86a87b">s_threadNames</a>.setLocalData(QString());</div>
+<div class="line"><a id="l00421" name="l00421"></a><span class="lineno">  421</span>    }</div>
+<div class="line"><a id="l00422" name="l00422"></a><span class="lineno">  422</span>}</div>
+</div>
+<div class="line"><a id="l00423" name="l00423"></a><span class="lineno">  423</span> </div>
+<div class="line"><a id="l00424" name="l00424"></a><span class="lineno">  424</span><span class="comment">// LogUtils 实现</span></div>
+<div class="foldopen" id="foldopen00430" data-start="{" data-end="}">
+<div class="line"><a id="l00430" name="l00430"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1LogUtils.html#a7cd55910cba2d0cecafdbf8cc47cf00b">  430</a></span><span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1LogUtils.html#a7cd55910cba2d0cecafdbf8cc47cf00b">LogUtils::replaceFirstPlaceholder</a>(QString&amp; result, <span class="keyword">const</span> QString&amp; replacement) {</div>
+<div class="line"><a id="l00431" name="l00431"></a><span class="lineno">  431</span>    <span class="comment">// 安全检查：避免对包含格式化字符的输入进行处理</span></div>
+<div class="line"><a id="l00432" name="l00432"></a><span class="lineno">  432</span>    <span class="comment">// 仅替换第一个 {} 占位符，不处理其他格式化字符</span></div>
+<div class="line"><a id="l00433" name="l00433"></a><span class="lineno">  433</span>    <span class="keywordtype">int</span> pos = result.indexOf(QStringLiteral(<span class="stringliteral">&quot;{}&quot;</span>));  </div>
+<div class="line"><a id="l00434" name="l00434"></a><span class="lineno">  434</span>    <span class="keywordflow">if</span> (pos &gt;= 0) {</div>
+<div class="line"><a id="l00435" name="l00435"></a><span class="lineno">  435</span>        <span class="comment">// 对替换内容进行安全处理，转义可能的格式化字符</span></div>
+<div class="line"><a id="l00436" name="l00436"></a><span class="lineno">  436</span>        QString safeReplacement = replacement;  </div>
+<div class="line"><a id="l00437" name="l00437"></a><span class="lineno">  437</span>        <span class="comment">// 不对内容进行额外的格式化处理，直接替换</span></div>
+<div class="line"><a id="l00438" name="l00438"></a><span class="lineno">  438</span>        result.replace(pos, 2, safeReplacement);</div>
+<div class="line"><a id="l00439" name="l00439"></a><span class="lineno">  439</span>    }</div>
+<div class="line"><a id="l00440" name="l00440"></a><span class="lineno">  440</span>}</div>
+</div>
+<div class="line"><a id="l00441" name="l00441"></a><span class="lineno">  441</span> </div>
+<div class="line"><a id="l00442" name="l00442"></a><span class="lineno">  442</span><span class="comment">// ScopedTracer 实现</span></div>
+<div class="foldopen" id="foldopen00446" data-start="{" data-end="}">
+<div class="line"><a id="l00446" name="l00446"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ScopedTracer.html#a40314c24d04431f44acc714fe7b7e72d">  446</a></span><a class="code hl_function" href="classEasyKiConverter_1_1ScopedTracer.html#a40314c24d04431f44acc714fe7b7e72d">ScopedTracer::ScopedTracer</a>(<a class="code hl_enumeration" href="namespaceEasyKiConverter.html#aff134bbe6cc1ac962014dd264d0ee04f">LogModule</a> module, <span class="keyword">const</span> QString&amp; operation)</div>
+<div class="line"><a id="l00447" name="l00447"></a><span class="lineno">  447</span>    <span class="comment">// 初始化追踪上下文和开始时间。</span></div>
+<div class="line"><a id="l00448" name="l00448"></a><span class="lineno">  448</span>    : m_module(module), m_operation(operation), m_startTime(QDateTime::currentMSecsSinceEpoch()) {</div>
+<div class="line"><a id="l00449" name="l00449"></a><span class="lineno">  449</span>    <a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#ac897a3e163426d988143b4f4140283ee">Logger::instance</a>()-&gt;<a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#a8ba04f758786576de1d781ee27297ff7">log</a>(</div>
+<div class="line"><a id="l00450" name="l00450"></a><span class="lineno">  450</span>        <a class="code hl_enumvalue" href="namespaceEasyKiConverter.html#a701580bbc1aa964bacf32bd217fdfe2eadd4ec0ac4e58f7c32a01244ae91150b1">LogLevel::Trace</a>, <a class="code hl_variable" href="classEasyKiConverter_1_1ScopedTracer.html#a0c9ee3f0883423755e8d5e5cc7c38c63">m_module</a>, <a class="code hl_function" href="classEasyKiConverter_1_1LogUtils.html#a7f21efbc6ae983ed7ab5a551d262aef2">LogUtils::format</a>(<span class="stringliteral">&quot;[BEGIN] {}&quot;</span>, <a class="code hl_variable" href="classEasyKiConverter_1_1ScopedTracer.html#a8d84905fad90f478e292528c4363a2d0">m_operation</a>), <span class="keyword">nullptr</span>, <span class="keyword">nullptr</span>, 0);</div>
+<div class="line"><a id="l00451" name="l00451"></a><span class="lineno">  451</span>}</div>
+</div>
+<div class="line"><a id="l00452" name="l00452"></a><span class="lineno">  452</span> </div>
+<div class="foldopen" id="foldopen00456" data-start="{" data-end="}">
+<div class="line"><a id="l00456" name="l00456"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1ScopedTracer.html#a2c4d5e352d6d91db1a3640a2fffb7c93">  456</a></span><a class="code hl_function" href="classEasyKiConverter_1_1ScopedTracer.html#a2c4d5e352d6d91db1a3640a2fffb7c93">ScopedTracer::~ScopedTracer</a>() {</div>
+<div class="line"><a id="l00457" name="l00457"></a><span class="lineno">  457</span>    qint64 elapsed = QDateTime::currentMSecsSinceEpoch() - <a class="code hl_variable" href="classEasyKiConverter_1_1ScopedTracer.html#ad6b2b2596166a3efac08eccbc02cc04a">m_startTime</a>;  </div>
+<div class="line"><a id="l00458" name="l00458"></a><span class="lineno">  458</span>    <a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#ac897a3e163426d988143b4f4140283ee">Logger::instance</a>()-&gt;<a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#a8ba04f758786576de1d781ee27297ff7">log</a>(</div>
+<div class="line"><a id="l00459" name="l00459"></a><span class="lineno">  459</span>        <a class="code hl_enumvalue" href="namespaceEasyKiConverter.html#a701580bbc1aa964bacf32bd217fdfe2eadd4ec0ac4e58f7c32a01244ae91150b1">LogLevel::Trace</a>, <a class="code hl_variable" href="classEasyKiConverter_1_1ScopedTracer.html#a0c9ee3f0883423755e8d5e5cc7c38c63">m_module</a>, <a class="code hl_function" href="classEasyKiConverter_1_1LogUtils.html#a7f21efbc6ae983ed7ab5a551d262aef2">LogUtils::format</a>(<span class="stringliteral">&quot;[END] {} ({} ms)&quot;</span>, <a class="code hl_variable" href="classEasyKiConverter_1_1ScopedTracer.html#a8d84905fad90f478e292528c4363a2d0">m_operation</a>, elapsed), <span class="keyword">nullptr</span>, <span class="keyword">nullptr</span>, 0);</div>
+<div class="line"><a id="l00460" name="l00460"></a><span class="lineno">  460</span>}</div>
+</div>
+<div class="line"><a id="l00461" name="l00461"></a><span class="lineno">  461</span> </div>
+<div class="line"><a id="l00462" name="l00462"></a><span class="lineno">  462</span><span class="comment">// TimeLogger 实现</span></div>
+<div class="foldopen" id="foldopen00466" data-start="{" data-end="}">
+<div class="line"><a id="l00466" name="l00466"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1TimeLogger.html#a0cbcaf6e733381c14326cfae39bfa0a3">  466</a></span><a class="code hl_function" href="classEasyKiConverter_1_1TimeLogger.html#a0cbcaf6e733381c14326cfae39bfa0a3">TimeLogger::TimeLogger</a>(<a class="code hl_enumeration" href="namespaceEasyKiConverter.html#aff134bbe6cc1ac962014dd264d0ee04f">LogModule</a> module, <span class="keyword">const</span> QString&amp; operation)</div>
+<div class="line"><a id="l00467" name="l00467"></a><span class="lineno">  467</span>    <span class="comment">// 初始化时间日志上下文和完成状态。</span></div>
+<div class="line"><a id="l00468" name="l00468"></a><span class="lineno">  468</span>    : m_module(module), m_operation(operation), m_startTime(QDateTime::currentMSecsSinceEpoch()), m_finished(false) {}</div>
+</div>
+<div class="line"><a id="l00469" name="l00469"></a><span class="lineno">  469</span> </div>
+<div class="foldopen" id="foldopen00470" data-start="{" data-end="}">
+<div class="line"><a id="l00470" name="l00470"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1TimeLogger.html#a144912a373ebf6eec79ee2f479bdd8f4">  470</a></span><a class="code hl_function" href="classEasyKiConverter_1_1TimeLogger.html#a144912a373ebf6eec79ee2f479bdd8f4">TimeLogger::~TimeLogger</a>() {</div>
+<div class="line"><a id="l00471" name="l00471"></a><span class="lineno">  471</span>    <span class="keywordflow">if</span> (!<a class="code hl_variable" href="classEasyKiConverter_1_1TimeLogger.html#a05acf2889e966b2388748bad15c32e7c">m_finished</a>) {</div>
+<div class="line"><a id="l00472" name="l00472"></a><span class="lineno">  472</span>        <a class="code hl_function" href="classEasyKiConverter_1_1TimeLogger.html#a1497500b0f856625e7c009d5e58b95c0">finish</a>();</div>
+<div class="line"><a id="l00473" name="l00473"></a><span class="lineno">  473</span>    }</div>
+<div class="line"><a id="l00474" name="l00474"></a><span class="lineno">  474</span>}</div>
+</div>
+<div class="line"><a id="l00475" name="l00475"></a><span class="lineno">  475</span> </div>
+<div class="foldopen" id="foldopen00480" data-start="{" data-end="}">
+<div class="line"><a id="l00480" name="l00480"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1TimeLogger.html#a36e33a50c18f0dc46387b4a44ec0903f">  480</a></span><span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1TimeLogger.html#a36e33a50c18f0dc46387b4a44ec0903f">TimeLogger::checkpoint</a>(<span class="keyword">const</span> QString&amp; <a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>) {</div>
+<div class="line"><a id="l00481" name="l00481"></a><span class="lineno">  481</span>    qint64 elapsed = QDateTime::currentMSecsSinceEpoch() - <a class="code hl_variable" href="classEasyKiConverter_1_1TimeLogger.html#a2193a7680d17848e1f4af85a8dc9171c">m_startTime</a>;  </div>
+<div class="line"><a id="l00482" name="l00482"></a><span class="lineno">  482</span>    <a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#ac897a3e163426d988143b4f4140283ee">Logger::instance</a>()-&gt;<a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#a8ba04f758786576de1d781ee27297ff7">log</a>(<a class="code hl_enumvalue" href="namespaceEasyKiConverter.html#a701580bbc1aa964bacf32bd217fdfe2eaa603905470e2a5b8c13e96b579ef0dba">LogLevel::Debug</a>,</div>
+<div class="line"><a id="l00483" name="l00483"></a><span class="lineno">  483</span>                            <a class="code hl_variable" href="classEasyKiConverter_1_1TimeLogger.html#ac2c1d6ddc058d0bf95cae1841ccb089a">m_module</a>,</div>
+<div class="line"><a id="l00484" name="l00484"></a><span class="lineno">  484</span>                            <a class="code hl_function" href="classEasyKiConverter_1_1LogUtils.html#a7f21efbc6ae983ed7ab5a551d262aef2">LogUtils::format</a>(<span class="stringliteral">&quot;[{}] {} - {} ms&quot;</span>, <a class="code hl_variable" href="classEasyKiConverter_1_1TimeLogger.html#ae76509d560fe54ba735018e67ce135d0">m_operation</a>, <a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>, elapsed),</div>
+<div class="line"><a id="l00485" name="l00485"></a><span class="lineno">  485</span>                            <span class="keyword">nullptr</span>,</div>
+<div class="line"><a id="l00486" name="l00486"></a><span class="lineno">  486</span>                            <span class="keyword">nullptr</span>,</div>
+<div class="line"><a id="l00487" name="l00487"></a><span class="lineno">  487</span>                            0);</div>
+<div class="line"><a id="l00488" name="l00488"></a><span class="lineno">  488</span>}</div>
+</div>
+<div class="line"><a id="l00489" name="l00489"></a><span class="lineno">  489</span> </div>
+<div class="foldopen" id="foldopen00493" data-start="{" data-end="}">
+<div class="line"><a id="l00493" name="l00493"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1TimeLogger.html#a1497500b0f856625e7c009d5e58b95c0">  493</a></span><span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1TimeLogger.html#a1497500b0f856625e7c009d5e58b95c0">TimeLogger::finish</a>() {</div>
+<div class="line"><a id="l00494" name="l00494"></a><span class="lineno">  494</span>    <span class="keywordflow">if</span> (!<a class="code hl_variable" href="classEasyKiConverter_1_1TimeLogger.html#a05acf2889e966b2388748bad15c32e7c">m_finished</a>) {</div>
+<div class="line"><a id="l00495" name="l00495"></a><span class="lineno">  495</span>        qint64 elapsed = QDateTime::currentMSecsSinceEpoch() - <a class="code hl_variable" href="classEasyKiConverter_1_1TimeLogger.html#a2193a7680d17848e1f4af85a8dc9171c">m_startTime</a>;  </div>
+<div class="line"><a id="l00496" name="l00496"></a><span class="lineno">  496</span>        <a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#ac897a3e163426d988143b4f4140283ee">Logger::instance</a>()-&gt;<a class="code hl_function" href="classEasyKiConverter_1_1Logger.html#a8ba04f758786576de1d781ee27297ff7">log</a>(<a class="code hl_enumvalue" href="namespaceEasyKiConverter.html#a701580bbc1aa964bacf32bd217fdfe2ea4059b0251f66a18cb56f544728796875">LogLevel::Info</a>,</div>
+<div class="line"><a id="l00497" name="l00497"></a><span class="lineno">  497</span>                                <a class="code hl_variable" href="classEasyKiConverter_1_1TimeLogger.html#ac2c1d6ddc058d0bf95cae1841ccb089a">m_module</a>,</div>
+<div class="line"><a id="l00498" name="l00498"></a><span class="lineno">  498</span>                                <a class="code hl_function" href="classEasyKiConverter_1_1LogUtils.html#a7f21efbc6ae983ed7ab5a551d262aef2">LogUtils::format</a>(<span class="stringliteral">&quot;[FINISH] {} ({} ms)&quot;</span>, <a class="code hl_variable" href="classEasyKiConverter_1_1TimeLogger.html#ae76509d560fe54ba735018e67ce135d0">m_operation</a>, elapsed),</div>
+<div class="line"><a id="l00499" name="l00499"></a><span class="lineno">  499</span>                                <span class="keyword">nullptr</span>,</div>
+<div class="line"><a id="l00500" name="l00500"></a><span class="lineno">  500</span>                                <span class="keyword">nullptr</span>,</div>
+<div class="line"><a id="l00501" name="l00501"></a><span class="lineno">  501</span>                                0);</div>
+<div class="line"><a id="l00502" name="l00502"></a><span class="lineno">  502</span>        <a class="code hl_variable" href="classEasyKiConverter_1_1TimeLogger.html#a05acf2889e966b2388748bad15c32e7c">m_finished</a> = <span class="keyword">true</span>;</div>
+<div class="line"><a id="l00503" name="l00503"></a><span class="lineno">  503</span>    }</div>
+<div class="line"><a id="l00504" name="l00504"></a><span class="lineno">  504</span>}</div>
+</div>
+<div class="line"><a id="l00505" name="l00505"></a><span class="lineno">  505</span> </div>
+<div class="line"><a id="l00506" name="l00506"></a><span class="lineno">  506</span>}  <span class="comment">// namespace EasyKiConverter</span></div>
+<div class="ttc" id="aConsoleAppender_8h_html"><div class="ttname"><a href="ConsoleAppender_8h.html">ConsoleAppender.h</a></div></div>
+<div class="ttc" id="aErrorLogFormatter_8h_html"><div class="ttname"><a href="ErrorLogFormatter_8h.html">ErrorLogFormatter.h</a></div></div>
+<div class="ttc" id="aFileAppender_8h_html"><div class="ttname"><a href="FileAppender_8h.html">FileAppender.h</a></div></div>
+<div class="ttc" id="aFileLogProcess_8h_html"><div class="ttname"><a href="FileLogProcess_8h.html">FileLogProcess.h</a></div></div>
+<div class="ttc" id="aLogger_8h_html"><div class="ttname"><a href="Logger_8h.html">Logger.h</a></div></div>
+<div class="ttc" id="aOLECompoundReader_8cpp_html_abc29e461e01cc0c712944f8f47f91331"><div class="ttname"><a href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a></div><div class="ttdeci">QString name</div><div class="ttdoc">名称。</div><div class="ttdef"><b>Definition</b> <a href="OLECompoundReader_8cpp_source.html#l00071">OLECompoundReader.cpp:71</a></div></div>
+<div class="ttc" id="aPatternFormatter_8h_html"><div class="ttname"><a href="PatternFormatter_8h.html">PatternFormatter.h</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ConsoleAppender_html"><div class="ttname"><a href="classEasyKiConverter_1_1ConsoleAppender.html">EasyKiConverter::ConsoleAppender</a></div><div class="ttdoc">控制台日志输出器</div><div class="ttdef"><b>Definition</b> <a href="ConsoleAppender_8h_source.html#l00032">ConsoleAppender.h:32</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ErrorLogFormatter_html_a24b97bfa78e242c449becc97710f5ea8"><div class="ttname"><a href="classEasyKiConverter_1_1ErrorLogFormatter.html#a24b97bfa78e242c449becc97710f5ea8">EasyKiConverter::ErrorLogFormatter::persistentMessage</a></div><div class="ttdeci">static QString persistentMessage(const LogRecord &amp;record)</div><div class="ttdoc">结构化诊断仅使用经过业务层验证的字段，不拼入原始错误。</div><div class="ttdef"><b>Definition</b> <a href="ErrorLogFormatter_8h_source.html#l00039">ErrorLogFormatter.h:39</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1FileAppender_html"><div class="ttname"><a href="classEasyKiConverter_1_1FileAppender.html">EasyKiConverter::FileAppender</a></div><div class="ttdoc">文件日志输出器</div><div class="ttdef"><b>Definition</b> <a href="FileAppender_8h_source.html#l00030">FileAppender.h:30</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1FileAppender_html_a413179f36a1f41aeda58a9c478b8f298"><div class="ttname"><a href="classEasyKiConverter_1_1FileAppender.html#a413179f36a1f41aeda58a9c478b8f298">EasyKiConverter::FileAppender::append</a></div><div class="ttdeci">void append(const LogRecord &amp;record, const QString &amp;formatted) override</div><div class="ttdoc">输出日志到文件</div><div class="ttdef"><b>Definition</b> <a href="FileAppender_8cpp_source.html#l00218">FileAppender.cpp:218</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1FileLogProcess_html"><div class="ttname"><a href="classEasyKiConverter_1_1FileLogProcess.html">EasyKiConverter::FileLogProcess</a></div><div class="ttdoc">在当前线程管理内部文件日志进程及其请求确认。</div><div class="ttdef"><b>Definition</b> <a href="FileLogProcess_8h_source.html#l00018">FileLogProcess.h:18</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1FileLogProcess_html_a3e536595663ff8ed429973cdfed1f0e2"><div class="ttname"><a href="classEasyKiConverter_1_1FileLogProcess.html#a3e536595663ff8ed429973cdfed1f0e2">EasyKiConverter::FileLogProcess::appendConsole</a></div><div class="ttdeci">bool appendConsole(const QByteArray &amp;data, int timeoutMs=-1)</div><div class="ttdoc">向控制台进程发送一批原始字节并等待确认。</div><div class="ttdef"><b>Definition</b> <a href="FileLogProcess_8cpp_source.html#l00131">FileLogProcess.cpp:131</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1FileLogProcess_html_a495559de282b9d871e0dc8ddb860ff72"><div class="ttname"><a href="classEasyKiConverter_1_1FileLogProcess.html#a495559de282b9d871e0dc8ddb860ff72">EasyKiConverter::FileLogProcess::openConsole</a></div><div class="ttdeci">bool openConsole(bool isError, int timeoutMs)</div><div class="ttdoc">启动直接继承指定标准流的控制台输出进程。</div><div class="ttdef"><b>Definition</b> <a href="FileLogProcess_8cpp_source.html#l00077">FileLogProcess.cpp:77</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1FileLogProcess_html_a583ebd74e8b119aaffdbd3c58d0e0614"><div class="ttname"><a href="classEasyKiConverter_1_1FileLogProcess.html#a583ebd74e8b119aaffdbd3c58d0e0614">EasyKiConverter::FileLogProcess::limitReapingTo</a></div><div class="ttdeci">void limitReapingTo(const QDeadlineTimer &amp;deadline)</div><div class="ttdoc">将析构时的等待限制在调用方的剩余预算内。</div><div class="ttdef"><b>Definition</b> <a href="FileLogProcess_8h_source.html#l00034">FileLogProcess.h:34</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1FileLogProcess_html_a6b2d2be3953bd64f54888e01695d1cbb"><div class="ttname"><a href="classEasyKiConverter_1_1FileLogProcess.html#a6b2d2be3953bd64f54888e01695d1cbb">EasyKiConverter::FileLogProcess::close</a></div><div class="ttdeci">bool close(int timeoutMs=-1)</div><div class="ttdoc">请求关闭子进程中的文件。</div><div class="ttdef"><b>Definition</b> <a href="FileLogProcess_8cpp_source.html#l00169">FileLogProcess.cpp:169</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1LogUtils_html_a7cd55910cba2d0cecafdbf8cc47cf00b"><div class="ttname"><a href="classEasyKiConverter_1_1LogUtils.html#a7cd55910cba2d0cecafdbf8cc47cf00b">EasyKiConverter::LogUtils::replaceFirstPlaceholder</a></div><div class="ttdeci">static void replaceFirstPlaceholder(QString &amp;result, const QString &amp;replacement)</div><div class="ttdoc">替换格式字符串中的第一个占位符。</div><div class="ttdef"><b>Definition</b> <a href="Logger_8cpp_source.html#l00430">Logger.cpp:430</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1LogUtils_html_a7f21efbc6ae983ed7ab5a551d262aef2"><div class="ttname"><a href="classEasyKiConverter_1_1LogUtils.html#a7f21efbc6ae983ed7ab5a551d262aef2">EasyKiConverter::LogUtils::format</a></div><div class="ttdeci">static QString format(const QString &amp;pattern, const Args &amp;... args)</div><div class="ttdoc">格式化字符串（支持 {} 占位符）</div><div class="ttdef"><b>Definition</b> <a href="Logger_8h_source.html#l00243">Logger.h:243</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Logger_html"><div class="ttname"><a href="classEasyKiConverter_1_1Logger.html">EasyKiConverter::Logger</a></div><div class="ttdoc">日志管理器</div><div class="ttdef"><b>Definition</b> <a href="Logger_8h_source.html#l00035">Logger.h:35</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Logger_html_a0b6ed77b85c43cfdac1783ed8e2ee11d"><div class="ttname"><a href="classEasyKiConverter_1_1Logger.html#a0b6ed77b85c43cfdac1783ed8e2ee11d">EasyKiConverter::Logger::setModuleLevel</a></div><div class="ttdeci">void setModuleLevel(LogModule module, LogLevel level)</div><div class="ttdoc">设置特定模块的日志级别</div><div class="ttdef"><b>Definition</b> <a href="Logger_8cpp_source.html#l00053">Logger.cpp:53</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Logger_html_a1fb081640296ef24d0f026e93b86a87b"><div class="ttname"><a href="classEasyKiConverter_1_1Logger.html#a1fb081640296ef24d0f026e93b86a87b">EasyKiConverter::Logger::s_threadNames</a></div><div class="ttdeci">static QThreadStorage&lt; QString &gt; s_threadNames</div><div class="ttdoc">线程本地日志名称存储。</div><div class="ttdef"><b>Definition</b> <a href="Logger_8h_source.html#l00225">Logger.h:225</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Logger_html_a2bb5f4d9fb726d58630982458bb60c41"><div class="ttname"><a href="classEasyKiConverter_1_1Logger.html#a2bb5f4d9fb726d58630982458bb60c41">EasyKiConverter::Logger::m_appenders</a></div><div class="ttdeci">QList&lt; QSharedPointer&lt; IAppender &gt; &gt; m_appenders</div><div class="ttdoc">已注册的日志输出器列表。</div><div class="ttdef"><b>Definition</b> <a href="Logger_8h_source.html#l00221">Logger.h:221</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Logger_html_a4840d8845e59344a5e94241106a8238c"><div class="ttname"><a href="classEasyKiConverter_1_1Logger.html#a4840d8845e59344a5e94241106a8238c">EasyKiConverter::Logger::writeProgress</a></div><div class="ttdeci">void writeProgress(const QString &amp;message)</div><div class="ttdoc">将 CLI 人读进度原样发送到已配置的输出器，不受日志级别过滤。</div><div class="ttdef"><b>Definition</b> <a href="Logger_8cpp_source.html#l00266">Logger.cpp:266</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Logger_html_a52ae1ec093b96105f395d4c5ca4ac6eb"><div class="ttname"><a href="classEasyKiConverter_1_1Logger.html#a52ae1ec093b96105f395d4c5ca4ac6eb">EasyKiConverter::Logger::threadName</a></div><div class="ttdeci">QString threadName() const</div><div class="ttdoc">获取当前线程名称</div><div class="ttdef"><b>Definition</b> <a href="Logger_8cpp_source.html#l00408">Logger.cpp:408</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Logger_html_a59e8f39c4a7583a1d2179656c4e3f74c"><div class="ttname"><a href="classEasyKiConverter_1_1Logger.html#a59e8f39c4a7583a1d2179656c4e3f74c">EasyKiConverter::Logger::clearAppenders</a></div><div class="ttdeci">void clearAppenders()</div><div class="ttdoc">清除所有 Appender</div><div class="ttdef"><b>Definition</b> <a href="Logger_8cpp_source.html#l00107">Logger.cpp:107</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Logger_html_a5de646ff8484585b1e000bdd1a68c477"><div class="ttname"><a href="classEasyKiConverter_1_1Logger.html#a5de646ff8484585b1e000bdd1a68c477">EasyKiConverter::Logger::m_moduleLevelsLock</a></div><div class="ttdeci">QReadWriteLock m_moduleLevelsLock</div><div class="ttdoc">保护模块日志级别映射的读写锁。</div><div class="ttdef"><b>Definition</b> <a href="Logger_8h_source.html#l00218">Logger.h:218</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Logger_html_a6081160804805022cfaa6cc4aebf9c8a"><div class="ttname"><a href="classEasyKiConverter_1_1Logger.html#a6081160804805022cfaa6cc4aebf9c8a">EasyKiConverter::Logger::setGlobalLevel</a></div><div class="ttdeci">void setGlobalLevel(LogLevel level)</div><div class="ttdoc">设置全局日志级别</div><div class="ttdef"><b>Definition</b> <a href="Logger_8cpp_source.html#l00044">Logger.cpp:44</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Logger_html_a628df57d1cf2c610dd565e5b5ed76f55"><div class="ttname"><a href="classEasyKiConverter_1_1Logger.html#a628df57d1cf2c610dd565e5b5ed76f55">EasyKiConverter::Logger::clearThreadName</a></div><div class="ttdeci">void clearThreadName()</div><div class="ttdoc">清除当前线程的名称设置</div><div class="ttdef"><b>Definition</b> <a href="Logger_8cpp_source.html#l00418">Logger.cpp:418</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Logger_html_a806004582093c373bf673e0dca56842d"><div class="ttname"><a href="classEasyKiConverter_1_1Logger.html#a806004582093c373bf673e0dca56842d">EasyKiConverter::Logger::flushWithTimeout</a></div><div class="ttdeci">bool flushWithTimeout(int timeoutMs)</div><div class="ttdoc">在总时限内刷新全部输出器并报告失败。</div><div class="ttdef"><b>Definition</b> <a href="Logger_8cpp_source.html#l00351">Logger.cpp:351</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Logger_html_a815434cbace5b658ddfff232e533a9d1"><div class="ttname"><a href="classEasyKiConverter_1_1Logger.html#a815434cbace5b658ddfff232e533a9d1">EasyKiConverter::Logger::m_appendersMutex</a></div><div class="ttdeci">QMutex m_appendersMutex</div><div class="ttdoc">保护日志输出器列表的互斥量。</div><div class="ttdef"><b>Definition</b> <a href="Logger_8h_source.html#l00222">Logger.h:222</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Logger_html_a88dd2b8346238b3733ef84d5e7009460"><div class="ttname"><a href="classEasyKiConverter_1_1Logger.html#a88dd2b8346238b3733ef84d5e7009460">EasyKiConverter::Logger::shouldLog</a></div><div class="ttdeci">bool shouldLog(LogLevel level, LogModule module) const</div><div class="ttdoc">检查是否应该记录日志（用于条件求值优化）</div><div class="ttdef"><b>Definition</b> <a href="Logger_8cpp_source.html#l00284">Logger.cpp:284</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Logger_html_a89d2099ad4773813f5bb9567d7fec274"><div class="ttname"><a href="classEasyKiConverter_1_1Logger.html#a89d2099ad4773813f5bb9567d7fec274">EasyKiConverter::Logger::setThreadName</a></div><div class="ttdeci">void setThreadName(const QString &amp;name)</div><div class="ttdoc">设置线程名称（用于日志输出）</div><div class="ttdef"><b>Definition</b> <a href="Logger_8cpp_source.html#l00401">Logger.cpp:401</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Logger_html_a8ba04f758786576de1d781ee27297ff7"><div class="ttname"><a href="classEasyKiConverter_1_1Logger.html#a8ba04f758786576de1d781ee27297ff7">EasyKiConverter::Logger::log</a></div><div class="ttdeci">void log(LogLevel level, LogModule module, const QString &amp;message, const char *file=nullptr, const char *function=nullptr, int line=0, const QSharedPointer&lt; const ErrorDiagnostic &gt; &amp;diagnostic={})</div><div class="ttdoc">核心日志方法</div><div class="ttdef"><b>Definition</b> <a href="Logger_8cpp_source.html#l00134">Logger.cpp:134</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Logger_html_a8d89d353350e82045159144b6b4e2f86"><div class="ttname"><a href="classEasyKiConverter_1_1Logger.html#a8d89d353350e82045159144b6b4e2f86">EasyKiConverter::Logger::clearAllModuleLevels</a></div><div class="ttdeci">void clearAllModuleLevels()</div><div class="ttdoc">清除所有模块级别设置</div><div class="ttdef"><b>Definition</b> <a href="Logger_8cpp_source.html#l00079">Logger.cpp:79</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Logger_html_a8fbb5274aade629211c80fa1cd437aa3"><div class="ttname"><a href="classEasyKiConverter_1_1Logger.html#a8fbb5274aade629211c80fa1cd437aa3">EasyKiConverter::Logger::close</a></div><div class="ttdeci">void close()</div><div class="ttdoc">关闭所有 Appender</div><div class="ttdef"><b>Definition</b> <a href="Logger_8cpp_source.html#l00369">Logger.cpp:369</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Logger_html_a938e8a58574fe8fd0d87f08fa10e3500"><div class="ttname"><a href="classEasyKiConverter_1_1Logger.html#a938e8a58574fe8fd0d87f08fa10e3500">EasyKiConverter::Logger::logError</a></div><div class="ttdeci">void logError(LogModule module, ErrorDiagnostic::Event event, const QString &amp;message, const QString &amp;stage={}, const QString &amp;component={})</div><div class="ttdoc">记录内部错误事件，常规输出可保留细节，默认文件只接收受控快照。</div><div class="ttdef"><b>Definition</b> <a href="Logger_8cpp_source.html#l00250">Logger.cpp:250</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Logger_html_aa3f2366091f9dca5c986fc2d1ef6f037"><div class="ttname"><a href="classEasyKiConverter_1_1Logger.html#aa3f2366091f9dca5c986fc2d1ef6f037">EasyKiConverter::Logger::addAppender</a></div><div class="ttdeci">void addAppender(QSharedPointer&lt; IAppender &gt; appender)</div><div class="ttdoc">添加 Appender</div><div class="ttdef"><b>Definition</b> <a href="Logger_8cpp_source.html#l00088">Logger.cpp:88</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Logger_html_aa5dc41b84b7240342d7ebd069ad12630"><div class="ttname"><a href="classEasyKiConverter_1_1Logger.html#aa5dc41b84b7240342d7ebd069ad12630">EasyKiConverter::Logger::flush</a></div><div class="ttdeci">void flush()</div><div class="ttdoc">刷新所有 Appender</div><div class="ttdef"><b>Definition</b> <a href="Logger_8cpp_source.html#l00338">Logger.cpp:338</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Logger_html_aa89f05f1090afb79fd8924ffcdaf5ecd"><div class="ttname"><a href="classEasyKiConverter_1_1Logger.html#aa89f05f1090afb79fd8924ffcdaf5ecd">EasyKiConverter::Logger::Logger</a></div><div class="ttdeci">Logger()</div><div class="ttdoc">构造日志器并初始化默认状态。</div><div class="ttdef"><b>Definition</b> <a href="Logger_8cpp_source.html#l00031">Logger.cpp:31</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Logger_html_aa98fa2dde04a08bed5efc686d2d75563"><div class="ttname"><a href="classEasyKiConverter_1_1Logger.html#aa98fa2dde04a08bed5efc686d2d75563">EasyKiConverter::Logger::clearModuleLevel</a></div><div class="ttdeci">void clearModuleLevel(LogModule module)</div><div class="ttdoc">清除模块级别设置（恢复使用全局级别）</div><div class="ttdef"><b>Definition</b> <a href="Logger_8cpp_source.html#l00071">Logger.cpp:71</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Logger_html_aa9dda15db46a0a61d51513677b95eb30"><div class="ttname"><a href="classEasyKiConverter_1_1Logger.html#aa9dda15db46a0a61d51513677b95eb30">EasyKiConverter::Logger::m_globalLevel</a></div><div class="ttdeci">QAtomicInt m_globalLevel</div><div class="ttdef"><b>Definition</b> <a href="Logger_8h_source.html#l00214">Logger.h:214</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Logger_html_ac7d1cdb85db824625787495b1f475cc7"><div class="ttname"><a href="classEasyKiConverter_1_1Logger.html#ac7d1cdb85db824625787495b1f475cc7">EasyKiConverter::Logger::moduleLevel</a></div><div class="ttdeci">LogLevel moduleLevel(LogModule module) const</div><div class="ttdoc">获取特定模块的日志级别</div><div class="ttdef"><b>Definition</b> <a href="Logger_8cpp_source.html#l00062">Logger.cpp:62</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Logger_html_ac897a3e163426d988143b4f4140283ee"><div class="ttname"><a href="classEasyKiConverter_1_1Logger.html#ac897a3e163426d988143b4f4140283ee">EasyKiConverter::Logger::instance</a></div><div class="ttdeci">static Logger * instance()</div><div class="ttdoc">获取单例实例</div><div class="ttdef"><b>Definition</b> <a href="Logger_8cpp_source.html#l00023">Logger.cpp:23</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Logger_html_ad09e0862c712e5cea1e4cb5a60a3d96f"><div class="ttname"><a href="classEasyKiConverter_1_1Logger.html#ad09e0862c712e5cea1e4cb5a60a3d96f">EasyKiConverter::Logger::~Logger</a></div><div class="ttdeci">~Logger()</div><div class="ttdoc">关闭日志器及其输出器。</div><div class="ttdef"><b>Definition</b> <a href="Logger_8cpp_source.html#l00036">Logger.cpp:36</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Logger_html_adb5da3fe64846bacf51e5853efe43223"><div class="ttname"><a href="classEasyKiConverter_1_1Logger.html#adb5da3fe64846bacf51e5853efe43223">EasyKiConverter::Logger::closeWithTimeout</a></div><div class="ttdeci">bool closeWithTimeout(int timeoutMs)</div><div class="ttdoc">在总时限内关闭全部输出器并报告失败。</div><div class="ttdef"><b>Definition</b> <a href="Logger_8cpp_source.html#l00382">Logger.cpp:382</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Logger_html_af49af82c2f204e53952aa254676e184f"><div class="ttname"><a href="classEasyKiConverter_1_1Logger.html#af49af82c2f204e53952aa254676e184f">EasyKiConverter::Logger::logRecord</a></div><div class="ttdeci">void logRecord(const LogRecord &amp;record)</div><div class="ttdoc">日志记录信号（可用于 UI 集成）</div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Logger_html_af5653712190ee391983ed18281cffe8a"><div class="ttname"><a href="classEasyKiConverter_1_1Logger.html#af5653712190ee391983ed18281cffe8a">EasyKiConverter::Logger::removeAppender</a></div><div class="ttdeci">void removeAppender(QSharedPointer&lt; IAppender &gt; appender)</div><div class="ttdoc">移除 Appender</div><div class="ttdef"><b>Definition</b> <a href="Logger_8cpp_source.html#l00099">Logger.cpp:99</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Logger_html_af6d31f92d15fcc5e6290a8c569d39770"><div class="ttname"><a href="classEasyKiConverter_1_1Logger.html#af6d31f92d15fcc5e6290a8c569d39770">EasyKiConverter::Logger::appenders</a></div><div class="ttdeci">QList&lt; QSharedPointer&lt; IAppender &gt; &gt; appenders() const</div><div class="ttdoc">获取所有 Appender</div><div class="ttdef"><b>Definition</b> <a href="Logger_8cpp_source.html#l00119">Logger.cpp:119</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Logger_html_afb5aa482515e8a783d5fead06bab7db1"><div class="ttname"><a href="classEasyKiConverter_1_1Logger.html#afb5aa482515e8a783d5fead06bab7db1">EasyKiConverter::Logger::m_moduleLevels</a></div><div class="ttdeci">QHash&lt; LogModule, LogLevel &gt; m_moduleLevels</div><div class="ttdoc">各模块的日志级别映射。</div><div class="ttdef"><b>Definition</b> <a href="Logger_8h_source.html#l00217">Logger.h:217</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Logger_html_afcd6e6da4eacd79bc95cf6784246d434"><div class="ttname"><a href="classEasyKiConverter_1_1Logger.html#afcd6e6da4eacd79bc95cf6784246d434">EasyKiConverter::Logger::passesConfiguredLevel</a></div><div class="ttdeci">bool passesConfiguredLevel(LogLevel level, LogModule module) const</div><div class="ttdoc">按全局和模块配置检查日志级别，不考虑独立输出器。</div><div class="ttdef"><b>Definition</b> <a href="Logger_8cpp_source.html#l00302">Logger.cpp:302</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ScopedTracer_html_a0c9ee3f0883423755e8d5e5cc7c38c63"><div class="ttname"><a href="classEasyKiConverter_1_1ScopedTracer.html#a0c9ee3f0883423755e8d5e5cc7c38c63">EasyKiConverter::ScopedTracer::m_module</a></div><div class="ttdeci">LogModule m_module</div><div class="ttdoc">追踪所属的日志模块。</div><div class="ttdef"><b>Definition</b> <a href="Logger_8h_source.html#l00311">Logger.h:311</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ScopedTracer_html_a2c4d5e352d6d91db1a3640a2fffb7c93"><div class="ttname"><a href="classEasyKiConverter_1_1ScopedTracer.html#a2c4d5e352d6d91db1a3640a2fffb7c93">EasyKiConverter::ScopedTracer::~ScopedTracer</a></div><div class="ttdeci">~ScopedTracer()</div><div class="ttdoc">记录追踪操作的结束日志及耗时。</div><div class="ttdef"><b>Definition</b> <a href="Logger_8cpp_source.html#l00456">Logger.cpp:456</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ScopedTracer_html_a40314c24d04431f44acc714fe7b7e72d"><div class="ttname"><a href="classEasyKiConverter_1_1ScopedTracer.html#a40314c24d04431f44acc714fe7b7e72d">EasyKiConverter::ScopedTracer::ScopedTracer</a></div><div class="ttdeci">ScopedTracer(LogModule module, const QString &amp;operation)</div><div class="ttdoc">记录追踪操作的开始日志。</div><div class="ttdef"><b>Definition</b> <a href="Logger_8cpp_source.html#l00446">Logger.cpp:446</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ScopedTracer_html_a8d84905fad90f478e292528c4363a2d0"><div class="ttname"><a href="classEasyKiConverter_1_1ScopedTracer.html#a8d84905fad90f478e292528c4363a2d0">EasyKiConverter::ScopedTracer::m_operation</a></div><div class="ttdeci">QString m_operation</div><div class="ttdoc">追踪的操作名称。</div><div class="ttdef"><b>Definition</b> <a href="Logger_8h_source.html#l00312">Logger.h:312</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1ScopedTracer_html_ad6b2b2596166a3efac08eccbc02cc04a"><div class="ttname"><a href="classEasyKiConverter_1_1ScopedTracer.html#ad6b2b2596166a3efac08eccbc02cc04a">EasyKiConverter::ScopedTracer::m_startTime</a></div><div class="ttdeci">qint64 m_startTime</div><div class="ttdoc">追踪开始时的时间戳。</div><div class="ttdef"><b>Definition</b> <a href="Logger_8h_source.html#l00313">Logger.h:313</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1TimeLogger_html_a05acf2889e966b2388748bad15c32e7c"><div class="ttname"><a href="classEasyKiConverter_1_1TimeLogger.html#a05acf2889e966b2388748bad15c32e7c">EasyKiConverter::TimeLogger::m_finished</a></div><div class="ttdeci">bool m_finished</div><div class="ttdoc">是否已经记录结束日志。</div><div class="ttdef"><b>Definition</b> <a href="Logger_8h_source.html#l00331">Logger.h:331</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1TimeLogger_html_a0cbcaf6e733381c14326cfae39bfa0a3"><div class="ttname"><a href="classEasyKiConverter_1_1TimeLogger.html#a0cbcaf6e733381c14326cfae39bfa0a3">EasyKiConverter::TimeLogger::TimeLogger</a></div><div class="ttdeci">TimeLogger(LogModule module, const QString &amp;operation)</div><div class="ttdoc">创建时间日志记录器并记录开始时间。</div><div class="ttdef"><b>Definition</b> <a href="Logger_8cpp_source.html#l00466">Logger.cpp:466</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1TimeLogger_html_a144912a373ebf6eec79ee2f479bdd8f4"><div class="ttname"><a href="classEasyKiConverter_1_1TimeLogger.html#a144912a373ebf6eec79ee2f479bdd8f4">EasyKiConverter::TimeLogger::~TimeLogger</a></div><div class="ttdeci">~TimeLogger()</div><div class="ttdef"><b>Definition</b> <a href="Logger_8cpp_source.html#l00470">Logger.cpp:470</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1TimeLogger_html_a1497500b0f856625e7c009d5e58b95c0"><div class="ttname"><a href="classEasyKiConverter_1_1TimeLogger.html#a1497500b0f856625e7c009d5e58b95c0">EasyKiConverter::TimeLogger::finish</a></div><div class="ttdeci">void finish()</div><div class="ttdoc">记录完成日志并防止重复结束。</div><div class="ttdef"><b>Definition</b> <a href="Logger_8cpp_source.html#l00493">Logger.cpp:493</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1TimeLogger_html_a2193a7680d17848e1f4af85a8dc9171c"><div class="ttname"><a href="classEasyKiConverter_1_1TimeLogger.html#a2193a7680d17848e1f4af85a8dc9171c">EasyKiConverter::TimeLogger::m_startTime</a></div><div class="ttdeci">qint64 m_startTime</div><div class="ttdoc">时间日志开始时的时间戳。</div><div class="ttdef"><b>Definition</b> <a href="Logger_8h_source.html#l00330">Logger.h:330</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1TimeLogger_html_a36e33a50c18f0dc46387b4a44ec0903f"><div class="ttname"><a href="classEasyKiConverter_1_1TimeLogger.html#a36e33a50c18f0dc46387b4a44ec0903f">EasyKiConverter::TimeLogger::checkpoint</a></div><div class="ttdeci">void checkpoint(const QString &amp;name)</div><div class="ttdoc">在时间日志中记录一个检查点。</div><div class="ttdef"><b>Definition</b> <a href="Logger_8cpp_source.html#l00480">Logger.cpp:480</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1TimeLogger_html_ac2c1d6ddc058d0bf95cae1841ccb089a"><div class="ttname"><a href="classEasyKiConverter_1_1TimeLogger.html#ac2c1d6ddc058d0bf95cae1841ccb089a">EasyKiConverter::TimeLogger::m_module</a></div><div class="ttdeci">LogModule m_module</div><div class="ttdoc">时间日志所属的日志模块。</div><div class="ttdef"><b>Definition</b> <a href="Logger_8h_source.html#l00328">Logger.h:328</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1TimeLogger_html_ae76509d560fe54ba735018e67ce135d0"><div class="ttname"><a href="classEasyKiConverter_1_1TimeLogger.html#ae76509d560fe54ba735018e67ce135d0">EasyKiConverter::TimeLogger::m_operation</a></div><div class="ttdeci">QString m_operation</div><div class="ttdoc">时间日志对应的操作名称。</div><div class="ttdef"><b>Definition</b> <a href="Logger_8h_source.html#l00329">Logger.h:329</a></div></div>
+<div class="ttc" id="anamespaceEasyKiConverter_html"><div class="ttname"><a href="namespaceEasyKiConverter.html">EasyKiConverter</a></div><div class="ttdef"><b>Definition</b> <a href="AllegroFootprintModel_8h_source.html#l00015">AllegroFootprintModel.h:15</a></div></div>
+<div class="ttc" id="anamespaceEasyKiConverter_html_a62574fc5349ca1ea1022191e68ee6baf"><div class="ttname"><a href="namespaceEasyKiConverter.html#a62574fc5349ca1ea1022191e68ee6baf">EasyKiConverter::logModuleToString</a></div><div class="ttdeci">QString logModuleToString(LogModule module)</div><div class="ttdoc">将模块转换为字符串名称</div><div class="ttdef"><b>Definition</b> <a href="LogModule_8h_source.html#l00067">LogModule.h:67</a></div></div>
+<div class="ttc" id="anamespaceEasyKiConverter_html_a701580bbc1aa964bacf32bd217fdfe2e"><div class="ttname"><a href="namespaceEasyKiConverter.html#a701580bbc1aa964bacf32bd217fdfe2e">EasyKiConverter::LogLevel</a></div><div class="ttdeci">LogLevel</div><div class="ttdoc">日志级别枚举</div><div class="ttdef"><b>Definition</b> <a href="LogLevel_8h_source.html#l00013">LogLevel.h:13</a></div></div>
+<div class="ttc" id="anamespaceEasyKiConverter_html_a701580bbc1aa964bacf32bd217fdfe2ea4059b0251f66a18cb56f544728796875"><div class="ttname"><a href="namespaceEasyKiConverter.html#a701580bbc1aa964bacf32bd217fdfe2ea4059b0251f66a18cb56f544728796875">EasyKiConverter::LogLevel::Info</a></div><div class="ttdeci">@ Info</div><div class="ttdoc">常规运行信息</div></div>
+<div class="ttc" id="anamespaceEasyKiConverter_html_a701580bbc1aa964bacf32bd217fdfe2ea882384ec38ce8d9582b57e70861730e4"><div class="ttname"><a href="namespaceEasyKiConverter.html#a701580bbc1aa964bacf32bd217fdfe2ea882384ec38ce8d9582b57e70861730e4">EasyKiConverter::LogLevel::Fatal</a></div><div class="ttdeci">@ Fatal</div><div class="ttdoc">致命错误</div></div>
+<div class="ttc" id="anamespaceEasyKiConverter_html_a701580bbc1aa964bacf32bd217fdfe2ea902b0d55fddef6f8d651fe1035b7d4bd"><div class="ttname"><a href="namespaceEasyKiConverter.html#a701580bbc1aa964bacf32bd217fdfe2ea902b0d55fddef6f8d651fe1035b7d4bd">EasyKiConverter::LogLevel::Error</a></div><div class="ttdeci">@ Error</div><div class="ttdoc">错误信息</div></div>
+<div class="ttc" id="anamespaceEasyKiConverter_html_a701580bbc1aa964bacf32bd217fdfe2eaa603905470e2a5b8c13e96b579ef0dba"><div class="ttname"><a href="namespaceEasyKiConverter.html#a701580bbc1aa964bacf32bd217fdfe2eaa603905470e2a5b8c13e96b579ef0dba">EasyKiConverter::LogLevel::Debug</a></div><div class="ttdeci">@ Debug</div><div class="ttdoc">调试信息</div></div>
+<div class="ttc" id="anamespaceEasyKiConverter_html_a701580bbc1aa964bacf32bd217fdfe2eadd4ec0ac4e58f7c32a01244ae91150b1"><div class="ttname"><a href="namespaceEasyKiConverter.html#a701580bbc1aa964bacf32bd217fdfe2eadd4ec0ac4e58f7c32a01244ae91150b1">EasyKiConverter::LogLevel::Trace</a></div><div class="ttdeci">@ Trace</div><div class="ttdoc">详细追踪信息（仅开发调试）</div></div>
+<div class="ttc" id="anamespaceEasyKiConverter_html_aff134bbe6cc1ac962014dd264d0ee04f"><div class="ttname"><a href="namespaceEasyKiConverter.html#aff134bbe6cc1ac962014dd264d0ee04f">EasyKiConverter::LogModule</a></div><div class="ttdeci">LogModule</div><div class="ttdoc">日志模块定义</div><div class="ttdef"><b>Definition</b> <a href="LogModule_8h_source.html#l00016">LogModule.h:16</a></div></div>
+<div class="ttc" id="anamespaceEasyKiConverter_html_aff134bbe6cc1ac962014dd264d0ee04fa83168e6cb289d732cc78427b51f93153"><div class="ttname"><a href="namespaceEasyKiConverter.html#aff134bbe6cc1ac962014dd264d0ee04fa83168e6cb289d732cc78427b51f93153">EasyKiConverter::LogModule::Core</a></div><div class="ttdeci">@ Core</div><div class="ttdoc">核心功能 (main, LanguageManager)</div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1ErrorDiagnostic_html_aae7cd1b7131b6df49fa29779a2c8e4f2"><div class="ttname"><a href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2">EasyKiConverter::ErrorDiagnostic::Event</a></div><div class="ttdeci">Event</div><div class="ttdoc">具有固定含义的内部故障，不接收任意描述。</div><div class="ttdef"><b>Definition</b> <a href="ErrorDiagnostic_8h_source.html#l00016">ErrorDiagnostic.h:16</a></div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1ErrorDiagnostic_html_aae7cd1b7131b6df49fa29779a2c8e4f2a1ffb605cd4cbc6ba15df75e6d2009860"><div class="ttname"><a href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2a1ffb605cd4cbc6ba15df75e6d2009860">EasyKiConverter::ErrorDiagnostic::Event::ServiceInit</a></div><div class="ttdeci">@ ServiceInit</div><div class="ttdoc">元件服务初始化失败，即将终止进程，按 FATAL 刷新。</div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1LogRecord_html"><div class="ttname"><a href="structEasyKiConverter_1_1LogRecord.html">EasyKiConverter::LogRecord</a></div><div class="ttdoc">日志记录结构</div><div class="ttdef"><b>Definition</b> <a href="LogRecord_8h_source.html#l00021">LogRecord.h:21</a></div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1LogRecord_html_a19eb31a414582d2d726f69e5dc75c163"><div class="ttname"><a href="structEasyKiConverter_1_1LogRecord.html#a19eb31a414582d2d726f69e5dc75c163">EasyKiConverter::LogRecord::diagnostic</a></div><div class="ttdeci">QSharedPointer&lt; const ErrorDiagnostic &gt; diagnostic</div><div class="ttdoc">可选的只读诊断，普通消息不分配对象。</div><div class="ttdef"><b>Definition</b> <a href="LogRecord_8h_source.html#l00030">LogRecord.h:30</a></div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1LogRecord_html_a1d20cf6a4b483eff302a5fc624063d12"><div class="ttname"><a href="structEasyKiConverter_1_1LogRecord.html#a1d20cf6a4b483eff302a5fc624063d12">EasyKiConverter::LogRecord::functionName</a></div><div class="ttdeci">QString functionName</div><div class="ttdoc">函数名</div><div class="ttdef"><b>Definition</b> <a href="LogRecord_8h_source.html#l00026">LogRecord.h:26</a></div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1LogRecord_html_a1e13cfdb0c21a7d8dc57249c4ee8feed"><div class="ttname"><a href="structEasyKiConverter_1_1LogRecord.html#a1e13cfdb0c21a7d8dc57249c4ee8feed">EasyKiConverter::LogRecord::level</a></div><div class="ttdeci">LogLevel level</div><div class="ttdoc">日志级别</div><div class="ttdef"><b>Definition</b> <a href="LogRecord_8h_source.html#l00022">LogRecord.h:22</a></div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1LogRecord_html_a41b76de3d661da075697c80d0623f67d"><div class="ttname"><a href="structEasyKiConverter_1_1LogRecord.html#a41b76de3d661da075697c80d0623f67d">EasyKiConverter::LogRecord::message</a></div><div class="ttdeci">QString message</div><div class="ttdoc">日志消息</div><div class="ttdef"><b>Definition</b> <a href="LogRecord_8h_source.html#l00024">LogRecord.h:24</a></div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1LogRecord_html_a4b447dafaa7e870e0f7d495d8dbc87af"><div class="ttname"><a href="structEasyKiConverter_1_1LogRecord.html#a4b447dafaa7e870e0f7d495d8dbc87af">EasyKiConverter::LogRecord::line</a></div><div class="ttdeci">int line</div><div class="ttdoc">行号</div><div class="ttdef"><b>Definition</b> <a href="LogRecord_8h_source.html#l00027">LogRecord.h:27</a></div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1LogRecord_html_a5488212fa38f5d45c30df4ea77f4a169"><div class="ttname"><a href="structEasyKiConverter_1_1LogRecord.html#a5488212fa38f5d45c30df4ea77f4a169">EasyKiConverter::LogRecord::threadId</a></div><div class="ttdeci">Qt::HANDLE threadId</div><div class="ttdoc">线程 ID</div><div class="ttdef"><b>Definition</b> <a href="LogRecord_8h_source.html#l00028">LogRecord.h:28</a></div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1LogRecord_html_a8c94bfbffb25c46ac8c749967774bc2f"><div class="ttname"><a href="structEasyKiConverter_1_1LogRecord.html#a8c94bfbffb25c46ac8c749967774bc2f">EasyKiConverter::LogRecord::threadName</a></div><div class="ttdeci">QString threadName</div><div class="ttdoc">可选：线程名称</div><div class="ttdef"><b>Definition</b> <a href="LogRecord_8h_source.html#l00031">LogRecord.h:31</a></div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1LogRecord_html_abeb14f39cab78b0d21c41b81269defcb"><div class="ttname"><a href="structEasyKiConverter_1_1LogRecord.html#abeb14f39cab78b0d21c41b81269defcb">EasyKiConverter::LogRecord::fileName</a></div><div class="ttdeci">QString fileName</div><div class="ttdoc">源文件名</div><div class="ttdef"><b>Definition</b> <a href="LogRecord_8h_source.html#l00025">LogRecord.h:25</a></div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1LogRecord_html_aeba890d5d3c99222722511e35b4be0a3"><div class="ttname"><a href="structEasyKiConverter_1_1LogRecord.html#aeba890d5d3c99222722511e35b4be0a3">EasyKiConverter::LogRecord::timestamp</a></div><div class="ttdeci">qint64 timestamp</div><div class="ttdoc">毫秒级时间戳</div><div class="ttdef"><b>Definition</b> <a href="LogRecord_8h_source.html#l00029">LogRecord.h:29</a></div></div>
+</div><!-- fragment --></div><!-- contents -->
+</div><!-- doc-content -->
+<!-- start footer part -->
+<div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
+  <ul>
+    <li class="navelem"><a class="el" href="dir_cbdb8362360e11eafe2fa3bc74cf0ffd.html">utils</a></li><li class="navelem"><a class="el" href="dir_fb798ecc4aaad6bce5c96e231ca5fd90.html">logging</a></li><li class="navelem"><a class="el" href="Logger_8cpp.html">Logger.cpp</a></li>
+    <li class="footer">制作者 <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.9.8 </li>
+  </ul>
+</div>
+</body>
+</html>

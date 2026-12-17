@@ -1,0 +1,196 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "https://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="zh">
+<head>
+<meta http-equiv="Content-Type" content="text/xhtml;charset=UTF-8"/>
+<meta http-equiv="X-UA-Compatible" content="IE=11"/>
+<meta name="generator" content="Doxygen 1.9.8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>EasyKiConverter: utils/logging/FileLogProcess.h 源文件</title>
+<link href="tabs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="jquery.js"></script>
+<script type="text/javascript" src="dynsections.js"></script>
+<link href="navtree.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="resize.js"></script>
+<script type="text/javascript" src="navtreedata.js"></script>
+<script type="text/javascript" src="navtree.js"></script>
+<link href="search/search.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="search/searchdata.js"></script>
+<script type="text/javascript" src="search/search.js"></script>
+<script type="text/x-mathjax-config">
+MathJax.Hub.Config({
+  extensions: ["tex2jax.js"],
+  jax: ["input/TeX","output/HTML-CSS"],
+});
+</script>
+<script type="text/javascript" async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/MathJax.js"></script>
+<link href="doxygen.css" rel="stylesheet" type="text/css" />
+</head>
+<body>
+<div id="top"><!-- do not remove this div, it is closed by doxygen! -->
+<div id="titlearea">
+<table cellspacing="0" cellpadding="0">
+ <tbody>
+ <tr id="projectrow">
+  <td id="projectalign">
+   <div id="projectname">EasyKiConverter<span id="projectnumber">&#160;3.1.16</span>
+   </div>
+   <div id="projectbrief">LCSC/EasyEDA 元件转 KiCad 库文件转换器</div>
+  </td>
+ </tr>
+ </tbody>
+</table>
+</div>
+<!-- end header part -->
+<!-- 制作者 Doxygen 1.9.8 -->
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+var searchBox = new SearchBox("searchBox", "search/",'.html');
+/* @license-end */
+</script>
+<script type="text/javascript" src="menudata.js"></script>
+<script type="text/javascript" src="menu.js"></script>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(function() {
+  initMenu('',true,false,'search.php','搜索');
+  $(document).ready(function() { init_search(); });
+});
+/* @license-end */
+</script>
+<div id="main-nav"></div>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(document).ready(function() { init_codefold(0); });
+/* @license-end */
+</script>
+</div><!-- top -->
+<div id="side-nav" class="ui-resizable side-nav-resizable">
+  <div id="nav-tree">
+    <div id="nav-tree-contents">
+      <div id="nav-sync" class="sync"></div>
+    </div>
+  </div>
+  <div id="splitbar" style="-moz-user-select:none;" 
+       class="ui-resizable-handle">
+  </div>
+</div>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(document).ready(function(){initNavTree('FileLogProcess_8h_source.html',''); initResizable(); });
+/* @license-end */
+</script>
+<div id="doc-content">
+<!-- window showing the filter options -->
+<div id="MSearchSelectWindow"
+     onmouseover="return searchBox.OnSearchSelectShow()"
+     onmouseout="return searchBox.OnSearchSelectHide()"
+     onkeydown="return searchBox.OnSearchSelectKey(event)">
+</div>
+
+<!-- iframe showing the search results (closed by default) -->
+<div id="MSearchResultsWindow">
+<div id="MSearchResults">
+<div class="SRPage">
+<div id="SRIndex">
+<div id="SRResults"></div>
+<div class="SRStatus" id="Loading">载入中...</div>
+<div class="SRStatus" id="Searching">搜索中...</div>
+<div class="SRStatus" id="NoMatches">未找到</div>
+</div>
+</div>
+</div>
+</div>
+
+<div class="header">
+  <div class="headertitle"><div class="title">FileLogProcess.h</div></div>
+</div><!--header-->
+<div class="contents">
+<a href="FileLogProcess_8h.html">浏览该文件的文档.</a><div class="fragment"><div class="line"><a id="l00001" name="l00001"></a><span class="lineno">    1</span><span class="preprocessor">#ifndef FILELOGPROCESS_H</span></div>
+<div class="line"><a id="l00002" name="l00002"></a><span class="lineno">    2</span><span class="preprocessor">#define FILELOGPROCESS_H</span></div>
+<div class="line"><a id="l00003" name="l00003"></a><span class="lineno">    3</span> </div>
+<div class="line"><a id="l00004" name="l00004"></a><span class="lineno">    4</span><span class="preprocessor">#include &lt;QDeadlineTimer&gt;</span></div>
+<div class="line"><a id="l00005" name="l00005"></a><span class="lineno">    5</span><span class="preprocessor">#include &lt;QJsonArray&gt;</span></div>
+<div class="line"><a id="l00006" name="l00006"></a><span class="lineno">    6</span><span class="preprocessor">#include &lt;QJsonObject&gt;</span></div>
+<div class="line"><a id="l00007" name="l00007"></a><span class="lineno">    7</span><span class="preprocessor">#include &lt;QProcess&gt;</span></div>
+<div class="line"><a id="l00008" name="l00008"></a><span class="lineno">    8</span><span class="preprocessor">#include &lt;QProcessEnvironment&gt;</span></div>
+<div class="line"><a id="l00009" name="l00009"></a><span class="lineno">    9</span> </div>
+<div class="line"><a id="l00010" name="l00010"></a><span class="lineno">   10</span><span class="preprocessor">#include &lt;atomic&gt;</span></div>
+<div class="line"><a id="l00011" name="l00011"></a><span class="lineno">   11</span><span class="preprocessor">#include &lt;memory&gt;</span></div>
+<div class="line"><a id="l00012" name="l00012"></a><span class="lineno">   12</span> </div>
+<div class="line"><a id="l00013" name="l00013"></a><span class="lineno">   13</span><span class="keyword">namespace </span><a class="code hl_namespace" href="namespaceEasyKiConverter.html">EasyKiConverter</a> {</div>
+<div class="line"><a id="l00014" name="l00014"></a><span class="lineno">   14</span> </div>
+<div class="foldopen" id="foldopen00018" data-start="{" data-end="};">
+<div class="line"><a id="l00018" name="l00018"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1FileLogProcess.html">   18</a></span><span class="keyword">class </span><a class="code hl_class" href="classEasyKiConverter_1_1FileLogProcess.html">FileLogProcess</a> {</div>
+<div class="line"><a id="l00019" name="l00019"></a><span class="lineno">   19</span><span class="keyword">public</span>:</div>
+<div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span>    <span class="keyword">explicit</span> <a class="code hl_class" href="classEasyKiConverter_1_1FileLogProcess.html">FileLogProcess</a>(<span class="keyword">const</span> std::atomic_bool* cancel = <span class="keyword">nullptr</span>,</div>
+<div class="line"><a id="l00026" name="l00026"></a><span class="lineno">   26</span>                            <span class="keyword">const</span> QProcessEnvironment&amp; environment = QProcessEnvironment::systemEnvironment());</div>
+<div class="line"><a id="l00028" name="l00028"></a><span class="lineno">   28</span>    <a class="code hl_function" href="classEasyKiConverter_1_1FileLogProcess.html#a352e53d88c79d2a12632b4ca893f3991">~FileLogProcess</a>();</div>
+<div class="line"><a id="l00029" name="l00029"></a><span class="lineno">   29</span> </div>
+<div class="foldopen" id="foldopen00034" data-start="{" data-end="}">
+<div class="line"><a id="l00034" name="l00034"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1FileLogProcess.html#a583ebd74e8b119aaffdbd3c58d0e0614">   34</a></span>    <span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1FileLogProcess.html#a583ebd74e8b119aaffdbd3c58d0e0614">limitReapingTo</a>(<span class="keyword">const</span> QDeadlineTimer&amp; deadline) {</div>
+<div class="line"><a id="l00035" name="l00035"></a><span class="lineno">   35</span>        <a class="code hl_variable" href="classEasyKiConverter_1_1FileLogProcess.html#a43798ebd63599fc235d34c44bffd1194">m_reapDeadline</a> = deadline;</div>
+<div class="line"><a id="l00036" name="l00036"></a><span class="lineno">   36</span>    }</div>
+</div>
+<div class="line"><a id="l00037" name="l00037"></a><span class="lineno">   37</span> </div>
+<div class="line"><a id="l00047" name="l00047"></a><span class="lineno">   47</span>    <span class="keywordtype">bool</span> <a class="code hl_function" href="classEasyKiConverter_1_1FileLogProcess.html#ab2e8615f14a0fde1085fb56bd2ca6f5b">open</a>(<span class="keyword">const</span> QString&amp; <a class="code hl_variable" href="CacheDirectoryMigrator_8cpp.html#a34b772573db9a14b1acb61b24709ae73">path</a>, qint64 maxSize, <span class="keywordtype">int</span> maxFiles, <span class="keywordtype">int</span> timeoutMs, <span class="keywordtype">bool</span> sharedFile = <span class="keyword">false</span>);</div>
+<div class="line"><a id="l00048" name="l00048"></a><span class="lineno">   48</span> </div>
+<div class="line"><a id="l00055" name="l00055"></a><span class="lineno">   55</span>    <span class="keywordtype">bool</span> <a class="code hl_function" href="classEasyKiConverter_1_1FileLogProcess.html#a495559de282b9d871e0dc8ddb860ff72">openConsole</a>(<span class="keywordtype">bool</span> isError, <span class="keywordtype">int</span> timeoutMs);</div>
+<div class="line"><a id="l00056" name="l00056"></a><span class="lineno">   56</span> </div>
+<div class="line"><a id="l00063" name="l00063"></a><span class="lineno">   63</span>    <span class="keywordtype">bool</span> <a class="code hl_function" href="classEasyKiConverter_1_1FileLogProcess.html#a3e536595663ff8ed429973cdfed1f0e2">appendConsole</a>(<span class="keyword">const</span> QByteArray&amp; data, <span class="keywordtype">int</span> timeoutMs = -1);</div>
+<div class="line"><a id="l00064" name="l00064"></a><span class="lineno">   64</span> </div>
+<div class="line"><a id="l00073" name="l00073"></a><span class="lineno">   73</span>    <span class="keywordtype">bool</span> <a class="code hl_function" href="classEasyKiConverter_1_1FileLogProcess.html#a9c2e89823851856caeefe28f7db72ba5">append</a>(<span class="keyword">const</span> QJsonArray&amp; messages, <span class="keywordtype">int</span> timeoutMs = -1, qint64 maxSize = -1, <span class="keywordtype">int</span> maxFiles = -1);</div>
+<div class="line"><a id="l00074" name="l00074"></a><span class="lineno">   74</span> </div>
+<div class="line"><a id="l00080" name="l00080"></a><span class="lineno">   80</span>    <span class="keywordtype">bool</span> <a class="code hl_function" href="classEasyKiConverter_1_1FileLogProcess.html#a63064523128ae8243954f80cbd77c352">flush</a>(<span class="keywordtype">int</span> timeoutMs = -1);</div>
+<div class="line"><a id="l00081" name="l00081"></a><span class="lineno">   81</span> </div>
+<div class="line"><a id="l00087" name="l00087"></a><span class="lineno">   87</span>    <span class="keywordtype">bool</span> <a class="code hl_function" href="classEasyKiConverter_1_1FileLogProcess.html#a6b2d2be3953bd64f54888e01695d1cbb">close</a>(<span class="keywordtype">int</span> timeoutMs = -1);</div>
+<div class="line"><a id="l00088" name="l00088"></a><span class="lineno">   88</span> </div>
+<div class="line"><a id="l00094" name="l00094"></a><span class="lineno">   94</span>    <span class="keywordtype">bool</span> <a class="code hl_function" href="classEasyKiConverter_1_1FileLogProcess.html#a5f90965cd7d16acdc3f2159d9222c025">terminate</a>(<span class="keywordtype">int</span> timeoutMs = 1000);</div>
+<div class="line"><a id="l00095" name="l00095"></a><span class="lineno">   95</span> </div>
+<div class="foldopen" id="foldopen00100" data-start="{" data-end="}">
+<div class="line"><a id="l00100" name="l00100"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1FileLogProcess.html#a57be6c2d51893840d51f235e91c7ceac">  100</a></span>    QString <a class="code hl_function" href="classEasyKiConverter_1_1FileLogProcess.html#a57be6c2d51893840d51f235e91c7ceac">lastError</a>()<span class="keyword"> const </span>{</div>
+<div class="line"><a id="l00101" name="l00101"></a><span class="lineno">  101</span>        <span class="keywordflow">return</span> <a class="code hl_variable" href="classEasyKiConverter_1_1FileLogProcess.html#ae95a61ffb6aed251d5349ed2e41b08b6">m_lastError</a>;</div>
+<div class="line"><a id="l00102" name="l00102"></a><span class="lineno">  102</span>    }</div>
+</div>
+<div class="line"><a id="l00103" name="l00103"></a><span class="lineno">  103</span> </div>
+<div class="line"><a id="l00104" name="l00104"></a><span class="lineno">  104</span><span class="keyword">private</span>:</div>
+<div class="line"><a id="l00111" name="l00111"></a><span class="lineno">  111</span>    <span class="keywordtype">bool</span> <a class="code hl_function" href="classEasyKiConverter_1_1FileLogProcess.html#a6450370a56d00ee14a64dac6678ca77b">exchange</a>(<span class="keyword">const</span> QJsonObject&amp; request, <span class="keywordtype">int</span> timeoutMs);</div>
+<div class="line"><a id="l00112" name="l00112"></a><span class="lineno">  112</span> </div>
+<div class="line"><a id="l00113" name="l00113"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1FileLogProcess.html#ae5dc61af6b15d6329af3505cb7be87e0">  113</a></span>    std::unique_ptr&lt;QProcess&gt; <a class="code hl_variable" href="classEasyKiConverter_1_1FileLogProcess.html#ae5dc61af6b15d6329af3505cb7be87e0">m_process</a>;  </div>
+<div class="line"><a id="l00114" name="l00114"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1FileLogProcess.html#a5425a8b9933b4795092a791eefd95b66">  114</a></span>    <span class="keyword">const</span> std::atomic_bool* <a class="code hl_variable" href="classEasyKiConverter_1_1FileLogProcess.html#a5425a8b9933b4795092a791eefd95b66">m_cancel</a>;  </div>
+<div class="line"><a id="l00115" name="l00115"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1FileLogProcess.html#a43798ebd63599fc235d34c44bffd1194">  115</a></span>    QDeadlineTimer <a class="code hl_variable" href="classEasyKiConverter_1_1FileLogProcess.html#a43798ebd63599fc235d34c44bffd1194">m_reapDeadline</a>{QDeadlineTimer::Forever};  </div>
+<div class="line"><a id="l00116" name="l00116"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1FileLogProcess.html#ae95a61ffb6aed251d5349ed2e41b08b6">  116</a></span>    QString <a class="code hl_variable" href="classEasyKiConverter_1_1FileLogProcess.html#ae95a61ffb6aed251d5349ed2e41b08b6">m_lastError</a>;  </div>
+<div class="line"><a id="l00117" name="l00117"></a><span class="lineno">  117</span>};</div>
+</div>
+<div class="line"><a id="l00118" name="l00118"></a><span class="lineno">  118</span> </div>
+<div class="line"><a id="l00119" name="l00119"></a><span class="lineno">  119</span>}  <span class="comment">// namespace EasyKiConverter</span></div>
+<div class="line"><a id="l00120" name="l00120"></a><span class="lineno">  120</span> </div>
+<div class="line"><a id="l00121" name="l00121"></a><span class="lineno">  121</span><span class="preprocessor">#endif  </span><span class="comment">// FILELOGPROCESS_H</span></div>
+<div class="ttc" id="aCacheDirectoryMigrator_8cpp_html_a34b772573db9a14b1acb61b24709ae73"><div class="ttname"><a href="CacheDirectoryMigrator_8cpp.html#a34b772573db9a14b1acb61b24709ae73">path</a></div><div class="ttdeci">QString path</div><div class="ttdoc">旧缓存元数据文件路径。</div><div class="ttdef"><b>Definition</b> <a href="CacheDirectoryMigrator_8cpp_source.html#l00023">CacheDirectoryMigrator.cpp:23</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1FileLogProcess_html"><div class="ttname"><a href="classEasyKiConverter_1_1FileLogProcess.html">EasyKiConverter::FileLogProcess</a></div><div class="ttdoc">在当前线程管理内部文件日志进程及其请求确认。</div><div class="ttdef"><b>Definition</b> <a href="FileLogProcess_8h_source.html#l00018">FileLogProcess.h:18</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1FileLogProcess_html_a352e53d88c79d2a12632b4ca893f3991"><div class="ttname"><a href="classEasyKiConverter_1_1FileLogProcess.html#a352e53d88c79d2a12632b4ca893f3991">EasyKiConverter::FileLogProcess::~FileLogProcess</a></div><div class="ttdeci">~FileLogProcess()</div><div class="ttdoc">停止仍在运行的子进程。</div><div class="ttdef"><b>Definition</b> <a href="FileLogProcess_8cpp_source.html#l00024">FileLogProcess.cpp:24</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1FileLogProcess_html_a3e536595663ff8ed429973cdfed1f0e2"><div class="ttname"><a href="classEasyKiConverter_1_1FileLogProcess.html#a3e536595663ff8ed429973cdfed1f0e2">EasyKiConverter::FileLogProcess::appendConsole</a></div><div class="ttdeci">bool appendConsole(const QByteArray &amp;data, int timeoutMs=-1)</div><div class="ttdoc">向控制台进程发送一批原始字节并等待确认。</div><div class="ttdef"><b>Definition</b> <a href="FileLogProcess_8cpp_source.html#l00131">FileLogProcess.cpp:131</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1FileLogProcess_html_a43798ebd63599fc235d34c44bffd1194"><div class="ttname"><a href="classEasyKiConverter_1_1FileLogProcess.html#a43798ebd63599fc235d34c44bffd1194">EasyKiConverter::FileLogProcess::m_reapDeadline</a></div><div class="ttdeci">QDeadlineTimer m_reapDeadline</div><div class="ttdoc">析构等待的可选截止时间。</div><div class="ttdef"><b>Definition</b> <a href="FileLogProcess_8h_source.html#l00115">FileLogProcess.h:115</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1FileLogProcess_html_a495559de282b9d871e0dc8ddb860ff72"><div class="ttname"><a href="classEasyKiConverter_1_1FileLogProcess.html#a495559de282b9d871e0dc8ddb860ff72">EasyKiConverter::FileLogProcess::openConsole</a></div><div class="ttdeci">bool openConsole(bool isError, int timeoutMs)</div><div class="ttdoc">启动直接继承指定标准流的控制台输出进程。</div><div class="ttdef"><b>Definition</b> <a href="FileLogProcess_8cpp_source.html#l00077">FileLogProcess.cpp:77</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1FileLogProcess_html_a5425a8b9933b4795092a791eefd95b66"><div class="ttname"><a href="classEasyKiConverter_1_1FileLogProcess.html#a5425a8b9933b4795092a791eefd95b66">EasyKiConverter::FileLogProcess::m_cancel</a></div><div class="ttdeci">const std::atomic_bool * m_cancel</div><div class="ttdoc">父输出器发出的协作取消标志。</div><div class="ttdef"><b>Definition</b> <a href="FileLogProcess_8h_source.html#l00114">FileLogProcess.h:114</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1FileLogProcess_html_a57be6c2d51893840d51f235e91c7ceac"><div class="ttname"><a href="classEasyKiConverter_1_1FileLogProcess.html#a57be6c2d51893840d51f235e91c7ceac">EasyKiConverter::FileLogProcess::lastError</a></div><div class="ttdeci">QString lastError() const</div><div class="ttdoc">返回最近一次通信或设备错误。</div><div class="ttdef"><b>Definition</b> <a href="FileLogProcess_8h_source.html#l00100">FileLogProcess.h:100</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1FileLogProcess_html_a583ebd74e8b119aaffdbd3c58d0e0614"><div class="ttname"><a href="classEasyKiConverter_1_1FileLogProcess.html#a583ebd74e8b119aaffdbd3c58d0e0614">EasyKiConverter::FileLogProcess::limitReapingTo</a></div><div class="ttdeci">void limitReapingTo(const QDeadlineTimer &amp;deadline)</div><div class="ttdoc">将析构时的等待限制在调用方的剩余预算内。</div><div class="ttdef"><b>Definition</b> <a href="FileLogProcess_8h_source.html#l00034">FileLogProcess.h:34</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1FileLogProcess_html_a5f90965cd7d16acdc3f2159d9222c025"><div class="ttname"><a href="classEasyKiConverter_1_1FileLogProcess.html#a5f90965cd7d16acdc3f2159d9222c025">EasyKiConverter::FileLogProcess::terminate</a></div><div class="ttdeci">bool terminate(int timeoutMs=1000)</div><div class="ttdoc">中止子进程并在指定时间内等待回收。</div><div class="ttdef"><b>Definition</b> <a href="FileLogProcess_8cpp_source.html#l00199">FileLogProcess.cpp:199</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1FileLogProcess_html_a63064523128ae8243954f80cbd77c352"><div class="ttname"><a href="classEasyKiConverter_1_1FileLogProcess.html#a63064523128ae8243954f80cbd77c352">EasyKiConverter::FileLogProcess::flush</a></div><div class="ttdeci">bool flush(int timeoutMs=-1)</div><div class="ttdoc">请求刷新子进程中的文件。</div><div class="ttdef"><b>Definition</b> <a href="FileLogProcess_8cpp_source.html#l00160">FileLogProcess.cpp:160</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1FileLogProcess_html_a6450370a56d00ee14a64dac6678ca77b"><div class="ttname"><a href="classEasyKiConverter_1_1FileLogProcess.html#a6450370a56d00ee14a64dac6678ca77b">EasyKiConverter::FileLogProcess::exchange</a></div><div class="ttdeci">bool exchange(const QJsonObject &amp;request, int timeoutMs)</div><div class="ttdoc">发送一条请求并等待子进程确认或取消。</div><div class="ttdef"><b>Definition</b> <a href="FileLogProcess_8cpp_source.html#l00220">FileLogProcess.cpp:220</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1FileLogProcess_html_a6b2d2be3953bd64f54888e01695d1cbb"><div class="ttname"><a href="classEasyKiConverter_1_1FileLogProcess.html#a6b2d2be3953bd64f54888e01695d1cbb">EasyKiConverter::FileLogProcess::close</a></div><div class="ttdeci">bool close(int timeoutMs=-1)</div><div class="ttdoc">请求关闭子进程中的文件。</div><div class="ttdef"><b>Definition</b> <a href="FileLogProcess_8cpp_source.html#l00169">FileLogProcess.cpp:169</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1FileLogProcess_html_a9c2e89823851856caeefe28f7db72ba5"><div class="ttname"><a href="classEasyKiConverter_1_1FileLogProcess.html#a9c2e89823851856caeefe28f7db72ba5">EasyKiConverter::FileLogProcess::append</a></div><div class="ttdeci">bool append(const QJsonArray &amp;messages, int timeoutMs=-1, qint64 maxSize=-1, int maxFiles=-1)</div><div class="ttdoc">写入并刷新一批日志。</div><div class="ttdef"><b>Definition</b> <a href="FileLogProcess_8cpp_source.html#l00145">FileLogProcess.cpp:145</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1FileLogProcess_html_ab2e8615f14a0fde1085fb56bd2ca6f5b"><div class="ttname"><a href="classEasyKiConverter_1_1FileLogProcess.html#ab2e8615f14a0fde1085fb56bd2ca6f5b">EasyKiConverter::FileLogProcess::open</a></div><div class="ttdeci">bool open(const QString &amp;path, qint64 maxSize, int maxFiles, int timeoutMs, bool sharedFile=false)</div><div class="ttdoc">启动子进程并打开日志文件。</div><div class="ttdef"><b>Definition</b> <a href="FileLogProcess_8cpp_source.html#l00051">FileLogProcess.cpp:51</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1FileLogProcess_html_ae5dc61af6b15d6329af3505cb7be87e0"><div class="ttname"><a href="classEasyKiConverter_1_1FileLogProcess.html#ae5dc61af6b15d6329af3505cb7be87e0">EasyKiConverter::FileLogProcess::m_process</a></div><div class="ttdeci">std::unique_ptr&lt; QProcess &gt; m_process</div><div class="ttdoc">负责文件 I/O 的子进程。</div><div class="ttdef"><b>Definition</b> <a href="FileLogProcess_8h_source.html#l00113">FileLogProcess.h:113</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1FileLogProcess_html_ae95a61ffb6aed251d5349ed2e41b08b6"><div class="ttname"><a href="classEasyKiConverter_1_1FileLogProcess.html#ae95a61ffb6aed251d5349ed2e41b08b6">EasyKiConverter::FileLogProcess::m_lastError</a></div><div class="ttdeci">QString m_lastError</div><div class="ttdoc">最近一次通信或设备错误。</div><div class="ttdef"><b>Definition</b> <a href="FileLogProcess_8h_source.html#l00116">FileLogProcess.h:116</a></div></div>
+<div class="ttc" id="anamespaceEasyKiConverter_html"><div class="ttname"><a href="namespaceEasyKiConverter.html">EasyKiConverter</a></div><div class="ttdef"><b>Definition</b> <a href="AllegroFootprintModel_8h_source.html#l00015">AllegroFootprintModel.h:15</a></div></div>
+</div><!-- fragment --></div><!-- contents -->
+</div><!-- doc-content -->
+<!-- start footer part -->
+<div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
+  <ul>
+    <li class="navelem"><a class="el" href="dir_cbdb8362360e11eafe2fa3bc74cf0ffd.html">utils</a></li><li class="navelem"><a class="el" href="dir_fb798ecc4aaad6bce5c96e231ca5fd90.html">logging</a></li><li class="navelem"><a class="el" href="FileLogProcess_8h.html">FileLogProcess.h</a></li>
+    <li class="footer">制作者 <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.9.8 </li>
+  </ul>
+</div>
+</body>
+</html>

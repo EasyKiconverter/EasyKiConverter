@@ -1,0 +1,586 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "https://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="zh">
+<head>
+<meta http-equiv="Content-Type" content="text/xhtml;charset=UTF-8"/>
+<meta http-equiv="X-UA-Compatible" content="IE=11"/>
+<meta name="generator" content="Doxygen 1.9.8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>EasyKiConverter: EasyKiConverter::ErrorLogAppender类 参考</title>
+<link href="tabs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="jquery.js"></script>
+<script type="text/javascript" src="dynsections.js"></script>
+<link href="navtree.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="resize.js"></script>
+<script type="text/javascript" src="navtreedata.js"></script>
+<script type="text/javascript" src="navtree.js"></script>
+<link href="search/search.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="search/searchdata.js"></script>
+<script type="text/javascript" src="search/search.js"></script>
+<script type="text/x-mathjax-config">
+MathJax.Hub.Config({
+  extensions: ["tex2jax.js"],
+  jax: ["input/TeX","output/HTML-CSS"],
+});
+</script>
+<script type="text/javascript" async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/MathJax.js"></script>
+<link href="doxygen.css" rel="stylesheet" type="text/css" />
+</head>
+<body>
+<div id="top"><!-- do not remove this div, it is closed by doxygen! -->
+<div id="titlearea">
+<table cellspacing="0" cellpadding="0">
+ <tbody>
+ <tr id="projectrow">
+  <td id="projectalign">
+   <div id="projectname">EasyKiConverter<span id="projectnumber">&#160;3.1.16</span>
+   </div>
+   <div id="projectbrief">LCSC/EasyEDA 元件转 KiCad 库文件转换器</div>
+  </td>
+ </tr>
+ </tbody>
+</table>
+</div>
+<!-- end header part -->
+<!-- 制作者 Doxygen 1.9.8 -->
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+var searchBox = new SearchBox("searchBox", "search/",'.html');
+/* @license-end */
+</script>
+<script type="text/javascript" src="menudata.js"></script>
+<script type="text/javascript" src="menu.js"></script>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(function() {
+  initMenu('',true,false,'search.php','搜索');
+  $(document).ready(function() { init_search(); });
+});
+/* @license-end */
+</script>
+<div id="main-nav"></div>
+</div><!-- top -->
+<div id="side-nav" class="ui-resizable side-nav-resizable">
+  <div id="nav-tree">
+    <div id="nav-tree-contents">
+      <div id="nav-sync" class="sync"></div>
+    </div>
+  </div>
+  <div id="splitbar" style="-moz-user-select:none;" 
+       class="ui-resizable-handle">
+  </div>
+</div>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(document).ready(function(){initNavTree('classEasyKiConverter_1_1ErrorLogAppender.html',''); initResizable(); });
+/* @license-end */
+</script>
+<div id="doc-content">
+<!-- window showing the filter options -->
+<div id="MSearchSelectWindow"
+     onmouseover="return searchBox.OnSearchSelectShow()"
+     onmouseout="return searchBox.OnSearchSelectHide()"
+     onkeydown="return searchBox.OnSearchSelectKey(event)">
+</div>
+
+<!-- iframe showing the search results (closed by default) -->
+<div id="MSearchResultsWindow">
+<div id="MSearchResults">
+<div class="SRPage">
+<div id="SRIndex">
+<div id="SRResults"></div>
+<div class="SRStatus" id="Loading">载入中...</div>
+<div class="SRStatus" id="Searching">搜索中...</div>
+<div class="SRStatus" id="NoMatches">未找到</div>
+</div>
+</div>
+</div>
+</div>
+
+<div class="header">
+  <div class="summary">
+<a href="#pub-methods">Public 成员函数</a> &#124;
+<a href="#pri-attribs">Private 属性</a> &#124;
+<a href="classEasyKiConverter_1_1ErrorLogAppender-members.html">所有成员列表</a>  </div>
+  <div class="headertitle"><div class="title">EasyKiConverter::ErrorLogAppender类 参考</div></div>
+</div><!--header-->
+<div class="contents">
+
+<p>独立于常规日志级别的错误文件输出器。  
+ <a href="classEasyKiConverter_1_1ErrorLogAppender.html#details">更多...</a></p>
+
+<p><code>#include &lt;<a class="el" href="ErrorLogAppender_8h_source.html">ErrorLogAppender.h</a>&gt;</code></p>
+<div id="dynsection-0" onclick="return toggleVisibility(this)" class="dynheader closed" style="cursor:pointer;">
+  <img id="dynsection-0-trigger" src="closed.png" alt="+"/> 类 EasyKiConverter::ErrorLogAppender 继承关系图:</div>
+<div id="dynsection-0-summary" class="dynsummary" style="display:block;">
+</div>
+<div id="dynsection-0-content" class="dyncontent" style="display:none;">
+<div class="center"><iframe scrolling="no" frameborder="0" src="classEasyKiConverter_1_1ErrorLogAppender__inherit__graph.svg" width="226" height="1258"><p><b>This browser is not able to show SVG: try Firefox, Chrome, Safari, or Opera instead.</b></p></iframe></div>
+</div>
+<div id="dynsection-1" onclick="return toggleVisibility(this)" class="dynheader closed" style="cursor:pointer;">
+  <img id="dynsection-1-trigger" src="closed.png" alt="+"/> EasyKiConverter::ErrorLogAppender 的协作图:</div>
+<div id="dynsection-1-summary" class="dynsummary" style="display:block;">
+</div>
+<div id="dynsection-1-content" class="dyncontent" style="display:none;">
+<div class="center"><iframe scrolling="no" frameborder="0" src="classEasyKiConverter_1_1ErrorLogAppender__coll__graph.svg" width="226" height="1258"><p><b>This browser is not able to show SVG: try Firefox, Chrome, Safari, or Opera instead.</b></p></iframe></div>
+</div>
+<table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="pub-methods" name="pub-methods"></a>
+Public 成员函数</h2></td></tr>
+<tr class="memitem:a56d564f212495408f285b131c957af01" id="r_a56d564f212495408f285b131c957af01"><td class="memItemLeft" align="right" valign="top">&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1ErrorLogAppender.html#a56d564f212495408f285b131c957af01">ErrorLogAppender</a> (const QString &amp;<a class="el" href="classEasyKiConverter_1_1FileAppender.html#af038dfce21941416e1b21d97bcf6de40">filePath</a>, qint64 <a class="el" href="classEasyKiConverter_1_1FileAppender.html#a2a9d8f6ff66f7e1d53606bfb4d224b1f">maxSize</a>=10 *1024 *1024, int <a class="el" href="classEasyKiConverter_1_1FileAppender.html#ae05a1d78a3b3a34ec1a93edfb8c6017f">maxFiles</a>=5, bool includeConfigured=false)</td></tr>
+<tr class="memdesc:a56d564f212495408f285b131c957af01"><td class="mdescLeft">&#160;</td><td class="mdescRight">创建使用跨进程锁和有界异步队列的错误文件输出器。  <br /></td></tr>
+<tr class="separator:a56d564f212495408f285b131c957af01"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:abca088590eb041005c25bbfc18802c6f" id="r_abca088590eb041005c25bbfc18802c6f"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1ErrorLogAppender.html#abca088590eb041005c25bbfc18802c6f">acceptsLevel</a> (<a class="el" href="namespaceEasyKiConverter.html#a701580bbc1aa964bacf32bd217fdfe2e">LogLevel</a> level) const override</td></tr>
+<tr class="memdesc:abca088590eb041005c25bbfc18802c6f"><td class="mdescLeft">&#160;</td><td class="mdescRight">判断默认错误文件是否接受该级别。  <br /></td></tr>
+<tr class="separator:abca088590eb041005c25bbfc18802c6f"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a2757635db755a3a820a9d08d8efebc57" id="r_a2757635db755a3a820a9d08d8efebc57"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1ErrorLogAppender.html#a2757635db755a3a820a9d08d8efebc57">acceptsUnconfiguredLevel</a> (<a class="el" href="namespaceEasyKiConverter.html#a701580bbc1aa964bacf32bd217fdfe2e">LogLevel</a> level) const override</td></tr>
+<tr class="memdesc:a2757635db755a3a820a9d08d8efebc57"><td class="mdescLeft">&#160;</td><td class="mdescRight">允许错误和致命记录独立于常规级别配置。  <br /></td></tr>
+<tr class="separator:a2757635db755a3a820a9d08d8efebc57"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ab1ce3798563b68e0733aabf87cc72acb" id="r_ab1ce3798563b68e0733aabf87cc72acb"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1ErrorLogAppender.html#ab1ce3798563b68e0733aabf87cc72acb">acceptsProgress</a> () const override</td></tr>
+<tr class="memdesc:ab1ce3798563b68e0733aabf87cc72acb"><td class="mdescLeft">&#160;</td><td class="mdescRight">同一路径被显式指定时保留进度输出。  <br /></td></tr>
+<tr class="separator:ab1ce3798563b68e0733aabf87cc72acb"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a39db88bd1d634bae8a8265be56cc2ad0" id="r_a39db88bd1d634bae8a8265be56cc2ad0"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1ErrorLogAppender.html#a39db88bd1d634bae8a8265be56cc2ad0">affectsOutcome</a> () const override</td></tr>
+<tr class="memdesc:a39db88bd1d634bae8a8265be56cc2ad0"><td class="mdescLeft">&#160;</td><td class="mdescRight">默认错误日志失败不改变导出结果，显式指定时保留现有语义。  <br /></td></tr>
+<tr class="separator:a39db88bd1d634bae8a8265be56cc2ad0"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a7599c4d0628f27243fd925cc2c8a0477" id="r_a7599c4d0628f27243fd925cc2c8a0477"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1ErrorLogAppender.html#a7599c4d0628f27243fd925cc2c8a0477">appendRecord</a> (const <a class="el" href="structEasyKiConverter_1_1LogRecord.html">LogRecord</a> &amp;record) override</td></tr>
+<tr class="memdesc:a7599c4d0628f27243fd925cc2c8a0477"><td class="mdescLeft">&#160;</td><td class="mdescRight">格式化前限制正文长度，保留日志元数据和受控导出上下文。  <br /></td></tr>
+<tr class="separator:a7599c4d0628f27243fd925cc2c8a0477"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:afba4b1cf7e8fef134642ba393f65f702" id="r_afba4b1cf7e8fef134642ba393f65f702"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1ErrorLogAppender.html#afba4b1cf7e8fef134642ba393f65f702">append</a> (const <a class="el" href="structEasyKiConverter_1_1LogRecord.html">LogRecord</a> &amp;record, const QString &amp;formatted) override</td></tr>
+<tr class="memdesc:afba4b1cf7e8fef134642ba393f65f702"><td class="mdescLeft">&#160;</td><td class="mdescRight">对直写进度或外部已格式化记录执行一次脱敏后入队。  <br /></td></tr>
+<tr class="separator:afba4b1cf7e8fef134642ba393f65f702"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="inherit_header pub_methods_classEasyKiConverter_1_1FileAppender"><td colspan="2" onclick="javascript:toggleInherit('pub_methods_classEasyKiConverter_1_1FileAppender')"><img src="closed.png" alt="-"/>&#160;Public 成员函数 继承自 <a class="el" href="classEasyKiConverter_1_1FileAppender.html">EasyKiConverter::FileAppender</a></td></tr>
+<tr class="memitem:a15107b27fd7503f14752df3a0662f5f4 inherit pub_methods_classEasyKiConverter_1_1FileAppender" id="r_a15107b27fd7503f14752df3a0662f5f4"><td class="memItemLeft" align="right" valign="top">&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a15107b27fd7503f14752df3a0662f5f4">FileAppender</a> (const QString &amp;<a class="el" href="classEasyKiConverter_1_1FileAppender.html#af038dfce21941416e1b21d97bcf6de40">filePath</a>, qint64 <a class="el" href="classEasyKiConverter_1_1FileAppender.html#a2a9d8f6ff66f7e1d53606bfb4d224b1f">maxSize</a>=10 *1024 *1024, int <a class="el" href="classEasyKiConverter_1_1FileAppender.html#ae05a1d78a3b3a34ec1a93edfb8c6017f">maxFiles</a>=5, bool async=true, bool sharedFile=false, bool deferred=false)</td></tr>
+<tr class="memdesc:a15107b27fd7503f14752df3a0662f5f4 inherit pub_methods_classEasyKiConverter_1_1FileAppender"><td class="mdescLeft">&#160;</td><td class="mdescRight">构造函数  <br /></td></tr>
+<tr class="separator:a15107b27fd7503f14752df3a0662f5f4 inherit pub_methods_classEasyKiConverter_1_1FileAppender"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ad462fecf7a0284206dc526f81325241c inherit pub_methods_classEasyKiConverter_1_1FileAppender" id="r_ad462fecf7a0284206dc526f81325241c"><td class="memItemLeft" align="right" valign="top">&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#ad462fecf7a0284206dc526f81325241c">~FileAppender</a> () override</td></tr>
+<tr class="memdesc:ad462fecf7a0284206dc526f81325241c inherit pub_methods_classEasyKiConverter_1_1FileAppender"><td class="mdescLeft">&#160;</td><td class="mdescRight">析构函数  <br /></td></tr>
+<tr class="separator:ad462fecf7a0284206dc526f81325241c inherit pub_methods_classEasyKiConverter_1_1FileAppender"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a413179f36a1f41aeda58a9c478b8f298 inherit pub_methods_classEasyKiConverter_1_1FileAppender" id="r_a413179f36a1f41aeda58a9c478b8f298"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a413179f36a1f41aeda58a9c478b8f298">append</a> (const <a class="el" href="structEasyKiConverter_1_1LogRecord.html">LogRecord</a> &amp;record, const QString &amp;formatted) override</td></tr>
+<tr class="memdesc:a413179f36a1f41aeda58a9c478b8f298 inherit pub_methods_classEasyKiConverter_1_1FileAppender"><td class="mdescLeft">&#160;</td><td class="mdescRight">输出日志到文件  <br /></td></tr>
+<tr class="separator:a413179f36a1f41aeda58a9c478b8f298 inherit pub_methods_classEasyKiConverter_1_1FileAppender"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ab5cbb6860e03bb98cd776cb54b073832 inherit pub_methods_classEasyKiConverter_1_1FileAppender" id="r_ab5cbb6860e03bb98cd776cb54b073832"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#ab5cbb6860e03bb98cd776cb54b073832">appendFinalRecord</a> (const <a class="el" href="structEasyKiConverter_1_1LogRecord.html">LogRecord</a> &amp;record, const QDeadlineTimer &amp;deadline)</td></tr>
+<tr class="memdesc:ab5cbb6860e03bb98cd776cb54b073832 inherit pub_methods_classEasyKiConverter_1_1FileAppender"><td class="mdescLeft">&#160;</td><td class="mdescRight">使用辅助进程限时追加并刷新同步日志的最后一条记录。  <br /></td></tr>
+<tr class="separator:ab5cbb6860e03bb98cd776cb54b073832 inherit pub_methods_classEasyKiConverter_1_1FileAppender"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a788d36cf0b69b16e12ba0f6a3896f135 inherit pub_methods_classEasyKiConverter_1_1FileAppender" id="r_a788d36cf0b69b16e12ba0f6a3896f135"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a788d36cf0b69b16e12ba0f6a3896f135">flush</a> () override</td></tr>
+<tr class="memdesc:a788d36cf0b69b16e12ba0f6a3896f135 inherit pub_methods_classEasyKiConverter_1_1FileAppender"><td class="mdescLeft">&#160;</td><td class="mdescRight">刷新缓冲区到文件  <br /></td></tr>
+<tr class="separator:a788d36cf0b69b16e12ba0f6a3896f135 inherit pub_methods_classEasyKiConverter_1_1FileAppender"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a1441e2217978fb77f8b0f010b766042f inherit pub_methods_classEasyKiConverter_1_1FileAppender" id="r_a1441e2217978fb77f8b0f010b766042f"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a1441e2217978fb77f8b0f010b766042f">flushWithTimeout</a> (int timeoutMs) override</td></tr>
+<tr class="memdesc:a1441e2217978fb77f8b0f010b766042f inherit pub_methods_classEasyKiConverter_1_1FileAppender"><td class="mdescLeft">&#160;</td><td class="mdescRight">等待写线程完成此前消息及文件缓冲刷新。  <br /></td></tr>
+<tr class="separator:a1441e2217978fb77f8b0f010b766042f inherit pub_methods_classEasyKiConverter_1_1FileAppender"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a030859e563f0136bcb6dfd1d5d54be94 inherit pub_methods_classEasyKiConverter_1_1FileAppender" id="r_a030859e563f0136bcb6dfd1d5d54be94"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a030859e563f0136bcb6dfd1d5d54be94">close</a> () override</td></tr>
+<tr class="memdesc:a030859e563f0136bcb6dfd1d5d54be94 inherit pub_methods_classEasyKiConverter_1_1FileAppender"><td class="mdescLeft">&#160;</td><td class="mdescRight">关闭文件和后台线程  <br /></td></tr>
+<tr class="separator:a030859e563f0136bcb6dfd1d5d54be94 inherit pub_methods_classEasyKiConverter_1_1FileAppender"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ab4c2032266e969de6750be0b6738d10f inherit pub_methods_classEasyKiConverter_1_1FileAppender" id="r_ab4c2032266e969de6750be0b6738d10f"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#ab4c2032266e969de6750be0b6738d10f">closeWithTimeout</a> (int timeoutMs) override</td></tr>
+<tr class="memdesc:ab4c2032266e969de6750be0b6738d10f inherit pub_methods_classEasyKiConverter_1_1FileAppender"><td class="mdescLeft">&#160;</td><td class="mdescRight">停止接收日志并等待写线程协作退出。  <br /></td></tr>
+<tr class="separator:ab4c2032266e969de6750be0b6738d10f inherit pub_methods_classEasyKiConverter_1_1FileAppender"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:afe8449c167523a531c5b5f719977c302 inherit pub_methods_classEasyKiConverter_1_1FileAppender" id="r_afe8449c167523a531c5b5f719977c302"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#afe8449c167523a531c5b5f719977c302">setMaxSize</a> (qint64 <a class="el" href="classEasyKiConverter_1_1FileAppender.html#a2a9d8f6ff66f7e1d53606bfb4d224b1f">maxSize</a>)</td></tr>
+<tr class="memdesc:afe8449c167523a531c5b5f719977c302 inherit pub_methods_classEasyKiConverter_1_1FileAppender"><td class="mdescLeft">&#160;</td><td class="mdescRight">设置最大文件大小  <br /></td></tr>
+<tr class="separator:afe8449c167523a531c5b5f719977c302 inherit pub_methods_classEasyKiConverter_1_1FileAppender"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a2a9d8f6ff66f7e1d53606bfb4d224b1f inherit pub_methods_classEasyKiConverter_1_1FileAppender" id="r_a2a9d8f6ff66f7e1d53606bfb4d224b1f"><td class="memItemLeft" align="right" valign="top">qint64&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a2a9d8f6ff66f7e1d53606bfb4d224b1f">maxSize</a> () const</td></tr>
+<tr class="memdesc:a2a9d8f6ff66f7e1d53606bfb4d224b1f inherit pub_methods_classEasyKiConverter_1_1FileAppender"><td class="mdescLeft">&#160;</td><td class="mdescRight">获取最大文件大小  <br /></td></tr>
+<tr class="separator:a2a9d8f6ff66f7e1d53606bfb4d224b1f inherit pub_methods_classEasyKiConverter_1_1FileAppender"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a09393291b94e8f9a7cdea6df63f7bfc8 inherit pub_methods_classEasyKiConverter_1_1FileAppender" id="r_a09393291b94e8f9a7cdea6df63f7bfc8"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a09393291b94e8f9a7cdea6df63f7bfc8">setMaxFiles</a> (int <a class="el" href="classEasyKiConverter_1_1FileAppender.html#ae05a1d78a3b3a34ec1a93edfb8c6017f">maxFiles</a>)</td></tr>
+<tr class="memdesc:a09393291b94e8f9a7cdea6df63f7bfc8 inherit pub_methods_classEasyKiConverter_1_1FileAppender"><td class="mdescLeft">&#160;</td><td class="mdescRight">设置最大文件数  <br /></td></tr>
+<tr class="separator:a09393291b94e8f9a7cdea6df63f7bfc8 inherit pub_methods_classEasyKiConverter_1_1FileAppender"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ae05a1d78a3b3a34ec1a93edfb8c6017f inherit pub_methods_classEasyKiConverter_1_1FileAppender" id="r_ae05a1d78a3b3a34ec1a93edfb8c6017f"><td class="memItemLeft" align="right" valign="top">int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#ae05a1d78a3b3a34ec1a93edfb8c6017f">maxFiles</a> () const</td></tr>
+<tr class="memdesc:ae05a1d78a3b3a34ec1a93edfb8c6017f inherit pub_methods_classEasyKiConverter_1_1FileAppender"><td class="mdescLeft">&#160;</td><td class="mdescRight">获取最大文件数  <br /></td></tr>
+<tr class="separator:ae05a1d78a3b3a34ec1a93edfb8c6017f inherit pub_methods_classEasyKiConverter_1_1FileAppender"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:af038dfce21941416e1b21d97bcf6de40 inherit pub_methods_classEasyKiConverter_1_1FileAppender" id="r_af038dfce21941416e1b21d97bcf6de40"><td class="memItemLeft" align="right" valign="top">QString&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#af038dfce21941416e1b21d97bcf6de40">filePath</a> () const</td></tr>
+<tr class="memdesc:af038dfce21941416e1b21d97bcf6de40 inherit pub_methods_classEasyKiConverter_1_1FileAppender"><td class="mdescLeft">&#160;</td><td class="mdescRight">获取当前日志文件路径  <br /></td></tr>
+<tr class="separator:af038dfce21941416e1b21d97bcf6de40 inherit pub_methods_classEasyKiConverter_1_1FileAppender"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a3afc2c9e34ec83ec925d5f463fabdf0a inherit pub_methods_classEasyKiConverter_1_1FileAppender" id="r_a3afc2c9e34ec83ec925d5f463fabdf0a"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a3afc2c9e34ec83ec925d5f463fabdf0a">isAsync</a> () const</td></tr>
+<tr class="memdesc:a3afc2c9e34ec83ec925d5f463fabdf0a inherit pub_methods_classEasyKiConverter_1_1FileAppender"><td class="mdescLeft">&#160;</td><td class="mdescRight">是否启用异步写入  <br /></td></tr>
+<tr class="separator:a3afc2c9e34ec83ec925d5f463fabdf0a inherit pub_methods_classEasyKiConverter_1_1FileAppender"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a0985f49ad8980d6468b729d0ef9b722a inherit pub_methods_classEasyKiConverter_1_1FileAppender" id="r_a0985f49ad8980d6468b729d0ef9b722a"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a0985f49ad8980d6468b729d0ef9b722a">setMaxQueueSize</a> (int <a class="el" href="classEasyKiConverter_1_1FileAppender.html#a2a9d8f6ff66f7e1d53606bfb4d224b1f">maxSize</a>)</td></tr>
+<tr class="memdesc:a0985f49ad8980d6468b729d0ef9b722a inherit pub_methods_classEasyKiConverter_1_1FileAppender"><td class="mdescLeft">&#160;</td><td class="mdescRight">设置异步队列最大大小  <br /></td></tr>
+<tr class="separator:a0985f49ad8980d6468b729d0ef9b722a inherit pub_methods_classEasyKiConverter_1_1FileAppender"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:aa5e5e85e0c07361e4a792819baf36d53 inherit pub_methods_classEasyKiConverter_1_1FileAppender" id="r_aa5e5e85e0c07361e4a792819baf36d53"><td class="memItemLeft" align="right" valign="top">int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#aa5e5e85e0c07361e4a792819baf36d53">maxQueueSize</a> () const</td></tr>
+<tr class="memdesc:aa5e5e85e0c07361e4a792819baf36d53 inherit pub_methods_classEasyKiConverter_1_1FileAppender"><td class="mdescLeft">&#160;</td><td class="mdescRight">获取异步队列最大大小  <br /></td></tr>
+<tr class="separator:aa5e5e85e0c07361e4a792819baf36d53 inherit pub_methods_classEasyKiConverter_1_1FileAppender"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a60b31ce56be99f6596febdda933f692e inherit pub_methods_classEasyKiConverter_1_1FileAppender" id="r_a60b31ce56be99f6596febdda933f692e"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#a60b31ce56be99f6596febdda933f692e">isValidPath</a> () const</td></tr>
+<tr class="memdesc:a60b31ce56be99f6596febdda933f692e inherit pub_methods_classEasyKiConverter_1_1FileAppender"><td class="mdescLeft">&#160;</td><td class="mdescRight">检查文件路径是否可接收消息；延迟模式在首次入队后异步确认打开结果。  <br /></td></tr>
+<tr class="separator:a60b31ce56be99f6596febdda933f692e inherit pub_methods_classEasyKiConverter_1_1FileAppender"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:afc6997a24c8ada8a69c332fa12636b45 inherit pub_methods_classEasyKiConverter_1_1FileAppender" id="r_afc6997a24c8ada8a69c332fa12636b45"><td class="memItemLeft" align="right" valign="top">QString&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileAppender.html#afc6997a24c8ada8a69c332fa12636b45">lastError</a> () const</td></tr>
+<tr class="memdesc:afc6997a24c8ada8a69c332fa12636b45 inherit pub_methods_classEasyKiConverter_1_1FileAppender"><td class="mdescLeft">&#160;</td><td class="mdescRight">获取最后一次错误信息  <br /></td></tr>
+<tr class="separator:afc6997a24c8ada8a69c332fa12636b45 inherit pub_methods_classEasyKiConverter_1_1FileAppender"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="inherit_header pub_methods_classEasyKiConverter_1_1IAppender"><td colspan="2" onclick="javascript:toggleInherit('pub_methods_classEasyKiConverter_1_1IAppender')"><img src="closed.png" alt="-"/>&#160;Public 成员函数 继承自 <a class="el" href="classEasyKiConverter_1_1IAppender.html">EasyKiConverter::IAppender</a></td></tr>
+<tr class="memitem:a9d96f6aa55f877aa34ec1a6f18b97426 inherit pub_methods_classEasyKiConverter_1_1IAppender" id="r_a9d96f6aa55f877aa34ec1a6f18b97426"><td class="memItemLeft" align="right" valign="top">virtual&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1IAppender.html#a9d96f6aa55f877aa34ec1a6f18b97426">~IAppender</a> ()=default</td></tr>
+<tr class="separator:a9d96f6aa55f877aa34ec1a6f18b97426 inherit pub_methods_classEasyKiConverter_1_1IAppender"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ad43635c600f52460742a5af08ee8cee6 inherit pub_methods_classEasyKiConverter_1_1IAppender" id="r_ad43635c600f52460742a5af08ee8cee6"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1IAppender.html#ad43635c600f52460742a5af08ee8cee6">setFormatter</a> (QSharedPointer&lt; <a class="el" href="classEasyKiConverter_1_1IFormatter.html">IFormatter</a> &gt; <a class="el" href="classEasyKiConverter_1_1IAppender.html#ab34fc0ddc23e09f5f911e1ecdf51501b">formatter</a>)</td></tr>
+<tr class="memdesc:ad43635c600f52460742a5af08ee8cee6 inherit pub_methods_classEasyKiConverter_1_1IAppender"><td class="mdescLeft">&#160;</td><td class="mdescRight">设置格式化器  <br /></td></tr>
+<tr class="separator:ad43635c600f52460742a5af08ee8cee6 inherit pub_methods_classEasyKiConverter_1_1IAppender"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ab34fc0ddc23e09f5f911e1ecdf51501b inherit pub_methods_classEasyKiConverter_1_1IAppender" id="r_ab34fc0ddc23e09f5f911e1ecdf51501b"><td class="memItemLeft" align="right" valign="top">QSharedPointer&lt; <a class="el" href="classEasyKiConverter_1_1IFormatter.html">IFormatter</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1IAppender.html#ab34fc0ddc23e09f5f911e1ecdf51501b">formatter</a> () const</td></tr>
+<tr class="memdesc:ab34fc0ddc23e09f5f911e1ecdf51501b inherit pub_methods_classEasyKiConverter_1_1IAppender"><td class="mdescLeft">&#160;</td><td class="mdescRight">获取格式化器  <br /></td></tr>
+<tr class="separator:ab34fc0ddc23e09f5f911e1ecdf51501b inherit pub_methods_classEasyKiConverter_1_1IAppender"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a368af03a4f8301b63d13293debf251c1 inherit pub_methods_classEasyKiConverter_1_1IAppender" id="r_a368af03a4f8301b63d13293debf251c1"><td class="memItemLeft" align="right" valign="top">QString&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1IAppender.html#a368af03a4f8301b63d13293debf251c1">formatRecord</a> (const <a class="el" href="structEasyKiConverter_1_1LogRecord.html">LogRecord</a> &amp;record) const</td></tr>
+<tr class="memdesc:a368af03a4f8301b63d13293debf251c1 inherit pub_methods_classEasyKiConverter_1_1IAppender"><td class="mdescLeft">&#160;</td><td class="mdescRight">格式化日志记录（使用设置的格式化器）  <br /></td></tr>
+<tr class="separator:a368af03a4f8301b63d13293debf251c1 inherit pub_methods_classEasyKiConverter_1_1IAppender"><td class="memSeparator" colspan="2">&#160;</td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="pri-attribs" name="pri-attribs"></a>
+Private 属性</h2></td></tr>
+<tr class="memitem:a6e1c0c4a59e22876c79481a2c0e09dcd" id="r_a6e1c0c4a59e22876c79481a2c0e09dcd"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1ErrorLogAppender.html#a6e1c0c4a59e22876c79481a2c0e09dcd">m_includeConfigured</a></td></tr>
+<tr class="memdesc:a6e1c0c4a59e22876c79481a2c0e09dcd"><td class="mdescLeft">&#160;</td><td class="mdescRight">是否同时承载用户指定到同一路径的日志。  <br /></td></tr>
+<tr class="separator:a6e1c0c4a59e22876c79481a2c0e09dcd"><td class="memSeparator" colspan="2">&#160;</td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="inherited" name="inherited"></a>
+额外继承的成员函数</h2></td></tr>
+<tr class="inherit_header pro_attribs_classEasyKiConverter_1_1IAppender"><td colspan="2" onclick="javascript:toggleInherit('pro_attribs_classEasyKiConverter_1_1IAppender')"><img src="closed.png" alt="-"/>&#160;Protected 属性 继承自 <a class="el" href="classEasyKiConverter_1_1IAppender.html">EasyKiConverter::IAppender</a></td></tr>
+<tr class="memitem:ab7e30e85930f9573428f0ba23aa30caa inherit pro_attribs_classEasyKiConverter_1_1IAppender" id="r_ab7e30e85930f9573428f0ba23aa30caa"><td class="memItemLeft" align="right" valign="top">QSharedPointer&lt; <a class="el" href="classEasyKiConverter_1_1IFormatter.html">IFormatter</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1IAppender.html#ab7e30e85930f9573428f0ba23aa30caa">m_formatter</a></td></tr>
+<tr class="memdesc:ab7e30e85930f9573428f0ba23aa30caa inherit pro_attribs_classEasyKiConverter_1_1IAppender"><td class="mdescLeft">&#160;</td><td class="mdescRight">当前日志格式化器。  <br /></td></tr>
+<tr class="separator:ab7e30e85930f9573428f0ba23aa30caa inherit pro_attribs_classEasyKiConverter_1_1IAppender"><td class="memSeparator" colspan="2">&#160;</td></tr>
+</table>
+<a name="details" id="details"></a><h2 class="groupheader">详细描述</h2>
+<div class="textblock"><p>独立于常规日志级别的错误文件输出器。 </p>
+
+<p class="definition">在文件 <a class="el" href="ErrorLogAppender_8h_source.html">ErrorLogAppender.h</a> 第 <a class="el" href="ErrorLogAppender_8h_source.html#l00013">13</a> 行定义.</p>
+</div><h2 class="groupheader">构造及析构函数说明</h2>
+<a id="a56d564f212495408f285b131c957af01" name="a56d564f212495408f285b131c957af01"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a56d564f212495408f285b131c957af01">&#9670;&#160;</a></span>ErrorLogAppender()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">EasyKiConverter::ErrorLogAppender::ErrorLogAppender </td>
+          <td>(</td>
+          <td class="paramtype">const QString &amp;&#160;</td>
+          <td class="paramname"><em>filePath</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">qint64&#160;</td>
+          <td class="paramname"><em>maxSize</em> = <code>10&#160;*&#160;1024&#160;*&#160;1024</code>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">int&#160;</td>
+          <td class="paramname"><em>maxFiles</em> = <code>5</code>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">bool&#160;</td>
+          <td class="paramname"><em>includeConfigured</em> = <code>false</code>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">explicit</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>创建使用跨进程锁和有界异步队列的错误文件输出器。 </p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">filePath</td><td>错误日志路径。 </td></tr>
+    <tr><td class="paramname">maxSize</td><td>单个文件滚动大小。 </td></tr>
+    <tr><td class="paramname">maxFiles</td><td>包含当前文件的最大保留数量。 </td></tr>
+    <tr><td class="paramname">includeConfigured</td><td>是否同时接收显式日志配置允许的消息。 </td></tr>
+  </table>
+  </dd>
+</dl>
+
+<p class="definition">在文件 <a class="el" href="ErrorLogAppender_8h_source.html">ErrorLogAppender.h</a> 第 <a class="el" href="ErrorLogAppender_8h_source.html#l00022">22</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="IAppender_8h_source.html#l00106">EasyKiConverter::IAppender::setFormatter()</a> , 以及 <a class="el" href="PatternFormatter_8h_source.html#l00074">EasyKiConverter::PatternFormatter::simplePattern()</a>.</p>
+
+</div>
+</div>
+<h2 class="groupheader">成员函数说明</h2>
+<a id="abca088590eb041005c25bbfc18802c6f" name="abca088590eb041005c25bbfc18802c6f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#abca088590eb041005c25bbfc18802c6f">&#9670;&#160;</a></span>acceptsLevel()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool EasyKiConverter::ErrorLogAppender::acceptsLevel </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="namespaceEasyKiConverter.html#a701580bbc1aa964bacf32bd217fdfe2e">LogLevel</a>&#160;</td>
+          <td class="paramname"><em>level</em></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">override</span><span class="mlabel">virtual</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>判断默认错误文件是否接受该级别。 </p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">level</td><td>待检查的日志级别。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>错误、致命或显式配置允许的级别返回 true。 </dd></dl>
+
+<p>重载 <a class="el" href="classEasyKiConverter_1_1IAppender.html#a73bd1217f6add0ba5862d10c65908cd9">EasyKiConverter::IAppender</a> .</p>
+
+<p class="definition">在文件 <a class="el" href="ErrorLogAppender_8h_source.html">ErrorLogAppender.h</a> 第 <a class="el" href="ErrorLogAppender_8h_source.html#l00037">37</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="namespaceEasyKiConverter.html#a701580bbc1aa964bacf32bd217fdfe2ea902b0d55fddef6f8d651fe1035b7d4bd">EasyKiConverter::Error</a>, <a class="el" href="namespaceEasyKiConverter.html#a701580bbc1aa964bacf32bd217fdfe2ea882384ec38ce8d9582b57e70861730e4">EasyKiConverter::Fatal</a> , 以及 <a class="el" href="ErrorLogAppender_8h_source.html#l00090">m_includeConfigured</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="ErrorLogAppender_8h_source.html#l00084">append()</a> , 以及 <a class="el" href="ErrorLogAppender_8h_source.html#l00070">appendRecord()</a>.</p>
+
+</div>
+</div>
+<a id="ab1ce3798563b68e0733aabf87cc72acb" name="ab1ce3798563b68e0733aabf87cc72acb"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ab1ce3798563b68e0733aabf87cc72acb">&#9670;&#160;</a></span>acceptsProgress()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool EasyKiConverter::ErrorLogAppender::acceptsProgress </td>
+          <td>(</td>
+          <td class="paramname"></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">override</span><span class="mlabel">virtual</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>同一路径被显式指定时保留进度输出。 </p>
+<dl class="section return"><dt>返回</dt><dd>同时接收显式日志时返回 true。 </dd></dl>
+
+<p>重载 <a class="el" href="classEasyKiConverter_1_1IAppender.html#afdc058792cfa40470269123fb637a32d">EasyKiConverter::IAppender</a> .</p>
+
+<p class="definition">在文件 <a class="el" href="ErrorLogAppender_8h_source.html">ErrorLogAppender.h</a> 第 <a class="el" href="ErrorLogAppender_8h_source.html#l00054">54</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="ErrorLogAppender_8h_source.html#l00090">m_includeConfigured</a>.</p>
+
+</div>
+</div>
+<a id="a2757635db755a3a820a9d08d8efebc57" name="a2757635db755a3a820a9d08d8efebc57"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a2757635db755a3a820a9d08d8efebc57">&#9670;&#160;</a></span>acceptsUnconfiguredLevel()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool EasyKiConverter::ErrorLogAppender::acceptsUnconfiguredLevel </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="namespaceEasyKiConverter.html#a701580bbc1aa964bacf32bd217fdfe2e">LogLevel</a>&#160;</td>
+          <td class="paramname"><em>level</em></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">override</span><span class="mlabel">virtual</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>允许错误和致命记录独立于常规级别配置。 </p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">level</td><td>待检查的日志级别。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>错误或致命级别时返回 true。 </dd></dl>
+
+<p>重载 <a class="el" href="classEasyKiConverter_1_1IAppender.html#a9afdfd9fc4c186b1d6db2ad201a4b665">EasyKiConverter::IAppender</a> .</p>
+
+<p class="definition">在文件 <a class="el" href="ErrorLogAppender_8h_source.html">ErrorLogAppender.h</a> 第 <a class="el" href="ErrorLogAppender_8h_source.html#l00046">46</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="namespaceEasyKiConverter.html#a701580bbc1aa964bacf32bd217fdfe2ea902b0d55fddef6f8d651fe1035b7d4bd">EasyKiConverter::Error</a> , 以及 <a class="el" href="namespaceEasyKiConverter.html#a701580bbc1aa964bacf32bd217fdfe2ea882384ec38ce8d9582b57e70861730e4">EasyKiConverter::Fatal</a>.</p>
+
+</div>
+</div>
+<a id="a39db88bd1d634bae8a8265be56cc2ad0" name="a39db88bd1d634bae8a8265be56cc2ad0"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a39db88bd1d634bae8a8265be56cc2ad0">&#9670;&#160;</a></span>affectsOutcome()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool EasyKiConverter::ErrorLogAppender::affectsOutcome </td>
+          <td>(</td>
+          <td class="paramname"></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">override</span><span class="mlabel">virtual</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>默认错误日志失败不改变导出结果，显式指定时保留现有语义。 </p>
+<dl class="section return"><dt>返回</dt><dd>同时承载显式日志配置时返回 true。 </dd></dl>
+
+<p>重载 <a class="el" href="classEasyKiConverter_1_1IAppender.html#a7930be3f316561f1cb86d0c659cfed56">EasyKiConverter::IAppender</a> .</p>
+
+<p class="definition">在文件 <a class="el" href="ErrorLogAppender_8h_source.html">ErrorLogAppender.h</a> 第 <a class="el" href="ErrorLogAppender_8h_source.html#l00062">62</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="ErrorLogAppender_8h_source.html#l00090">m_includeConfigured</a>.</p>
+
+</div>
+</div>
+<a id="afba4b1cf7e8fef134642ba393f65f702" name="afba4b1cf7e8fef134642ba393f65f702"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#afba4b1cf7e8fef134642ba393f65f702">&#9670;&#160;</a></span>append()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">void EasyKiConverter::ErrorLogAppender::append </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="structEasyKiConverter_1_1LogRecord.html">LogRecord</a> &amp;&#160;</td>
+          <td class="paramname"><em>record</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const QString &amp;&#160;</td>
+          <td class="paramname"><em>formatted</em>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">override</span><span class="mlabel">virtual</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>对直写进度或外部已格式化记录执行一次脱敏后入队。 </p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">record</td><td>原始日志记录。 </td></tr>
+    <tr><td class="paramname">formatted</td><td>格式化后的正文。 </td></tr>
+  </table>
+  </dd>
+</dl>
+
+<p>实现了 <a class="el" href="classEasyKiConverter_1_1IAppender.html#a88ac663ea15b08356fa96fc092ab1045">EasyKiConverter::IAppender</a>.</p>
+
+<p class="definition">在文件 <a class="el" href="ErrorLogAppender_8h_source.html">ErrorLogAppender.h</a> 第 <a class="el" href="ErrorLogAppender_8h_source.html#l00084">84</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="ErrorLogAppender_8h_source.html#l00037">acceptsLevel()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00218">EasyKiConverter::FileAppender::append()</a>, <a class="el" href="LogRecord_8h_source.html#l00022">EasyKiConverter::LogRecord::level</a> , 以及 <a class="el" href="ErrorLogFormatter_8h_source.html#l00030">EasyKiConverter::ErrorLogFormatter::sanitize()</a>.</p>
+
+</div>
+</div>
+<a id="a7599c4d0628f27243fd925cc2c8a0477" name="a7599c4d0628f27243fd925cc2c8a0477"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a7599c4d0628f27243fd925cc2c8a0477">&#9670;&#160;</a></span>appendRecord()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">void EasyKiConverter::ErrorLogAppender::appendRecord </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="structEasyKiConverter_1_1LogRecord.html">LogRecord</a> &amp;&#160;</td>
+          <td class="paramname"><em>record</em></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">override</span><span class="mlabel">virtual</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>格式化前限制正文长度，保留日志元数据和受控导出上下文。 </p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">record</td><td>完整的原始日志记录，不修改其他输出器使用的正文。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<p>&lt; 仅用于错误文件的记录副本。</p>
+
+<p>重载 <a class="el" href="classEasyKiConverter_1_1IAppender.html#a168a03cd8642939823f2f715fc285e0d">EasyKiConverter::IAppender</a> .</p>
+
+<p class="definition">在文件 <a class="el" href="ErrorLogAppender_8h_source.html">ErrorLogAppender.h</a> 第 <a class="el" href="ErrorLogAppender_8h_source.html#l00070">70</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="ErrorLogAppender_8h_source.html#l00037">acceptsLevel()</a>, <a class="el" href="FileAppender_8cpp_source.html#l00218">EasyKiConverter::FileAppender::append()</a>, <a class="el" href="LogRecord_8h_source.html#l00030">EasyKiConverter::LogRecord::diagnostic</a>, <a class="el" href="IAppender_8h_source.html#l00121">EasyKiConverter::IAppender::formatRecord()</a>, <a class="el" href="LogRecord_8h_source.html#l00022">EasyKiConverter::LogRecord::level</a>, <a class="el" href="LogRecord_8h_source.html#l00024">EasyKiConverter::LogRecord::message</a> , 以及 <a class="el" href="ErrorLogFormatter_8h_source.html#l00039">EasyKiConverter::ErrorLogFormatter::persistentMessage()</a>.</p>
+
+</div>
+</div>
+<h2 class="groupheader">类成员变量说明</h2>
+<a id="a6e1c0c4a59e22876c79481a2c0e09dcd" name="a6e1c0c4a59e22876c79481a2c0e09dcd"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a6e1c0c4a59e22876c79481a2c0e09dcd">&#9670;&#160;</a></span>m_includeConfigured</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool EasyKiConverter::ErrorLogAppender::m_includeConfigured</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>是否同时承载用户指定到同一路径的日志。 </p>
+
+<p class="definition">在文件 <a class="el" href="ErrorLogAppender_8h_source.html">ErrorLogAppender.h</a> 第 <a class="el" href="ErrorLogAppender_8h_source.html#l00090">90</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="ErrorLogAppender_8h_source.html#l00037">acceptsLevel()</a>, <a class="el" href="ErrorLogAppender_8h_source.html#l00054">acceptsProgress()</a> , 以及 <a class="el" href="ErrorLogAppender_8h_source.html#l00062">affectsOutcome()</a>.</p>
+
+</div>
+</div>
+<hr/>该类的文档由以下文件生成:<ul>
+<li>utils/logging/<a class="el" href="ErrorLogAppender_8h_source.html">ErrorLogAppender.h</a></li>
+</ul>
+</div><!-- contents -->
+</div><!-- doc-content -->
+<!-- start footer part -->
+<div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
+  <ul>
+    <li class="navelem"><a class="el" href="namespaceEasyKiConverter.html">EasyKiConverter</a></li><li class="navelem"><a class="el" href="classEasyKiConverter_1_1ErrorLogAppender.html">ErrorLogAppender</a></li>
+    <li class="footer">制作者 <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.9.8 </li>
+  </ul>
+</div>
+</body>
+</html>

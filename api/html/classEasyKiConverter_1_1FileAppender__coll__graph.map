@@ -1,0 +1,5 @@
+<map id="EasyKiConverter::FileAppender" name="EasyKiConverter::FileAppender">
+<area shape="rect" id="Node000001" title="文件日志输出器" alt="" coords="5,379,220,1004"/>
+<area shape="rect" id="Node000002" href="$classEasyKiConverter_1_1IAppender.html" title="日志输出器接口" alt="" coords="8,5,217,331"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="115,344,115,378,110,378,110,344"/>
+</map>

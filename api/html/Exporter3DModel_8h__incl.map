@@ -1,0 +1,29 @@
+<map id="core/kicad/Exporter3DModel.h" name="core/kicad/Exporter3DModel.h">
+<area shape="rect" id="Node000001" title=" " alt="" coords="259,5,478,31"/>
+<area shape="rect" id="Node000002" href="$IModel3DExporter_8h.html" title=" " alt="" coords="30,79,281,104"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="335,33,204,77,202,72,334,28"/>
+<area shape="rect" id="Node000003" href="$Model3DIR_8h.html" title="通用 3D 模型中间表示" alt="" coords="180,152,331,177"/>
+<area shape="poly" id="edge6_Node000001_Node000003" title=" " alt="" coords="362,33,275,143,271,140,357,29"/>
+<area shape="rect" id="Node000004" title=" " alt="" coords="301,225,399,251"/>
+<area shape="poly" id="edge13_Node000001_Node000004" title=" " alt="" coords="370,31,355,211,350,211,365,31"/>
+<area shape="rect" id="Node000005" title=" " alt="" coords="167,225,237,251"/>
+<area shape="poly" id="edge15_Node000001_Node000005" title=" " alt="" coords="260,26,188,31,117,42,57,58,35,68,20,80,9,101,11,121,23,141,43,160,99,193,157,218,154,223,96,198,40,164,19,144,6,123,4,100,16,77,32,64,55,53,116,37,187,26,259,20"/>
+<area shape="rect" id="Node000006" href="$INetworkClient_8h.html" title=" " alt="" coords="407,152,627,177"/>
+<area shape="poly" id="edge7_Node000001_Node000006" title=" " alt="" coords="380,29,447,102,492,141,489,145,443,106,376,33"/>
+<area shape="rect" id="Node000010" title=" " alt="" coords="457,79,531,104"/>
+<area shape="poly" id="edge14_Node000001_Node000010" title=" " alt="" coords="390,28,463,69,460,74,388,33"/>
+<area shape="rect" id="Node000011" title=" " alt="" coords="555,79,622,104"/>
+<area shape="poly" id="edge16_Node000001_Node000011" title=" " alt="" coords="405,28,543,73,542,78,403,33"/>
+<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="173,102,230,142,227,146,170,106"/>
+<area shape="poly" id="edge5_Node000002_Node000005" title=" " alt="" coords="158,104,161,137,170,176,188,213,184,215,165,178,156,138,153,105"/>
+<area shape="poly" id="edge3_Node000003_Node000004" title=" " alt="" coords="272,175,325,215,322,219,269,179"/>
+<area shape="poly" id="edge4_Node000003_Node000005" title=" " alt="" coords="249,179,221,216,217,213,245,176"/>
+<area shape="poly" id="edge8_Node000006_Node000004" title=" " alt="" coords="491,180,391,222,389,217,489,175"/>
+<area shape="poly" id="edge9_Node000006_Node000005" title=" " alt="" coords="467,180,252,228,251,223,466,175"/>
+<area shape="rect" id="Node000007" title=" " alt="" coords="423,225,474,251"/>
+<area shape="poly" id="edge10_Node000006_Node000007" title=" " alt="" coords="507,180,471,217,467,213,504,176"/>
+<area shape="rect" id="Node000008" title=" " alt="" coords="499,225,572,251"/>
+<area shape="poly" id="edge11_Node000006_Node000008" title=" " alt="" coords="522,177,532,212,526,213,517,178"/>
+<area shape="rect" id="Node000009" title=" " alt="" coords="596,225,675,251"/>
+<area shape="poly" id="edge12_Node000006_Node000009" title=" " alt="" coords="537,175,606,216,603,220,535,180"/>
+</map>

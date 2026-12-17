@@ -1,0 +1,202 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "https://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="zh">
+<head>
+<meta http-equiv="Content-Type" content="text/xhtml;charset=UTF-8"/>
+<meta http-equiv="X-UA-Compatible" content="IE=11"/>
+<meta name="generator" content="Doxygen 1.9.8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>EasyKiConverter: utils/logging/ErrorDiagnostic.h 源文件</title>
+<link href="tabs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="jquery.js"></script>
+<script type="text/javascript" src="dynsections.js"></script>
+<link href="navtree.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="resize.js"></script>
+<script type="text/javascript" src="navtreedata.js"></script>
+<script type="text/javascript" src="navtree.js"></script>
+<link href="search/search.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="search/searchdata.js"></script>
+<script type="text/javascript" src="search/search.js"></script>
+<script type="text/x-mathjax-config">
+MathJax.Hub.Config({
+  extensions: ["tex2jax.js"],
+  jax: ["input/TeX","output/HTML-CSS"],
+});
+</script>
+<script type="text/javascript" async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/MathJax.js"></script>
+<link href="doxygen.css" rel="stylesheet" type="text/css" />
+</head>
+<body>
+<div id="top"><!-- do not remove this div, it is closed by doxygen! -->
+<div id="titlearea">
+<table cellspacing="0" cellpadding="0">
+ <tbody>
+ <tr id="projectrow">
+  <td id="projectalign">
+   <div id="projectname">EasyKiConverter<span id="projectnumber">&#160;3.1.16</span>
+   </div>
+   <div id="projectbrief">LCSC/EasyEDA 元件转 KiCad 库文件转换器</div>
+  </td>
+ </tr>
+ </tbody>
+</table>
+</div>
+<!-- end header part -->
+<!-- 制作者 Doxygen 1.9.8 -->
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+var searchBox = new SearchBox("searchBox", "search/",'.html');
+/* @license-end */
+</script>
+<script type="text/javascript" src="menudata.js"></script>
+<script type="text/javascript" src="menu.js"></script>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(function() {
+  initMenu('',true,false,'search.php','搜索');
+  $(document).ready(function() { init_search(); });
+});
+/* @license-end */
+</script>
+<div id="main-nav"></div>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(document).ready(function() { init_codefold(0); });
+/* @license-end */
+</script>
+</div><!-- top -->
+<div id="side-nav" class="ui-resizable side-nav-resizable">
+  <div id="nav-tree">
+    <div id="nav-tree-contents">
+      <div id="nav-sync" class="sync"></div>
+    </div>
+  </div>
+  <div id="splitbar" style="-moz-user-select:none;" 
+       class="ui-resizable-handle">
+  </div>
+</div>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(document).ready(function(){initNavTree('ErrorDiagnostic_8h_source.html',''); initResizable(); });
+/* @license-end */
+</script>
+<div id="doc-content">
+<!-- window showing the filter options -->
+<div id="MSearchSelectWindow"
+     onmouseover="return searchBox.OnSearchSelectShow()"
+     onmouseout="return searchBox.OnSearchSelectHide()"
+     onkeydown="return searchBox.OnSearchSelectKey(event)">
+</div>
+
+<!-- iframe showing the search results (closed by default) -->
+<div id="MSearchResultsWindow">
+<div id="MSearchResults">
+<div class="SRPage">
+<div id="SRIndex">
+<div id="SRResults"></div>
+<div class="SRStatus" id="Loading">载入中...</div>
+<div class="SRStatus" id="Searching">搜索中...</div>
+<div class="SRStatus" id="NoMatches">未找到</div>
+</div>
+</div>
+</div>
+</div>
+
+<div class="header">
+  <div class="headertitle"><div class="title">ErrorDiagnostic.h</div></div>
+</div><!--header-->
+<div class="contents">
+<a href="ErrorDiagnostic_8h.html">浏览该文件的文档.</a><div class="fragment"><div class="line"><a id="l00001" name="l00001"></a><span class="lineno">    1</span><span class="preprocessor">#pragma once</span></div>
+<div class="line"><a id="l00002" name="l00002"></a><span class="lineno">    2</span> </div>
+<div class="line"><a id="l00003" name="l00003"></a><span class="lineno">    3</span><span class="preprocessor">#include &lt;QString&gt;</span></div>
+<div class="line"><a id="l00004" name="l00004"></a><span class="lineno">    4</span><span class="preprocessor">#include &lt;QUuid&gt;</span></div>
+<div class="line"><a id="l00005" name="l00005"></a><span class="lineno">    5</span> </div>
+<div class="line"><a id="l00006" name="l00006"></a><span class="lineno">    6</span><span class="keyword">namespace </span><a class="code hl_namespace" href="namespaceEasyKiConverter.html">EasyKiConverter</a> {</div>
+<div class="line"><a id="l00007" name="l00007"></a><span class="lineno">    7</span> </div>
+<div class="line"><a id="l00008" name="l00008"></a><span class="lineno">    8</span><span class="keyword">enum class</span> <a class="code hl_enumeration" href="namespaceEasyKiConverter.html#a5ed015887b3db4e9762428a11b080a35">TargetEdaFormat</a>;</div>
+<div class="line"><a id="l00009" name="l00009"></a><span class="lineno">    9</span><span class="keyword">struct </span>ExportItemStatus;</div>
+<div class="line"><a id="l00010" name="l00010"></a><span class="lineno">   10</span> </div>
+<div class="foldopen" id="foldopen00014" data-start="{" data-end="};">
+<div class="line"><a id="l00014" name="l00014"></a><span class="lineno"><a class="line" href="structEasyKiConverter_1_1ErrorDiagnostic.html">   14</a></span><span class="keyword">struct </span><a class="code hl_struct" href="structEasyKiConverter_1_1ErrorDiagnostic.html">ErrorDiagnostic</a> {</div>
+<div class="foldopen" id="foldopen00016" data-start="{" data-end="};">
+<div class="line"><a id="l00016" name="l00016"></a><span class="lineno"><a class="line" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2">   16</a></span>    <span class="keyword">enum class</span> <a class="code hl_enumeration" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2">Event</a> {</div>
+<div class="line"><a id="l00017" name="l00017"></a><span class="lineno">   17</span>        <a class="code hl_enumvalue" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2ae9dc35b692e513f0284b704804b68792">CacheRestore</a>,  </div>
+<div class="line"><a id="l00018" name="l00018"></a><span class="lineno">   18</span>        <a class="code hl_enumvalue" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2a18d65b2a2f0e6610b162ca46d17e30fc">CacheRollback</a>,  </div>
+<div class="line"><a id="l00019" name="l00019"></a><span class="lineno">   19</span>        <a class="code hl_enumvalue" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2afddb66ff4235e2c3a32a974e749f70e6">QmlCreation</a>,  </div>
+<div class="line"><a id="l00020" name="l00020"></a><span class="lineno">   20</span>        <a class="code hl_enumvalue" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2a8a9daf3fa29bc57e23f413d49f61934a">QmlRoot</a>,  </div>
+<div class="line"><a id="l00021" name="l00021"></a><span class="lineno">   21</span>        <a class="code hl_enumvalue" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2aec3df2dbf787d115b2b6e7a3496bdef8">TrayIcon</a>,  </div>
+<div class="line"><a id="l00022" name="l00022"></a><span class="lineno">   22</span>        <a class="code hl_enumvalue" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2accae2b91ec46bae08dab9bd47c939d91">WriteException</a>,  </div>
+<div class="line"><a id="l00023" name="l00023"></a><span class="lineno">   23</span>        <a class="code hl_enumvalue" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2a27c0ad7a8ff8f9df8e13bb2d974c95d0">Allocation</a>,  </div>
+<div class="line"><a id="l00024" name="l00024"></a><span class="lineno">   24</span>        <a class="code hl_enumvalue" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2ab2222217becea2c7ea5236d0f5bdc994">DeleteLimit</a>,  </div>
+<div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span>        <a class="code hl_enumvalue" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2a1ffb605cd4cbc6ba15df75e6d2009860">ServiceInit</a>  </div>
+<div class="line"><a id="l00026" name="l00026"></a><span class="lineno">   26</span>    };</div>
+</div>
+<div class="line"><a id="l00027" name="l00027"></a><span class="lineno">   27</span> </div>
+<div class="line"><a id="l00034" name="l00034"></a><span class="lineno">   34</span>    <span class="keyword">explicit</span> <a class="code hl_struct" href="structEasyKiConverter_1_1ErrorDiagnostic.html">ErrorDiagnostic</a>(<a class="code hl_enumeration" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2">Event</a> event, <span class="keyword">const</span> QString&amp; stage = {}, <span class="keyword">const</span> QString&amp; component = {});</div>
+<div class="line"><a id="l00035" name="l00035"></a><span class="lineno">   35</span> </div>
+<div class="line"><a id="l00045" name="l00045"></a><span class="lineno">   45</span>    <a class="code hl_function" href="structEasyKiConverter_1_1ErrorDiagnostic.html#a015f09b90603e30c55a3b214fda81b4f">ErrorDiagnostic</a>(<span class="keyword">const</span> QUuid&amp; task,</div>
+<div class="line"><a id="l00046" name="l00046"></a><span class="lineno">   46</span>                    <a class="code hl_enumeration" href="namespaceEasyKiConverter.html#a5ed015887b3db4e9762428a11b080a35">TargetEdaFormat</a> format,</div>
+<div class="line"><a id="l00047" name="l00047"></a><span class="lineno">   47</span>                    <span class="keyword">const</span> QString&amp; stage,</div>
+<div class="line"><a id="l00048" name="l00048"></a><span class="lineno">   48</span>                    <span class="keyword">const</span> QString&amp; component,</div>
+<div class="line"><a id="l00049" name="l00049"></a><span class="lineno">   49</span>                    <span class="keyword">const</span> ExportItemStatus&amp; status,</div>
+<div class="line"><a id="l00050" name="l00050"></a><span class="lineno">   50</span>                    <span class="keywordtype">int</span> retryRun = 0);</div>
+<div class="line"><a id="l00051" name="l00051"></a><span class="lineno">   51</span> </div>
+<div class="line"><a id="l00056" name="l00056"></a><span class="lineno">   56</span>    QString <a class="code hl_function" href="structEasyKiConverter_1_1ErrorDiagnostic.html#adb554aa0e9628c854582dbe10bd71c8d">summary</a>() <span class="keyword">const</span>;</div>
+<div class="line"><a id="l00057" name="l00057"></a><span class="lineno">   57</span> </div>
+<div class="line"><a id="l00058" name="l00058"></a><span class="lineno">   58</span><span class="keyword">private</span>:</div>
+<div class="line"><a id="l00064" name="l00064"></a><span class="lineno">   64</span>    <span class="keywordtype">void</span> <a class="code hl_function" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aa51cf245d71ac73ee6fe617bbdbad50c">setContext</a>(<span class="keyword">const</span> QString&amp; stage, <span class="keyword">const</span> QString&amp; component);</div>
+<div class="line"><a id="l00065" name="l00065"></a><span class="lineno">   65</span> </div>
+<div class="line"><a id="l00066" name="l00066"></a><span class="lineno"><a class="line" href="structEasyKiConverter_1_1ErrorDiagnostic.html#a414b93a900375c1d6ba5a65a6bf27d02">   66</a></span>    <span class="keywordtype">int</span> <a class="code hl_variable" href="structEasyKiConverter_1_1ErrorDiagnostic.html#a414b93a900375c1d6ba5a65a6bf27d02">m_retryRun</a> = 0;  </div>
+<div class="line"><a id="l00067" name="l00067"></a><span class="lineno"><a class="line" href="structEasyKiConverter_1_1ErrorDiagnostic.html#ac6d325d138d8513134807fa6a46bb141">   67</a></span>    QUuid <a class="code hl_variable" href="structEasyKiConverter_1_1ErrorDiagnostic.html#ac6d325d138d8513134807fa6a46bb141">m_task</a>;  </div>
+<div class="line"><a id="l00068" name="l00068"></a><span class="lineno"><a class="line" href="structEasyKiConverter_1_1ErrorDiagnostic.html#a7a8a1a869de733f19032a5e56ae8cb76">   68</a></span>    QString <a class="code hl_variable" href="structEasyKiConverter_1_1ErrorDiagnostic.html#a7a8a1a869de733f19032a5e56ae8cb76">m_version</a>;  </div>
+<div class="line"><a id="l00069" name="l00069"></a><span class="lineno"><a class="line" href="structEasyKiConverter_1_1ErrorDiagnostic.html#a97a78c0d5e7f0de4cbd67d7b351506ec">   69</a></span>    QString <a class="code hl_variable" href="structEasyKiConverter_1_1ErrorDiagnostic.html#a97a78c0d5e7f0de4cbd67d7b351506ec">m_target</a>;  </div>
+<div class="line"><a id="l00070" name="l00070"></a><span class="lineno"><a class="line" href="structEasyKiConverter_1_1ErrorDiagnostic.html#a93f02bac629d7d289b393596c97e8e13">   70</a></span>    QString <a class="code hl_variable" href="structEasyKiConverter_1_1ErrorDiagnostic.html#a93f02bac629d7d289b393596c97e8e13">m_stage</a>;  </div>
+<div class="line"><a id="l00071" name="l00071"></a><span class="lineno"><a class="line" href="structEasyKiConverter_1_1ErrorDiagnostic.html#a5f053787a4f1f682ef99a79cdcd265bf">   71</a></span>    QString <a class="code hl_variable" href="structEasyKiConverter_1_1ErrorDiagnostic.html#a5f053787a4f1f682ef99a79cdcd265bf">m_component</a>;  </div>
+<div class="line"><a id="l00072" name="l00072"></a><span class="lineno"><a class="line" href="structEasyKiConverter_1_1ErrorDiagnostic.html#a30c991a476fdac466a62cba35e72d60c">   72</a></span>    QString <a class="code hl_variable" href="structEasyKiConverter_1_1ErrorDiagnostic.html#a30c991a476fdac466a62cba35e72d60c">m_reason</a>;  </div>
+<div class="line"><a id="l00073" name="l00073"></a><span class="lineno"><a class="line" href="structEasyKiConverter_1_1ErrorDiagnostic.html#a59c4b47dbbe2a2191451f5f1ff88ce15">   73</a></span>    QString <a class="code hl_variable" href="structEasyKiConverter_1_1ErrorDiagnostic.html#a59c4b47dbbe2a2191451f5f1ff88ce15">m_errorType</a>;  </div>
+<div class="line"><a id="l00074" name="l00074"></a><span class="lineno"><a class="line" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aecd0aa9b52fec57343c6ff8eeb5fd9d8">   74</a></span>    <span class="keywordtype">int</span> <a class="code hl_variable" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aecd0aa9b52fec57343c6ff8eeb5fd9d8">m_http</a> = 0;  </div>
+<div class="line"><a id="l00075" name="l00075"></a><span class="lineno"><a class="line" href="structEasyKiConverter_1_1ErrorDiagnostic.html#a494d3c87cd8b343a52a37b25fb8d047d">   75</a></span>    <span class="keywordtype">int</span> <a class="code hl_variable" href="structEasyKiConverter_1_1ErrorDiagnostic.html#a494d3c87cd8b343a52a37b25fb8d047d">m_retry</a> = -1;  </div>
+<div class="line"><a id="l00076" name="l00076"></a><span class="lineno"><a class="line" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aff29d86adb6e20c582ab62966a7a977b">   76</a></span>    <span class="keywordtype">int</span> <a class="code hl_variable" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aff29d86adb6e20c582ab62966a7a977b">m_networkRetry</a> = -1;  </div>
+<div class="line"><a id="l00077" name="l00077"></a><span class="lineno"><a class="line" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aca378b722506693b7c5b75a7b29c33e4">   77</a></span>    <span class="keywordtype">bool</span> <a class="code hl_variable" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aca378b722506693b7c5b75a7b29c33e4">m_cancelled</a> = <span class="keyword">false</span>;  </div>
+<div class="line"><a id="l00078" name="l00078"></a><span class="lineno">   78</span>};</div>
+</div>
+<div class="line"><a id="l00079" name="l00079"></a><span class="lineno">   79</span> </div>
+<div class="line"><a id="l00080" name="l00080"></a><span class="lineno">   80</span>}  <span class="comment">// namespace EasyKiConverter</span></div>
+<div class="ttc" id="anamespaceEasyKiConverter_html"><div class="ttname"><a href="namespaceEasyKiConverter.html">EasyKiConverter</a></div><div class="ttdef"><b>Definition</b> <a href="AllegroFootprintModel_8h_source.html#l00015">AllegroFootprintModel.h:15</a></div></div>
+<div class="ttc" id="anamespaceEasyKiConverter_html_a5ed015887b3db4e9762428a11b080a35"><div class="ttname"><a href="namespaceEasyKiConverter.html#a5ed015887b3db4e9762428a11b080a35">EasyKiConverter::TargetEdaFormat</a></div><div class="ttdeci">TargetEdaFormat</div><div class="ttdoc">支持的目标 EDA 格式枚举</div><div class="ttdef"><b>Definition</b> <a href="ExportProgress_8h_source.html#l00016">ExportProgress.h:16</a></div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1ErrorDiagnostic_html"><div class="ttname"><a href="structEasyKiConverter_1_1ErrorDiagnostic.html">EasyKiConverter::ErrorDiagnostic</a></div><div class="ttdoc">只接收已知业务字段的错误快照。不得持有请求、正文、路径或原始错误。</div><div class="ttdef"><b>Definition</b> <a href="ErrorDiagnostic_8h_source.html#l00014">ErrorDiagnostic.h:14</a></div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1ErrorDiagnostic_html_a015f09b90603e30c55a3b214fda81b4f"><div class="ttname"><a href="structEasyKiConverter_1_1ErrorDiagnostic.html#a015f09b90603e30c55a3b214fda81b4f">EasyKiConverter::ErrorDiagnostic::ErrorDiagnostic</a></div><div class="ttdeci">ErrorDiagnostic(Event event, const QString &amp;stage={}, const QString &amp;component={})</div><div class="ttdoc">通过受控事件和可选器件信息构建非导出服务的诊断。</div><div class="ttdef"><b>Definition</b> <a href="ErrorDiagnostic_8cpp_source.html#l00038">ErrorDiagnostic.cpp:38</a></div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1ErrorDiagnostic_html_a30c991a476fdac466a62cba35e72d60c"><div class="ttname"><a href="structEasyKiConverter_1_1ErrorDiagnostic.html#a30c991a476fdac466a62cba35e72d60c">EasyKiConverter::ErrorDiagnostic::m_reason</a></div><div class="ttdeci">QString m_reason</div><div class="ttdoc">由内部分类映射的固定描述。</div><div class="ttdef"><b>Definition</b> <a href="ErrorDiagnostic_8h_source.html#l00072">ErrorDiagnostic.h:72</a></div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1ErrorDiagnostic_html_a414b93a900375c1d6ba5a65a6bf27d02"><div class="ttname"><a href="structEasyKiConverter_1_1ErrorDiagnostic.html#a414b93a900375c1d6ba5a65a6bf27d02">EasyKiConverter::ErrorDiagnostic::m_retryRun</a></div><div class="ttdeci">int m_retryRun</div><div class="ttdoc">当前任务的手动重试轮次。</div><div class="ttdef"><b>Definition</b> <a href="ErrorDiagnostic_8h_source.html#l00066">ErrorDiagnostic.h:66</a></div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1ErrorDiagnostic_html_a494d3c87cd8b343a52a37b25fb8d047d"><div class="ttname"><a href="structEasyKiConverter_1_1ErrorDiagnostic.html#a494d3c87cd8b343a52a37b25fb8d047d">EasyKiConverter::ErrorDiagnostic::m_retry</a></div><div class="ttdeci">int m_retry</div><div class="ttdoc">导出项重试次数。</div><div class="ttdef"><b>Definition</b> <a href="ErrorDiagnostic_8h_source.html#l00075">ErrorDiagnostic.h:75</a></div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1ErrorDiagnostic_html_a59c4b47dbbe2a2191451f5f1ff88ce15"><div class="ttname"><a href="structEasyKiConverter_1_1ErrorDiagnostic.html#a59c4b47dbbe2a2191451f5f1ff88ce15">EasyKiConverter::ErrorDiagnostic::m_errorType</a></div><div class="ttdeci">QString m_errorType</div><div class="ttdoc">网络错误类型的稳定名称。</div><div class="ttdef"><b>Definition</b> <a href="ErrorDiagnostic_8h_source.html#l00073">ErrorDiagnostic.h:73</a></div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1ErrorDiagnostic_html_a5f053787a4f1f682ef99a79cdcd265bf"><div class="ttname"><a href="structEasyKiConverter_1_1ErrorDiagnostic.html#a5f053787a4f1f682ef99a79cdcd265bf">EasyKiConverter::ErrorDiagnostic::m_component</a></div><div class="ttdeci">QString m_component</div><div class="ttdoc">验证后的 LCSC 编号。</div><div class="ttdef"><b>Definition</b> <a href="ErrorDiagnostic_8h_source.html#l00071">ErrorDiagnostic.h:71</a></div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1ErrorDiagnostic_html_a7a8a1a869de733f19032a5e56ae8cb76"><div class="ttname"><a href="structEasyKiConverter_1_1ErrorDiagnostic.html#a7a8a1a869de733f19032a5e56ae8cb76">EasyKiConverter::ErrorDiagnostic::m_version</a></div><div class="ttdeci">QString m_version</div><div class="ttdoc">应用的数字版本。</div><div class="ttdef"><b>Definition</b> <a href="ErrorDiagnostic_8h_source.html#l00068">ErrorDiagnostic.h:68</a></div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1ErrorDiagnostic_html_a93f02bac629d7d289b393596c97e8e13"><div class="ttname"><a href="structEasyKiConverter_1_1ErrorDiagnostic.html#a93f02bac629d7d289b393596c97e8e13">EasyKiConverter::ErrorDiagnostic::m_stage</a></div><div class="ttdeci">QString m_stage</div><div class="ttdoc">已注册的业务阶段。</div><div class="ttdef"><b>Definition</b> <a href="ErrorDiagnostic_8h_source.html#l00070">ErrorDiagnostic.h:70</a></div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1ErrorDiagnostic_html_a97a78c0d5e7f0de4cbd67d7b351506ec"><div class="ttname"><a href="structEasyKiConverter_1_1ErrorDiagnostic.html#a97a78c0d5e7f0de4cbd67d7b351506ec">EasyKiConverter::ErrorDiagnostic::m_target</a></div><div class="ttdeci">QString m_target</div><div class="ttdoc">目标能力表中的稳定名称。</div><div class="ttdef"><b>Definition</b> <a href="ErrorDiagnostic_8h_source.html#l00069">ErrorDiagnostic.h:69</a></div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1ErrorDiagnostic_html_aa51cf245d71ac73ee6fe617bbdbad50c"><div class="ttname"><a href="structEasyKiConverter_1_1ErrorDiagnostic.html#aa51cf245d71ac73ee6fe617bbdbad50c">EasyKiConverter::ErrorDiagnostic::setContext</a></div><div class="ttdeci">void setContext(const QString &amp;stage, const QString &amp;component)</div><div class="ttdoc">只接受注册过的阶段名、数字版本和 LCSC 编号。</div><div class="ttdef"><b>Definition</b> <a href="ErrorDiagnostic_8cpp_source.html#l00014">ErrorDiagnostic.cpp:14</a></div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1ErrorDiagnostic_html_aae7cd1b7131b6df49fa29779a2c8e4f2"><div class="ttname"><a href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2">EasyKiConverter::ErrorDiagnostic::Event</a></div><div class="ttdeci">Event</div><div class="ttdoc">具有固定含义的内部故障，不接收任意描述。</div><div class="ttdef"><b>Definition</b> <a href="ErrorDiagnostic_8h_source.html#l00016">ErrorDiagnostic.h:16</a></div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1ErrorDiagnostic_html_aae7cd1b7131b6df49fa29779a2c8e4f2a18d65b2a2f0e6610b162ca46d17e30fc"><div class="ttname"><a href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2a18d65b2a2f0e6610b162ca46d17e30fc">EasyKiConverter::ErrorDiagnostic::Event::CacheRollback</a></div><div class="ttdeci">@ CacheRollback</div><div class="ttdoc">缓存迁移回滚失败。</div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1ErrorDiagnostic_html_aae7cd1b7131b6df49fa29779a2c8e4f2a1ffb605cd4cbc6ba15df75e6d2009860"><div class="ttname"><a href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2a1ffb605cd4cbc6ba15df75e6d2009860">EasyKiConverter::ErrorDiagnostic::Event::ServiceInit</a></div><div class="ttdeci">@ ServiceInit</div><div class="ttdoc">元件服务初始化失败，即将终止进程，按 FATAL 刷新。</div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1ErrorDiagnostic_html_aae7cd1b7131b6df49fa29779a2c8e4f2a27c0ad7a8ff8f9df8e13bb2d974c95d0"><div class="ttname"><a href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2a27c0ad7a8ff8f9df8e13bb2d974c95d0">EasyKiConverter::ErrorDiagnostic::Event::Allocation</a></div><div class="ttdeci">@ Allocation</div><div class="ttdoc">写入时内存分配失败。</div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1ErrorDiagnostic_html_aae7cd1b7131b6df49fa29779a2c8e4f2a8a9daf3fa29bc57e23f413d49f61934a"><div class="ttname"><a href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2a8a9daf3fa29bc57e23f413d49f61934a">EasyKiConverter::ErrorDiagnostic::Event::QmlRoot</a></div><div class="ttdeci">@ QmlRoot</div><div class="ttdoc">主界面根对象缺失。</div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1ErrorDiagnostic_html_aae7cd1b7131b6df49fa29779a2c8e4f2ab2222217becea2c7ea5236d0f5bdc994"><div class="ttname"><a href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2ab2222217becea2c7ea5236d0f5bdc994">EasyKiConverter::ErrorDiagnostic::Event::DeleteLimit</a></div><div class="ttdeci">@ DeleteLimit</div><div class="ttdoc">安全删除数量超限。</div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1ErrorDiagnostic_html_aae7cd1b7131b6df49fa29779a2c8e4f2accae2b91ec46bae08dab9bd47c939d91"><div class="ttname"><a href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2accae2b91ec46bae08dab9bd47c939d91">EasyKiConverter::ErrorDiagnostic::Event::WriteException</a></div><div class="ttdeci">@ WriteException</div><div class="ttdoc">写入时发生异常。</div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1ErrorDiagnostic_html_aae7cd1b7131b6df49fa29779a2c8e4f2ae9dc35b692e513f0284b704804b68792"><div class="ttname"><a href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2ae9dc35b692e513f0284b704804b68792">EasyKiConverter::ErrorDiagnostic::Event::CacheRestore</a></div><div class="ttdeci">@ CacheRestore</div><div class="ttdoc">缓存元数据恢复失败。</div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1ErrorDiagnostic_html_aae7cd1b7131b6df49fa29779a2c8e4f2aec3df2dbf787d115b2b6e7a3496bdef8"><div class="ttname"><a href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2aec3df2dbf787d115b2b6e7a3496bdef8">EasyKiConverter::ErrorDiagnostic::Event::TrayIcon</a></div><div class="ttdeci">@ TrayIcon</div><div class="ttdoc">系统托盘图标加载失败。</div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1ErrorDiagnostic_html_aae7cd1b7131b6df49fa29779a2c8e4f2afddb66ff4235e2c3a32a974e749f70e6"><div class="ttname"><a href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2afddb66ff4235e2c3a32a974e749f70e6">EasyKiConverter::ErrorDiagnostic::Event::QmlCreation</a></div><div class="ttdeci">@ QmlCreation</div><div class="ttdoc">界面对象无法创建。</div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1ErrorDiagnostic_html_ac6d325d138d8513134807fa6a46bb141"><div class="ttname"><a href="structEasyKiConverter_1_1ErrorDiagnostic.html#ac6d325d138d8513134807fa6a46bb141">EasyKiConverter::ErrorDiagnostic::m_task</a></div><div class="ttdeci">QUuid m_task</div><div class="ttdoc">任务编号，空值表示未开始任务。</div><div class="ttdef"><b>Definition</b> <a href="ErrorDiagnostic_8h_source.html#l00067">ErrorDiagnostic.h:67</a></div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1ErrorDiagnostic_html_aca378b722506693b7c5b75a7b29c33e4"><div class="ttname"><a href="structEasyKiConverter_1_1ErrorDiagnostic.html#aca378b722506693b7c5b75a7b29c33e4">EasyKiConverter::ErrorDiagnostic::m_cancelled</a></div><div class="ttdeci">bool m_cancelled</div><div class="ttdoc">网络层是否报告取消。</div><div class="ttdef"><b>Definition</b> <a href="ErrorDiagnostic_8h_source.html#l00077">ErrorDiagnostic.h:77</a></div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1ErrorDiagnostic_html_adb554aa0e9628c854582dbe10bd71c8d"><div class="ttname"><a href="structEasyKiConverter_1_1ErrorDiagnostic.html#adb554aa0e9628c854582dbe10bd71c8d">EasyKiConverter::ErrorDiagnostic::summary</a></div><div class="ttdeci">QString summary() const</div><div class="ttdoc">将验证后的快照转换为单行诊断。</div><div class="ttdef"><b>Definition</b> <a href="ErrorDiagnostic_8cpp_source.html#l00075">ErrorDiagnostic.cpp:75</a></div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1ErrorDiagnostic_html_aecd0aa9b52fec57343c6ff8eeb5fd9d8"><div class="ttname"><a href="structEasyKiConverter_1_1ErrorDiagnostic.html#aecd0aa9b52fec57343c6ff8eeb5fd9d8">EasyKiConverter::ErrorDiagnostic::m_http</a></div><div class="ttdeci">int m_http</div><div class="ttdoc">有效 HTTP 状态码。</div><div class="ttdef"><b>Definition</b> <a href="ErrorDiagnostic_8h_source.html#l00074">ErrorDiagnostic.h:74</a></div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1ErrorDiagnostic_html_aff29d86adb6e20c582ab62966a7a977b"><div class="ttname"><a href="structEasyKiConverter_1_1ErrorDiagnostic.html#aff29d86adb6e20c582ab62966a7a977b">EasyKiConverter::ErrorDiagnostic::m_networkRetry</a></div><div class="ttdeci">int m_networkRetry</div><div class="ttdoc">网络请求重试次数。</div><div class="ttdef"><b>Definition</b> <a href="ErrorDiagnostic_8h_source.html#l00076">ErrorDiagnostic.h:76</a></div></div>
+</div><!-- fragment --></div><!-- contents -->
+</div><!-- doc-content -->
+<!-- start footer part -->
+<div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
+  <ul>
+    <li class="navelem"><a class="el" href="dir_cbdb8362360e11eafe2fa3bc74cf0ffd.html">utils</a></li><li class="navelem"><a class="el" href="dir_fb798ecc4aaad6bce5c96e231ca5fd90.html">logging</a></li><li class="navelem"><a class="el" href="ErrorDiagnostic_8h.html">ErrorDiagnostic.h</a></li>
+    <li class="footer">制作者 <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.9.8 </li>
+  </ul>
+</div>
+</body>
+</html>

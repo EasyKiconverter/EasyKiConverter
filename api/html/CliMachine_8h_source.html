@@ -1,0 +1,173 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "https://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="zh">
+<head>
+<meta http-equiv="Content-Type" content="text/xhtml;charset=UTF-8"/>
+<meta http-equiv="X-UA-Compatible" content="IE=11"/>
+<meta name="generator" content="Doxygen 1.9.8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>EasyKiConverter: utils/cli/CliMachine.h 源文件</title>
+<link href="tabs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="jquery.js"></script>
+<script type="text/javascript" src="dynsections.js"></script>
+<link href="navtree.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="resize.js"></script>
+<script type="text/javascript" src="navtreedata.js"></script>
+<script type="text/javascript" src="navtree.js"></script>
+<link href="search/search.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="search/searchdata.js"></script>
+<script type="text/javascript" src="search/search.js"></script>
+<script type="text/x-mathjax-config">
+MathJax.Hub.Config({
+  extensions: ["tex2jax.js"],
+  jax: ["input/TeX","output/HTML-CSS"],
+});
+</script>
+<script type="text/javascript" async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/MathJax.js"></script>
+<link href="doxygen.css" rel="stylesheet" type="text/css" />
+</head>
+<body>
+<div id="top"><!-- do not remove this div, it is closed by doxygen! -->
+<div id="titlearea">
+<table cellspacing="0" cellpadding="0">
+ <tbody>
+ <tr id="projectrow">
+  <td id="projectalign">
+   <div id="projectname">EasyKiConverter<span id="projectnumber">&#160;3.1.16</span>
+   </div>
+   <div id="projectbrief">LCSC/EasyEDA 元件转 KiCad 库文件转换器</div>
+  </td>
+ </tr>
+ </tbody>
+</table>
+</div>
+<!-- end header part -->
+<!-- 制作者 Doxygen 1.9.8 -->
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+var searchBox = new SearchBox("searchBox", "search/",'.html');
+/* @license-end */
+</script>
+<script type="text/javascript" src="menudata.js"></script>
+<script type="text/javascript" src="menu.js"></script>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(function() {
+  initMenu('',true,false,'search.php','搜索');
+  $(document).ready(function() { init_search(); });
+});
+/* @license-end */
+</script>
+<div id="main-nav"></div>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(document).ready(function() { init_codefold(0); });
+/* @license-end */
+</script>
+</div><!-- top -->
+<div id="side-nav" class="ui-resizable side-nav-resizable">
+  <div id="nav-tree">
+    <div id="nav-tree-contents">
+      <div id="nav-sync" class="sync"></div>
+    </div>
+  </div>
+  <div id="splitbar" style="-moz-user-select:none;" 
+       class="ui-resizable-handle">
+  </div>
+</div>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(document).ready(function(){initNavTree('CliMachine_8h_source.html',''); initResizable(); });
+/* @license-end */
+</script>
+<div id="doc-content">
+<!-- window showing the filter options -->
+<div id="MSearchSelectWindow"
+     onmouseover="return searchBox.OnSearchSelectShow()"
+     onmouseout="return searchBox.OnSearchSelectHide()"
+     onkeydown="return searchBox.OnSearchSelectKey(event)">
+</div>
+
+<!-- iframe showing the search results (closed by default) -->
+<div id="MSearchResultsWindow">
+<div id="MSearchResults">
+<div class="SRPage">
+<div id="SRIndex">
+<div id="SRResults"></div>
+<div class="SRStatus" id="Loading">载入中...</div>
+<div class="SRStatus" id="Searching">搜索中...</div>
+<div class="SRStatus" id="NoMatches">未找到</div>
+</div>
+</div>
+</div>
+</div>
+
+<div class="header">
+  <div class="headertitle"><div class="title">CliMachine.h</div></div>
+</div><!--header-->
+<div class="contents">
+<a href="CliMachine_8h.html">浏览该文件的文档.</a><div class="fragment"><div class="line"><a id="l00001" name="l00001"></a><span class="lineno">    1</span><span class="preprocessor">#pragma once</span></div>
+<div class="line"><a id="l00002" name="l00002"></a><span class="lineno">    2</span> </div>
+<div class="line"><a id="l00003" name="l00003"></a><span class="lineno">    3</span><span class="preprocessor">#include &lt;QJsonObject&gt;</span></div>
+<div class="line"><a id="l00004" name="l00004"></a><span class="lineno">    4</span><span class="preprocessor">#include &lt;QString&gt;</span></div>
+<div class="line"><a id="l00005" name="l00005"></a><span class="lineno">    5</span> </div>
+<div class="line"><a id="l00006" name="l00006"></a><span class="lineno">    6</span><span class="keyword">namespace </span><a class="code hl_namespace" href="namespaceEasyKiConverter.html">EasyKiConverter</a> {</div>
+<div class="line"><a id="l00007" name="l00007"></a><span class="lineno">    7</span><span class="keyword">class </span>CommandLineParser;</div>
+<div class="line"><a id="l00008" name="l00008"></a><span class="lineno">    8</span><span class="keyword">struct </span>NetworkDiagnostic;</div>
+<div class="line"><a id="l00009" name="l00009"></a><span class="lineno">    9</span> </div>
+<div class="foldopen" id="foldopen00013" data-start="{" data-end="};">
+<div class="line"><a id="l00013" name="l00013"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1CliMachine.html">   13</a></span><span class="keyword">class </span><a class="code hl_class" href="classEasyKiConverter_1_1CliMachine.html">CliMachine</a> final {</div>
+<div class="line"><a id="l00014" name="l00014"></a><span class="lineno">   14</span><span class="keyword">public</span>:</div>
+<div class="line"><a id="l00020" name="l00020"></a><span class="lineno">   20</span>    <span class="keyword">static</span> QJsonObject <a class="code hl_function" href="classEasyKiConverter_1_1CliMachine.html#a1aeff357a6f2de085a7a1f7181a52ff0">capabilities</a>(<span class="keyword">const</span> QString&amp; version);</div>
+<div class="line"><a id="l00021" name="l00021"></a><span class="lineno">   21</span> </div>
+<div class="line"><a id="l00030" name="l00030"></a><span class="lineno">   30</span>    <span class="keyword">static</span> QJsonObject <a class="code hl_function" href="classEasyKiConverter_1_1CliMachine.html#af30980a3023e55357094e9b3f35975ea">preflight</a>(<span class="keyword">const</span> <a class="code hl_class" href="classEasyKiConverter_1_1CommandLineParser.html">CommandLineParser</a>&amp; parser,</div>
+<div class="line"><a id="l00031" name="l00031"></a><span class="lineno">   31</span>                                 <span class="keyword">const</span> QString&amp; version,</div>
+<div class="line"><a id="l00032" name="l00032"></a><span class="lineno">   32</span>                                 QString&amp; <a class="code hl_function" href="classEasyKiConverter_1_1CliMachine.html#adc83fa6066f822b7e9bb013f9464ab03">error</a>,</div>
+<div class="line"><a id="l00033" name="l00033"></a><span class="lineno">   33</span>                                 <span class="keyword">const</span> QString&amp; logPath = {});</div>
+<div class="line"><a id="l00034" name="l00034"></a><span class="lineno">   34</span> </div>
+<div class="line"><a id="l00042" name="l00042"></a><span class="lineno">   42</span>    <span class="keyword">static</span> QJsonObject <a class="code hl_function" href="classEasyKiConverter_1_1CliMachine.html#a8630e108467907f674afb938a32b6c0d">retryPlan</a>(<span class="keyword">const</span> QString&amp; <a class="code hl_variable" href="CacheDirectoryMigrator_8cpp.html#a34b772573db9a14b1acb61b24709ae73">path</a>, <span class="keyword">const</span> QString&amp; version, QString&amp; <a class="code hl_function" href="classEasyKiConverter_1_1CliMachine.html#adc83fa6066f822b7e9bb013f9464ab03">error</a>);</div>
+<div class="line"><a id="l00043" name="l00043"></a><span class="lineno">   43</span> </div>
+<div class="line"><a id="l00049" name="l00049"></a><span class="lineno">   49</span>    <span class="keyword">static</span> QString <a class="code hl_function" href="classEasyKiConverter_1_1CliMachine.html#afe23269833bcd6fb70f26f667f6c1c18">reportPathError</a>(<span class="keyword">const</span> <a class="code hl_class" href="classEasyKiConverter_1_1CommandLineParser.html">CommandLineParser</a>&amp; parser);</div>
+<div class="line"><a id="l00050" name="l00050"></a><span class="lineno">   50</span> </div>
+<div class="line"><a id="l00055" name="l00055"></a><span class="lineno">   55</span>    <span class="keyword">static</span> QString <a class="code hl_function" href="classEasyKiConverter_1_1CliMachine.html#a0cef90c31005d686fb1e00ec95029c4a">defaultErrorLogPath</a>();</div>
+<div class="line"><a id="l00056" name="l00056"></a><span class="lineno">   56</span> </div>
+<div class="line"><a id="l00062" name="l00062"></a><span class="lineno">   62</span>    <span class="keyword">static</span> <span class="keywordtype">bool</span> <a class="code hl_function" href="classEasyKiConverter_1_1CliMachine.html#a07fb8505282e5eeca16b1f2f7ea1647f">sharesErrorLog</a>(<span class="keyword">const</span> QString&amp; <a class="code hl_variable" href="CacheDirectoryMigrator_8cpp.html#a34b772573db9a14b1acb61b24709ae73">path</a>);</div>
+<div class="line"><a id="l00063" name="l00063"></a><span class="lineno">   63</span> </div>
+<div class="line"><a id="l00070" name="l00070"></a><span class="lineno">   70</span>    <span class="keyword">static</span> QString <a class="code hl_function" href="classEasyKiConverter_1_1CliMachine.html#a1b5d58e9999b46a19a2451596765339d">logPathError</a>(<span class="keyword">const</span> <a class="code hl_class" href="classEasyKiConverter_1_1CommandLineParser.html">CommandLineParser</a>&amp; parser, <span class="keyword">const</span> QString&amp; logPath);</div>
+<div class="line"><a id="l00071" name="l00071"></a><span class="lineno">   71</span> </div>
+<div class="line"><a id="l00077" name="l00077"></a><span class="lineno">   77</span>    <span class="keyword">static</span> QString <a class="code hl_function" href="classEasyKiConverter_1_1CliMachine.html#a925ce2c7f7bf47b1a6e924564a2f3f83">resolvePath</a>(<span class="keyword">const</span> QString&amp; <a class="code hl_variable" href="CacheDirectoryMigrator_8cpp.html#a34b772573db9a14b1acb61b24709ae73">path</a>);</div>
+<div class="line"><a id="l00078" name="l00078"></a><span class="lineno">   78</span> </div>
+<div class="line"><a id="l00086" name="l00086"></a><span class="lineno">   86</span>    <span class="keyword">static</span> QJsonObject <a class="code hl_function" href="classEasyKiConverter_1_1CliMachine.html#adc83fa6066f822b7e9bb013f9464ab03">error</a>(<span class="keyword">const</span> QString&amp; version, <span class="keyword">const</span> QString&amp; code, <span class="keyword">const</span> QString&amp; message);</div>
+<div class="line"><a id="l00087" name="l00087"></a><span class="lineno">   87</span> </div>
+<div class="line"><a id="l00094" name="l00094"></a><span class="lineno">   94</span>    <span class="keyword">static</span> QString <a class="code hl_function" href="classEasyKiConverter_1_1CliMachine.html#a1f2287c817ecbb632e66547939a9c7cd">downloadReason</a>(<span class="keyword">const</span> QString&amp; message, <span class="keywordtype">bool</span>* retryable);</div>
+<div class="line"><a id="l00095" name="l00095"></a><span class="lineno">   95</span> </div>
+<div class="line"><a id="l00102" name="l00102"></a><span class="lineno">  102</span>    <span class="keyword">static</span> QString <a class="code hl_function" href="classEasyKiConverter_1_1CliMachine.html#acfe4be8048d8fe2dd9433c9136fd637a">networkReason</a>(<span class="keyword">const</span> <a class="code hl_struct" href="structEasyKiConverter_1_1NetworkDiagnostic.html">NetworkDiagnostic</a>&amp; diagnostic, <span class="keywordtype">bool</span>* retryable);</div>
+<div class="line"><a id="l00103" name="l00103"></a><span class="lineno">  103</span>};</div>
+</div>
+<div class="line"><a id="l00104" name="l00104"></a><span class="lineno">  104</span>}  <span class="comment">// namespace EasyKiConverter</span></div>
+<div class="ttc" id="aCacheDirectoryMigrator_8cpp_html_a34b772573db9a14b1acb61b24709ae73"><div class="ttname"><a href="CacheDirectoryMigrator_8cpp.html#a34b772573db9a14b1acb61b24709ae73">path</a></div><div class="ttdeci">QString path</div><div class="ttdoc">旧缓存元数据文件路径。</div><div class="ttdef"><b>Definition</b> <a href="CacheDirectoryMigrator_8cpp_source.html#l00023">CacheDirectoryMigrator.cpp:23</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1CliMachine_html"><div class="ttname"><a href="classEasyKiConverter_1_1CliMachine.html">EasyKiConverter::CliMachine</a></div><div class="ttdoc">提供不初始化网络服务的 CLI 能力查询和本地预检。</div><div class="ttdef"><b>Definition</b> <a href="CliMachine_8h_source.html#l00013">CliMachine.h:13</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1CliMachine_html_a07fb8505282e5eeca16b1f2f7ea1647f"><div class="ttname"><a href="classEasyKiConverter_1_1CliMachine.html#a07fb8505282e5eeca16b1f2f7ea1647f">EasyKiConverter::CliMachine::sharesErrorLog</a></div><div class="ttdeci">static bool sharesErrorLog(const QString &amp;path)</div><div class="ttdoc">判断显式路径能否与默认错误日志共用输出器。</div><div class="ttdef"><b>Definition</b> <a href="CliMachine_8cpp_source.html#l00363">CliMachine.cpp:363</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1CliMachine_html_a0cef90c31005d686fb1e00ec95029c4a"><div class="ttname"><a href="classEasyKiConverter_1_1CliMachine.html#a0cef90c31005d686fb1e00ec95029c4a">EasyKiConverter::CliMachine::defaultErrorLogPath</a></div><div class="ttdeci">static QString defaultErrorLogPath()</div><div class="ttdoc">获取 GUI 和 CLI 共用的默认错误日志路径。</div><div class="ttdef"><b>Definition</b> <a href="CliMachine_8cpp_source.html#l00352">CliMachine.cpp:352</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1CliMachine_html_a1aeff357a6f2de085a7a1f7181a52ff0"><div class="ttname"><a href="classEasyKiConverter_1_1CliMachine.html#a1aeff357a6f2de085a7a1f7181a52ff0">EasyKiConverter::CliMachine::capabilities</a></div><div class="ttdeci">static QJsonObject capabilities(const QString &amp;version)</div><div class="ttdoc">生成当前版本的目标能力清单。</div><div class="ttdef"><b>Definition</b> <a href="CliMachine_8cpp_source.html#l00199">CliMachine.cpp:199</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1CliMachine_html_a1b5d58e9999b46a19a2451596765339d"><div class="ttname"><a href="classEasyKiConverter_1_1CliMachine.html#a1b5d58e9999b46a19a2451596765339d">EasyKiConverter::CliMachine::logPathError</a></div><div class="ttdeci">static QString logPathError(const CommandLineParser &amp;parser, const QString &amp;logPath)</div><div class="ttdoc">检查日志文件是否与输入、报告或导出目录冲突。</div><div class="ttdef"><b>Definition</b> <a href="CliMachine_8cpp_source.html#l00408">CliMachine.cpp:408</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1CliMachine_html_a1f2287c817ecbb632e66547939a9c7cd"><div class="ttname"><a href="classEasyKiConverter_1_1CliMachine.html#a1f2287c817ecbb632e66547939a9c7cd">EasyKiConverter::CliMachine::downloadReason</a></div><div class="ttdeci">static QString downloadReason(const QString &amp;message, bool *retryable)</div><div class="ttdoc">将下载诊断转换为稳定原因码。</div><div class="ttdef"><b>Definition</b> <a href="CliMachine_8cpp_source.html#l00278">CliMachine.cpp:278</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1CliMachine_html_a8630e108467907f674afb938a32b6c0d"><div class="ttname"><a href="classEasyKiConverter_1_1CliMachine.html#a8630e108467907f674afb938a32b6c0d">EasyKiConverter::CliMachine::retryPlan</a></div><div class="ttdeci">static QJsonObject retryPlan(const QString &amp;path, const QString &amp;version, QString &amp;error)</div><div class="ttdoc">只读检查导出报告并生成保守的重试计划。</div><div class="ttdef"><b>Definition</b> <a href="CliMachine_8cpp_source.html#l00034">CliMachine.cpp:34</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1CliMachine_html_a925ce2c7f7bf47b1a6e924564a2f3f83"><div class="ttname"><a href="classEasyKiConverter_1_1CliMachine.html#a925ce2c7f7bf47b1a6e924564a2f3f83">EasyKiConverter::CliMachine::resolvePath</a></div><div class="ttdeci">static QString resolvePath(const QString &amp;path)</div><div class="ttdoc">解析已存在的符号链接并保留尚未创建的路径分量。</div><div class="ttdef"><b>Definition</b> <a href="CliMachine_8cpp_source.html#l00177">CliMachine.cpp:177</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1CliMachine_html_acfe4be8048d8fe2dd9433c9136fd637a"><div class="ttname"><a href="classEasyKiConverter_1_1CliMachine.html#acfe4be8048d8fe2dd9433c9136fd637a">EasyKiConverter::CliMachine::networkReason</a></div><div class="ttdeci">static QString networkReason(const NetworkDiagnostic &amp;diagnostic, bool *retryable)</div><div class="ttdoc">根据结构化网络诊断生成稳定原因码。</div><div class="ttdef"><b>Definition</b> <a href="CliMachine_8cpp_source.html#l00245">CliMachine.cpp:245</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1CliMachine_html_adc83fa6066f822b7e9bb013f9464ab03"><div class="ttname"><a href="classEasyKiConverter_1_1CliMachine.html#adc83fa6066f822b7e9bb013f9464ab03">EasyKiConverter::CliMachine::error</a></div><div class="ttdeci">static QJsonObject error(const QString &amp;version, const QString &amp;code, const QString &amp;message)</div><div class="ttdoc">创建机器可读的错误结果。</div><div class="ttdef"><b>Definition</b> <a href="CliMachine_8cpp_source.html#l00231">CliMachine.cpp:231</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1CliMachine_html_af30980a3023e55357094e9b3f35975ea"><div class="ttname"><a href="classEasyKiConverter_1_1CliMachine.html#af30980a3023e55357094e9b3f35975ea">EasyKiConverter::CliMachine::preflight</a></div><div class="ttdeci">static QJsonObject preflight(const CommandLineParser &amp;parser, const QString &amp;version, QString &amp;error, const QString &amp;logPath={})</div><div class="ttdoc">只读解析输入并检查本地输出计划。</div><div class="ttdef"><b>Definition</b> <a href="CliMachine_8cpp_source.html#l00499">CliMachine.cpp:499</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1CliMachine_html_afe23269833bcd6fb70f26f667f6c1c18"><div class="ttname"><a href="classEasyKiConverter_1_1CliMachine.html#afe23269833bcd6fb70f26f667f6c1c18">EasyKiConverter::CliMachine::reportPathError</a></div><div class="ttdeci">static QString reportPathError(const CommandLineParser &amp;parser)</div><div class="ttdoc">检查报告路径与输入、输出及覆盖策略是否冲突。</div><div class="ttdef"><b>Definition</b> <a href="CliMachine_8cpp_source.html#l00310">CliMachine.cpp:310</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1CommandLineParser_html"><div class="ttname"><a href="classEasyKiConverter_1_1CommandLineParser.html">EasyKiConverter::CommandLineParser</a></div><div class="ttdoc">命令行参数解析器</div><div class="ttdef"><b>Definition</b> <a href="CommandLineParser_8h_source.html#l00032">CommandLineParser.h:32</a></div></div>
+<div class="ttc" id="anamespaceEasyKiConverter_html"><div class="ttname"><a href="namespaceEasyKiConverter.html">EasyKiConverter</a></div><div class="ttdef"><b>Definition</b> <a href="AllegroFootprintModel_8h_source.html#l00015">AllegroFootprintModel.h:15</a></div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1NetworkDiagnostic_html"><div class="ttname"><a href="structEasyKiConverter_1_1NetworkDiagnostic.html">EasyKiConverter::NetworkDiagnostic</a></div><div class="ttdoc">网络请求的统一诊断信息</div><div class="ttdef"><b>Definition</b> <a href="INetworkClient_8h_source.html#l00304">INetworkClient.h:304</a></div></div>
+</div><!-- fragment --></div><!-- contents -->
+</div><!-- doc-content -->
+<!-- start footer part -->
+<div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
+  <ul>
+    <li class="navelem"><a class="el" href="dir_cbdb8362360e11eafe2fa3bc74cf0ffd.html">utils</a></li><li class="navelem"><a class="el" href="dir_c802a52f71a9867085062b6c590fa632.html">cli</a></li><li class="navelem"><a class="el" href="CliMachine_8h.html">CliMachine.h</a></li>
+    <li class="footer">制作者 <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.9.8 </li>
+  </ul>
+</div>
+</body>
+</html>

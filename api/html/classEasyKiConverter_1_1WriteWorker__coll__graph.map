@@ -1,0 +1,28 @@
+<map id="EasyKiConverter::WriteWorker" name="EasyKiConverter::WriteWorker">
+<area shape="rect" id="Node000001" title="写入工作线程" alt="" coords="504,1031,715,1596"/>
+<area shape="rect" id="Node000002" title=" " alt="" coords="5,163,72,228"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="48,241,72,372,116,557,148,660,186,765,231,869,284,967,333,1039,390,1107,449,1168,505,1222,502,1226,445,1172,386,1110,329,1042,279,969,226,871,181,767,143,662,111,558,66,373,43,242"/>
+<area shape="rect" id="Node000010" href="$classEasyKiConverter_1_1Exporter3DModel.html" title="3D 模型导出器类" alt="" coords="294,448,498,968"/>
+<area shape="poly" id="edge10_Node000010_Node000002" title=" " alt="" coords="45,241,58,311,70,348,86,384,131,453,185,518,241,576,296,625,292,629,237,579,181,521,127,456,82,387,65,350,53,312,40,242"/>
+<area shape="rect" id="Node000003" title=" " alt="" coords="567,675,652,741"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="612,755,612,1030,607,1030,607,755"/>
+<area shape="rect" id="Node000004" href="$classEasyKiConverter_1_1ExporterSymbol.html" title="KiCad 符号导出器类" alt="" coords="720,578,917,838"/>
+<area shape="poly" id="edge3_Node000001_Node000004" title=" " alt="" coords="776,839,715,1016,710,1014,771,837"/>
+<area shape="rect" id="Node000005" href="$classEasyKiConverter_1_1ISymbolExporter.html" title="符号导出器通用接口" alt="" coords="727,95,910,295"/>
+<area shape="poly" id="edge4_Node000004_Node000005" title=" " alt="" coords="821,309,821,578,816,578,816,309"/>
+<area shape="rect" id="Node000006" href="$classEasyKiConverter_1_1SymbolGraphicsGenerator.html" title="符号图形元素生成器" alt="" coords="934,5,1170,385"/>
+<area shape="poly" id="edge5_Node000004_Node000006" title=" " alt="" coords="968,387,887,565,882,562,963,384"/>
+<area shape="rect" id="Node000007" href="$classEasyKiConverter_1_1ExporterFootprint.html" title="KiCad 封装导出器类" alt="" coords="1176,538,1413,878"/>
+<area shape="poly" id="edge6_Node000001_Node000007" title=" " alt="" coords="1177,816,729,1210,726,1206,1174,812"/>
+<area shape="rect" id="Node000008" href="$classEasyKiConverter_1_1IFootprintExporter.html" title="封装导出器通用接口" alt="" coords="1194,85,1395,305"/>
+<area shape="poly" id="edge7_Node000007_Node000008" title=" " alt="" coords="1297,319,1297,538,1292,538,1292,319"/>
+<area shape="rect" id="Node000009" href="$classEasyKiConverter_1_1FootprintGraphicsGenerator.html" title="封装图形生成器" alt="" coords="1419,15,1647,375"/>
+<area shape="poly" id="edge8_Node000007_Node000009" title=" " alt="" coords="1452,377,1383,524,1378,522,1447,374"/>
+<area shape="poly" id="edge9_Node000001_Node000010" title=" " alt="" coords="450,967,463,1006,500,1098,495,1100,457,1008,445,969"/>
+<area shape="rect" id="Node000011" href="$classEasyKiConverter_1_1IModel3DExporter.html" title="3D 模型导出器通用接口" alt="" coords="97,135,279,255"/>
+<area shape="poly" id="edge11_Node000010_Node000011" title=" " alt="" coords="220,267,296,455,291,457,215,269"/>
+<area shape="rect" id="Node000012" href="$structEasyKiConverter_1_1NetworkDiagnostic.html" title="网络请求的统一诊断信息" alt="" coords="303,55,489,335"/>
+<area shape="poly" id="edge12_Node000010_Node000012" title=" " alt="" coords="399,335,399,431,393,431,393,335"/>
+<area shape="rect" id="Node000013" href="$classEasyKiConverter_1_1INetworkClient.html" title="网络客户端接口" alt="" coords="513,75,703,315"/>
+<area shape="poly" id="edge13_Node000010_Node000013" title=" " alt="" coords="610,316,600,372,581,425,570,439,557,450,509,516,505,513,553,446,566,435,576,423,595,370,605,315"/>
+</map>

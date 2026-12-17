@@ -1,0 +1,894 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "https://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="zh">
+<head>
+<meta http-equiv="Content-Type" content="text/xhtml;charset=UTF-8"/>
+<meta http-equiv="X-UA-Compatible" content="IE=11"/>
+<meta name="generator" content="Doxygen 1.9.8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>EasyKiConverter: EasyKiConverter::FileLogProcess类 参考</title>
+<link href="tabs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="jquery.js"></script>
+<script type="text/javascript" src="dynsections.js"></script>
+<link href="navtree.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="resize.js"></script>
+<script type="text/javascript" src="navtreedata.js"></script>
+<script type="text/javascript" src="navtree.js"></script>
+<link href="search/search.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="search/searchdata.js"></script>
+<script type="text/javascript" src="search/search.js"></script>
+<script type="text/x-mathjax-config">
+MathJax.Hub.Config({
+  extensions: ["tex2jax.js"],
+  jax: ["input/TeX","output/HTML-CSS"],
+});
+</script>
+<script type="text/javascript" async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/MathJax.js"></script>
+<link href="doxygen.css" rel="stylesheet" type="text/css" />
+</head>
+<body>
+<div id="top"><!-- do not remove this div, it is closed by doxygen! -->
+<div id="titlearea">
+<table cellspacing="0" cellpadding="0">
+ <tbody>
+ <tr id="projectrow">
+  <td id="projectalign">
+   <div id="projectname">EasyKiConverter<span id="projectnumber">&#160;3.1.16</span>
+   </div>
+   <div id="projectbrief">LCSC/EasyEDA 元件转 KiCad 库文件转换器</div>
+  </td>
+ </tr>
+ </tbody>
+</table>
+</div>
+<!-- end header part -->
+<!-- 制作者 Doxygen 1.9.8 -->
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+var searchBox = new SearchBox("searchBox", "search/",'.html');
+/* @license-end */
+</script>
+<script type="text/javascript" src="menudata.js"></script>
+<script type="text/javascript" src="menu.js"></script>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(function() {
+  initMenu('',true,false,'search.php','搜索');
+  $(document).ready(function() { init_search(); });
+});
+/* @license-end */
+</script>
+<div id="main-nav"></div>
+</div><!-- top -->
+<div id="side-nav" class="ui-resizable side-nav-resizable">
+  <div id="nav-tree">
+    <div id="nav-tree-contents">
+      <div id="nav-sync" class="sync"></div>
+    </div>
+  </div>
+  <div id="splitbar" style="-moz-user-select:none;" 
+       class="ui-resizable-handle">
+  </div>
+</div>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(document).ready(function(){initNavTree('classEasyKiConverter_1_1FileLogProcess.html',''); initResizable(); });
+/* @license-end */
+</script>
+<div id="doc-content">
+<!-- window showing the filter options -->
+<div id="MSearchSelectWindow"
+     onmouseover="return searchBox.OnSearchSelectShow()"
+     onmouseout="return searchBox.OnSearchSelectHide()"
+     onkeydown="return searchBox.OnSearchSelectKey(event)">
+</div>
+
+<!-- iframe showing the search results (closed by default) -->
+<div id="MSearchResultsWindow">
+<div id="MSearchResults">
+<div class="SRPage">
+<div id="SRIndex">
+<div id="SRResults"></div>
+<div class="SRStatus" id="Loading">载入中...</div>
+<div class="SRStatus" id="Searching">搜索中...</div>
+<div class="SRStatus" id="NoMatches">未找到</div>
+</div>
+</div>
+</div>
+</div>
+
+<div class="header">
+  <div class="summary">
+<a href="#pub-methods">Public 成员函数</a> &#124;
+<a href="#pri-methods">Private 成员函数</a> &#124;
+<a href="#pri-attribs">Private 属性</a> &#124;
+<a href="classEasyKiConverter_1_1FileLogProcess-members.html">所有成员列表</a>  </div>
+  <div class="headertitle"><div class="title">EasyKiConverter::FileLogProcess类 参考</div></div>
+</div><!--header-->
+<div class="contents">
+
+<p>在当前线程管理内部文件日志进程及其请求确认。  
+ <a href="classEasyKiConverter_1_1FileLogProcess.html#details">更多...</a></p>
+
+<p><code>#include &lt;<a class="el" href="FileLogProcess_8h_source.html">FileLogProcess.h</a>&gt;</code></p>
+<div id="dynsection-0" onclick="return toggleVisibility(this)" class="dynheader closed" style="cursor:pointer;">
+  <img id="dynsection-0-trigger" src="closed.png" alt="+"/> EasyKiConverter::FileLogProcess 的协作图:</div>
+<div id="dynsection-0-summary" class="dynsummary" style="display:block;">
+</div>
+<div id="dynsection-0-content" class="dyncontent" style="display:none;">
+<div class="center"><iframe scrolling="no" frameborder="0" src="classEasyKiConverter_1_1FileLogProcess__coll__graph.svg" width="187" height="371"><p><b>This browser is not able to show SVG: try Firefox, Chrome, Safari, or Opera instead.</b></p></iframe></div>
+</div>
+<table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="pub-methods" name="pub-methods"></a>
+Public 成员函数</h2></td></tr>
+<tr class="memitem:a37877e167a1ba2806ac676d444e17899" id="r_a37877e167a1ba2806ac676d444e17899"><td class="memItemLeft" align="right" valign="top">&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileLogProcess.html#a37877e167a1ba2806ac676d444e17899">FileLogProcess</a> (const std::atomic_bool *cancel=nullptr, const QProcessEnvironment &amp;environment=QProcessEnvironment::systemEnvironment())</td></tr>
+<tr class="memdesc:a37877e167a1ba2806ac676d444e17899"><td class="mdescLeft">&#160;</td><td class="mdescRight">创建进程控制器；取消标志必须在控制器销毁前保持有效。  <br /></td></tr>
+<tr class="separator:a37877e167a1ba2806ac676d444e17899"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a352e53d88c79d2a12632b4ca893f3991" id="r_a352e53d88c79d2a12632b4ca893f3991"><td class="memItemLeft" align="right" valign="top">&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileLogProcess.html#a352e53d88c79d2a12632b4ca893f3991">~FileLogProcess</a> ()</td></tr>
+<tr class="memdesc:a352e53d88c79d2a12632b4ca893f3991"><td class="mdescLeft">&#160;</td><td class="mdescRight">停止仍在运行的子进程。  <br /></td></tr>
+<tr class="separator:a352e53d88c79d2a12632b4ca893f3991"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a583ebd74e8b119aaffdbd3c58d0e0614" id="r_a583ebd74e8b119aaffdbd3c58d0e0614"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileLogProcess.html#a583ebd74e8b119aaffdbd3c58d0e0614">limitReapingTo</a> (const QDeadlineTimer &amp;deadline)</td></tr>
+<tr class="memdesc:a583ebd74e8b119aaffdbd3c58d0e0614"><td class="mdescLeft">&#160;</td><td class="mdescRight">将析构时的等待限制在调用方的剩余预算内。  <br /></td></tr>
+<tr class="separator:a583ebd74e8b119aaffdbd3c58d0e0614"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ab2e8615f14a0fde1085fb56bd2ca6f5b" id="r_ab2e8615f14a0fde1085fb56bd2ca6f5b"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileLogProcess.html#ab2e8615f14a0fde1085fb56bd2ca6f5b">open</a> (const QString &amp;<a class="el" href="CacheDirectoryMigrator_8cpp.html#a34b772573db9a14b1acb61b24709ae73">path</a>, qint64 maxSize, int maxFiles, int timeoutMs, bool sharedFile=false)</td></tr>
+<tr class="memdesc:ab2e8615f14a0fde1085fb56bd2ca6f5b"><td class="mdescLeft">&#160;</td><td class="mdescRight">启动子进程并打开日志文件。  <br /></td></tr>
+<tr class="separator:ab2e8615f14a0fde1085fb56bd2ca6f5b"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a495559de282b9d871e0dc8ddb860ff72" id="r_a495559de282b9d871e0dc8ddb860ff72"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileLogProcess.html#a495559de282b9d871e0dc8ddb860ff72">openConsole</a> (bool isError, int timeoutMs)</td></tr>
+<tr class="memdesc:a495559de282b9d871e0dc8ddb860ff72"><td class="mdescLeft">&#160;</td><td class="mdescRight">启动直接继承指定标准流的控制台输出进程。  <br /></td></tr>
+<tr class="separator:a495559de282b9d871e0dc8ddb860ff72"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a3e536595663ff8ed429973cdfed1f0e2" id="r_a3e536595663ff8ed429973cdfed1f0e2"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileLogProcess.html#a3e536595663ff8ed429973cdfed1f0e2">appendConsole</a> (const QByteArray &amp;data, int timeoutMs=-1)</td></tr>
+<tr class="memdesc:a3e536595663ff8ed429973cdfed1f0e2"><td class="mdescLeft">&#160;</td><td class="mdescRight">向控制台进程发送一批原始字节并等待确认。  <br /></td></tr>
+<tr class="separator:a3e536595663ff8ed429973cdfed1f0e2"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a9c2e89823851856caeefe28f7db72ba5" id="r_a9c2e89823851856caeefe28f7db72ba5"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileLogProcess.html#a9c2e89823851856caeefe28f7db72ba5">append</a> (const QJsonArray &amp;messages, int timeoutMs=-1, qint64 maxSize=-1, int maxFiles=-1)</td></tr>
+<tr class="memdesc:a9c2e89823851856caeefe28f7db72ba5"><td class="mdescLeft">&#160;</td><td class="mdescRight">写入并刷新一批日志。  <br /></td></tr>
+<tr class="separator:a9c2e89823851856caeefe28f7db72ba5"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a63064523128ae8243954f80cbd77c352" id="r_a63064523128ae8243954f80cbd77c352"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileLogProcess.html#a63064523128ae8243954f80cbd77c352">flush</a> (int timeoutMs=-1)</td></tr>
+<tr class="memdesc:a63064523128ae8243954f80cbd77c352"><td class="mdescLeft">&#160;</td><td class="mdescRight">请求刷新子进程中的文件。  <br /></td></tr>
+<tr class="separator:a63064523128ae8243954f80cbd77c352"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a6b2d2be3953bd64f54888e01695d1cbb" id="r_a6b2d2be3953bd64f54888e01695d1cbb"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileLogProcess.html#a6b2d2be3953bd64f54888e01695d1cbb">close</a> (int timeoutMs=-1)</td></tr>
+<tr class="memdesc:a6b2d2be3953bd64f54888e01695d1cbb"><td class="mdescLeft">&#160;</td><td class="mdescRight">请求关闭子进程中的文件。  <br /></td></tr>
+<tr class="separator:a6b2d2be3953bd64f54888e01695d1cbb"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a5f90965cd7d16acdc3f2159d9222c025" id="r_a5f90965cd7d16acdc3f2159d9222c025"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileLogProcess.html#a5f90965cd7d16acdc3f2159d9222c025">terminate</a> (int timeoutMs=1000)</td></tr>
+<tr class="memdesc:a5f90965cd7d16acdc3f2159d9222c025"><td class="mdescLeft">&#160;</td><td class="mdescRight">中止子进程并在指定时间内等待回收。  <br /></td></tr>
+<tr class="separator:a5f90965cd7d16acdc3f2159d9222c025"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a57be6c2d51893840d51f235e91c7ceac" id="r_a57be6c2d51893840d51f235e91c7ceac"><td class="memItemLeft" align="right" valign="top">QString&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileLogProcess.html#a57be6c2d51893840d51f235e91c7ceac">lastError</a> () const</td></tr>
+<tr class="memdesc:a57be6c2d51893840d51f235e91c7ceac"><td class="mdescLeft">&#160;</td><td class="mdescRight">返回最近一次通信或设备错误。  <br /></td></tr>
+<tr class="separator:a57be6c2d51893840d51f235e91c7ceac"><td class="memSeparator" colspan="2">&#160;</td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="pri-methods" name="pri-methods"></a>
+Private 成员函数</h2></td></tr>
+<tr class="memitem:a6450370a56d00ee14a64dac6678ca77b" id="r_a6450370a56d00ee14a64dac6678ca77b"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileLogProcess.html#a6450370a56d00ee14a64dac6678ca77b">exchange</a> (const QJsonObject &amp;request, int timeoutMs)</td></tr>
+<tr class="memdesc:a6450370a56d00ee14a64dac6678ca77b"><td class="mdescLeft">&#160;</td><td class="mdescRight">发送一条请求并等待子进程确认或取消。  <br /></td></tr>
+<tr class="separator:a6450370a56d00ee14a64dac6678ca77b"><td class="memSeparator" colspan="2">&#160;</td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="pri-attribs" name="pri-attribs"></a>
+Private 属性</h2></td></tr>
+<tr class="memitem:ae5dc61af6b15d6329af3505cb7be87e0" id="r_ae5dc61af6b15d6329af3505cb7be87e0"><td class="memItemLeft" align="right" valign="top">std::unique_ptr&lt; QProcess &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileLogProcess.html#ae5dc61af6b15d6329af3505cb7be87e0">m_process</a></td></tr>
+<tr class="memdesc:ae5dc61af6b15d6329af3505cb7be87e0"><td class="mdescLeft">&#160;</td><td class="mdescRight">负责文件 I/O 的子进程。  <br /></td></tr>
+<tr class="separator:ae5dc61af6b15d6329af3505cb7be87e0"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a5425a8b9933b4795092a791eefd95b66" id="r_a5425a8b9933b4795092a791eefd95b66"><td class="memItemLeft" align="right" valign="top">const std::atomic_bool *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileLogProcess.html#a5425a8b9933b4795092a791eefd95b66">m_cancel</a></td></tr>
+<tr class="memdesc:a5425a8b9933b4795092a791eefd95b66"><td class="mdescLeft">&#160;</td><td class="mdescRight">父输出器发出的协作取消标志。  <br /></td></tr>
+<tr class="separator:a5425a8b9933b4795092a791eefd95b66"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a43798ebd63599fc235d34c44bffd1194" id="r_a43798ebd63599fc235d34c44bffd1194"><td class="memItemLeft" align="right" valign="top">QDeadlineTimer&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileLogProcess.html#a43798ebd63599fc235d34c44bffd1194">m_reapDeadline</a> {QDeadlineTimer::Forever}</td></tr>
+<tr class="memdesc:a43798ebd63599fc235d34c44bffd1194"><td class="mdescLeft">&#160;</td><td class="mdescRight">析构等待的可选截止时间。  <br /></td></tr>
+<tr class="separator:a43798ebd63599fc235d34c44bffd1194"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ae95a61ffb6aed251d5349ed2e41b08b6" id="r_ae95a61ffb6aed251d5349ed2e41b08b6"><td class="memItemLeft" align="right" valign="top">QString&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1FileLogProcess.html#ae95a61ffb6aed251d5349ed2e41b08b6">m_lastError</a></td></tr>
+<tr class="memdesc:ae95a61ffb6aed251d5349ed2e41b08b6"><td class="mdescLeft">&#160;</td><td class="mdescRight">最近一次通信或设备错误。  <br /></td></tr>
+<tr class="separator:ae95a61ffb6aed251d5349ed2e41b08b6"><td class="memSeparator" colspan="2">&#160;</td></tr>
+</table>
+<a name="details" id="details"></a><h2 class="groupheader">详细描述</h2>
+<div class="textblock"><p>在当前线程管理内部文件日志进程及其请求确认。 </p>
+
+<p class="definition">在文件 <a class="el" href="FileLogProcess_8h_source.html">FileLogProcess.h</a> 第 <a class="el" href="FileLogProcess_8h_source.html#l00018">18</a> 行定义.</p>
+</div><h2 class="groupheader">构造及析构函数说明</h2>
+<a id="a37877e167a1ba2806ac676d444e17899" name="a37877e167a1ba2806ac676d444e17899"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a37877e167a1ba2806ac676d444e17899">&#9670;&#160;</a></span>FileLogProcess()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">EasyKiConverter::FileLogProcess::FileLogProcess </td>
+          <td>(</td>
+          <td class="paramtype">const std::atomic_bool *&#160;</td>
+          <td class="paramname"><em>cancel</em> = <code>nullptr</code>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const QProcessEnvironment &amp;&#160;</td>
+          <td class="paramname"><em>environment</em> = <code>QProcessEnvironment::systemEnvironment()</code>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">explicit</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>创建进程控制器；取消标志必须在控制器销毁前保持有效。 </p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">cancel</td><td>可选的协作取消标志。 </td></tr>
+    <tr><td class="paramname">environment</td><td>子进程使用的环境变量。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<p>&lt; 辅助进程的环境及父进程身份。</p>
+
+<p class="definition">在文件 <a class="el" href="FileLogProcess_8cpp_source.html">FileLogProcess.cpp</a> 第 <a class="el" href="FileLogProcess_8cpp_source.html#l00014">14</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="FileLogProcess_8h_source.html#l00113">m_process</a>.</p>
+
+</div>
+</div>
+<a id="a352e53d88c79d2a12632b4ca893f3991" name="a352e53d88c79d2a12632b4ca893f3991"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a352e53d88c79d2a12632b4ca893f3991">&#9670;&#160;</a></span>~FileLogProcess()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">EasyKiConverter::FileLogProcess::~FileLogProcess </td>
+          <td>(</td>
+          <td class="paramname"></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>停止仍在运行的子进程。 </p>
+<p>&lt; 保留普通析构时限，致命路径预算耗尽时仍发出终止请求。</p>
+<p>&lt; 等待操作系统最终结束的辅助进程。</p>
+
+<p class="definition">在文件 <a class="el" href="FileLogProcess_8cpp_source.html">FileLogProcess.cpp</a> 第 <a class="el" href="FileLogProcess_8cpp_source.html#l00024">24</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="FileLogProcess_8h_source.html#l00113">m_process</a>, <a class="el" href="FileLogProcess_8h_source.html#l00115">m_reapDeadline</a> , 以及 <a class="el" href="FileLogProcess_8cpp_source.html#l00199">terminate()</a>.</p>
+
+</div>
+</div>
+<h2 class="groupheader">成员函数说明</h2>
+<a id="a9c2e89823851856caeefe28f7db72ba5" name="a9c2e89823851856caeefe28f7db72ba5"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a9c2e89823851856caeefe28f7db72ba5">&#9670;&#160;</a></span>append()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool EasyKiConverter::FileLogProcess::append </td>
+          <td>(</td>
+          <td class="paramtype">const QJsonArray &amp;&#160;</td>
+          <td class="paramname"><em>messages</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">int&#160;</td>
+          <td class="paramname"><em>timeoutMs</em> = <code>-1</code>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">qint64&#160;</td>
+          <td class="paramname"><em>maxSize</em> = <code>-1</code>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">int&#160;</td>
+          <td class="paramname"><em>maxFiles</em> = <code>-1</code>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>写入并刷新一批日志。 </p>
+<p>将日志批次及滚动配置发送给文件辅助进程。</p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">messages</td><td>已格式化的日志消息。 </td></tr>
+    <tr><td class="paramname">timeoutMs</td><td>等待时限；负数表示等待至取消。 </td></tr>
+    <tr><td class="paramname">maxSize</td><td>可选的当前文件滚动大小。 </td></tr>
+    <tr><td class="paramname">maxFiles</td><td>可选的当前保留文件数量。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>子进程确认成功时返回 true。</dd></dl>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">messages</td><td>格式化后的日志消息。 </td></tr>
+    <tr><td class="paramname">timeoutMs</td><td>应答时限（毫秒），负数表示等待至取消。 </td></tr>
+    <tr><td class="paramname">maxSize</td><td>可选的滚动大小。 </td></tr>
+    <tr><td class="paramname">maxFiles</td><td>可选的保留文件数量。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>子进程确认批次写入成功时返回 true。 </dd></dl>
+<p>&lt; 批量写入及可选滚动配置。</p>
+
+<p class="definition">在文件 <a class="el" href="FileLogProcess_8cpp_source.html">FileLogProcess.cpp</a> 第 <a class="el" href="FileLogProcess_8cpp_source.html#l00145">145</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="FileLogProcess_8cpp_source.html#l00220">exchange()</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00268">EasyKiConverter::FileAppender::appendFinalRecord()</a> , 以及 <a class="el" href="FileAppender_8cpp_source.html#l00565">EasyKiConverter::FileAppender::writerThreadFunc()</a>.</p>
+
+</div>
+</div>
+<a id="a3e536595663ff8ed429973cdfed1f0e2" name="a3e536595663ff8ed429973cdfed1f0e2"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3e536595663ff8ed429973cdfed1f0e2">&#9670;&#160;</a></span>appendConsole()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool EasyKiConverter::FileLogProcess::appendConsole </td>
+          <td>(</td>
+          <td class="paramtype">const QByteArray &amp;&#160;</td>
+          <td class="paramname"><em>data</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">int&#160;</td>
+          <td class="paramname"><em>timeoutMs</em> = <code>-1</code>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>向控制台进程发送一批原始字节并等待确认。 </p>
+<p>向控制台辅助进程发送原始日志字节。</p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">data</td><td>已格式化的控制台输出。 </td></tr>
+    <tr><td class="paramname">timeoutMs</td><td>等待时限；负数表示等待至取消。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>子进程确认成功时返回 true。</dd></dl>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">data</td><td>待输出的原始字节。 </td></tr>
+    <tr><td class="paramname">timeoutMs</td><td>应答时限（毫秒），负数表示等待至取消。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>子进程确认写入成功时返回 true。 </dd></dl>
+<p>&lt; 原始字节请求。</p>
+
+<p class="definition">在文件 <a class="el" href="FileLogProcess_8cpp_source.html">FileLogProcess.cpp</a> 第 <a class="el" href="FileLogProcess_8cpp_source.html#l00131">131</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="FileLogProcess_8cpp_source.html#l00220">exchange()</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="Logger_8cpp_source.html#l00134">EasyKiConverter::Logger::log()</a>.</p>
+
+</div>
+</div>
+<a id="a6b2d2be3953bd64f54888e01695d1cbb" name="a6b2d2be3953bd64f54888e01695d1cbb"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a6b2d2be3953bd64f54888e01695d1cbb">&#9670;&#160;</a></span>close()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool EasyKiConverter::FileLogProcess::close </td>
+          <td>(</td>
+          <td class="paramtype">int&#160;</td>
+          <td class="paramname"><em>timeoutMs</em> = <code>-1</code></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>请求关闭子进程中的文件。 </p>
+<p>请求辅助进程关闭并等待其退出。</p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">timeoutMs</td><td>等待时限；负数表示等待至取消。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>子进程确认成功时返回 true。</dd></dl>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">timeoutMs</td><td>应答与退出共享的时限（毫秒），负数表示等待至取消。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>子进程正常退出时返回 true。 </dd></dl>
+<p>&lt; 关闭应答及子进程退出共用的截止时间。</p>
+<p>&lt; 本次等待子进程退出的最长时间。</p>
+
+<p class="definition">在文件 <a class="el" href="FileLogProcess_8cpp_source.html">FileLogProcess.cpp</a> 第 <a class="el" href="FileLogProcess_8cpp_source.html#l00169">169</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="FileLogProcess_8cpp_source.html#l00220">exchange()</a>, <a class="el" href="FileLogProcess_8h_source.html#l00114">m_cancel</a>, <a class="el" href="FileLogProcess_8h_source.html#l00116">m_lastError</a> , 以及 <a class="el" href="FileLogProcess_8h_source.html#l00113">m_process</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="Logger_8cpp_source.html#l00134">EasyKiConverter::Logger::log()</a> , 以及 <a class="el" href="FileAppender_8cpp_source.html#l00565">EasyKiConverter::FileAppender::writerThreadFunc()</a>.</p>
+
+</div>
+</div>
+<a id="a6450370a56d00ee14a64dac6678ca77b" name="a6450370a56d00ee14a64dac6678ca77b"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a6450370a56d00ee14a64dac6678ca77b">&#9670;&#160;</a></span>exchange()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool EasyKiConverter::FileLogProcess::exchange </td>
+          <td>(</td>
+          <td class="paramtype">const QJsonObject &amp;&#160;</td>
+          <td class="paramname"><em>request</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">int&#160;</td>
+          <td class="paramname"><em>timeoutMs</em>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>发送一条请求并等待子进程确认或取消。 </p>
+<p>发送协议请求并等待辅助进程确认。</p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">request</td><td>待发送的请求对象。 </td></tr>
+    <tr><td class="paramname">timeoutMs</td><td>等待时限；负数表示等待至取消。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>收到成功应答时返回 true。</dd></dl>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">request</td><td>待发送的协议请求。 </td></tr>
+    <tr><td class="paramname">timeoutMs</td><td>应答时限（毫秒），负数表示等待至取消。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>收到成功应答时返回 true。 </dd></dl>
+<p>&lt; 当前请求的最长等待时间。</p>
+<p>&lt; 序列化后的请求。</p>
+<p>&lt; 本次等待的最长时间，定期检查取消标志。</p>
+<p>&lt; 子进程应答的解析结果。</p>
+<p>&lt; 当前请求的应答。</p>
+<p>&lt; 已验证格式的应答。</p>
+
+<p class="definition">在文件 <a class="el" href="FileLogProcess_8cpp_source.html">FileLogProcess.cpp</a> 第 <a class="el" href="FileLogProcess_8cpp_source.html#l00220">220</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="FileLogProcess_8h_source.html#l00114">m_cancel</a>, <a class="el" href="FileLogProcess_8h_source.html#l00116">m_lastError</a> , 以及 <a class="el" href="FileLogProcess_8h_source.html#l00113">m_process</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileLogProcess_8cpp_source.html#l00145">append()</a>, <a class="el" href="FileLogProcess_8cpp_source.html#l00131">appendConsole()</a>, <a class="el" href="FileLogProcess_8cpp_source.html#l00169">close()</a>, <a class="el" href="FileLogProcess_8cpp_source.html#l00160">flush()</a>, <a class="el" href="FileLogProcess_8cpp_source.html#l00051">open()</a> , 以及 <a class="el" href="FileLogProcess_8cpp_source.html#l00077">openConsole()</a>.</p>
+
+</div>
+</div>
+<a id="a63064523128ae8243954f80cbd77c352" name="a63064523128ae8243954f80cbd77c352"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a63064523128ae8243954f80cbd77c352">&#9670;&#160;</a></span>flush()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool EasyKiConverter::FileLogProcess::flush </td>
+          <td>(</td>
+          <td class="paramtype">int&#160;</td>
+          <td class="paramname"><em>timeoutMs</em> = <code>-1</code></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>请求刷新子进程中的文件。 </p>
+<p>请求辅助进程刷新输出并等待确认。</p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">timeoutMs</td><td>等待时限；负数表示等待至取消。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>子进程确认成功时返回 true。</dd></dl>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">timeoutMs</td><td>应答时限（毫秒），负数表示等待至取消。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>子进程确认刷新成功时返回 true。 </dd></dl>
+
+<p class="definition">在文件 <a class="el" href="FileLogProcess_8cpp_source.html">FileLogProcess.cpp</a> 第 <a class="el" href="FileLogProcess_8cpp_source.html#l00160">160</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="FileLogProcess_8cpp_source.html#l00220">exchange()</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00565">EasyKiConverter::FileAppender::writerThreadFunc()</a>.</p>
+
+</div>
+</div>
+<a id="a57be6c2d51893840d51f235e91c7ceac" name="a57be6c2d51893840d51f235e91c7ceac"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a57be6c2d51893840d51f235e91c7ceac">&#9670;&#160;</a></span>lastError()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">QString EasyKiConverter::FileLogProcess::lastError </td>
+          <td>(</td>
+          <td class="paramname"></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>返回最近一次通信或设备错误。 </p>
+<dl class="section return"><dt>返回</dt><dd>最近一次错误的诊断文本。 </dd></dl>
+
+<p class="definition">在文件 <a class="el" href="FileLogProcess_8h_source.html">FileLogProcess.h</a> 第 <a class="el" href="FileLogProcess_8h_source.html#l00100">100</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="FileLogProcess_8h_source.html#l00116">m_lastError</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00565">EasyKiConverter::FileAppender::writerThreadFunc()</a>.</p>
+
+</div>
+</div>
+<a id="a583ebd74e8b119aaffdbd3c58d0e0614" name="a583ebd74e8b119aaffdbd3c58d0e0614"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a583ebd74e8b119aaffdbd3c58d0e0614">&#9670;&#160;</a></span>limitReapingTo()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">void EasyKiConverter::FileLogProcess::limitReapingTo </td>
+          <td>(</td>
+          <td class="paramtype">const QDeadlineTimer &amp;&#160;</td>
+          <td class="paramname"><em>deadline</em></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>将析构时的等待限制在调用方的剩余预算内。 </p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">deadline</td><td>终止请求和延后回收之间允许等待的截止时间。 </td></tr>
+  </table>
+  </dd>
+</dl>
+
+<p class="definition">在文件 <a class="el" href="FileLogProcess_8h_source.html">FileLogProcess.h</a> 第 <a class="el" href="FileLogProcess_8h_source.html#l00034">34</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="FileLogProcess_8h_source.html#l00115">m_reapDeadline</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00268">EasyKiConverter::FileAppender::appendFinalRecord()</a> , 以及 <a class="el" href="Logger_8cpp_source.html#l00134">EasyKiConverter::Logger::log()</a>.</p>
+
+</div>
+</div>
+<a id="ab2e8615f14a0fde1085fb56bd2ca6f5b" name="ab2e8615f14a0fde1085fb56bd2ca6f5b"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ab2e8615f14a0fde1085fb56bd2ca6f5b">&#9670;&#160;</a></span>open()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool EasyKiConverter::FileLogProcess::open </td>
+          <td>(</td>
+          <td class="paramtype">const QString &amp;&#160;</td>
+          <td class="paramname"><em>path</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">qint64&#160;</td>
+          <td class="paramname"><em>maxSize</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">int&#160;</td>
+          <td class="paramname"><em>maxFiles</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">int&#160;</td>
+          <td class="paramname"><em>timeoutMs</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">bool&#160;</td>
+          <td class="paramname"><em>sharedFile</em> = <code>false</code>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>启动子进程并打开日志文件。 </p>
+<p>在指定时限内启动文件日志进程并打开目标文件。</p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">path</td><td>日志文件路径。 </td></tr>
+    <tr><td class="paramname">maxSize</td><td>文件滚动大小。 </td></tr>
+    <tr><td class="paramname">maxFiles</td><td>保留的文件数量。 </td></tr>
+    <tr><td class="paramname">timeoutMs</td><td>初始化总时限（毫秒）。 </td></tr>
+    <tr><td class="paramname">sharedFile</td><td>是否协调多个进程对同一文件的访问。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>成功初始化时返回 true。</dd></dl>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">path</td><td>日志文件路径。 </td></tr>
+    <tr><td class="paramname">maxSize</td><td>单个文件的滚动大小。 </td></tr>
+    <tr><td class="paramname">maxFiles</td><td>保留的日志文件数量。 </td></tr>
+    <tr><td class="paramname">timeoutMs</td><td>初始化总时限（毫秒）。 </td></tr>
+    <tr><td class="paramname">sharedFile</td><td>是否协调多个进程对同一文件的访问。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>子进程确认文件可用时返回 true。 </dd></dl>
+<p>&lt; 子进程启动和文件初始化共用的时限。</p>
+<p>&lt; 日志文件初始化请求。</p>
+
+<p class="definition">在文件 <a class="el" href="FileLogProcess_8cpp_source.html">FileLogProcess.cpp</a> 第 <a class="el" href="FileLogProcess_8cpp_source.html#l00051">51</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="FileLogProcess_8cpp_source.html#l00220">exchange()</a>, <a class="el" href="FileLogProcess_8h_source.html#l00116">m_lastError</a>, <a class="el" href="FileLogProcess_8h_source.html#l00113">m_process</a> , 以及 <a class="el" href="CacheDirectoryMigrator_8cpp_source.html#l00023">path</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileAppender_8cpp_source.html#l00268">EasyKiConverter::FileAppender::appendFinalRecord()</a> , 以及 <a class="el" href="FileAppender_8cpp_source.html#l00565">EasyKiConverter::FileAppender::writerThreadFunc()</a>.</p>
+
+</div>
+</div>
+<a id="a495559de282b9d871e0dc8ddb860ff72" name="a495559de282b9d871e0dc8ddb860ff72"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a495559de282b9d871e0dc8ddb860ff72">&#9670;&#160;</a></span>openConsole()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool EasyKiConverter::FileLogProcess::openConsole </td>
+          <td>(</td>
+          <td class="paramtype">bool&#160;</td>
+          <td class="paramname"><em>isError</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">int&#160;</td>
+          <td class="paramname"><em>timeoutMs</em>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>启动直接继承指定标准流的控制台输出进程。 </p>
+<p>启动继承目标标准流的控制台日志进程。</p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">isError</td><td>是否继承标准错误作为日志目标。 </td></tr>
+    <tr><td class="paramname">timeoutMs</td><td>启动和初始化的总时限（毫秒）。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>子进程确认初始化时返回 true。</dd></dl>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">isError</td><td>是否使用标准错误作为输出目标。 </td></tr>
+    <tr><td class="paramname">timeoutMs</td><td>启动和初始化总时限（毫秒）。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>子进程确认准备就绪时返回 true。 </dd></dl>
+<p>&lt; 子进程启动及初始化共用的时限。</p>
+<p>&lt; 支持内部日志协议的可执行程序。</p>
+
+<p class="definition">在文件 <a class="el" href="FileLogProcess_8cpp_source.html">FileLogProcess.cpp</a> 第 <a class="el" href="FileLogProcess_8cpp_source.html#l00077">77</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="FileLogProcess_8cpp_source.html#l00220">exchange()</a>, <a class="el" href="FileLogProcess_8h_source.html#l00116">m_lastError</a> , 以及 <a class="el" href="FileLogProcess_8h_source.html#l00113">m_process</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="Logger_8cpp_source.html#l00134">EasyKiConverter::Logger::log()</a>.</p>
+
+</div>
+</div>
+<a id="a5f90965cd7d16acdc3f2159d9222c025" name="a5f90965cd7d16acdc3f2159d9222c025"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a5f90965cd7d16acdc3f2159d9222c025">&#9670;&#160;</a></span>terminate()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool EasyKiConverter::FileLogProcess::terminate </td>
+          <td>(</td>
+          <td class="paramtype">int&#160;</td>
+          <td class="paramname"><em>timeoutMs</em> = <code>1000</code></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>中止子进程并在指定时间内等待回收。 </p>
+<p>请求终止辅助进程并在时限内等待回收。</p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">timeoutMs</td><td>最长等待时间（毫秒）。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>子进程已经退出并回收时返回 true。</dd></dl>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">timeoutMs</td><td>最长等待时间（毫秒）。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>子进程已退出时返回 true。 </dd></dl>
+
+<p class="definition">在文件 <a class="el" href="FileLogProcess_8cpp_source.html">FileLogProcess.cpp</a> 第 <a class="el" href="FileLogProcess_8cpp_source.html#l00199">199</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="FileLogProcess_8h_source.html#l00116">m_lastError</a> , 以及 <a class="el" href="FileLogProcess_8h_source.html#l00113">m_process</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileLogProcess_8cpp_source.html#l00024">~FileLogProcess()</a> , 以及 <a class="el" href="FileAppender_8cpp_source.html#l00565">EasyKiConverter::FileAppender::writerThreadFunc()</a>.</p>
+
+</div>
+</div>
+<h2 class="groupheader">类成员变量说明</h2>
+<a id="a5425a8b9933b4795092a791eefd95b66" name="a5425a8b9933b4795092a791eefd95b66"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a5425a8b9933b4795092a791eefd95b66">&#9670;&#160;</a></span>m_cancel</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">const std::atomic_bool* EasyKiConverter::FileLogProcess::m_cancel</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>父输出器发出的协作取消标志。 </p>
+
+<p class="definition">在文件 <a class="el" href="FileLogProcess_8h_source.html">FileLogProcess.h</a> 第 <a class="el" href="FileLogProcess_8h_source.html#l00114">114</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileLogProcess_8cpp_source.html#l00169">close()</a> , 以及 <a class="el" href="FileLogProcess_8cpp_source.html#l00220">exchange()</a>.</p>
+
+</div>
+</div>
+<a id="ae95a61ffb6aed251d5349ed2e41b08b6" name="ae95a61ffb6aed251d5349ed2e41b08b6"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ae95a61ffb6aed251d5349ed2e41b08b6">&#9670;&#160;</a></span>m_lastError</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">QString EasyKiConverter::FileLogProcess::m_lastError</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>最近一次通信或设备错误。 </p>
+
+<p class="definition">在文件 <a class="el" href="FileLogProcess_8h_source.html">FileLogProcess.h</a> 第 <a class="el" href="FileLogProcess_8h_source.html#l00116">116</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileLogProcess_8cpp_source.html#l00169">close()</a>, <a class="el" href="FileLogProcess_8cpp_source.html#l00220">exchange()</a>, <a class="el" href="FileLogProcess_8h_source.html#l00100">lastError()</a>, <a class="el" href="FileLogProcess_8cpp_source.html#l00051">open()</a>, <a class="el" href="FileLogProcess_8cpp_source.html#l00077">openConsole()</a> , 以及 <a class="el" href="FileLogProcess_8cpp_source.html#l00199">terminate()</a>.</p>
+
+</div>
+</div>
+<a id="ae5dc61af6b15d6329af3505cb7be87e0" name="ae5dc61af6b15d6329af3505cb7be87e0"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ae5dc61af6b15d6329af3505cb7be87e0">&#9670;&#160;</a></span>m_process</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::unique_ptr&lt;QProcess&gt; EasyKiConverter::FileLogProcess::m_process</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>负责文件 I/O 的子进程。 </p>
+
+<p class="definition">在文件 <a class="el" href="FileLogProcess_8h_source.html">FileLogProcess.h</a> 第 <a class="el" href="FileLogProcess_8h_source.html#l00113">113</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileLogProcess_8cpp_source.html#l00014">FileLogProcess()</a>, <a class="el" href="FileLogProcess_8cpp_source.html#l00024">~FileLogProcess()</a>, <a class="el" href="FileLogProcess_8cpp_source.html#l00169">close()</a>, <a class="el" href="FileLogProcess_8cpp_source.html#l00220">exchange()</a>, <a class="el" href="FileLogProcess_8cpp_source.html#l00051">open()</a>, <a class="el" href="FileLogProcess_8cpp_source.html#l00077">openConsole()</a> , 以及 <a class="el" href="FileLogProcess_8cpp_source.html#l00199">terminate()</a>.</p>
+
+</div>
+</div>
+<a id="a43798ebd63599fc235d34c44bffd1194" name="a43798ebd63599fc235d34c44bffd1194"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a43798ebd63599fc235d34c44bffd1194">&#9670;&#160;</a></span>m_reapDeadline</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">QDeadlineTimer EasyKiConverter::FileLogProcess::m_reapDeadline {QDeadlineTimer::Forever}</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>析构等待的可选截止时间。 </p>
+
+<p class="definition">在文件 <a class="el" href="FileLogProcess_8h_source.html">FileLogProcess.h</a> 第 <a class="el" href="FileLogProcess_8h_source.html#l00115">115</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="FileLogProcess_8cpp_source.html#l00024">~FileLogProcess()</a> , 以及 <a class="el" href="FileLogProcess_8h_source.html#l00034">limitReapingTo()</a>.</p>
+
+</div>
+</div>
+<hr/>该类的文档由以下文件生成:<ul>
+<li>utils/logging/<a class="el" href="FileLogProcess_8h_source.html">FileLogProcess.h</a></li>
+<li>utils/logging/<a class="el" href="FileLogProcess_8cpp_source.html">FileLogProcess.cpp</a></li>
+</ul>
+</div><!-- contents -->
+</div><!-- doc-content -->
+<!-- start footer part -->
+<div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
+  <ul>
+    <li class="navelem"><a class="el" href="namespaceEasyKiConverter.html">EasyKiConverter</a></li><li class="navelem"><a class="el" href="classEasyKiConverter_1_1FileLogProcess.html">FileLogProcess</a></li>
+    <li class="footer">制作者 <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.9.8 </li>
+  </ul>
+</div>
+</body>
+</html>

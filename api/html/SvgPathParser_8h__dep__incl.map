@@ -1,0 +1,29 @@
+<map id="core/utils/SvgPathParser.h" name="core/utils/SvgPathParser.h">
+<area shape="rect" id="Node000001" title=" " alt="" coords="405,5,594,31"/>
+<area shape="rect" id="Node000002" href="$EasyedaSymbolImporter_8cpp.html" title="EasyedaSymbolImporter 的实现。" alt="" coords="5,79,223,119"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="431,36,207,81,206,76,430,31"/>
+<area shape="rect" id="Node000003" href="$GeometryNormalizer_8h.html" title="坐标解析和几何归一化工具" alt="" coords="247,86,461,111"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="467,40,377,88,374,83,465,35"/>
+<area shape="rect" id="Node000008" href="$IrBuilder_8h.html" title="SymbolData &#45;&gt; SymbolComponentIR 的 IR 构建器" alt="" coords="433,167,566,192"/>
+<area shape="poly" id="edge13_Node000001_Node000008" title=" " alt="" coords="502,44,502,166,497,166,497,44"/>
+<area shape="rect" id="Node000011" href="$GeometryUtils_8cpp.html" title=" " alt="" coords="537,86,745,111"/>
+<area shape="poly" id="edge14_Node000001_Node000011" title=" " alt="" coords="533,35,621,83,618,88,531,40"/>
+<area shape="rect" id="Node000012" href="$SvgPathParser_8cpp.html" title="SvgPathParser 的实现。" alt="" coords="769,86,973,111"/>
+<area shape="poly" id="edge15_Node000001_Node000012" title=" " alt="" coords="567,31,818,83,817,89,566,36"/>
+<area shape="rect" id="Node000004" href="$FootprintDataConverter_8h.html" title="FootprintData &#45;&gt; FootprintComponentIR 转换桥接" alt="" coords="160,240,391,265"/>
+<area shape="poly" id="edge3_Node000003_Node000004" title=" " alt="" coords="344,125,284,241,279,239,339,122"/>
+<area shape="poly" id="edge8_Node000003_Node000008" title=" " alt="" coords="389,116,479,164,477,169,386,120"/>
+<area shape="rect" id="Node000005" href="$ComponentDataConverter_8h.html" title="ComponentData &#45;&gt; ComponentIR 转换桥接" alt="" coords="157,321,405,346"/>
+<area shape="poly" id="edge4_Node000004_Node000005" title=" " alt="" coords="280,279,283,320,277,321,274,279"/>
+<area shape="rect" id="Node000006" href="$FootprintExportStage_8cpp.html" title=" " alt="" coords="107,401,291,441"/>
+<area shape="poly" id="edge6_Node000004_Node000006" title=" " alt="" coords="205,272,172,289,147,315,142,325,141,336,148,359,162,381,180,399,176,403,158,384,143,361,136,337,137,324,142,312,169,285,203,267"/>
+<area shape="rect" id="Node000007" href="$WriteWorker_8cpp.html" title=" " alt="" coords="429,321,612,346"/>
+<area shape="poly" id="edge7_Node000004_Node000007" title=" " alt="" coords="325,267,486,318,484,323,323,272"/>
+<area shape="poly" id="edge5_Node000005_Node000006" title=" " alt="" coords="262,358,220,403,216,399,258,354"/>
+<area shape="rect" id="Node000009" href="$SymbolDataConverter_8h.html" title="SymbolData &#45;&gt; SymbolComponentIR 转换桥接（薄包装层）" alt="" coords="415,240,637,265"/>
+<area shape="poly" id="edge9_Node000008_Node000009" title=" " alt="" coords="511,204,524,239,519,241,506,206"/>
+<area shape="poly" id="edge10_Node000009_Node000005" title=" " alt="" coords="478,272,317,323,316,318,477,267"/>
+<area shape="poly" id="edge12_Node000009_Node000007" title=" " alt="" coords="527,279,524,321,519,320,522,279"/>
+<area shape="rect" id="Node000010" href="$SymbolExportStage_8cpp.html" title=" " alt="" coords="636,313,853,353"/>
+<area shape="poly" id="edge11_Node000009_Node000010" title=" " alt="" coords="571,267,693,311,691,316,570,272"/>
+</map>

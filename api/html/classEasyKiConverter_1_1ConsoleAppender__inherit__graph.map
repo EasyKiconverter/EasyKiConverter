@@ -1,0 +1,5 @@
+<map id="EasyKiConverter::ConsoleAppender" name="EasyKiConverter::ConsoleAppender">
+<area shape="rect" id="Node000001" title="控制台日志输出器" alt="" coords="19,379,201,1119"/>
+<area shape="rect" id="Node000002" href="$classEasyKiConverter_1_1IAppender.html" title="日志输出器接口" alt="" coords="5,5,215,331"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="113,344,113,378,107,378,107,344"/>
+</map>

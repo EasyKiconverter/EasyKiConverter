@@ -1,0 +1,9 @@
+<map id="core/altium/ExporterAltiumSymbol.h" name="core/altium/ExporterAltiumSymbol.h">
+<area shape="rect" id="Node000001" title=" " alt="" coords="211,5,410,45"/>
+<area shape="rect" id="Node000002" href="$ExporterFactory_8cpp.html" title=" " alt="" coords="5,101,187,126"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="252,53,126,103,124,98,250,48"/>
+<area shape="rect" id="Node000003" href="$ExporterAltiumSymbol_8cpp.html" title=" " alt="" coords="211,93,410,133"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="313,59,313,93,308,93,308,59"/>
+<area shape="rect" id="Node000004" href="$SymbolExportStage_8cpp.html" title=" " alt="" coords="434,93,651,133"/>
+<area shape="poly" id="edge3_Node000001_Node000004" title=" " alt="" coords="375,48,493,91,491,96,373,53"/>
+</map>

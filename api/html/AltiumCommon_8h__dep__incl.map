@@ -1,0 +1,121 @@
+<map id="core/altium/models/AltiumCommon.h" name="core/altium/models/AltiumCommon.h">
+<area shape="rect" id="Node000001" title=" " alt="" coords="1176,5,1324,45"/>
+<area shape="rect" id="Node000002" href="$AltiumPcbComponent_8h.html" title=" " alt="" coords="633,93,811,133"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="1163,43,812,100,811,95,1162,38"/>
+<area shape="rect" id="Node000014" href="$AltiumSchComponent_8h.html" title=" " alt="" coords="3487,93,3666,133"/>
+<area shape="poly" id="edge19_Node000001_Node000014" title=" " alt="" coords="1338,27,3487,106,3487,111,1338,33"/>
+<area shape="rect" id="Node000041" href="$AltiumSchFontRegistry_8h.html" title=" " alt="" coords="1158,189,1342,229"/>
+<area shape="poly" id="edge69_Node000001_Node000041" title=" " alt="" coords="1253,59,1253,189,1247,189,1247,59"/>
+<area shape="rect" id="Node000003" href="$AltiumFootprintGeometryNormalizer_8h.html" title=" " alt="" coords="904,189,1105,229"/>
+<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="793,135,948,186,947,191,791,140"/>
+<area shape="rect" id="Node000006" href="$ExporterAltiumFootprint_8h.html" title=" " alt="" coords="681,284,880,324"/>
+<area shape="poly" id="edge5_Node000002_Node000006" title=" " alt="" coords="742,144,758,180,773,236,781,283,776,284,767,237,753,182,737,146"/>
+<area shape="rect" id="Node000008" href="$AltiumPcbInputValidator_8h.html" title=" " alt="" coords="135,189,330,229"/>
+<area shape="poly" id="edge8_Node000002_Node000008" title=" " alt="" coords="620,134,343,184,310,191,308,186,341,179,619,128"/>
+<area shape="rect" id="Node000011" href="$AltiumPcbLibWriter_8h.html" title=" " alt="" coords="581,189,743,229"/>
+<area shape="poly" id="edge11_Node000002_Node000011" title=" " alt="" coords="705,146,676,190,672,187,700,143"/>
+<area shape="rect" id="Node000013" href="$AltiumPcbPrimitiveWriter_8h.html" title=" " alt="" coords="354,189,557,229"/>
+<area shape="poly" id="edge16_Node000002_Node000013" title=" " alt="" coords="656,140,510,191,508,186,654,135"/>
+<area shape="rect" id="Node000004" href="$AltiumFootprintGeometryNormalizer_8cpp.html" title=" " alt="" coords="904,284,1105,324"/>
+<area shape="poly" id="edge3_Node000003_Node000004" title=" " alt="" coords="1007,242,1007,284,1002,284,1002,242"/>
+<area shape="rect" id="Node000005" href="$ExporterAltiumFootprint_8cpp.html" title=" " alt="" coords="931,372,1129,412"/>
+<area shape="poly" id="edge4_Node000003_Node000005" title=" " alt="" coords="1068,233,1097,254,1120,283,1127,304,1120,325,1098,353,1071,374,1067,370,1095,350,1116,323,1121,304,1116,285,1094,258,1064,237"/>
+<area shape="poly" id="edge7_Node000006_Node000005" title=" " alt="" coords="849,326,976,369,975,375,848,331"/>
+<area shape="rect" id="Node000007" href="$ExporterFactory_8cpp.html" title=" " alt="" coords="1242,467,1423,493"/>
+<area shape="poly" id="edge6_Node000006_Node000007" title=" " alt="" coords="810,332,859,373,889,393,920,410,1002,438,1088,457,1170,468,1242,474,1241,479,1169,474,1087,462,1001,443,918,414,886,398,856,377,807,336"/>
+<area shape="rect" id="Node000009" href="$AltiumPcbInputValidator_8cpp.html" title=" " alt="" coords="207,284,416,324"/>
+<area shape="poly" id="edge9_Node000008_Node000009" title=" " alt="" coords="260,238,297,282,293,286,256,241"/>
+<area shape="rect" id="Node000010" href="$AltiumPcbLibWriter_8cpp.html" title=" " alt="" coords="5,284,183,324"/>
+<area shape="poly" id="edge10_Node000008_Node000010" title=" " alt="" coords="195,239,124,286,121,282,192,234"/>
+<area shape="poly" id="edge12_Node000011_Node000006" title=" " alt="" coords="698,235,758,282,755,286,695,239"/>
+<area shape="poly" id="edge13_Node000011_Node000009" title=" " alt="" coords="583,235,569,239,386,286,385,281,568,233,582,230"/>
+<area shape="poly" id="edge14_Node000011_Node000010" title=" " alt="" coords="587,235,569,239,464,257,382,265,300,273,194,287,183,288,182,283,194,281,299,268,382,260,464,251,568,233,586,229"/>
+<area shape="rect" id="Node000012" href="$AltiumPcbPrimitiveWriter_8cpp.html" title=" " alt="" coords="440,284,657,324"/>
+<area shape="poly" id="edge15_Node000011_Node000012" title=" " alt="" coords="630,240,573,286,570,282,627,236"/>
+<area shape="poly" id="edge17_Node000013_Node000010" title=" " alt="" coords="370,235,168,287,166,281,368,230"/>
+<area shape="poly" id="edge18_Node000013_Node000012" title=" " alt="" coords="486,237,532,282,528,286,482,240"/>
+<area shape="rect" id="Node000015" href="$AltiumSchSymbolGeometryNormalizer_8h.html" title=" " alt="" coords="4405,189,4620,229"/>
+<area shape="poly" id="edge20_Node000014_Node000015" title=" " alt="" coords="3680,116,4000,136,4197,154,4394,179,4435,186,4434,191,4394,184,4196,159,3999,141,3680,121"/>
+<area shape="rect" id="Node000018" href="$AltiumSymbolAnnotationConverter_8h.html" title=" " alt="" coords="3697,189,3889,229"/>
+<area shape="poly" id="edge23_Node000014_Node000018" title=" " alt="" coords="3634,136,3750,186,3748,191,3632,141"/>
+<area shape="rect" id="Node000020" href="$AltiumSymbolCurveConverter_8h.html" title=" " alt="" coords="3481,189,3673,229"/>
+<area shape="poly" id="edge26_Node000014_Node000020" title=" " alt="" coords="3579,147,3579,189,3574,189,3574,147"/>
+<area shape="rect" id="Node000023" href="$AltiumSymbolImplementationConverter_8h.html" title=" " alt="" coords="4180,189,4381,229"/>
+<area shape="poly" id="edge30_Node000014_Node000023" title=" " alt="" coords="3680,120,3904,142,4036,159,4168,179,4205,186,4204,191,4167,184,4036,164,3904,148,3679,125"/>
+<area shape="rect" id="Node000025" href="$AltiumSymbolParameterConverter_8h.html" title=" " alt="" coords="4645,189,4837,229"/>
+<area shape="poly" id="edge33_Node000014_Node000025" title=" " alt="" coords="3680,113,3860,117,4098,127,4365,147,4500,161,4633,179,4671,186,4670,191,4632,184,4500,166,4364,152,4097,132,3860,122,3680,118"/>
+<area shape="rect" id="Node000027" href="$AltiumSymbolPathConverter_8h.html" title=" " alt="" coords="3265,189,3457,229"/>
+<area shape="poly" id="edge36_Node000014_Node000027" title=" " alt="" coords="3522,141,3405,191,3403,186,3520,136"/>
+<area shape="rect" id="Node000028" href="$AltiumSymbolPinConverter_8h.html" title=" " alt="" coords="3963,189,4155,229"/>
+<area shape="poly" id="edge39_Node000014_Node000028" title=" " alt="" coords="3680,129,3945,179,3979,186,3978,191,3944,184,3679,135"/>
+<area shape="rect" id="Node000030" href="$AltiumSymbolPinTextConverter_8h.html" title=" " alt="" coords="5149,189,5341,229"/>
+<area shape="poly" id="edge42_Node000014_Node000030" title=" " alt="" coords="3680,114,3994,121,4415,133,4832,153,5005,165,5137,179,5176,186,5175,191,5136,184,5005,170,4832,158,4415,139,3994,126,3680,119"/>
+<area shape="rect" id="Node000032" href="$AltiumSymbolPrimitiveConverter_8h.html" title=" " alt="" coords="3830,372,4022,412"/>
+<area shape="poly" id="edge44_Node000014_Node000032" title=" " alt="" coords="3680,120,3746,129,3811,141,3866,157,3888,168,3903,179,3919,202,3930,227,3939,281,3938,332,3933,372,3928,371,3933,332,3934,281,3925,229,3914,204,3899,183,3885,172,3864,162,3810,146,3745,134,3679,126"/>
+<area shape="rect" id="Node000034" href="$ExporterAltiumSymbol_8h.html" title=" " alt="" coords="2223,372,2421,412"/>
+<area shape="poly" id="edge46_Node000014_Node000034" title=" " alt="" coords="3474,122,3342,130,3193,143,3055,161,3000,171,2958,184,2935,196,2920,209,2905,224,2882,238,2762,288,2638,327,2521,356,2422,377,2421,371,2520,351,2636,322,2760,283,2879,234,2901,220,2916,206,2932,191,2956,179,2998,166,3055,155,3193,138,3342,125,3474,117"/>
+<area shape="rect" id="Node000036" href="$AltiumSchComponentRecordWriter_8h.html" title=" " alt="" coords="4861,189,5124,229"/>
+<area shape="poly" id="edge49_Node000014_Node000036" title=" " alt="" coords="3680,113,3893,118,4184,128,4514,148,4849,179,4899,186,4898,191,4848,184,4514,153,4183,134,3893,123,3680,118"/>
+<area shape="rect" id="Node000039" href="$AltiumSchComponentStorageWriter_8h.html" title=" " alt="" coords="5365,181,5583,236"/>
+<area shape="poly" id="edge50_Node000014_Node000039" title=" " alt="" coords="3680,114,4034,120,4517,133,5000,152,5201,164,5353,179,5365,180,5365,186,5352,184,5200,170,4999,157,4517,138,4034,125,3680,119"/>
+<area shape="poly" id="edge51_Node000014_Node000041" title=" " alt="" coords="3473,118,3041,121,2431,131,1813,151,1556,166,1361,184,1321,191,1320,186,1360,179,1555,160,1813,146,2431,126,3041,116,3473,112"/>
+<area shape="rect" id="Node000043" href="$AltiumSchLibWriter_8h.html" title=" " alt="" coords="1403,284,1566,324"/>
+<area shape="poly" id="edge63_Node000014_Node000043" title=" " alt="" coords="3474,119,2976,126,2293,139,1683,159,1487,171,1430,177,1406,183,1399,195,1397,207,1407,235,1427,261,1452,282,1449,286,1423,265,1402,237,1392,207,1394,193,1403,179,1429,172,1486,165,1683,153,2293,134,2976,120,3474,113"/>
+<area shape="rect" id="Node000054" href="$AltiumSchGeometryValidator_8h.html" title=" " alt="" coords="5607,189,5834,229"/>
+<area shape="poly" id="edge55_Node000014_Node000054" title=" " alt="" coords="3680,113,4077,119,4630,131,5187,150,5420,163,5596,179,5641,186,5640,191,5595,184,5419,168,5187,155,4630,136,4077,124,3680,118"/>
+<area shape="rect" id="Node000055" href="$AltiumSchGraphicOrderValidator_8h.html" title=" " alt="" coords="5859,189,6105,229"/>
+<area shape="poly" id="edge56_Node000014_Node000055" title=" " alt="" coords="3680,113,4121,118,4747,129,5381,149,5646,163,5846,179,5896,186,5895,191,5846,184,5646,168,5381,154,4747,135,4121,123,3680,118"/>
+<area shape="rect" id="Node000057" href="$AltiumSchGraphicOrderWriter_8h.html" title=" " alt="" coords="6130,189,6359,229"/>
+<area shape="poly" id="edge57_Node000014_Node000057" title=" " alt="" coords="3680,112,4167,115,4872,125,5591,145,5891,160,6118,179,6165,186,6164,191,6118,184,5891,165,5591,150,4872,131,4167,121,3680,118"/>
+<area shape="rect" id="Node000058" href="$AltiumSchImageRecordWriter_8h.html" title=" " alt="" coords="6383,189,6613,229"/>
+<area shape="poly" id="edge58_Node000014_Node000058" title=" " alt="" coords="3680,112,4211,114,4989,123,5400,131,5786,143,6120,158,6372,179,6418,186,6418,191,6371,184,6120,164,5786,148,5400,136,4989,128,4210,119,3680,117"/>
+<area shape="rect" id="Node000059" href="$AltiumSchImageStorageEncoder_8h.html" title=" " alt="" coords="2993,189,3240,229"/>
+<area shape="poly" id="edge59_Node000014_Node000059" title=" " alt="" coords="3474,138,3210,191,3209,186,3473,133"/>
+<area shape="rect" id="Node000061" href="$AltiumSchImageStorageWriter_8h.html" title=" " alt="" coords="2854,284,3089,324"/>
+<area shape="poly" id="edge61_Node000014_Node000061" title=" " alt="" coords="3474,122,3334,130,3180,143,3051,161,3007,172,2984,183,2970,206,2965,233,2965,260,2969,283,2964,284,2960,260,2960,232,2965,204,2980,179,3005,167,3050,156,3180,138,3333,125,3473,117"/>
+<area shape="rect" id="Node000062" href="$AltiumSchInputValidator_8h.html" title=" " alt="" coords="1417,189,1611,229"/>
+<area shape="poly" id="edge62_Node000014_Node000062" title=" " alt="" coords="3473,118,3088,123,2553,134,2016,154,1793,167,1624,184,1584,191,1583,186,1623,179,1792,162,2016,148,2553,129,3088,118,3473,113"/>
+<area shape="rect" id="Node000063" href="$AltiumSchLibraryHeaderWriter_8h.html" title=" " alt="" coords="1635,189,1870,229"/>
+<area shape="poly" id="edge64_Node000014_Node000063" title=" " alt="" coords="3473,119,2676,140,2218,159,2028,171,1884,184,1837,191,1836,186,1883,179,2028,166,2218,154,2675,135,3473,114"/>
+<area shape="rect" id="Node000064" href="$AltiumSchOwnershipValidator_8h.html" title=" " alt="" coords="1895,189,2125,229"/>
+<area shape="poly" id="edge65_Node000014_Node000064" title=" " alt="" coords="3474,117,3235,118,2904,127,2524,147,2329,163,2138,184,2093,191,2092,186,2138,179,2328,158,2523,142,2904,122,3235,113,3474,111"/>
+<area shape="rect" id="Node000065" href="$AltiumSchPinRecordWriter_8h.html" title=" " alt="" coords="2150,189,2358,229"/>
+<area shape="poly" id="edge66_Node000014_Node000065" title=" " alt="" coords="3474,117,3270,121,2996,130,2685,150,2527,165,2372,184,2331,191,2330,186,2371,179,2526,160,2685,145,2996,125,3270,115,3474,112"/>
+<area shape="rect" id="Node000066" href="$AltiumSchPrimitiveRecordWriter_8h.html" title=" " alt="" coords="2383,189,2629,229"/>
+<area shape="poly" id="edge67_Node000014_Node000066" title=" " alt="" coords="3473,121,3106,140,2875,158,2642,184,2596,191,2595,186,2642,179,2874,153,3105,135,3473,115"/>
+<area shape="rect" id="Node000067" href="$AltiumSchTextRecordWriter_8h.html" title=" " alt="" coords="2653,189,2868,229"/>
+<area shape="poly" id="edge68_Node000014_Node000067" title=" " alt="" coords="3474,124,3208,146,3048,163,2888,184,2846,191,2845,186,2887,179,3047,157,3207,140,3473,119"/>
+<area shape="rect" id="Node000016" href="$AltiumSchSymbolGeometryNormalizer_8cpp.html" title=" " alt="" coords="4521,284,4736,324"/>
+<area shape="poly" id="edge21_Node000015_Node000016" title=" " alt="" coords="4548,235,4607,282,4604,286,4545,239"/>
+<area shape="rect" id="Node000017" href="$ExporterAltiumSymbol_8cpp.html" title=" " alt="" coords="3827,460,4025,500"/>
+<area shape="poly" id="edge22_Node000015_Node000017" title=" " alt="" coords="4601,230,4696,257,4732,271,4751,282,4760,304,4751,326,4729,346,4701,364,4626,395,4533,420,4428,440,4318,455,4210,466,4026,478,4025,473,4209,460,4317,450,4427,435,4532,415,4624,390,4698,359,4726,342,4746,322,4754,304,4747,286,4729,275,4694,262,4600,235"/>
+<area shape="poly" id="edge25_Node000018_Node000017" title=" " alt="" coords="3736,238,3708,258,3687,285,3681,304,3687,323,3703,348,3723,370,3770,408,3821,437,3868,457,3866,462,3818,442,3767,412,3719,374,3699,351,3682,325,3676,304,3682,283,3705,255,3733,233"/>
+<area shape="rect" id="Node000019" href="$AltiumSymbolAnnotationConverter_8cpp.html" title=" " alt="" coords="3697,284,3889,324"/>
+<area shape="poly" id="edge24_Node000018_Node000019" title=" " alt="" coords="3795,242,3795,284,3790,284,3790,242"/>
+<area shape="poly" id="edge29_Node000020_Node000017" title=" " alt="" coords="3593,241,3614,279,3642,325,3678,371,3721,410,3772,439,3827,458,3825,463,3770,443,3718,414,3674,374,3638,328,3609,282,3589,243"/>
+<area shape="rect" id="Node000021" href="$AltiumSymbolCurveConverter_8cpp.html" title=" " alt="" coords="3379,284,3571,324"/>
+<area shape="poly" id="edge27_Node000020_Node000021" title=" " alt="" coords="3548,240,3498,286,3494,282,3544,236"/>
+<area shape="rect" id="Node000022" href="$AltiumSymbolPathConverter_8cpp.html" title=" " alt="" coords="3163,284,3355,324"/>
+<area shape="poly" id="edge28_Node000020_Node000022" title=" " alt="" coords="3500,235,3324,287,3323,281,3499,230"/>
+<area shape="poly" id="edge32_Node000023_Node000017" title=" " alt="" coords="4267,242,4243,281,4211,327,4171,374,4125,414,4073,443,4018,462,4016,457,4070,438,4122,410,4167,370,4207,324,4239,278,4262,240"/>
+<area shape="rect" id="Node000024" href="$AltiumSymbolImplementationConverter_8cpp.html" title=" " alt="" coords="4281,284,4497,324"/>
+<area shape="poly" id="edge31_Node000023_Node000024" title=" " alt="" coords="4315,236,4369,282,4365,286,4311,240"/>
+<area shape="poly" id="edge35_Node000025_Node000017" title=" " alt="" coords="4763,240,4779,281,4780,304,4774,325,4748,363,4718,385,4683,400,4639,415,4587,428,4520,440,4354,458,4177,471,4026,478,4025,473,4176,465,4353,453,4519,435,4586,423,4637,409,4681,395,4716,380,4744,359,4769,323,4775,303,4774,282,4758,242"/>
+<area shape="rect" id="Node000026" href="$AltiumSymbolParameterConverter_8cpp.html" title=" " alt="" coords="4862,284,5054,324"/>
+<area shape="poly" id="edge34_Node000025_Node000026" title=" " alt="" coords="4798,232,4915,281,4913,286,4796,237"/>
+<area shape="poly" id="edge38_Node000027_Node000017" title=" " alt="" coords="3284,235,3200,263,3169,276,3153,286,3146,304,3154,322,3172,340,3198,357,3267,387,3353,411,3450,431,3552,446,3653,458,3827,471,3826,477,3653,463,3552,451,3449,436,3351,416,3265,392,3196,362,3169,345,3149,326,3141,304,3149,282,3166,271,3198,258,3282,230"/>
+<area shape="poly" id="edge37_Node000027_Node000022" title=" " alt="" coords="3332,240,3282,286,3278,282,3328,236"/>
+<area shape="poly" id="edge41_Node000028_Node000017" title=" " alt="" coords="4119,233,4147,255,4170,283,4176,304,4170,325,4153,351,4133,374,4085,412,4034,442,3986,462,3984,457,4031,437,4082,408,4129,370,4149,348,4165,323,4171,304,4165,285,4144,258,4116,238"/>
+<area shape="rect" id="Node000029" href="$AltiumSymbolPinConverter_8cpp.html" title=" " alt="" coords="3963,284,4155,324"/>
+<area shape="poly" id="edge40_Node000028_Node000029" title=" " alt="" coords="4062,242,4062,284,4057,284,4057,242"/>
+<area shape="rect" id="Node000031" href="$AltiumSymbolPinTextConverter_8cpp.html" title=" " alt="" coords="5149,284,5341,324"/>
+<area shape="poly" id="edge43_Node000030_Node000031" title=" " alt="" coords="5247,242,5247,284,5242,284,5242,242"/>
+<area shape="poly" id="edge45_Node000032_Node000017" title=" " alt="" coords="3929,426,3929,460,3923,460,3923,426"/>
+<area shape="poly" id="edge47_Node000034_Node000007" title=" " alt="" coords="2210,406,1424,474,1423,468,2209,400"/>
+<area shape="poly" id="edge48_Node000034_Node000017" title=" " alt="" coords="2435,397,3827,471,3826,476,2435,402"/>
+<area shape="rect" id="Node000042" href="$AltiumSchFontRegistry_8cpp.html" title=" " alt="" coords="1180,284,1379,324"/>
+<area shape="poly" id="edge52_Node000041_Node000042" title=" " alt="" coords="1263,241,1276,283,1271,285,1258,243"/>
+<area shape="poly" id="edge53_Node000041_Node000043" title=" " alt="" coords="1311,231,1438,281,1436,286,1309,236"/>
+<area shape="poly" id="edge54_Node000043_Node000034" title=" " alt="" coords="1580,312,2223,378,2222,383,1579,318"/>
+<area shape="poly" id="edge60_Node000059_Node000061" title=" " alt="" coords="3077,239,3002,286,2999,282,3074,234"/>
+</map>

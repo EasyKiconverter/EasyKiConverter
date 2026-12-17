@@ -1,0 +1,7 @@
+<map id="EasyKiConverter::DatasheetExporter" name="EasyKiConverter::DatasheetExporter">
+<area shape="rect" id="Node000001" title=" " alt="" coords="22,533,229,733"/>
+<area shape="rect" id="Node000002" title=" " alt="" coords="5,205,72,271"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="49,284,87,470,102,533,96,534,81,471,44,285"/>
+<area shape="rect" id="Node000003" href="$structEasyKiConverter_1_1ExportOptions.html" title="导出选项配置" alt="" coords="97,5,330,471"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="164,472,154,518,148,517,159,471"/>
+</map>

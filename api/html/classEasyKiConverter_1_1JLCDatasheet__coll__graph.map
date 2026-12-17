@@ -1,0 +1,14 @@
+<map id="EasyKiConverter::JLCDatasheet" name="EasyKiConverter::JLCDatasheet">
+<area shape="rect" id="Node000001" title="JLC 数据手册下载器类" alt="" coords="5,1553,223,1839"/>
+<area shape="rect" id="Node000002" title=" " alt="" coords="57,415,123,481"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="94,494,114,1553,109,1553,88,495"/>
+<area shape="rect" id="Node000003" href="$classEasyKiConverter_1_1AsyncNetworkRequest.html" title="异步网络请求，支持取消" alt="" coords="135,611,360,1491"/>
+<area shape="poly" id="edge3_Node000003_Node000002" title=" " alt="" coords="104,493,137,619,132,620,99,495"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="159,1491,149,1538,144,1537,154,1490"/>
+<area shape="rect" id="Node000004" href="$structEasyKiConverter_1_1RetryPolicy.html" title="网络请求重试策略" alt="" coords="148,375,352,521"/>
+<area shape="poly" id="edge4_Node000003_Node000004" title=" " alt="" coords="252,521,252,594,247,594,247,521"/>
+<area shape="rect" id="Node000005" href="$structEasyKiConverter_1_1NetworkResult.html" title="网络请求结果" alt="" coords="376,348,561,548"/>
+<area shape="poly" id="edge5_Node000003_Node000005" title=" " alt="" coords="435,549,368,729,363,727,430,547"/>
+<area shape="rect" id="Node000006" href="$structEasyKiConverter_1_1NetworkDiagnostic.html" title="网络请求的统一诊断信息" alt="" coords="376,5,561,285"/>
+<area shape="poly" id="edge6_Node000005_Node000006" title=" " alt="" coords="471,286,471,332,466,332,466,286"/>
+</map>

@@ -1,0 +1,824 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "https://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="zh">
+<head>
+<meta http-equiv="Content-Type" content="text/xhtml;charset=UTF-8"/>
+<meta http-equiv="X-UA-Compatible" content="IE=11"/>
+<meta name="generator" content="Doxygen 1.9.8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>EasyKiConverter: EasyKiConverter::ErrorDiagnostic结构体 参考</title>
+<link href="tabs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="jquery.js"></script>
+<script type="text/javascript" src="dynsections.js"></script>
+<link href="navtree.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="resize.js"></script>
+<script type="text/javascript" src="navtreedata.js"></script>
+<script type="text/javascript" src="navtree.js"></script>
+<link href="search/search.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="search/searchdata.js"></script>
+<script type="text/javascript" src="search/search.js"></script>
+<script type="text/x-mathjax-config">
+MathJax.Hub.Config({
+  extensions: ["tex2jax.js"],
+  jax: ["input/TeX","output/HTML-CSS"],
+});
+</script>
+<script type="text/javascript" async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/MathJax.js"></script>
+<link href="doxygen.css" rel="stylesheet" type="text/css" />
+</head>
+<body>
+<div id="top"><!-- do not remove this div, it is closed by doxygen! -->
+<div id="titlearea">
+<table cellspacing="0" cellpadding="0">
+ <tbody>
+ <tr id="projectrow">
+  <td id="projectalign">
+   <div id="projectname">EasyKiConverter<span id="projectnumber">&#160;3.1.16</span>
+   </div>
+   <div id="projectbrief">LCSC/EasyEDA 元件转 KiCad 库文件转换器</div>
+  </td>
+ </tr>
+ </tbody>
+</table>
+</div>
+<!-- end header part -->
+<!-- 制作者 Doxygen 1.9.8 -->
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+var searchBox = new SearchBox("searchBox", "search/",'.html');
+/* @license-end */
+</script>
+<script type="text/javascript" src="menudata.js"></script>
+<script type="text/javascript" src="menu.js"></script>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(function() {
+  initMenu('',true,false,'search.php','搜索');
+  $(document).ready(function() { init_search(); });
+});
+/* @license-end */
+</script>
+<div id="main-nav"></div>
+</div><!-- top -->
+<div id="side-nav" class="ui-resizable side-nav-resizable">
+  <div id="nav-tree">
+    <div id="nav-tree-contents">
+      <div id="nav-sync" class="sync"></div>
+    </div>
+  </div>
+  <div id="splitbar" style="-moz-user-select:none;" 
+       class="ui-resizable-handle">
+  </div>
+</div>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(document).ready(function(){initNavTree('structEasyKiConverter_1_1ErrorDiagnostic.html',''); initResizable(); });
+/* @license-end */
+</script>
+<div id="doc-content">
+<!-- window showing the filter options -->
+<div id="MSearchSelectWindow"
+     onmouseover="return searchBox.OnSearchSelectShow()"
+     onmouseout="return searchBox.OnSearchSelectHide()"
+     onkeydown="return searchBox.OnSearchSelectKey(event)">
+</div>
+
+<!-- iframe showing the search results (closed by default) -->
+<div id="MSearchResultsWindow">
+<div id="MSearchResults">
+<div class="SRPage">
+<div id="SRIndex">
+<div id="SRResults"></div>
+<div class="SRStatus" id="Loading">载入中...</div>
+<div class="SRStatus" id="Searching">搜索中...</div>
+<div class="SRStatus" id="NoMatches">未找到</div>
+</div>
+</div>
+</div>
+</div>
+
+<div class="header">
+  <div class="summary">
+<a href="#pub-types">Public 类型</a> &#124;
+<a href="#pub-methods">Public 成员函数</a> &#124;
+<a href="#pri-methods">Private 成员函数</a> &#124;
+<a href="#pri-attribs">Private 属性</a> &#124;
+<a href="structEasyKiConverter_1_1ErrorDiagnostic-members.html">所有成员列表</a>  </div>
+  <div class="headertitle"><div class="title">EasyKiConverter::ErrorDiagnostic结构体 参考</div></div>
+</div><!--header-->
+<div class="contents">
+
+<p>只接收已知业务字段的错误快照。不得持有请求、正文、路径或原始错误。  
+ <a href="structEasyKiConverter_1_1ErrorDiagnostic.html#details">更多...</a></p>
+
+<p><code>#include &lt;<a class="el" href="ErrorDiagnostic_8h_source.html">ErrorDiagnostic.h</a>&gt;</code></p>
+<div id="dynsection-0" onclick="return toggleVisibility(this)" class="dynheader closed" style="cursor:pointer;">
+  <img id="dynsection-0-trigger" src="closed.png" alt="+"/> EasyKiConverter::ErrorDiagnostic 的协作图:</div>
+<div id="dynsection-0-summary" class="dynsummary" style="display:block;">
+</div>
+<div id="dynsection-0-content" class="dyncontent" style="display:none;">
+<div class="center"><iframe scrolling="no" frameborder="0" src="structEasyKiConverter_1_1ErrorDiagnostic__coll__graph.svg" width="242" height="356"><p><b>This browser is not able to show SVG: try Firefox, Chrome, Safari, or Opera instead.</b></p></iframe></div>
+</div>
+<table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="pub-types" name="pub-types"></a>
+Public 类型</h2></td></tr>
+<tr class="memitem:aae7cd1b7131b6df49fa29779a2c8e4f2" id="r_aae7cd1b7131b6df49fa29779a2c8e4f2"><td class="memItemLeft" align="right" valign="top">enum class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2">Event</a> { <br />
+&#160;&#160;<a class="el" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2ae9dc35b692e513f0284b704804b68792">CacheRestore</a>
+, <a class="el" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2a18d65b2a2f0e6610b162ca46d17e30fc">CacheRollback</a>
+, <a class="el" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2afddb66ff4235e2c3a32a974e749f70e6">QmlCreation</a>
+, <a class="el" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2a8a9daf3fa29bc57e23f413d49f61934a">QmlRoot</a>
+, <br />
+&#160;&#160;<a class="el" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2aec3df2dbf787d115b2b6e7a3496bdef8">TrayIcon</a>
+, <a class="el" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2accae2b91ec46bae08dab9bd47c939d91">WriteException</a>
+, <a class="el" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2a27c0ad7a8ff8f9df8e13bb2d974c95d0">Allocation</a>
+, <a class="el" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2ab2222217becea2c7ea5236d0f5bdc994">DeleteLimit</a>
+, <br />
+&#160;&#160;<a class="el" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2a1ffb605cd4cbc6ba15df75e6d2009860">ServiceInit</a>
+<br />
+ }</td></tr>
+<tr class="memdesc:aae7cd1b7131b6df49fa29779a2c8e4f2"><td class="mdescLeft">&#160;</td><td class="mdescRight">具有固定含义的内部故障，不接收任意描述。  <a href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2">更多...</a><br /></td></tr>
+<tr class="separator:aae7cd1b7131b6df49fa29779a2c8e4f2"><td class="memSeparator" colspan="2">&#160;</td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="pub-methods" name="pub-methods"></a>
+Public 成员函数</h2></td></tr>
+<tr class="memitem:a015f09b90603e30c55a3b214fda81b4f" id="r_a015f09b90603e30c55a3b214fda81b4f"><td class="memItemLeft" align="right" valign="top">&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structEasyKiConverter_1_1ErrorDiagnostic.html#a015f09b90603e30c55a3b214fda81b4f">ErrorDiagnostic</a> (<a class="el" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2">Event</a> event, const QString &amp;stage={}, const QString &amp;component={})</td></tr>
+<tr class="memdesc:a015f09b90603e30c55a3b214fda81b4f"><td class="mdescLeft">&#160;</td><td class="mdescRight">通过受控事件和可选器件信息构建非导出服务的诊断。  <br /></td></tr>
+<tr class="separator:a015f09b90603e30c55a3b214fda81b4f"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a8d68716803150037beeed996dac716eb" id="r_a8d68716803150037beeed996dac716eb"><td class="memItemLeft" align="right" valign="top">&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structEasyKiConverter_1_1ErrorDiagnostic.html#a8d68716803150037beeed996dac716eb">ErrorDiagnostic</a> (const QUuid &amp;task, <a class="el" href="namespaceEasyKiConverter.html#a5ed015887b3db4e9762428a11b080a35">TargetEdaFormat</a> format, const QString &amp;stage, const QString &amp;component, const <a class="el" href="structEasyKiConverter_1_1ExportItemStatus.html">ExportItemStatus</a> &amp;status, int retryRun=0)</td></tr>
+<tr class="memdesc:a8d68716803150037beeed996dac716eb"><td class="mdescLeft">&#160;</td><td class="mdescRight">从导出进度提取可持久化的值，丢弃不符合约束的标识符。  <br /></td></tr>
+<tr class="separator:a8d68716803150037beeed996dac716eb"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:adb554aa0e9628c854582dbe10bd71c8d" id="r_adb554aa0e9628c854582dbe10bd71c8d"><td class="memItemLeft" align="right" valign="top">QString&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structEasyKiConverter_1_1ErrorDiagnostic.html#adb554aa0e9628c854582dbe10bd71c8d">summary</a> () const</td></tr>
+<tr class="memdesc:adb554aa0e9628c854582dbe10bd71c8d"><td class="mdescLeft">&#160;</td><td class="mdescRight">将验证后的快照转换为单行诊断。  <br /></td></tr>
+<tr class="separator:adb554aa0e9628c854582dbe10bd71c8d"><td class="memSeparator" colspan="2">&#160;</td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="pri-methods" name="pri-methods"></a>
+Private 成员函数</h2></td></tr>
+<tr class="memitem:aa51cf245d71ac73ee6fe617bbdbad50c" id="r_aa51cf245d71ac73ee6fe617bbdbad50c"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aa51cf245d71ac73ee6fe617bbdbad50c">setContext</a> (const QString &amp;stage, const QString &amp;component)</td></tr>
+<tr class="memdesc:aa51cf245d71ac73ee6fe617bbdbad50c"><td class="mdescLeft">&#160;</td><td class="mdescRight">只接受注册过的阶段名、数字版本和 LCSC 编号。  <br /></td></tr>
+<tr class="separator:aa51cf245d71ac73ee6fe617bbdbad50c"><td class="memSeparator" colspan="2">&#160;</td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="pri-attribs" name="pri-attribs"></a>
+Private 属性</h2></td></tr>
+<tr class="memitem:a414b93a900375c1d6ba5a65a6bf27d02" id="r_a414b93a900375c1d6ba5a65a6bf27d02"><td class="memItemLeft" align="right" valign="top">int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structEasyKiConverter_1_1ErrorDiagnostic.html#a414b93a900375c1d6ba5a65a6bf27d02">m_retryRun</a> = 0</td></tr>
+<tr class="memdesc:a414b93a900375c1d6ba5a65a6bf27d02"><td class="mdescLeft">&#160;</td><td class="mdescRight">当前任务的手动重试轮次。  <br /></td></tr>
+<tr class="separator:a414b93a900375c1d6ba5a65a6bf27d02"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ac6d325d138d8513134807fa6a46bb141" id="r_ac6d325d138d8513134807fa6a46bb141"><td class="memItemLeft" align="right" valign="top">QUuid&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structEasyKiConverter_1_1ErrorDiagnostic.html#ac6d325d138d8513134807fa6a46bb141">m_task</a></td></tr>
+<tr class="memdesc:ac6d325d138d8513134807fa6a46bb141"><td class="mdescLeft">&#160;</td><td class="mdescRight">任务编号，空值表示未开始任务。  <br /></td></tr>
+<tr class="separator:ac6d325d138d8513134807fa6a46bb141"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a7a8a1a869de733f19032a5e56ae8cb76" id="r_a7a8a1a869de733f19032a5e56ae8cb76"><td class="memItemLeft" align="right" valign="top">QString&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structEasyKiConverter_1_1ErrorDiagnostic.html#a7a8a1a869de733f19032a5e56ae8cb76">m_version</a></td></tr>
+<tr class="memdesc:a7a8a1a869de733f19032a5e56ae8cb76"><td class="mdescLeft">&#160;</td><td class="mdescRight">应用的数字版本。  <br /></td></tr>
+<tr class="separator:a7a8a1a869de733f19032a5e56ae8cb76"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a97a78c0d5e7f0de4cbd67d7b351506ec" id="r_a97a78c0d5e7f0de4cbd67d7b351506ec"><td class="memItemLeft" align="right" valign="top">QString&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structEasyKiConverter_1_1ErrorDiagnostic.html#a97a78c0d5e7f0de4cbd67d7b351506ec">m_target</a></td></tr>
+<tr class="memdesc:a97a78c0d5e7f0de4cbd67d7b351506ec"><td class="mdescLeft">&#160;</td><td class="mdescRight">目标能力表中的稳定名称。  <br /></td></tr>
+<tr class="separator:a97a78c0d5e7f0de4cbd67d7b351506ec"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a93f02bac629d7d289b393596c97e8e13" id="r_a93f02bac629d7d289b393596c97e8e13"><td class="memItemLeft" align="right" valign="top">QString&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structEasyKiConverter_1_1ErrorDiagnostic.html#a93f02bac629d7d289b393596c97e8e13">m_stage</a></td></tr>
+<tr class="memdesc:a93f02bac629d7d289b393596c97e8e13"><td class="mdescLeft">&#160;</td><td class="mdescRight">已注册的业务阶段。  <br /></td></tr>
+<tr class="separator:a93f02bac629d7d289b393596c97e8e13"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a5f053787a4f1f682ef99a79cdcd265bf" id="r_a5f053787a4f1f682ef99a79cdcd265bf"><td class="memItemLeft" align="right" valign="top">QString&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structEasyKiConverter_1_1ErrorDiagnostic.html#a5f053787a4f1f682ef99a79cdcd265bf">m_component</a></td></tr>
+<tr class="memdesc:a5f053787a4f1f682ef99a79cdcd265bf"><td class="mdescLeft">&#160;</td><td class="mdescRight">验证后的 LCSC 编号。  <br /></td></tr>
+<tr class="separator:a5f053787a4f1f682ef99a79cdcd265bf"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a30c991a476fdac466a62cba35e72d60c" id="r_a30c991a476fdac466a62cba35e72d60c"><td class="memItemLeft" align="right" valign="top">QString&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structEasyKiConverter_1_1ErrorDiagnostic.html#a30c991a476fdac466a62cba35e72d60c">m_reason</a></td></tr>
+<tr class="memdesc:a30c991a476fdac466a62cba35e72d60c"><td class="mdescLeft">&#160;</td><td class="mdescRight">由内部分类映射的固定描述。  <br /></td></tr>
+<tr class="separator:a30c991a476fdac466a62cba35e72d60c"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a59c4b47dbbe2a2191451f5f1ff88ce15" id="r_a59c4b47dbbe2a2191451f5f1ff88ce15"><td class="memItemLeft" align="right" valign="top">QString&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structEasyKiConverter_1_1ErrorDiagnostic.html#a59c4b47dbbe2a2191451f5f1ff88ce15">m_errorType</a></td></tr>
+<tr class="memdesc:a59c4b47dbbe2a2191451f5f1ff88ce15"><td class="mdescLeft">&#160;</td><td class="mdescRight">网络错误类型的稳定名称。  <br /></td></tr>
+<tr class="separator:a59c4b47dbbe2a2191451f5f1ff88ce15"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:aecd0aa9b52fec57343c6ff8eeb5fd9d8" id="r_aecd0aa9b52fec57343c6ff8eeb5fd9d8"><td class="memItemLeft" align="right" valign="top">int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aecd0aa9b52fec57343c6ff8eeb5fd9d8">m_http</a> = 0</td></tr>
+<tr class="memdesc:aecd0aa9b52fec57343c6ff8eeb5fd9d8"><td class="mdescLeft">&#160;</td><td class="mdescRight">有效 HTTP 状态码。  <br /></td></tr>
+<tr class="separator:aecd0aa9b52fec57343c6ff8eeb5fd9d8"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a494d3c87cd8b343a52a37b25fb8d047d" id="r_a494d3c87cd8b343a52a37b25fb8d047d"><td class="memItemLeft" align="right" valign="top">int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structEasyKiConverter_1_1ErrorDiagnostic.html#a494d3c87cd8b343a52a37b25fb8d047d">m_retry</a> = -1</td></tr>
+<tr class="memdesc:a494d3c87cd8b343a52a37b25fb8d047d"><td class="mdescLeft">&#160;</td><td class="mdescRight">导出项重试次数。  <br /></td></tr>
+<tr class="separator:a494d3c87cd8b343a52a37b25fb8d047d"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:aff29d86adb6e20c582ab62966a7a977b" id="r_aff29d86adb6e20c582ab62966a7a977b"><td class="memItemLeft" align="right" valign="top">int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aff29d86adb6e20c582ab62966a7a977b">m_networkRetry</a> = -1</td></tr>
+<tr class="memdesc:aff29d86adb6e20c582ab62966a7a977b"><td class="mdescLeft">&#160;</td><td class="mdescRight">网络请求重试次数。  <br /></td></tr>
+<tr class="separator:aff29d86adb6e20c582ab62966a7a977b"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:aca378b722506693b7c5b75a7b29c33e4" id="r_aca378b722506693b7c5b75a7b29c33e4"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aca378b722506693b7c5b75a7b29c33e4">m_cancelled</a> = false</td></tr>
+<tr class="memdesc:aca378b722506693b7c5b75a7b29c33e4"><td class="mdescLeft">&#160;</td><td class="mdescRight">网络层是否报告取消。  <br /></td></tr>
+<tr class="separator:aca378b722506693b7c5b75a7b29c33e4"><td class="memSeparator" colspan="2">&#160;</td></tr>
+</table>
+<a name="details" id="details"></a><h2 class="groupheader">详细描述</h2>
+<div class="textblock"><p>只接收已知业务字段的错误快照。不得持有请求、正文、路径或原始错误。 </p>
+
+<p class="definition">在文件 <a class="el" href="ErrorDiagnostic_8h_source.html">ErrorDiagnostic.h</a> 第 <a class="el" href="ErrorDiagnostic_8h_source.html#l00014">14</a> 行定义.</p>
+</div><h2 class="groupheader">成员枚举类型说明</h2>
+<a id="aae7cd1b7131b6df49fa29779a2c8e4f2" name="aae7cd1b7131b6df49fa29779a2c8e4f2"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aae7cd1b7131b6df49fa29779a2c8e4f2">&#9670;&#160;</a></span>Event</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">enum class <a class="el" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2">EasyKiConverter::ErrorDiagnostic::Event</a></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">strong</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>具有固定含义的内部故障，不接收任意描述。 </p>
+<table class="fieldtable">
+<tr><th colspan="2">枚举值</th></tr><tr><td class="fieldname"><a id="aae7cd1b7131b6df49fa29779a2c8e4f2ae9dc35b692e513f0284b704804b68792" name="aae7cd1b7131b6df49fa29779a2c8e4f2ae9dc35b692e513f0284b704804b68792"></a>CacheRestore&#160;</td><td class="fielddoc"><p>缓存元数据恢复失败。 </p>
+</td></tr>
+<tr><td class="fieldname"><a id="aae7cd1b7131b6df49fa29779a2c8e4f2a18d65b2a2f0e6610b162ca46d17e30fc" name="aae7cd1b7131b6df49fa29779a2c8e4f2a18d65b2a2f0e6610b162ca46d17e30fc"></a>CacheRollback&#160;</td><td class="fielddoc"><p>缓存迁移回滚失败。 </p>
+</td></tr>
+<tr><td class="fieldname"><a id="aae7cd1b7131b6df49fa29779a2c8e4f2afddb66ff4235e2c3a32a974e749f70e6" name="aae7cd1b7131b6df49fa29779a2c8e4f2afddb66ff4235e2c3a32a974e749f70e6"></a>QmlCreation&#160;</td><td class="fielddoc"><p>界面对象无法创建。 </p>
+</td></tr>
+<tr><td class="fieldname"><a id="aae7cd1b7131b6df49fa29779a2c8e4f2a8a9daf3fa29bc57e23f413d49f61934a" name="aae7cd1b7131b6df49fa29779a2c8e4f2a8a9daf3fa29bc57e23f413d49f61934a"></a>QmlRoot&#160;</td><td class="fielddoc"><p>主界面根对象缺失。 </p>
+</td></tr>
+<tr><td class="fieldname"><a id="aae7cd1b7131b6df49fa29779a2c8e4f2aec3df2dbf787d115b2b6e7a3496bdef8" name="aae7cd1b7131b6df49fa29779a2c8e4f2aec3df2dbf787d115b2b6e7a3496bdef8"></a>TrayIcon&#160;</td><td class="fielddoc"><p>系统托盘图标加载失败。 </p>
+</td></tr>
+<tr><td class="fieldname"><a id="aae7cd1b7131b6df49fa29779a2c8e4f2accae2b91ec46bae08dab9bd47c939d91" name="aae7cd1b7131b6df49fa29779a2c8e4f2accae2b91ec46bae08dab9bd47c939d91"></a>WriteException&#160;</td><td class="fielddoc"><p>写入时发生异常。 </p>
+</td></tr>
+<tr><td class="fieldname"><a id="aae7cd1b7131b6df49fa29779a2c8e4f2a27c0ad7a8ff8f9df8e13bb2d974c95d0" name="aae7cd1b7131b6df49fa29779a2c8e4f2a27c0ad7a8ff8f9df8e13bb2d974c95d0"></a>Allocation&#160;</td><td class="fielddoc"><p>写入时内存分配失败。 </p>
+</td></tr>
+<tr><td class="fieldname"><a id="aae7cd1b7131b6df49fa29779a2c8e4f2ab2222217becea2c7ea5236d0f5bdc994" name="aae7cd1b7131b6df49fa29779a2c8e4f2ab2222217becea2c7ea5236d0f5bdc994"></a>DeleteLimit&#160;</td><td class="fielddoc"><p>安全删除数量超限。 </p>
+</td></tr>
+<tr><td class="fieldname"><a id="aae7cd1b7131b6df49fa29779a2c8e4f2a1ffb605cd4cbc6ba15df75e6d2009860" name="aae7cd1b7131b6df49fa29779a2c8e4f2a1ffb605cd4cbc6ba15df75e6d2009860"></a>ServiceInit&#160;</td><td class="fielddoc"><p>元件服务初始化失败，即将终止进程，按 FATAL 刷新。 </p>
+</td></tr>
+</table>
+
+<p class="definition">在文件 <a class="el" href="ErrorDiagnostic_8h_source.html">ErrorDiagnostic.h</a> 第 <a class="el" href="ErrorDiagnostic_8h_source.html#l00016">16</a> 行定义.</p>
+
+</div>
+</div>
+<h2 class="groupheader">构造及析构函数说明</h2>
+<a id="a015f09b90603e30c55a3b214fda81b4f" name="a015f09b90603e30c55a3b214fda81b4f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a015f09b90603e30c55a3b214fda81b4f">&#9670;&#160;</a></span>ErrorDiagnostic() <span class="overload">[1/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">EasyKiConverter::ErrorDiagnostic::ErrorDiagnostic </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2">Event</a>&#160;</td>
+          <td class="paramname"><em>event</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const QString &amp;&#160;</td>
+          <td class="paramname"><em>stage</em> = <code>{}</code>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const QString &amp;&#160;</td>
+          <td class="paramname"><em>component</em> = <code>{}</code>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">explicit</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>通过受控事件和可选器件信息构建非导出服务的诊断。 </p>
+<p>只从内部事件生成原因，路径及异常原文不能进入快照。</p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">event</td><td>出错的内部操作。 </td></tr>
+    <tr><td class="paramname">stage</td><td>写入阶段名称。 </td></tr>
+    <tr><td class="paramname">component</td><td>需要校验的器件编号。</td></tr>
+    <tr><td class="paramname">event</td><td>内部故障类别。 </td></tr>
+    <tr><td class="paramname">stage</td><td>写入阶段。 </td></tr>
+    <tr><td class="paramname">component</td><td>元器件编号。 </td></tr>
+  </table>
+  </dd>
+</dl>
+
+<p class="definition">在文件 <a class="el" href="ErrorDiagnostic_8cpp_source.html">ErrorDiagnostic.cpp</a> 第 <a class="el" href="ErrorDiagnostic_8cpp_source.html#l00038">38</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2a27c0ad7a8ff8f9df8e13bb2d974c95d0">Allocation</a>, <a class="el" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2ae9dc35b692e513f0284b704804b68792">CacheRestore</a>, <a class="el" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2a18d65b2a2f0e6610b162ca46d17e30fc">CacheRollback</a>, <a class="el" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2ab2222217becea2c7ea5236d0f5bdc994">DeleteLimit</a>, <a class="el" href="ErrorDiagnostic_8h_source.html#l00072">m_reason</a>, <a class="el" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2afddb66ff4235e2c3a32a974e749f70e6">QmlCreation</a>, <a class="el" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2a8a9daf3fa29bc57e23f413d49f61934a">QmlRoot</a>, <a class="el" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2a1ffb605cd4cbc6ba15df75e6d2009860">ServiceInit</a>, <a class="el" href="ErrorDiagnostic_8cpp_source.html#l00014">setContext()</a>, <a class="el" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2aec3df2dbf787d115b2b6e7a3496bdef8">TrayIcon</a> , 以及 <a class="el" href="structEasyKiConverter_1_1ErrorDiagnostic.html#aae7cd1b7131b6df49fa29779a2c8e4f2accae2b91ec46bae08dab9bd47c939d91">WriteException</a>.</p>
+
+</div>
+</div>
+<a id="a8d68716803150037beeed996dac716eb" name="a8d68716803150037beeed996dac716eb"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a8d68716803150037beeed996dac716eb">&#9670;&#160;</a></span>ErrorDiagnostic() <span class="overload">[2/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">EasyKiConverter::ErrorDiagnostic::ErrorDiagnostic </td>
+          <td>(</td>
+          <td class="paramtype">const QUuid &amp;&#160;</td>
+          <td class="paramname"><em>task</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="namespaceEasyKiConverter.html#a5ed015887b3db4e9762428a11b080a35">TargetEdaFormat</a>&#160;</td>
+          <td class="paramname"><em>format</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const QString &amp;&#160;</td>
+          <td class="paramname"><em>stage</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const QString &amp;&#160;</td>
+          <td class="paramname"><em>component</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const <a class="el" href="structEasyKiConverter_1_1ExportItemStatus.html">ExportItemStatus</a> &amp;&#160;</td>
+          <td class="paramname"><em>status</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">int&#160;</td>
+          <td class="paramname"><em>retryRun</em> = <code>0</code>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>从导出进度提取可持久化的值，丢弃不符合约束的标识符。 </p>
+<p>在业务边界提取受控字段，不保存原始错误或网络响应。</p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">task</td><td>任务 UUID。 </td></tr>
+    <tr><td class="paramname">format</td><td>目标枚举。 </td></tr>
+    <tr><td class="paramname">stage</td><td>注册的导出阶段。 </td></tr>
+    <tr><td class="paramname">component</td><td>待验证的器件编号。 </td></tr>
+    <tr><td class="paramname">status</td><td>提供失败分类和网络状态的进度快照。 </td></tr>
+    <tr><td class="paramname">retryRun</td><td>用户触发的重试轮次。</td></tr>
+    <tr><td class="paramname">task</td><td>任务 UUID。 </td></tr>
+    <tr><td class="paramname">format</td><td>目标枚举。 </td></tr>
+    <tr><td class="paramname">stage</td><td>阶段名。 </td></tr>
+    <tr><td class="paramname">component</td><td>元器件编号。 </td></tr>
+    <tr><td class="paramname">status</td><td>失败进度。 </td></tr>
+    <tr><td class="paramname">retryRun</td><td>用户发起的重试轮次。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<p>&lt; 固定能力表，避免批量错误反复构建列表。</p>
+<p>&lt; 网络层提供的错误分类。</p>
+
+<p class="definition">在文件 <a class="el" href="ExportErrorDiagnostic_8cpp_source.html">ExportErrorDiagnostic.cpp</a> 第 <a class="el" href="ExportErrorDiagnostic_8cpp_source.html#l00016">16</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="INetworkClient_8h_source.html#l00341">EasyKiConverter::NetworkDiagnostic::errorTypeToString()</a>, <a class="el" href="ExportProgress_8h_source.html#l00166">EasyKiConverter::ExportItemStatus::failure</a>, <a class="el" href="ExportProgress_8h_source.html#l00155">EasyKiConverter::ExportItemStatus::hasNetworkDiagnostic</a>, <a class="el" href="ErrorDiagnostic_8h_source.html#l00077">m_cancelled</a>, <a class="el" href="ErrorDiagnostic_8h_source.html#l00071">m_component</a>, <a class="el" href="ErrorDiagnostic_8h_source.html#l00073">m_errorType</a>, <a class="el" href="ErrorDiagnostic_8h_source.html#l00074">m_http</a>, <a class="el" href="ErrorDiagnostic_8h_source.html#l00076">m_networkRetry</a>, <a class="el" href="ErrorDiagnostic_8h_source.html#l00072">m_reason</a>, <a class="el" href="ErrorDiagnostic_8h_source.html#l00075">m_retry</a>, <a class="el" href="ErrorDiagnostic_8h_source.html#l00066">m_retryRun</a>, <a class="el" href="ErrorDiagnostic_8h_source.html#l00069">m_target</a>, <a class="el" href="ExportProgress_8h_source.html#l00152">EasyKiConverter::ExportItemStatus::networkErrorType</a>, <a class="el" href="ExportProgress_8h_source.html#l00167">EasyKiConverter::ExportItemStatus::networkRetryCount</a>, <a class="el" href="ExportProgress_8h_source.html#l00153">EasyKiConverter::ExportItemStatus::networkStatusCode</a>, <a class="el" href="ExportProgress_8h_source.html#l00154">EasyKiConverter::ExportItemStatus::networkWasCancelled</a>, <a class="el" href="namespaceEasyKiConverter.html#a02b5c9ccdbd5a1eb434c81b4fd61454fa6adf97f83acf6453d4a6a4b1070f3754">EasyKiConverter::None</a>, <a class="el" href="namespaceEasyKiConverter.html#a02b5c9ccdbd5a1eb434c81b4fd61454fa8d9da4bc0e49a50e09ac9f7e56789d39">EasyKiConverter::Offline</a>, <a class="el" href="namespaceEasyKiConverter.html#a02b5c9ccdbd5a1eb434c81b4fd61454fa6311ae17c1ee52b36e68aaf4ad066387">EasyKiConverter::Other</a>, <a class="el" href="ExportProgress_8h_source.html#l00164">EasyKiConverter::ExportItemStatus::retryCount</a>, <a class="el" href="ErrorDiagnostic_8cpp_source.html#l00014">setContext()</a>, <a class="el" href="TargetCapabilities_8h_source.html#l00029">EasyKiConverter::targetCapabilities()</a>, <a class="el" href="namespaceEasyKiConverter.html#a02b5c9ccdbd5a1eb434c81b4fd61454fac85a251cc457840f1e032f1b733e9398">EasyKiConverter::Timeout</a> , 以及 <a class="el" href="OLECompoundReader_8cpp_source.html#l00065">type</a>.</p>
+
+</div>
+</div>
+<h2 class="groupheader">成员函数说明</h2>
+<a id="aa51cf245d71ac73ee6fe617bbdbad50c" name="aa51cf245d71ac73ee6fe617bbdbad50c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa51cf245d71ac73ee6fe617bbdbad50c">&#9670;&#160;</a></span>setContext()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">void EasyKiConverter::ErrorDiagnostic::setContext </td>
+          <td>(</td>
+          <td class="paramtype">const QString &amp;&#160;</td>
+          <td class="paramname"><em>stage</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const QString &amp;&#160;</td>
+          <td class="paramname"><em>component</em>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>只接受注册过的阶段名、数字版本和 LCSC 编号。 </p>
+<p>提取多个业务来源共用的受控信息。</p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">stage</td><td>候选阶段。 </td></tr>
+    <tr><td class="paramname">component</td><td>候选器件编号。</td></tr>
+    <tr><td class="paramname">stage</td><td>业务阶段。 </td></tr>
+    <tr><td class="paramname">component</td><td>元器件编号。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<p>&lt; LCSC 数字编号。</p>
+<p>&lt; GUI 或 CLI 启动时设置的版本。</p>
+<p>&lt; 仅接受服务注册的阶段，不持久化外部字符串。</p>
+
+<p class="definition">在文件 <a class="el" href="ErrorDiagnostic_8cpp_source.html">ErrorDiagnostic.cpp</a> 第 <a class="el" href="ErrorDiagnostic_8cpp_source.html#l00014">14</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="ErrorDiagnostic_8h_source.html#l00071">m_component</a>, <a class="el" href="ErrorDiagnostic_8h_source.html#l00070">m_stage</a> , 以及 <a class="el" href="ErrorDiagnostic_8h_source.html#l00068">m_version</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="ExportErrorDiagnostic_8cpp_source.html#l00016">ErrorDiagnostic()</a> , 以及 <a class="el" href="ErrorDiagnostic_8cpp_source.html#l00038">ErrorDiagnostic()</a>.</p>
+
+</div>
+</div>
+<a id="adb554aa0e9628c854582dbe10bd71c8d" name="adb554aa0e9628c854582dbe10bd71c8d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#adb554aa0e9628c854582dbe10bd71c8d">&#9670;&#160;</a></span>summary()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">QString EasyKiConverter::ErrorDiagnostic::summary </td>
+          <td>(</td>
+          <td class="paramname"></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>将验证后的快照转换为单行诊断。 </p>
+<p>拼接经过验证的字段，缺失值不输出。</p>
+<dl class="section return"><dt>返回</dt><dd>不含原始正文的可读文本。 </dd></dl>
+<p>&lt; 按定位顺序组织可读诊断。</p>
+
+<p class="definition">在文件 <a class="el" href="ErrorDiagnostic_8cpp_source.html">ErrorDiagnostic.cpp</a> 第 <a class="el" href="ErrorDiagnostic_8cpp_source.html#l00075">75</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="ErrorDiagnostic_8h_source.html#l00077">m_cancelled</a>, <a class="el" href="ErrorDiagnostic_8h_source.html#l00071">m_component</a>, <a class="el" href="ErrorDiagnostic_8h_source.html#l00073">m_errorType</a>, <a class="el" href="ErrorDiagnostic_8h_source.html#l00074">m_http</a>, <a class="el" href="ErrorDiagnostic_8h_source.html#l00076">m_networkRetry</a>, <a class="el" href="ErrorDiagnostic_8h_source.html#l00072">m_reason</a>, <a class="el" href="ErrorDiagnostic_8h_source.html#l00075">m_retry</a>, <a class="el" href="ErrorDiagnostic_8h_source.html#l00066">m_retryRun</a>, <a class="el" href="ErrorDiagnostic_8h_source.html#l00070">m_stage</a>, <a class="el" href="ErrorDiagnostic_8h_source.html#l00069">m_target</a>, <a class="el" href="ErrorDiagnostic_8h_source.html#l00067">m_task</a> , 以及 <a class="el" href="ErrorDiagnostic_8h_source.html#l00068">m_version</a>.</p>
+
+</div>
+</div>
+<h2 class="groupheader">类成员变量说明</h2>
+<a id="aca378b722506693b7c5b75a7b29c33e4" name="aca378b722506693b7c5b75a7b29c33e4"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aca378b722506693b7c5b75a7b29c33e4">&#9670;&#160;</a></span>m_cancelled</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool EasyKiConverter::ErrorDiagnostic::m_cancelled = false</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>网络层是否报告取消。 </p>
+
+<p class="definition">在文件 <a class="el" href="ErrorDiagnostic_8h_source.html">ErrorDiagnostic.h</a> 第 <a class="el" href="ErrorDiagnostic_8h_source.html#l00077">77</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="ExportErrorDiagnostic_8cpp_source.html#l00016">ErrorDiagnostic()</a> , 以及 <a class="el" href="ErrorDiagnostic_8cpp_source.html#l00075">summary()</a>.</p>
+
+</div>
+</div>
+<a id="a5f053787a4f1f682ef99a79cdcd265bf" name="a5f053787a4f1f682ef99a79cdcd265bf"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a5f053787a4f1f682ef99a79cdcd265bf">&#9670;&#160;</a></span>m_component</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">QString EasyKiConverter::ErrorDiagnostic::m_component</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>验证后的 LCSC 编号。 </p>
+
+<p class="definition">在文件 <a class="el" href="ErrorDiagnostic_8h_source.html">ErrorDiagnostic.h</a> 第 <a class="el" href="ErrorDiagnostic_8h_source.html#l00071">71</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="ExportErrorDiagnostic_8cpp_source.html#l00016">ErrorDiagnostic()</a>, <a class="el" href="ErrorDiagnostic_8cpp_source.html#l00014">setContext()</a> , 以及 <a class="el" href="ErrorDiagnostic_8cpp_source.html#l00075">summary()</a>.</p>
+
+</div>
+</div>
+<a id="a59c4b47dbbe2a2191451f5f1ff88ce15" name="a59c4b47dbbe2a2191451f5f1ff88ce15"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a59c4b47dbbe2a2191451f5f1ff88ce15">&#9670;&#160;</a></span>m_errorType</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">QString EasyKiConverter::ErrorDiagnostic::m_errorType</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>网络错误类型的稳定名称。 </p>
+
+<p class="definition">在文件 <a class="el" href="ErrorDiagnostic_8h_source.html">ErrorDiagnostic.h</a> 第 <a class="el" href="ErrorDiagnostic_8h_source.html#l00073">73</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="ExportErrorDiagnostic_8cpp_source.html#l00016">ErrorDiagnostic()</a> , 以及 <a class="el" href="ErrorDiagnostic_8cpp_source.html#l00075">summary()</a>.</p>
+
+</div>
+</div>
+<a id="aecd0aa9b52fec57343c6ff8eeb5fd9d8" name="aecd0aa9b52fec57343c6ff8eeb5fd9d8"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aecd0aa9b52fec57343c6ff8eeb5fd9d8">&#9670;&#160;</a></span>m_http</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">int EasyKiConverter::ErrorDiagnostic::m_http = 0</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>有效 HTTP 状态码。 </p>
+
+<p class="definition">在文件 <a class="el" href="ErrorDiagnostic_8h_source.html">ErrorDiagnostic.h</a> 第 <a class="el" href="ErrorDiagnostic_8h_source.html#l00074">74</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="ExportErrorDiagnostic_8cpp_source.html#l00016">ErrorDiagnostic()</a> , 以及 <a class="el" href="ErrorDiagnostic_8cpp_source.html#l00075">summary()</a>.</p>
+
+</div>
+</div>
+<a id="aff29d86adb6e20c582ab62966a7a977b" name="aff29d86adb6e20c582ab62966a7a977b"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aff29d86adb6e20c582ab62966a7a977b">&#9670;&#160;</a></span>m_networkRetry</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">int EasyKiConverter::ErrorDiagnostic::m_networkRetry = -1</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>网络请求重试次数。 </p>
+
+<p class="definition">在文件 <a class="el" href="ErrorDiagnostic_8h_source.html">ErrorDiagnostic.h</a> 第 <a class="el" href="ErrorDiagnostic_8h_source.html#l00076">76</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="ExportErrorDiagnostic_8cpp_source.html#l00016">ErrorDiagnostic()</a> , 以及 <a class="el" href="ErrorDiagnostic_8cpp_source.html#l00075">summary()</a>.</p>
+
+</div>
+</div>
+<a id="a30c991a476fdac466a62cba35e72d60c" name="a30c991a476fdac466a62cba35e72d60c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a30c991a476fdac466a62cba35e72d60c">&#9670;&#160;</a></span>m_reason</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">QString EasyKiConverter::ErrorDiagnostic::m_reason</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>由内部分类映射的固定描述。 </p>
+
+<p class="definition">在文件 <a class="el" href="ErrorDiagnostic_8h_source.html">ErrorDiagnostic.h</a> 第 <a class="el" href="ErrorDiagnostic_8h_source.html#l00072">72</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="ExportErrorDiagnostic_8cpp_source.html#l00016">ErrorDiagnostic()</a>, <a class="el" href="ErrorDiagnostic_8cpp_source.html#l00038">ErrorDiagnostic()</a> , 以及 <a class="el" href="ErrorDiagnostic_8cpp_source.html#l00075">summary()</a>.</p>
+
+</div>
+</div>
+<a id="a494d3c87cd8b343a52a37b25fb8d047d" name="a494d3c87cd8b343a52a37b25fb8d047d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a494d3c87cd8b343a52a37b25fb8d047d">&#9670;&#160;</a></span>m_retry</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">int EasyKiConverter::ErrorDiagnostic::m_retry = -1</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>导出项重试次数。 </p>
+
+<p class="definition">在文件 <a class="el" href="ErrorDiagnostic_8h_source.html">ErrorDiagnostic.h</a> 第 <a class="el" href="ErrorDiagnostic_8h_source.html#l00075">75</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="ExportErrorDiagnostic_8cpp_source.html#l00016">ErrorDiagnostic()</a> , 以及 <a class="el" href="ErrorDiagnostic_8cpp_source.html#l00075">summary()</a>.</p>
+
+</div>
+</div>
+<a id="a414b93a900375c1d6ba5a65a6bf27d02" name="a414b93a900375c1d6ba5a65a6bf27d02"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a414b93a900375c1d6ba5a65a6bf27d02">&#9670;&#160;</a></span>m_retryRun</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">int EasyKiConverter::ErrorDiagnostic::m_retryRun = 0</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>当前任务的手动重试轮次。 </p>
+
+<p class="definition">在文件 <a class="el" href="ErrorDiagnostic_8h_source.html">ErrorDiagnostic.h</a> 第 <a class="el" href="ErrorDiagnostic_8h_source.html#l00066">66</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="ExportErrorDiagnostic_8cpp_source.html#l00016">ErrorDiagnostic()</a> , 以及 <a class="el" href="ErrorDiagnostic_8cpp_source.html#l00075">summary()</a>.</p>
+
+</div>
+</div>
+<a id="a93f02bac629d7d289b393596c97e8e13" name="a93f02bac629d7d289b393596c97e8e13"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a93f02bac629d7d289b393596c97e8e13">&#9670;&#160;</a></span>m_stage</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">QString EasyKiConverter::ErrorDiagnostic::m_stage</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>已注册的业务阶段。 </p>
+
+<p class="definition">在文件 <a class="el" href="ErrorDiagnostic_8h_source.html">ErrorDiagnostic.h</a> 第 <a class="el" href="ErrorDiagnostic_8h_source.html#l00070">70</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="ErrorDiagnostic_8cpp_source.html#l00014">setContext()</a> , 以及 <a class="el" href="ErrorDiagnostic_8cpp_source.html#l00075">summary()</a>.</p>
+
+</div>
+</div>
+<a id="a97a78c0d5e7f0de4cbd67d7b351506ec" name="a97a78c0d5e7f0de4cbd67d7b351506ec"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a97a78c0d5e7f0de4cbd67d7b351506ec">&#9670;&#160;</a></span>m_target</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">QString EasyKiConverter::ErrorDiagnostic::m_target</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>目标能力表中的稳定名称。 </p>
+
+<p class="definition">在文件 <a class="el" href="ErrorDiagnostic_8h_source.html">ErrorDiagnostic.h</a> 第 <a class="el" href="ErrorDiagnostic_8h_source.html#l00069">69</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="ExportErrorDiagnostic_8cpp_source.html#l00016">ErrorDiagnostic()</a> , 以及 <a class="el" href="ErrorDiagnostic_8cpp_source.html#l00075">summary()</a>.</p>
+
+</div>
+</div>
+<a id="ac6d325d138d8513134807fa6a46bb141" name="ac6d325d138d8513134807fa6a46bb141"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ac6d325d138d8513134807fa6a46bb141">&#9670;&#160;</a></span>m_task</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">QUuid EasyKiConverter::ErrorDiagnostic::m_task</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>任务编号，空值表示未开始任务。 </p>
+
+<p class="definition">在文件 <a class="el" href="ErrorDiagnostic_8h_source.html">ErrorDiagnostic.h</a> 第 <a class="el" href="ErrorDiagnostic_8h_source.html#l00067">67</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="ErrorDiagnostic_8cpp_source.html#l00075">summary()</a>.</p>
+
+</div>
+</div>
+<a id="a7a8a1a869de733f19032a5e56ae8cb76" name="a7a8a1a869de733f19032a5e56ae8cb76"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a7a8a1a869de733f19032a5e56ae8cb76">&#9670;&#160;</a></span>m_version</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">QString EasyKiConverter::ErrorDiagnostic::m_version</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">private</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>应用的数字版本。 </p>
+
+<p class="definition">在文件 <a class="el" href="ErrorDiagnostic_8h_source.html">ErrorDiagnostic.h</a> 第 <a class="el" href="ErrorDiagnostic_8h_source.html#l00068">68</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="ErrorDiagnostic_8cpp_source.html#l00014">setContext()</a> , 以及 <a class="el" href="ErrorDiagnostic_8cpp_source.html#l00075">summary()</a>.</p>
+
+</div>
+</div>
+<hr/>该结构体的文档由以下文件生成:<ul>
+<li>utils/logging/<a class="el" href="ErrorDiagnostic_8h_source.html">ErrorDiagnostic.h</a></li>
+<li>services/export/<a class="el" href="ExportErrorDiagnostic_8cpp_source.html">ExportErrorDiagnostic.cpp</a></li>
+<li>utils/logging/<a class="el" href="ErrorDiagnostic_8cpp_source.html">ErrorDiagnostic.cpp</a></li>
+</ul>
+</div><!-- contents -->
+</div><!-- doc-content -->
+<!-- start footer part -->
+<div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
+  <ul>
+    <li class="navelem"><a class="el" href="namespaceEasyKiConverter.html">EasyKiConverter</a></li><li class="navelem"><a class="el" href="structEasyKiConverter_1_1ErrorDiagnostic.html">ErrorDiagnostic</a></li>
+    <li class="footer">制作者 <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.9.8 </li>
+  </ul>
+</div>
+</body>
+</html>

@@ -1,0 +1,12 @@
+<map id="EasyKiConverter::NetworkClient" name="EasyKiConverter::NetworkClient">
+<area shape="rect" id="Node000001" title="单例网络客户端，统一管理重试/退避行为" alt="" coords="235,295,496,1075"/>
+<area shape="rect" id="Node000004" href="$classEasyKiConverter_1_1TestableSingleton.html" title=" " alt="" coords="157,1152,355,1372"/>
+<area shape="poly" id="edge4_Node000004_Node000001" title=" " alt="" coords="258,1075,255,1099,255,1128,255,1136,249,1136,249,1128,249,1098,253,1074"/>
+<area shape="rect" id="Node000002" title=" " alt="" coords="256,93,323,158"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="298,171,315,294,310,295,293,172"/>
+<area shape="rect" id="Node000003" href="$classEasyKiConverter_1_1INetworkClient.html" title="网络客户端接口" alt="" coords="347,5,536,245"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="426,259,421,295,416,294,421,258"/>
+<area shape="poly" id="edge3_Node000001_Node000004" title=" " alt="" coords="359,1142,365,1127,381,1074,386,1076,371,1129,364,1144"/>
+<area shape="rect" id="Node000005" href="$classEasyKiConverter_1_1TestableSingleton.html" title="Template for testable singleton pattern" alt="" coords="5,555,189,815"/>
+<area shape="poly" id="edge5_Node000004_Node000005" title=" " alt="" coords="80,828,78,900,82,977,95,1054,120,1127,137,1156,159,1183,155,1186,132,1159,115,1129,90,1055,77,977,73,900,75,828"/>
+</map>
