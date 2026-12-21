@@ -454,7 +454,9 @@ QStringList CacheSafety::ownedComponentFiles(const QString& rootPath, const QStr
     if (!isOwnedComponentDirectory(rootPath, componentPath))
         return result;
     for (const QFileInfo& info : QDir(componentPath).entryInfoList(QDir::Files | QDir::NoDotAndDotDot, QDir::Name)) {
-        if (isOwnedComponentFile(rootPath, info.absoluteFilePath()))
+        // 本次枚举已校验父目录和组件元数据，逐文件保留类型、链接、名称及直接子路径检查。
+        if (info.isFile() && !info.isSymLink() && isKnownComponentFileName(info.fileName()) &&
+            isDirectChild(componentPath, info.absoluteFilePath()))
             result.append(info.absoluteFilePath());
     }
     return result;

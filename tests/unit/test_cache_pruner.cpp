@@ -65,9 +65,19 @@ void TestCachePruner::testModel3DExcludedFromSize() {
                 "{\"lcscId\":\"C123\",\"cacheOwner\":\"EasyKiConverter\",\"cacheEntryVersion\":1}")) > 0);
     metadata.close();
     writeFile(root.filePath(QStringLiteral("model3d/model.step")), 1000);
+    // 同目录的未知文件、嵌套文件和缺少所有权标记的同名文件不能计入配额。
+    QVERIFY(root.mkpath(QStringLiteral("C123/nested")));
+    QVERIFY(root.mkpath(QStringLiteral("C456")));
+    writeFile(root.filePath(QStringLiteral("C123/notes.txt")), 200);
+    writeFile(root.filePath(QStringLiteral("C123/nested/symbol.json")), 300);
+    writeFile(root.filePath(QStringLiteral("C456/symbol.json")), 400);
+    writeFile(root.filePath(QStringLiteral("C123/symbol.json")), 500);
 
     CachePruner pruner(tempPath);
-    QCOMPARE(pruner.currentCacheSize(), QFileInfo(root.filePath(QStringLiteral("C123/component.json"))).size());
+    // 只有已验证的组件元数据和符号文件参与统计。
+    const qint64 expected = metadata.size() + 500;
+    QCOMPARE(pruner.currentCacheSize(), expected);
+    QCOMPARE(pruner.pruneTo(expected), expected);
 }
 
 // 验证配额裁剪不会处理模型目录中的三维模型文件。
