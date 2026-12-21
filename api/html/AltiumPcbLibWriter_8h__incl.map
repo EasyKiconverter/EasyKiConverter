@@ -1,0 +1,41 @@
+<map id="core/altium/writers/AltiumPcbLibWriter.h" name="core/altium/writers/AltiumPcbLibWriter.h">
+<area shape="rect" id="Node000001" title=" " alt="" coords="359,5,522,45"/>
+<area shape="rect" id="Node000002" href="$OLECompoundWriter_8h.html" title=" " alt="" coords="80,93,320,119"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="384,48,249,92,248,87,382,43"/>
+<area shape="rect" id="Node000005" title=" " alt="" coords="22,167,75,192"/>
+<area shape="poly" id="edge22_Node000001_Node000005" title=" " alt="" coords="359,34,279,41,193,53,118,71,90,82,70,95,61,108,55,122,50,153,45,152,50,121,56,105,66,91,87,77,117,66,192,48,278,36,359,28"/>
+<area shape="rect" id="Node000006" title=" " alt="" coords="317,240,388,265"/>
+<area shape="poly" id="edge23_Node000001_Node000006" title=" " alt="" coords="359,35,275,43,185,56,105,73,74,84,51,96,34,111,24,126,12,167,9,180,12,190,31,205,60,217,138,234,226,243,303,248,303,253,226,249,138,239,58,222,28,209,7,194,3,180,7,166,19,123,30,107,48,91,72,79,104,68,184,50,275,38,358,30"/>
+<area shape="rect" id="Node000008" href="$AltiumPcbComponent_8h.html" title=" " alt="" coords="560,93,787,119"/>
+<area shape="poly" id="edge7_Node000001_Node000008" title=" " alt="" coords="497,43,627,86,626,91,495,48"/>
+<area shape="rect" id="Node000011" title=" " alt="" coords="906,167,961,192"/>
+<area shape="poly" id="edge21_Node000001_Node000011" title=" " alt="" coords="522,30,655,50,728,67,800,91,850,119,907,157,904,161,847,123,798,96,727,73,654,55,521,36"/>
+<area shape="rect" id="Node000014" href="$AltiumBinaryWriter_8h.html" title=" " alt="" coords="345,93,536,119"/>
+<area shape="poly" id="edge16_Node000001_Node000014" title=" " alt="" coords="443,46,443,79,438,79,438,46"/>
+<area shape="rect" id="Node000015" title=" " alt="" coords="862,93,955,119"/>
+<area shape="poly" id="edge24_Node000001_Node000015" title=" " alt="" coords="522,37,843,91,849,92,848,97,843,96,521,43"/>
+<area shape="rect" id="Node000003" title=" " alt="" coords="390,167,488,192"/>
+<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="239,116,388,160,386,165,238,121"/>
+<area shape="rect" id="Node000004" title=" " alt="" coords="100,167,165,192"/>
+<area shape="poly" id="edge3_Node000002_Node000004" title=" " alt="" coords="191,121,155,158,151,155,187,117"/>
+<area shape="poly" id="edge4_Node000002_Node000005" title=" " alt="" coords="177,121,86,163,84,158,175,116"/>
+<area shape="poly" id="edge5_Node000002_Node000006" title=" " alt="" coords="204,119,211,154,219,173,230,190,265,218,305,236,303,241,262,222,226,194,214,175,206,155,199,120"/>
+<area shape="rect" id="Node000007" title=" " alt="" coords="241,167,314,192"/>
+<area shape="poly" id="edge6_Node000002_Node000007" title=" " alt="" coords="215,117,257,155,253,159,211,121"/>
+<area shape="poly" id="edge11_Node000008_Node000003" title=" " alt="" coords="637,121,491,165,489,160,635,116"/>
+<area shape="poly" id="edge15_Node000008_Node000006" title=" " alt="" coords="666,121,633,157,610,177,584,194,538,215,489,231,402,248,401,243,488,226,536,210,582,190,607,173,629,153,662,117"/>
+<area shape="rect" id="Node000009" href="$AltiumCommon_8h.html" title=" " alt="" coords="746,167,882,192"/>
+<area shape="poly" id="edge8_Node000008_Node000009" title=" " alt="" coords="697,116,780,158,778,163,695,121"/>
+<area shape="poly" id="edge12_Node000008_Node000011" title=" " alt="" coords="717,116,894,164,892,169,716,121"/>
+<area shape="rect" id="Node000012" title=" " alt="" coords="512,167,572,192"/>
+<area shape="poly" id="edge13_Node000008_Node000012" title=" " alt="" coords="654,121,576,162,574,158,651,116"/>
+<area shape="rect" id="Node000013" title=" " alt="" coords="648,167,721,192"/>
+<area shape="poly" id="edge14_Node000008_Node000013" title=" " alt="" coords="678,119,683,153,678,154,673,119"/>
+<area shape="poly" id="edge9_Node000009_Node000006" title=" " alt="" coords="746,194,402,246,401,241,745,188"/>
+<area shape="rect" id="Node000010" title=" " alt="" coords="780,240,847,265"/>
+<area shape="poly" id="edge10_Node000009_Node000010" title=" " alt="" coords="816,192,816,226,811,226,811,192"/>
+<area shape="poly" id="edge17_Node000014_Node000003" title=" " alt="" coords="443,119,442,153,437,153,437,119"/>
+<area shape="poly" id="edge19_Node000014_Node000006" title=" " alt="" coords="426,121,402,141,380,168,367,198,359,227,354,226,362,196,375,165,398,138,422,117"/>
+<area shape="poly" id="edge20_Node000014_Node000007" title=" " alt="" coords="415,121,318,163,316,159,413,116"/>
+<area shape="poly" id="edge18_Node000014_Node000012" title=" " alt="" coords="458,116,515,156,512,161,455,121"/>
+</map>

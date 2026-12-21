@@ -1,0 +1,200 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "https://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="zh">
+<head>
+<meta http-equiv="Content-Type" content="text/xhtml;charset=UTF-8"/>
+<meta http-equiv="X-UA-Compatible" content="IE=11"/>
+<meta name="generator" content="Doxygen 1.9.8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>EasyKiConverter: core/altium/AltiumStepSeating.cpp 文件参考</title>
+<link href="tabs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="jquery.js"></script>
+<script type="text/javascript" src="dynsections.js"></script>
+<link href="navtree.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="resize.js"></script>
+<script type="text/javascript" src="navtreedata.js"></script>
+<script type="text/javascript" src="navtree.js"></script>
+<link href="search/search.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="search/searchdata.js"></script>
+<script type="text/javascript" src="search/search.js"></script>
+<script type="text/x-mathjax-config">
+MathJax.Hub.Config({
+  extensions: ["tex2jax.js"],
+  jax: ["input/TeX","output/HTML-CSS"],
+});
+</script>
+<script type="text/javascript" async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/MathJax.js"></script>
+<link href="doxygen.css" rel="stylesheet" type="text/css" />
+</head>
+<body>
+<div id="top"><!-- do not remove this div, it is closed by doxygen! -->
+<div id="titlearea">
+<table cellspacing="0" cellpadding="0">
+ <tbody>
+ <tr id="projectrow">
+  <td id="projectalign">
+   <div id="projectname">EasyKiConverter<span id="projectnumber">&#160;3.1.16</span>
+   </div>
+   <div id="projectbrief">LCSC/EasyEDA 元件转 KiCad 库文件转换器</div>
+  </td>
+ </tr>
+ </tbody>
+</table>
+</div>
+<!-- end header part -->
+<!-- 制作者 Doxygen 1.9.8 -->
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+var searchBox = new SearchBox("searchBox", "search/",'.html');
+/* @license-end */
+</script>
+<script type="text/javascript" src="menudata.js"></script>
+<script type="text/javascript" src="menu.js"></script>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(function() {
+  initMenu('',true,false,'search.php','搜索');
+  $(document).ready(function() { init_search(); });
+});
+/* @license-end */
+</script>
+<div id="main-nav"></div>
+</div><!-- top -->
+<div id="side-nav" class="ui-resizable side-nav-resizable">
+  <div id="nav-tree">
+    <div id="nav-tree-contents">
+      <div id="nav-sync" class="sync"></div>
+    </div>
+  </div>
+  <div id="splitbar" style="-moz-user-select:none;" 
+       class="ui-resizable-handle">
+  </div>
+</div>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(document).ready(function(){initNavTree('AltiumStepSeating_8cpp.html',''); initResizable(); });
+/* @license-end */
+</script>
+<div id="doc-content">
+<!-- window showing the filter options -->
+<div id="MSearchSelectWindow"
+     onmouseover="return searchBox.OnSearchSelectShow()"
+     onmouseout="return searchBox.OnSearchSelectHide()"
+     onkeydown="return searchBox.OnSearchSelectKey(event)">
+</div>
+
+<!-- iframe showing the search results (closed by default) -->
+<div id="MSearchResultsWindow">
+<div id="MSearchResults">
+<div class="SRPage">
+<div id="SRIndex">
+<div id="SRResults"></div>
+<div class="SRStatus" id="Loading">载入中...</div>
+<div class="SRStatus" id="Searching">搜索中...</div>
+<div class="SRStatus" id="NoMatches">未找到</div>
+</div>
+</div>
+</div>
+</div>
+
+<div class="header">
+  <div class="summary">
+<a href="#nested-classes">类</a> &#124;
+<a href="#namespaces">命名空间</a> &#124;
+<a href="#func-members">函数</a> &#124;
+<a href="#var-members">变量</a>  </div>
+  <div class="headertitle"><div class="title">AltiumStepSeating.cpp 文件参考</div></div>
+</div><!--header-->
+<div class="contents">
+<div class="textblock"><code>#include &quot;<a class="el" href="AltiumStepSeating_8h_source.html">AltiumStepSeating.h</a>&quot;</code><br />
+<code>#include &lt;QDebug&gt;</code><br />
+<code>#include &lt;QRegularExpression&gt;</code><br />
+<code>#include &lt;QStringList&gt;</code><br />
+<code>#include &lt;algorithm&gt;</code><br />
+<code>#include &lt;cmath&gt;</code><br />
+<code>#include &lt;cstdlib&gt;</code><br />
+<code>#include &lt;functional&gt;</code><br />
+<code>#include &lt;limits&gt;</code><br />
+<code>#include &lt;map&gt;</code><br />
+</div><div class="textblock"><div id="dynsection-0" onclick="return toggleVisibility(this)" class="dynheader closed" style="cursor:pointer;">
+  <img id="dynsection-0-trigger" src="closed.png" alt="+"/> AltiumStepSeating.cpp 的引用(Include)关系图:</div>
+<div id="dynsection-0-summary" class="dynsummary" style="display:block;">
+</div>
+<div id="dynsection-0-content" class="dyncontent" style="display:none;">
+<div class="center"><iframe scrolling="no" frameborder="0" src="AltiumStepSeating_8cpp__incl.svg" width="1244" height="183"><p><b>This browser is not able to show SVG: try Firefox, Chrome, Safari, or Opera instead.</b></p></iframe></div>
+</div>
+</div>
+<p><a href="AltiumStepSeating_8cpp_source.html">浏览源代码.</a></p>
+<table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="nested-classes" name="nested-classes"></a>
+类</h2></td></tr>
+<tr class="memitem:"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structEasyKiConverter_1_1Leg.html">EasyKiConverter::Leg</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">一根识别出的脚柱（板面之下实心截面的垂直柱），坐标在模型 STEP 系。  <a href="structEasyKiConverter_1_1Leg.html#details">更多...</a><br /></td></tr>
+<tr class="separator:"><td class="memSeparator" colspan="2">&#160;</td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="namespaces" name="namespaces"></a>
+命名空间</h2></td></tr>
+<tr class="memitem:namespaceEasyKiConverter" id="r_namespaceEasyKiConverter"><td class="memItemLeft" align="right" valign="top">namespace &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespaceEasyKiConverter.html">EasyKiConverter</a></td></tr>
+<tr class="separator:"><td class="memSeparator" colspan="2">&#160;</td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="func-members" name="func-members"></a>
+函数</h2></td></tr>
+<tr class="memitem:a662a5d74756c5467d83d89ee6524e04c" id="r_a662a5d74756c5467d83d89ee6524e04c"><td class="memItemLeft" align="right" valign="top">double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespaceEasyKiConverter.html#a662a5d74756c5467d83d89ee6524e04c">EasyKiConverter::holeAxisDistance</a> (const QPointF &amp;point, const <a class="el" href="structEasyKiConverter_1_1AltiumSeatingHole.html">AltiumSeatingHole</a> &amp;hole)</td></tr>
+<tr class="memdesc:a662a5d74756c5467d83d89ee6524e04c"><td class="mdescLeft">&#160;</td><td class="mdescRight">点到孔轴（槽孔=中心线段，圆/方孔=中心点）的距离。  <br /></td></tr>
+<tr class="separator:a662a5d74756c5467d83d89ee6524e04c"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a133cde07535714b0150ef561bb481936" id="r_a133cde07535714b0150ef561bb481936"><td class="memItemLeft" align="right" valign="top">QPointF&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespaceEasyKiConverter.html#a133cde07535714b0150ef561bb481936">EasyKiConverter::holeAxisProjection</a> (const QPointF &amp;point, const <a class="el" href="structEasyKiConverter_1_1AltiumSeatingHole.html">AltiumSeatingHole</a> &amp;hole)</td></tr>
+<tr class="memdesc:a133cde07535714b0150ef561bb481936"><td class="mdescLeft">&#160;</td><td class="mdescRight">孔轴上离 point 最近的点（候选平移取最小 |δ| 时用：脚贴到槽轴， 沿槽方向的多余位移为零）。圆/方孔即孔心。  <br /></td></tr>
+<tr class="separator:a133cde07535714b0150ef561bb481936"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a0e143b27ac663ddac1fff44e9bcfe211" id="r_a0e143b27ac663ddac1fff44e9bcfe211"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespaceEasyKiConverter.html#a0e143b27ac663ddac1fff44e9bcfe211">EasyKiConverter::fitsHoleWhenCentered</a> (const std::vector&lt; QPointF &gt; &amp;hull, const <a class="el" href="structEasyKiConverter_1_1AltiumSeatingHole.html">AltiumSeatingHole</a> &amp;hole)</td></tr>
+<tr class="memdesc:a0e143b27ac663ddac1fff44e9bcfe211"><td class="mdescLeft">&#160;</td><td class="mdescRight">判定凸包平移到孔轴（质心投影到槽轴/孔心）后能否装进孔形状——“若脚图案 与孔图案对齐则本碎片可穿孔”的测试，仅用于板面之下薄片的忽略判定。 槽孔沿长轴取最近位置（脚贴在槽内任何一处都算），圆孔退化为孔心。  <br /></td></tr>
+<tr class="separator:a0e143b27ac663ddac1fff44e9bcfe211"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a876b29b0b21682fca6640c7a23e4752d" id="r_a876b29b0b21682fca6640c7a23e4752d"><td class="memItemLeft" align="right" valign="top">double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespaceEasyKiConverter.html#a876b29b0b21682fca6640c7a23e4752d">EasyKiConverter::channelThreshold</a> (const std::vector&lt; <a class="el" href="structEasyKiConverter_1_1AltiumSeatingHole.html">AltiumSeatingHole</a> &gt; &amp;holes)</td></tr>
+<tr class="memdesc:a876b29b0b21682fca6640c7a23e4752d"><td class="mdescLeft">&#160;</td><td class="mdescRight">通道连接阈值：不超过孔间最小间距的一半（相邻孔通道必然分离）；单孔 回退按最小孔径分通道；零孔径回退按最小网格粒度。  <br /></td></tr>
+<tr class="separator:a876b29b0b21682fca6640c7a23e4752d"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a776e3788c96fc01cfa3c81526242d4b8" id="r_a776e3788c96fc01cfa3c81526242d4b8"><td class="memItemLeft" align="right" valign="top">std::map&lt; double, std::map&lt; std::size_t, std::vector&lt; QPointF &gt; &gt; &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespaceEasyKiConverter.html#a776e3788c96fc01cfa3c81526242d4b8">EasyKiConverter::sliceComponents</a> (const std::vector&lt; <a class="el" href="structEasyKiConverter_1_1AltiumStepPoint.html">AltiumStepPoint</a> &gt; &amp;points, double threshold)</td></tr>
+<tr class="memdesc:a776e3788c96fc01cfa3c81526242d4b8"><td class="mdescLeft">&#160;</td><td class="mdescRight">切片按 Z 量化分组，切片内按 XY 连通分量（桶散列 + 并查集）分组： 每根脚/每个耳片一段。  <br /></td></tr>
+<tr class="separator:a776e3788c96fc01cfa3c81526242d4b8"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a1b7aa8bf593291003b8998da25559068" id="r_a1b7aa8bf593291003b8998da25559068"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespaceEasyKiConverter.html#a1b7aa8bf593291003b8998da25559068">EasyKiConverter::pointInConvexPolygon</a> (const QPointF &amp;point, const std::vector&lt; QPointF &gt; &amp;polygon)</td></tr>
+<tr class="memdesc:a1b7aa8bf593291003b8998da25559068"><td class="mdescLeft">&#160;</td><td class="mdescRight">判定点是否落在凸多边形内（含边界）。凸包按逆时针给出，逐边叉积同号即可。  <br /></td></tr>
+<tr class="separator:a1b7aa8bf593291003b8998da25559068"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:af98b011cc32163d327ee4762b07b1064" id="r_af98b011cc32163d327ee4762b07b1064"><td class="memItemLeft" align="right" valign="top">QPointF&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespaceEasyKiConverter.html#af98b011cc32163d327ee4762b07b1064">EasyKiConverter::hullCentroid</a> (const std::vector&lt; QPointF &gt; &amp;hull)</td></tr>
+<tr class="memdesc:af98b011cc32163d327ee4762b07b1064"><td class="mdescLeft">&#160;</td><td class="mdescRight">outline 凸包的质心（退化 outline 的质心即其唯一点）。  <br /></td></tr>
+<tr class="separator:af98b011cc32163d327ee4762b07b1064"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a58a3eb3d74c5ceeac7f81a491544ef8f" id="r_a58a3eb3d74c5ceeac7f81a491544ef8f"><td class="memItemLeft" align="right" valign="top">std::vector&lt; <a class="el" href="structEasyKiConverter_1_1Leg.html">Leg</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespaceEasyKiConverter.html#a58a3eb3d74c5ceeac7f81a491544ef8f">EasyKiConverter::collectLegs</a> (const std::map&lt; double, std::map&lt; std::size_t, std::vector&lt; QPointF &gt; &gt; &gt; &amp;slices, double maxHoleRadius, bool allowChords, bool debug)</td></tr>
+<tr class="memdesc:a58a3eb3d74c5ceeac7f81a491544ef8f"><td class="mdescLeft">&#160;</td><td class="mdescRight">识别板面之下（Z&lt;0）的脚柱。  <br /></td></tr>
+<tr class="separator:a58a3eb3d74c5ceeac7f81a491544ef8f"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ae24f35323b0e352ed52cde2cfe7d4e3e" id="r_ae24f35323b0e352ed52cde2cfe7d4e3e"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structEasyKiConverter_1_1AltiumXYAlign.html">AltiumXYAlign</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespaceEasyKiConverter.html#ae24f35323b0e352ed52cde2cfe7d4e3e">EasyKiConverter::alignLegsToHoles</a> (const std::vector&lt; <a class="el" href="structEasyKiConverter_1_1Leg.html">Leg</a> &gt; &amp;legs, const std::vector&lt; <a class="el" href="structEasyKiConverter_1_1AltiumSeatingHole.html">AltiumSeatingHole</a> &gt; &amp;holes)</td></tr>
+<tr class="memdesc:ae24f35323b0e352ed52cde2cfe7d4e3e"><td class="mdescLeft">&#160;</td><td class="mdescRight">给定一组脚柱与孔，选最优刚体平移 δ 并算出覆盖与告警。  <br /></td></tr>
+<tr class="separator:ae24f35323b0e352ed52cde2cfe7d4e3e"><td class="memSeparator" colspan="2">&#160;</td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="var-members" name="var-members"></a>
+变量</h2></td></tr>
+<tr class="memitem:a1475f7d6af6418adc572f56ecd822436" id="r_a1475f7d6af6418adc572f56ecd822436"><td class="memItemLeft" align="right" valign="top">constexpr double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespaceEasyKiConverter.html#a1475f7d6af6418adc572f56ecd822436">EasyKiConverter::boardThicknessMm</a> = 1.6</td></tr>
+<tr class="memdesc:a1475f7d6af6418adc572f56ecd822436"><td class="mdescLeft">&#160;</td><td class="mdescRight">板的标称厚度（毫米）。  <br /></td></tr>
+<tr class="separator:a1475f7d6af6418adc572f56ecd822436"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ab278d58f2fa56ff6334e4460694259d9" id="r_ab278d58f2fa56ff6334e4460694259d9"><td class="memItemLeft" align="right" valign="top">constexpr double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespaceEasyKiConverter.html#ab278d58f2fa56ff6334e4460694259d9">EasyKiConverter::latchAxisTolerance</a> = 2.5</td></tr>
+<tr class="memdesc:ab278d58f2fa56ff6334e4460694259d9"><td class="mdescLeft">&#160;</td><td class="mdescRight">卡扣判定容差（毫米）：单层、留在板厚以内的非实心碎片，离最近孔轴不超过 这个距离才算咬在孔周板面上的搭爪（触板停住），更远则是稀疏 BREP 本体 底面的角点（悬垂、交给整层联合判据）。  <br /></td></tr>
+<tr class="separator:ab278d58f2fa56ff6334e4460694259d9"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:afdd14b2c5733d22af568f70e379c759a" id="r_afdd14b2c5733d22af568f70e379c759a"><td class="memItemLeft" align="right" valign="top">constexpr double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespaceEasyKiConverter.html#afdd14b2c5733d22af568f70e379c759a">EasyKiConverter::chordMinHalfLength</a> = 0.05</td></tr>
+<tr class="memdesc:afdd14b2c5733d22af568f70e379c759a"><td class="mdescLeft">&#160;</td><td class="mdescRight">退化弦截面的最小半长（毫米）。  <br /></td></tr>
+<tr class="separator:afdd14b2c5733d22af568f70e379c759a"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a6018c080ca963ea85b51a5999d352744" id="r_a6018c080ca963ea85b51a5999d352744"><td class="memItemLeft" align="right" valign="top">constexpr double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespaceEasyKiConverter.html#a6018c080ca963ea85b51a5999d352744">EasyKiConverter::legAxisNoiseTolerance</a> = 0.15</td></tr>
+<tr class="memdesc:a6018c080ca963ea85b51a5999d352744"><td class="mdescLeft">&#160;</td><td class="mdescRight">脚轴↔孔轴的质心中位数网格抖动容差（毫米）。  <br /></td></tr>
+<tr class="separator:a6018c080ca963ea85b51a5999d352744"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a7dd2c7eb121e90d7a157f46aa478d0e2" id="r_a7dd2c7eb121e90d7a157f46aa478d0e2"><td class="memItemLeft" align="right" valign="top">constexpr double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespaceEasyKiConverter.html#a7dd2c7eb121e90d7a157f46aa478d0e2">EasyKiConverter::legSplayTolerance</a> = 1.1</td></tr>
+<tr class="memdesc:a7dd2c7eb121e90d7a157f46aa478d0e2"><td class="mdescLeft">&#160;</td><td class="mdescRight">碎片归属脚柱的张脚容差（毫米）：碎片质心到脚轴距离不超过脚半径 + 此值 时把它算成那根脚的一部分。  <br /></td></tr>
+<tr class="separator:a7dd2c7eb121e90d7a157f46aa478d0e2"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a4ade3f0f474d3bd869cfb15e5f5c06a2" id="r_a4ade3f0f474d3bd869cfb15e5f5c06a2"><td class="memItemLeft" align="right" valign="top">constexpr double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespaceEasyKiConverter.html#a4ade3f0f474d3bd869cfb15e5f5c06a2">EasyKiConverter::microDeltaMm</a> = 0.05</td></tr>
+<tr class="memdesc:a4ade3f0f474d3bd869cfb15e5f5c06a2"><td class="mdescLeft">&#160;</td><td class="mdescRight">最小有意义的几何差量（毫米）：对位平移与柱竖向延伸共用的噪声档。  <br /></td></tr>
+<tr class="separator:a4ade3f0f474d3bd869cfb15e5f5c06a2"><td class="memSeparator" colspan="2">&#160;</td></tr>
+</table>
+</div><!-- contents -->
+</div><!-- doc-content -->
+<!-- start footer part -->
+<div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
+  <ul>
+    <li class="navelem"><a class="el" href="dir_4270bfced15e0e73154b13468c7c9ad9.html">core</a></li><li class="navelem"><a class="el" href="dir_1333824a0f8f59d34138c3c3865a5a2e.html">altium</a></li><li class="navelem"><a class="el" href="AltiumStepSeating_8cpp.html">AltiumStepSeating.cpp</a></li>
+    <li class="footer">制作者 <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.9.8 </li>
+  </ul>
+</div>
+</body>
+</html>

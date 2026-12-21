@@ -1,0 +1,5 @@
+<map id="EasyKiConverter::ExporterAltiumSymbol" name="EasyKiConverter::ExporterAltiumSymbol">
+<area shape="rect" id="Node000001" title="Altium 符号导出器" alt="" coords="5,253,223,673"/>
+<area shape="rect" id="Node000002" href="$classEasyKiConverter_1_1ISymbolExporter.html" title="符号导出器通用接口" alt="" coords="23,5,205,205"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="117,219,117,253,111,253,111,219"/>
+</map>

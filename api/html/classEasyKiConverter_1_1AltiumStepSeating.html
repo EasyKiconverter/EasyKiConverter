@@ -1,0 +1,670 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "https://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="zh">
+<head>
+<meta http-equiv="Content-Type" content="text/xhtml;charset=UTF-8"/>
+<meta http-equiv="X-UA-Compatible" content="IE=11"/>
+<meta name="generator" content="Doxygen 1.9.8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>EasyKiConverter: EasyKiConverter::AltiumStepSeating类 参考</title>
+<link href="tabs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="jquery.js"></script>
+<script type="text/javascript" src="dynsections.js"></script>
+<link href="navtree.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="resize.js"></script>
+<script type="text/javascript" src="navtreedata.js"></script>
+<script type="text/javascript" src="navtree.js"></script>
+<link href="search/search.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="search/searchdata.js"></script>
+<script type="text/javascript" src="search/search.js"></script>
+<script type="text/x-mathjax-config">
+MathJax.Hub.Config({
+  extensions: ["tex2jax.js"],
+  jax: ["input/TeX","output/HTML-CSS"],
+});
+</script>
+<script type="text/javascript" async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/MathJax.js"></script>
+<link href="doxygen.css" rel="stylesheet" type="text/css" />
+</head>
+<body>
+<div id="top"><!-- do not remove this div, it is closed by doxygen! -->
+<div id="titlearea">
+<table cellspacing="0" cellpadding="0">
+ <tbody>
+ <tr id="projectrow">
+  <td id="projectalign">
+   <div id="projectname">EasyKiConverter<span id="projectnumber">&#160;3.1.16</span>
+   </div>
+   <div id="projectbrief">LCSC/EasyEDA 元件转 KiCad 库文件转换器</div>
+  </td>
+ </tr>
+ </tbody>
+</table>
+</div>
+<!-- end header part -->
+<!-- 制作者 Doxygen 1.9.8 -->
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+var searchBox = new SearchBox("searchBox", "search/",'.html');
+/* @license-end */
+</script>
+<script type="text/javascript" src="menudata.js"></script>
+<script type="text/javascript" src="menu.js"></script>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(function() {
+  initMenu('',true,false,'search.php','搜索');
+  $(document).ready(function() { init_search(); });
+});
+/* @license-end */
+</script>
+<div id="main-nav"></div>
+</div><!-- top -->
+<div id="side-nav" class="ui-resizable side-nav-resizable">
+  <div id="nav-tree">
+    <div id="nav-tree-contents">
+      <div id="nav-sync" class="sync"></div>
+    </div>
+  </div>
+  <div id="splitbar" style="-moz-user-select:none;" 
+       class="ui-resizable-handle">
+  </div>
+</div>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(document).ready(function(){initNavTree('classEasyKiConverter_1_1AltiumStepSeating.html',''); initResizable(); });
+/* @license-end */
+</script>
+<div id="doc-content">
+<!-- window showing the filter options -->
+<div id="MSearchSelectWindow"
+     onmouseover="return searchBox.OnSearchSelectShow()"
+     onmouseout="return searchBox.OnSearchSelectHide()"
+     onkeydown="return searchBox.OnSearchSelectKey(event)">
+</div>
+
+<!-- iframe showing the search results (closed by default) -->
+<div id="MSearchResultsWindow">
+<div id="MSearchResults">
+<div class="SRPage">
+<div id="SRIndex">
+<div id="SRResults"></div>
+<div class="SRStatus" id="Loading">载入中...</div>
+<div class="SRStatus" id="Searching">搜索中...</div>
+<div class="SRStatus" id="NoMatches">未找到</div>
+</div>
+</div>
+</div>
+</div>
+
+<div class="header">
+  <div class="summary">
+<a href="#pub-static-methods">静态 Public 成员函数</a> &#124;
+<a href="classEasyKiConverter_1_1AltiumStepSeating-members.html">所有成员列表</a>  </div>
+  <div class="headertitle"><div class="title">EasyKiConverter::AltiumStepSeating类 参考<span class="mlabels"><span class="mlabel">final</span></span></div></div>
+</div><!--header-->
+<div class="contents">
+
+<p>通孔元件“下降首触”坐面算法（切片 outline 按原始坐标刚体判定进孔空腔）。  
+ <a href="classEasyKiConverter_1_1AltiumStepSeating.html#details">更多...</a></p>
+
+<p><code>#include &lt;<a class="el" href="AltiumStepSeating_8h_source.html">AltiumStepSeating.h</a>&gt;</code></p>
+<div id="dynsection-0" onclick="return toggleVisibility(this)" class="dynheader closed" style="cursor:pointer;">
+  <img id="dynsection-0-trigger" src="closed.png" alt="+"/> EasyKiConverter::AltiumStepSeating 的协作图:</div>
+<div id="dynsection-0-summary" class="dynsummary" style="display:block;">
+</div>
+<div id="dynsection-0-content" class="dyncontent" style="display:none;">
+<div class="center"><iframe scrolling="no" frameborder="0" src="classEasyKiConverter_1_1AltiumStepSeating__coll__graph.svg" width="214" height="251"><p><b>This browser is not able to show SVG: try Firefox, Chrome, Safari, or Opera instead.</b></p></iframe></div>
+</div>
+<table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="pub-static-methods" name="pub-static-methods"></a>
+静态 Public 成员函数</h2></td></tr>
+<tr class="memitem:ab8cac4d833f12bd5cdcfd85272f25a38" id="r_ab8cac4d833f12bd5cdcfd85272f25a38"><td class="memItemLeft" align="right" valign="top">static bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1AltiumStepSeating.html#ab8cac4d833f12bd5cdcfd85272f25a38">debugEnabled</a> ()</td></tr>
+<tr class="memdesc:ab8cac4d833f12bd5cdcfd85272f25a38"><td class="mdescLeft">&#160;</td><td class="mdescRight">诊断日志开关：环境变量 EKC_SEAT_DEBUG 存在即开启（一次性读取）。  <br /></td></tr>
+<tr class="separator:ab8cac4d833f12bd5cdcfd85272f25a38"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a3e9b50b9a0a7c1f4517f7ba71cdce36d" id="r_a3e9b50b9a0a7c1f4517f7ba71cdce36d"><td class="memItemLeft" align="right" valign="top">static std::vector&lt; <a class="el" href="structEasyKiConverter_1_1AltiumStepPoint.html">AltiumStepPoint</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1AltiumStepSeating.html#a3e9b50b9a0a7c1f4517f7ba71cdce36d">parseStepVertices</a> (const QByteArray &amp;stepData)</td></tr>
+<tr class="memdesc:a3e9b50b9a0a7c1f4517f7ba71cdce36d"><td class="mdescLeft">&#160;</td><td class="mdescRight">解析 STEP 文本中的网格顶点（VERTEX_POINT → CARTESIAN_POINT）。  <br /></td></tr>
+<tr class="separator:a3e9b50b9a0a7c1f4517f7ba71cdce36d"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a2c70c2cba8ad9aa63f34853560e61f61" id="r_a2c70c2cba8ad9aa63f34853560e61f61"><td class="memItemLeft" align="right" valign="top">static <a class="el" href="structEasyKiConverter_1_1AltiumModelFrame.html">AltiumModelFrame</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1AltiumStepSeating.html#a2c70c2cba8ad9aa63f34853560e61f61">modelFrame</a> (double rotXDeg, double rotYDeg, double rotZDeg)</td></tr>
+<tr class="memdesc:a2c70c2cba8ad9aa63f34853560e61f61"><td class="mdescLeft">&#160;</td><td class="mdescRight">求模型放置的平面投影框架（见 AltiumModelFrame）。  <br /></td></tr>
+<tr class="separator:a2c70c2cba8ad9aa63f34853560e61f61"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a638d02cd53dc12721745bd4eb6d23f5c" id="r_a638d02cd53dc12721745bd4eb6d23f5c"><td class="memItemLeft" align="right" valign="top">static std::vector&lt; QPointF &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1AltiumStepSeating.html#a638d02cd53dc12721745bd4eb6d23f5c">convexHull</a> (const std::vector&lt; QPointF &gt; &amp;points)</td></tr>
+<tr class="memdesc:a638d02cd53dc12721745bd4eb6d23f5c"><td class="mdescLeft">&#160;</td><td class="mdescRight">计算点集的凸包（单调链算法）。  <br /></td></tr>
+<tr class="separator:a638d02cd53dc12721745bd4eb6d23f5c"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:aa5abaf0976101546173b851c8f2f803f" id="r_aa5abaf0976101546173b851c8f2f803f"><td class="memItemLeft" align="right" valign="top">static bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1AltiumStepSeating.html#aa5abaf0976101546173b851c8f2f803f">pointInHole</a> (const QPointF &amp;point, const <a class="el" href="structEasyKiConverter_1_1AltiumSeatingHole.html">AltiumSeatingHole</a> &amp;hole)</td></tr>
+<tr class="memdesc:aa5abaf0976101546173b851c8f2f803f"><td class="mdescLeft">&#160;</td><td class="mdescRight">判定点是否在孔形状内（圆/槽/方，按孔旋转角）。  <br /></td></tr>
+<tr class="separator:aa5abaf0976101546173b851c8f2f803f"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a394a5bbda4825c7cea0ff389f6b3d7c7" id="r_a394a5bbda4825c7cea0ff389f6b3d7c7"><td class="memItemLeft" align="right" valign="top">static bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1AltiumStepSeating.html#a394a5bbda4825c7cea0ff389f6b3d7c7">outlineFitsHole</a> (const std::vector&lt; QPointF &gt; &amp;outline, const <a class="el" href="structEasyKiConverter_1_1AltiumSeatingHole.html">AltiumSeatingHole</a> &amp;hole)</td></tr>
+<tr class="memdesc:a394a5bbda4825c7cea0ff389f6b3d7c7"><td class="mdescLeft">&#160;</td><td class="mdescRight">判定切片 outline 按原始坐标能否通过孔形状（圆/槽/方，含旋转；刚体，不重定位）。  <br /></td></tr>
+<tr class="separator:a394a5bbda4825c7cea0ff389f6b3d7c7"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a5b36c704ed978646d757372d46fae2e5" id="r_a5b36c704ed978646d757372d46fae2e5"><td class="memItemLeft" align="right" valign="top">static <a class="el" href="structEasyKiConverter_1_1AltiumSeatingResult.html">AltiumSeatingResult</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1AltiumStepSeating.html#a5b36c704ed978646d757372d46fae2e5">computeSeat</a> (const std::vector&lt; <a class="el" href="structEasyKiConverter_1_1AltiumStepPoint.html">AltiumStepPoint</a> &gt; &amp;points, const std::vector&lt; <a class="el" href="structEasyKiConverter_1_1AltiumSeatingHole.html">AltiumSeatingHole</a> &gt; &amp;holes)</td></tr>
+<tr class="memdesc:a5b36c704ed978646d757372d46fae2e5"><td class="mdescLeft">&#160;</td><td class="mdescRight">计算坐面：下降首触（最低不可通过切片）。  <br /></td></tr>
+<tr class="separator:a5b36c704ed978646d757372d46fae2e5"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a32b1518a877bdb8374f8635c7e844424" id="r_a32b1518a877bdb8374f8635c7e844424"><td class="memItemLeft" align="right" valign="top">static <a class="el" href="structEasyKiConverter_1_1AltiumSmdTerminalCheck.html">AltiumSmdTerminalCheck</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1AltiumStepSeating.html#a32b1518a877bdb8374f8635c7e844424">checkSmdTerminals</a> (const std::vector&lt; <a class="el" href="structEasyKiConverter_1_1AltiumStepPoint.html">AltiumStepPoint</a> &gt; &amp;vertices, const <a class="el" href="structEasyKiConverter_1_1AltiumModelFrame.html">AltiumModelFrame</a> &amp;frame, const QPointF &amp;modelXyMm, const std::vector&lt; <a class="el" href="structEasyKiConverter_1_1AltiumSmdPadRect.html">AltiumSmdPadRect</a> &gt; &amp;pads)</td></tr>
+<tr class="memdesc:a32b1518a877bdb8374f8635c7e844424"><td class="mdescLeft">&#160;</td><td class="mdescRight">SMD 端子自检：模型底面接触带（z ≤ 最低顶点 + 0.05mm）应触及焊盘。  <br /></td></tr>
+<tr class="separator:a32b1518a877bdb8374f8635c7e844424"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a2d5b77c91b180e24d1f03e337e02072c" id="r_a2d5b77c91b180e24d1f03e337e02072c"><td class="memItemLeft" align="right" valign="top">static <a class="el" href="structEasyKiConverter_1_1AltiumXYAlign.html">AltiumXYAlign</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classEasyKiConverter_1_1AltiumStepSeating.html#a2d5b77c91b180e24d1f03e337e02072c">computeXYDelta</a> (const std::vector&lt; <a class="el" href="structEasyKiConverter_1_1AltiumStepPoint.html">AltiumStepPoint</a> &gt; &amp;points, const std::vector&lt; <a class="el" href="structEasyKiConverter_1_1AltiumSeatingHole.html">AltiumSeatingHole</a> &gt; &amp;holes)</td></tr>
+<tr class="memdesc:a2d5b77c91b180e24d1f03e337e02072c"><td class="mdescLeft">&#160;</td><td class="mdescRight">XY 自动对位：板面之下（Z&lt;0）的脚截面聚成脚柱（实心判定 凸包面积 ≥ 0.2×外接圆；稀疏 BREP 的两点弦按直径采样收下——轴心=中点、 半径=半长，半长 &lt;0.05mm（重合顶点，无宽度信息）或超过最大孔半径 （本体长弦）不收；单顶点不收。 质心重叠邻近合并、漂移 ≤0.45mm；代表截面取最靠板面的切片——脚穿过板面 时的截面），对候选平移 δ ∈ {孔 − 脚质心} ∪ {最近孔向量分量中位 数} ∪ {0} 做完全二分匹配（每孔独占一脚；脚落进孔 = 平移后脚轴 落在孔轴上，容差 max(0, 孔半径 − 脚内切半径) + 质心中位数的网格 抖动容差 0.15mm——扁平引脚按宽度穿圆孔；脚比孔宽（过盈）时横向 余量取 0，只有轴心重合才算落进孔：1.0mm 刀形脚穿 Ø0.5 孔 容差本为负，任何平移都算不出覆盖，元件永远留在错位上），选覆盖 最多的方案（同覆盖取最小 |δ|；已对齐时 δ=0 胜出，均匀库不动）。 候选含两套：脚↔孔心（authoring 约定）与脚↔孔轴投影（槽的自由度）； 同 pairs/tight/轴向残差时取**更接近孔心**的平移——槽的轴向自由度 属于 seating（脚可以贴在槽内任何处），不属于放置（模型按孔中心 authored，沿轴滑移会把本体特征拽偏：实测滑 0.65mm 后元件 吊起 1.756mm）。 |δ| &lt; 0.05mm 的候选不进入择优——那是网格噪声在中位数上的残留， 不足以记一次移动。 择优只在“匹配对数不少于最大值−1”的候选中进行，按 轴心真重合对数 (tight) → 对数 → 平均残差 → |δ| 取优：多一对偶然贴合不值 0.19mm 的 整体错位（实测：δ.y=−3.203 匹配 16 对但 14 根脚挂 0.242mm 残差， δ.y=−3.438 匹配 15 对而平均 0.050）。 只有把多数“较小图案”落进对方图案、且孔图案过半被填满的平移才移动 放置（≥ ⌈孔数/2⌉、且至少 2 对；min(脚数,孔数) 项恒不大于孔数项，仅为形式对称）：脚远多于孔 的元件（电位器/RJ45/IDC）按脚数取多数永远不够，而孔已被填满却是 确凿的错位；只看脚图案会把“脚只是孔图案的子集”误对齐（4 脚 10 孔的 RJ45：模型只采到一排 4 针，整排套进两排孔的下排，4/4 脚却只 填 4/10 孔，把本来居中的放置挪开 0.435mm）。全部脚落进孔 （≥2 根）的平移不受 8mm 上限（确凿图案重合，authoring 错位本身可达 9.7mm 量级），上限只约束部分覆盖的平移（超 8mm 视为数据异常不动）。 valid 要求所有脚进孔、所有孔有脚，且没有过盈配合——轴心对齐但 截面宽于孔的脚如实告警（“cross-section … &gt; hole … (axis aligned, interference fit)”）；其余未对齐项逐脚（偏轴距离）逐孔（无脚） 列出。  <br /></td></tr>
+<tr class="separator:a2d5b77c91b180e24d1f03e337e02072c"><td class="memSeparator" colspan="2">&#160;</td></tr>
+</table>
+<a name="details" id="details"></a><h2 class="groupheader">详细描述</h2>
+<div class="textblock"><p>通孔元件“下降首触”坐面算法（切片 outline 按原始坐标刚体判定进孔空腔）。 </p>
+<p>模型顶点按水平切片分组；元件沿 Z 下降到板面时，切片能通过孔空腔 当且仅当其每个 XY 连通分量的凸包按原始坐标（STEP/放置坐标系，与孔 投影同一坐标系）直接落在某个孔的空腔内——不做质心重定位：不在孔轴 上的宽轮廓（本体底缘环、凸缘、安装耳片）即使形状装得进孔形状也不 算通行，下探即与板面碰撞；脚与孔按同一 origin authored（XY 放置把 网格中心对齐封装原点），脚轴线落在孔轴上；脚弯折只要弯后轮廓仍在 孔空腔内仍通过。板面之下（Z&lt;0）窄碎片的例外分两类。含实心截面的柱 （凸包面积 ≥ 0.2×外接圆）悬垂的唯一通行证是“冲着孔”：柱轴与半径之圆 与某孔空腔相交，且要么延伸 ≥ 板厚（离轴但截面仍盖到孔口的脚端， 偏心 0.70mm 对 Ø1.0 孔），要么轴已在孔空腔内（浅柱：锁脚、尾腿、 耳片，延伸不足板厚但轴在孔腔内）；不对孔的实心柱是本体特征——支撑耳 延伸 2.95mm 却离最近槽腔边界 0.25mm，在自己最低切片触板停住。 其余（无实心截面的采样残片）：凸包平移到孔中心后能装进孔形状的碎片， 若属于某根识别出的脚（柱轴在张脚容差内），只有确实是“穿过板的柱子” 时才不阻塞下降——柱有竖向延伸（跨多个切片），或其最低切片已穿出板的 下表面（Z &lt; −板厚）；单层又留在板厚以内的不是柱子，而是咬在孔周板面 上的搭爪/本体水平台阶（这类卡扣实测只有一层切片，深 −0.40mm 量级）， 在自己平面触板停住。不属于任何脚的碎片按整层合起来判：联合凸包面积 超过最大孔空腔面积三倍时这一层根本没有孔能装下它——本体底缘触板 （壳体角点在 −2.50mm 层铺开 6×14mm，是最大孔的 4.9 倍）；该联合判定 只在板面以下两倍板厚以内生效，更深处是坐好后悬在板背面的脚端/卡爪 （张开的脚尖可深至 −10.5mm）；零星一两点的采样（联合面积为 0） 继续放行，本体真正的支承面由更浅处的稠密切片给出。装不进孔的 宽碎片（凸缘的宽弦、球头、安装耳片）一律是碰撞，不参与 该例外——约束下降的是与孔空腔不相容的轮廓（本体、凸缘）。分量分组 阈值几何推导： 不超过孔间最小间距的一半——相邻孔通道必然分离；宽轮廓的网格弦保持 连通，其凸包超出孔空腔即判触板。切片能通过即进入孔空腔不触板；最先 不能通过的切片触板即停，坐面 = 其 Z，再往下坐没有意义。全部切片可 通过（细针模型）或无可解析顶点时 valid=false，由调用方回退贴板规则。 </p>
+
+<p class="definition">在文件 <a class="el" href="AltiumStepSeating_8h_source.html">AltiumStepSeating.h</a> 第 <a class="el" href="AltiumStepSeating_8h_source.html#l00157">157</a> 行定义.</p>
+</div><h2 class="groupheader">成员函数说明</h2>
+<a id="a32b1518a877bdb8374f8635c7e844424" name="a32b1518a877bdb8374f8635c7e844424"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a32b1518a877bdb8374f8635c7e844424">&#9670;&#160;</a></span>checkSmdTerminals()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="structEasyKiConverter_1_1AltiumSmdTerminalCheck.html">AltiumSmdTerminalCheck</a> EasyKiConverter::AltiumStepSeating::checkSmdTerminals </td>
+          <td>(</td>
+          <td class="paramtype">const std::vector&lt; <a class="el" href="structEasyKiConverter_1_1AltiumStepPoint.html">AltiumStepPoint</a> &gt; &amp;&#160;</td>
+          <td class="paramname"><em>vertices</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const <a class="el" href="structEasyKiConverter_1_1AltiumModelFrame.html">AltiumModelFrame</a> &amp;&#160;</td>
+          <td class="paramname"><em>frame</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const QPointF &amp;&#160;</td>
+          <td class="paramname"><em>modelXyMm</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const std::vector&lt; <a class="el" href="structEasyKiConverter_1_1AltiumSmdPadRect.html">AltiumSmdPadRect</a> &gt; &amp;&#160;</td>
+          <td class="paramname"><em>pads</em>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>SMD 端子自检：模型底面接触带（z ≤ 最低顶点 + 0.05mm）应触及焊盘。 </p>
+<p>检查当前和其他轴向姿态下的表贴端子接触。</p>
+<p>接触带是回流焊端子的着板足迹；四个轴向朝向（ΔROTZ = 0/90/180/270） 各算一次触及数，供调用方判断“换一个朝向就对上了”——那是唯一可证伪 的陈述（存储的 ROTZ 与焊盘图案不符时，全部端子落在同一对棱线上， 当前朝向一个盘都不沾，转正 90°/270° 后全沾）。各朝向都对不上时保持 沉默：底部常常只是壳体塑料缘（一整圈顶点围成环，真触点在更高一个 平面上落在盘上），顶点采样区分不了“缘”与“错位端子”，报出来是噪声。 接触带顶点数少于 max(4, 焊盘数) 时跳过——球栅/切点模型没有可靠的 端子足迹。altVariants 记下达到最优触及数的替代朝向个数：方形图案 下 90° 与 270° 常常并列，此时不存在唯一答案。 结果只用于告警，不改变放置。 </p><dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">vertices</td><td>模型顶点（STEP 坐标系，毫米）。 </td></tr>
+    <tr><td class="paramname">frame</td><td>模型放置的平面投影框架。 </td></tr>
+    <tr><td class="paramname">modelXyMm</td><td>模型 XY 平移（毫米，渲染系）。 </td></tr>
+    <tr><td class="paramname">pads</td><td>焊盘矩形（渲染系，毫米）。</td></tr>
+    <tr><td class="paramname">vertices</td><td>STEP 模型顶点。 </td></tr>
+    <tr><td class="paramname">frame</td><td>模型坐标到渲染平面的旋转。 </td></tr>
+    <tr><td class="paramname">modelXyMm</td><td>模型在渲染平面的平移量。 </td></tr>
+    <tr><td class="paramname">pads</td><td>板上焊盘的几何信息。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>当前接触状态及可用的替代姿态统计。 </dd></dl>
+
+<p class="definition">在文件 <a class="el" href="AltiumStepSeating_8cpp_source.html">AltiumStepSeating.cpp</a> 第 <a class="el" href="AltiumStepSeating_8cpp_source.html#l01630">1630</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="AltiumStepSeating_8h_source.html#l00101">EasyKiConverter::AltiumSmdTerminalCheck::altDeg</a>, <a class="el" href="AltiumStepSeating_8h_source.html#l00102">EasyKiConverter::AltiumSmdTerminalCheck::altTouched</a>, <a class="el" href="AltiumStepSeating_8h_source.html#l00103">EasyKiConverter::AltiumSmdTerminalCheck::altVariants</a>, <a class="el" href="AltiumFootprintGeometryNormalizer_8cpp_source.html#l00011">EasyKiConverter::kPi</a>, <a class="el" href="AltiumStepSeating_8h_source.html#l00099">EasyKiConverter::AltiumSmdTerminalCheck::padsTotal</a>, <a class="el" href="AltiumStepSeating_8h_source.html#l00100">EasyKiConverter::AltiumSmdTerminalCheck::padsTouched</a>, <a class="el" href="AltiumStepSeating_8h_source.html#l00098">EasyKiConverter::AltiumSmdTerminalCheck::skipped</a> , 以及 <a class="el" href="AltiumStepSeating_8cpp_source.html#l00033">EasyKiConverter::AltiumModelFrame::toRender()</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="ExporterAltiumFootprint_8cpp_source.html#l00746">EasyKiConverter::ExporterAltiumFootprint::generateComponentBody()</a>.</p>
+
+</div>
+</div>
+<a id="a5b36c704ed978646d757372d46fae2e5" name="a5b36c704ed978646d757372d46fae2e5"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a5b36c704ed978646d757372d46fae2e5">&#9670;&#160;</a></span>computeSeat()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="structEasyKiConverter_1_1AltiumSeatingResult.html">AltiumSeatingResult</a> EasyKiConverter::AltiumStepSeating::computeSeat </td>
+          <td>(</td>
+          <td class="paramtype">const std::vector&lt; <a class="el" href="structEasyKiConverter_1_1AltiumStepPoint.html">AltiumStepPoint</a> &gt; &amp;&#160;</td>
+          <td class="paramname"><em>points</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const std::vector&lt; <a class="el" href="structEasyKiConverter_1_1AltiumSeatingHole.html">AltiumSeatingHole</a> &gt; &amp;&#160;</td>
+          <td class="paramname"><em>holes</em>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>计算坐面：下降首触（最低不可通过切片）。 </p>
+<p>沿板法向下降并确定模型的首次接触高度。</p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">points</td><td>模型顶点（STEP 坐标系，毫米）。 </td></tr>
+    <tr><td class="paramname">holes</td><td>孔（STEP 坐标系投影，毫米）。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>有效时 seat = 最先触板的切片 Z；无顶点/全部可通过时 valid=false。</dd></dl>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">points</td><td>STEP 模型顶点。 </td></tr>
+    <tr><td class="paramname">holes</td><td>STEP 坐标系中的孔腔。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>首次接触的切片高度及有效性。 </dd></dl>
+<p>&lt; 柱轴到最近孔轴的距离（聚柱完成后算）。</p>
+<p>&lt; 柱内是否存在实心截面（凸包面积 ≥ 0.2×外接圆）。</p>
+<p>&lt; 柱轴与其半径的圆是否与某孔空腔相交（截面冲着孔口）。</p>
+<p>&lt; 柱是否贴上某根识别出的脚（含张脚容差）。</p>
+<p>&lt; 柱轴是否落在某个孔的空腔内（离轴 ≤ 孔半径+噪声）。</p>
+
+<p class="definition">在文件 <a class="el" href="AltiumStepSeating_8cpp_source.html">AltiumStepSeating.cpp</a> 第 <a class="el" href="AltiumStepSeating_8cpp_source.html#l00773">773</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="AltiumStepSeating_8cpp_source.html#l00271">EasyKiConverter::boardThicknessMm</a>, <a class="el" href="AltiumStepSeating_8cpp_source.html#l00465">EasyKiConverter::channelThreshold()</a>, <a class="el" href="AltiumStepSeating_8cpp_source.html#l00613">EasyKiConverter::collectLegs()</a>, <a class="el" href="AltiumStepSeating_8cpp_source.html#l00220">convexHull()</a>, <a class="el" href="AltiumStepSeating_8cpp_source.html#l00023">debugEnabled()</a>, <a class="el" href="AltiumStepSeating_8cpp_source.html#l00364">EasyKiConverter::fitsHoleWhenCentered()</a>, <a class="el" href="AltiumStepSeating_8cpp_source.html#l00329">EasyKiConverter::holeAxisDistance()</a>, <a class="el" href="AltiumStepSeating_8cpp_source.html#l00575">EasyKiConverter::hullCentroid()</a>, <a class="el" href="AltiumFootprintGeometryNormalizer_8cpp_source.html#l00011">EasyKiConverter::kPi</a>, <a class="el" href="AltiumStepSeating_8cpp_source.html#l00280">EasyKiConverter::latchAxisTolerance</a>, <a class="el" href="AltiumStepSeating_8cpp_source.html#l00297">EasyKiConverter::legAxisNoiseTolerance</a>, <a class="el" href="AltiumStepSeating_8cpp_source.html#l00310">EasyKiConverter::legSplayTolerance</a>, <a class="el" href="AltiumStepSeating_8cpp_source.html#l00321">EasyKiConverter::microDeltaMm</a>, <a class="el" href="AltiumStepSeating_8cpp_source.html#l00445">outlineFitsHole()</a>, <a class="el" href="AltiumStepSeating_8cpp_source.html#l00556">EasyKiConverter::pointInConvexPolygon()</a>, <a class="el" href="AltiumStepSeating_8h_source.html#l00080">EasyKiConverter::AltiumSeatingResult::seat</a>, <a class="el" href="AltiumStepSeating_8cpp_source.html#l00491">EasyKiConverter::sliceComponents()</a> , 以及 <a class="el" href="AltiumStepSeating_8h_source.html#l00079">EasyKiConverter::AltiumSeatingResult::valid</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="ExporterAltiumFootprint_8cpp_source.html#l00746">EasyKiConverter::ExporterAltiumFootprint::generateComponentBody()</a>.</p>
+
+</div>
+</div>
+<a id="a2d5b77c91b180e24d1f03e337e02072c" name="a2d5b77c91b180e24d1f03e337e02072c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a2d5b77c91b180e24d1f03e337e02072c">&#9670;&#160;</a></span>computeXYDelta()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="structEasyKiConverter_1_1AltiumXYAlign.html">AltiumXYAlign</a> EasyKiConverter::AltiumStepSeating::computeXYDelta </td>
+          <td>(</td>
+          <td class="paramtype">const std::vector&lt; <a class="el" href="structEasyKiConverter_1_1AltiumStepPoint.html">AltiumStepPoint</a> &gt; &amp;&#160;</td>
+          <td class="paramname"><em>points</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const std::vector&lt; <a class="el" href="structEasyKiConverter_1_1AltiumSeatingHole.html">AltiumSeatingHole</a> &gt; &amp;&#160;</td>
+          <td class="paramname"><em>holes</em>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>XY 自动对位：板面之下（Z&lt;0）的脚截面聚成脚柱（实心判定 凸包面积 ≥ 0.2×外接圆；稀疏 BREP 的两点弦按直径采样收下——轴心=中点、 半径=半长，半长 &lt;0.05mm（重合顶点，无宽度信息）或超过最大孔半径 （本体长弦）不收；单顶点不收。 质心重叠邻近合并、漂移 ≤0.45mm；代表截面取最靠板面的切片——脚穿过板面 时的截面），对候选平移 δ ∈ {孔 − 脚质心} ∪ {最近孔向量分量中位 数} ∪ {0} 做完全二分匹配（每孔独占一脚；脚落进孔 = 平移后脚轴 落在孔轴上，容差 max(0, 孔半径 − 脚内切半径) + 质心中位数的网格 抖动容差 0.15mm——扁平引脚按宽度穿圆孔；脚比孔宽（过盈）时横向 余量取 0，只有轴心重合才算落进孔：1.0mm 刀形脚穿 Ø0.5 孔 容差本为负，任何平移都算不出覆盖，元件永远留在错位上），选覆盖 最多的方案（同覆盖取最小 |δ|；已对齐时 δ=0 胜出，均匀库不动）。 候选含两套：脚↔孔心（authoring 约定）与脚↔孔轴投影（槽的自由度）； 同 pairs/tight/轴向残差时取**更接近孔心**的平移——槽的轴向自由度 属于 seating（脚可以贴在槽内任何处），不属于放置（模型按孔中心 authored，沿轴滑移会把本体特征拽偏：实测滑 0.65mm 后元件 吊起 1.756mm）。 |δ| &lt; 0.05mm 的候选不进入择优——那是网格噪声在中位数上的残留， 不足以记一次移动。 择优只在“匹配对数不少于最大值−1”的候选中进行，按 轴心真重合对数 (tight) → 对数 → 平均残差 → |δ| 取优：多一对偶然贴合不值 0.19mm 的 整体错位（实测：δ.y=−3.203 匹配 16 对但 14 根脚挂 0.242mm 残差， δ.y=−3.438 匹配 15 对而平均 0.050）。 只有把多数“较小图案”落进对方图案、且孔图案过半被填满的平移才移动 放置（≥ ⌈孔数/2⌉、且至少 2 对；min(脚数,孔数) 项恒不大于孔数项，仅为形式对称）：脚远多于孔 的元件（电位器/RJ45/IDC）按脚数取多数永远不够，而孔已被填满却是 确凿的错位；只看脚图案会把“脚只是孔图案的子集”误对齐（4 脚 10 孔的 RJ45：模型只采到一排 4 针，整排套进两排孔的下排，4/4 脚却只 填 4/10 孔，把本来居中的放置挪开 0.435mm）。全部脚落进孔 （≥2 根）的平移不受 8mm 上限（确凿图案重合，authoring 错位本身可达 9.7mm 量级），上限只约束部分覆盖的平移（超 8mm 视为数据异常不动）。 valid 要求所有脚进孔、所有孔有脚，且没有过盈配合——轴心对齐但 截面宽于孔的脚如实告警（“cross-section … &gt; hole … (axis aligned, interference fit)”）；其余未对齐项逐脚（偏轴距离）逐孔（无脚） 列出。 </p>
+<p>选择满足孔位匹配门槛的平面移动量。</p>
+<p>两点弦判据分两轮：先用纯实心判据，再用“实心 + 弦”。择优序为①“本轮 认出的脚有没有全部落进孔”（自证完整）②落进孔的脚数③平移更小者 （同样可信就别多搬）④脚柱数（诊断更实），全平取实心轮。只看脚数会出错：4 脚 10 孔 的变压器案例里弦轮把安装凸缘也算成脚（32 根），δ=0 时其中 6 根正好压在孔轴上， “6 &gt; 4”就推翻了实心轮 4/4 全进的确凿对齐（4 个信号孔反而空了）。 弦会把本体卡爪、盘缘弧、凸缘算成脚（脚柱数从 3 涨到 14）， 无条件采用就永远凑不齐“全部脚进孔”，8mm 上限重新 咬住大错位、把本来正确的放置推回原位；反过来 DC 座、连接器、 RJ45、SIM 座的脚在导出网格里塌成两点弦，实心轮认不出（legs=0/0）， 元件只能靠基准放置规则——它对三角孔图案是错的。两轮取优既救这些， 又不动那些。 </p><dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">points</td><td>模型顶点（STEP 坐标系，毫米）。 </td></tr>
+    <tr><td class="paramname">holes</td><td>孔（STEP 坐标系投影，毫米，按当前放置）。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>delta/warning：见上述规则；识别不出脚柱时 legsTotal=0 并告警。</dd></dl>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">points</td><td>STEP 模型顶点。 </td></tr>
+    <tr><td class="paramname">holes</td><td>STEP 坐标系中的孔腔。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>平移、匹配覆盖量及干涉诊断。 </dd></dl>
+
+<p class="definition">在文件 <a class="el" href="AltiumStepSeating_8cpp_source.html">AltiumStepSeating.cpp</a> 第 <a class="el" href="AltiumStepSeating_8cpp_source.html#l01549">1549</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="AltiumStepSeating_8cpp_source.html#l01153">EasyKiConverter::alignLegsToHoles()</a>, <a class="el" href="AltiumStepSeating_8h_source.html#l00116">EasyKiConverter::AltiumXYAlign::bestPairs</a>, <a class="el" href="AltiumStepSeating_8h_source.html#l00117">EasyKiConverter::AltiumXYAlign::bestTight</a>, <a class="el" href="AltiumStepSeating_8cpp_source.html#l00465">EasyKiConverter::channelThreshold()</a>, <a class="el" href="AltiumStepSeating_8h_source.html#l00119">EasyKiConverter::AltiumXYAlign::chordRound</a>, <a class="el" href="AltiumStepSeating_8cpp_source.html#l00613">EasyKiConverter::collectLegs()</a>, <a class="el" href="AltiumStepSeating_8cpp_source.html#l00023">debugEnabled()</a>, <a class="el" href="AltiumStepSeating_8h_source.html#l00111">EasyKiConverter::AltiumXYAlign::delta</a>, <a class="el" href="AltiumStepSeating_8h_source.html#l00114">EasyKiConverter::AltiumXYAlign::holesTotal</a>, <a class="el" href="AltiumStepSeating_8h_source.html#l00112">EasyKiConverter::AltiumXYAlign::legsTotal</a>, <a class="el" href="AltiumStepSeating_8cpp_source.html#l00491">EasyKiConverter::sliceComponents()</a> , 以及 <a class="el" href="AltiumStepSeating_8h_source.html#l00121">EasyKiConverter::AltiumXYAlign::warning</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="ExporterAltiumFootprint_8cpp_source.html#l00746">EasyKiConverter::ExporterAltiumFootprint::generateComponentBody()</a>.</p>
+
+</div>
+</div>
+<a id="a638d02cd53dc12721745bd4eb6d23f5c" name="a638d02cd53dc12721745bd4eb6d23f5c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a638d02cd53dc12721745bd4eb6d23f5c">&#9670;&#160;</a></span>convexHull()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::vector&lt; QPointF &gt; EasyKiConverter::AltiumStepSeating::convexHull </td>
+          <td>(</td>
+          <td class="paramtype">const std::vector&lt; QPointF &gt; &amp;&#160;</td>
+          <td class="paramname"><em>points</em></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>计算点集的凸包（单调链算法）。 </p>
+<p>计算平面截面的凸包顶点。</p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">points</td><td>输入点。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>逆时针凸包顶点；点数 &lt; 3 时返回原列表。</dd></dl>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">points</td><td>截面采样点。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>按轮廓顺序排列的凸包。 </dd></dl>
+
+<p class="definition">在文件 <a class="el" href="AltiumStepSeating_8cpp_source.html">AltiumStepSeating.cpp</a> 第 <a class="el" href="AltiumStepSeating_8cpp_source.html#l00220">220</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="AltiumStepSeating_8cpp_source.html#l00613">EasyKiConverter::collectLegs()</a>, <a class="el" href="AltiumStepSeating_8cpp_source.html#l00773">computeSeat()</a> , 以及 <a class="el" href="AltiumStepSeating_8cpp_source.html#l00445">outlineFitsHole()</a>.</p>
+
+</div>
+</div>
+<a id="ab8cac4d833f12bd5cdcfd85272f25a38" name="ab8cac4d833f12bd5cdcfd85272f25a38"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ab8cac4d833f12bd5cdcfd85272f25a38">&#9670;&#160;</a></span>debugEnabled()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool EasyKiConverter::AltiumStepSeating::debugEnabled </td>
+          <td>(</td>
+          <td class="paramname"></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>诊断日志开关：环境变量 EKC_SEAT_DEBUG 存在即开启（一次性读取）。 </p>
+<p>读取当前进程的 STEP 放置调试开关。</p>
+<p>开启后 seating/对位输出逐切片明细（[frag]/[leg]/[slice]/[holes]/ [smdchk]/[seating]/[xy]）；[warn] 行不受此开关控制，始终输出。</p>
+<dl class="section return"><dt>返回</dt><dd>是否启用放置诊断日志。 </dd></dl>
+
+<p class="definition">在文件 <a class="el" href="AltiumStepSeating_8cpp_source.html">AltiumStepSeating.cpp</a> 第 <a class="el" href="AltiumStepSeating_8cpp_source.html#l00023">23</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="AltiumStepSeating_8cpp_source.html#l00773">computeSeat()</a>, <a class="el" href="AltiumStepSeating_8cpp_source.html#l01549">computeXYDelta()</a> , 以及 <a class="el" href="ExporterAltiumFootprint_8cpp_source.html#l00746">EasyKiConverter::ExporterAltiumFootprint::generateComponentBody()</a>.</p>
+
+</div>
+</div>
+<a id="a2c70c2cba8ad9aa63f34853560e61f61" name="a2c70c2cba8ad9aa63f34853560e61f61"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a2c70c2cba8ad9aa63f34853560e61f61">&#9670;&#160;</a></span>modelFrame()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="structEasyKiConverter_1_1AltiumModelFrame.html">AltiumModelFrame</a> EasyKiConverter::AltiumStepSeating::modelFrame </td>
+          <td>(</td>
+          <td class="paramtype">double&#160;</td>
+          <td class="paramname"><em>rotXDeg</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">double&#160;</td>
+          <td class="paramname"><em>rotYDeg</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">double&#160;</td>
+          <td class="paramname"><em>rotZDeg</em>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>求模型放置的平面投影框架（见 AltiumModelFrame）。 </p>
+<p>构造 STEP 模型旋转后的平面投影和高度分量。</p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">rotXDeg</td><td>绕 X 轴旋转角（度）。 </td></tr>
+    <tr><td class="paramname">rotYDeg</td><td>绕 Y 轴旋转角（度）。 </td></tr>
+    <tr><td class="paramname">rotZDeg</td><td>绕 Z 轴旋转角（度）。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>三轴旋转矩阵 R = Rz·Ry·Rx 的 2×2 左上块。仅当 rotX/rotY 都是 180° 的整数倍时该块完整表达投影（exact=true）；其余角度该块丢掉了 z 分量，exact=false，调用方须放弃平面判定而不是按同一公式使用它。</dd></dl>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">rotXDeg</td><td>绕 X 轴的角度。 </td></tr>
+    <tr><td class="paramname">rotYDeg</td><td>绕 Y 轴的角度。 </td></tr>
+    <tr><td class="paramname">rotZDeg</td><td>绕 Z 轴的角度。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>按 X、Y、Z 顺序旋转的模型坐标系。 </dd></dl>
+
+<p class="definition">在文件 <a class="el" href="AltiumStepSeating_8cpp_source.html">AltiumStepSeating.cpp</a> 第 <a class="el" href="AltiumStepSeating_8cpp_source.html#l00069">69</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="AltiumStepSeating_8h_source.html#l00039">EasyKiConverter::AltiumModelFrame::a</a>, <a class="el" href="AltiumStepSeating_8h_source.html#l00040">EasyKiConverter::AltiumModelFrame::b</a>, <a class="el" href="AltiumStepSeating_8h_source.html#l00041">EasyKiConverter::AltiumModelFrame::c</a>, <a class="el" href="AltiumStepSeating_8h_source.html#l00042">EasyKiConverter::AltiumModelFrame::d</a>, <a class="el" href="AltiumStepSeating_8h_source.html#l00047">EasyKiConverter::AltiumModelFrame::exact</a>, <a class="el" href="AltiumFootprintGeometryNormalizer_8cpp_source.html#l00011">EasyKiConverter::kPi</a>, <a class="el" href="AltiumStepSeating_8h_source.html#l00043">EasyKiConverter::AltiumModelFrame::mirrored</a>, <a class="el" href="AltiumStepSeating_8h_source.html#l00044">EasyKiConverter::AltiumModelFrame::zx</a>, <a class="el" href="AltiumStepSeating_8h_source.html#l00045">EasyKiConverter::AltiumModelFrame::zy</a> , 以及 <a class="el" href="AltiumStepSeating_8h_source.html#l00046">EasyKiConverter::AltiumModelFrame::zz</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="ExporterAltiumFootprint_8cpp_source.html#l00200">EasyKiConverter::ExporterAltiumFootprint::convertFootprint()</a> , 以及 <a class="el" href="ExporterAltiumFootprint_8cpp_source.html#l00746">EasyKiConverter::ExporterAltiumFootprint::generateComponentBody()</a>.</p>
+
+</div>
+</div>
+<a id="a394a5bbda4825c7cea0ff389f6b3d7c7" name="a394a5bbda4825c7cea0ff389f6b3d7c7"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a394a5bbda4825c7cea0ff389f6b3d7c7">&#9670;&#160;</a></span>outlineFitsHole()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool EasyKiConverter::AltiumStepSeating::outlineFitsHole </td>
+          <td>(</td>
+          <td class="paramtype">const std::vector&lt; QPointF &gt; &amp;&#160;</td>
+          <td class="paramname"><em>outline</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const <a class="el" href="structEasyKiConverter_1_1AltiumSeatingHole.html">AltiumSeatingHole</a> &amp;&#160;</td>
+          <td class="paramname"><em>hole</em>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>判定切片 outline 按原始坐标能否通过孔形状（圆/槽/方，含旋转；刚体，不重定位）。 </p>
+<p>判定切片 outline 能否按原始坐标通过孔（刚体孔通行判定，不重定位）。</p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">outline</td><td>切片顶点集（内部取凸包）。 </td></tr>
+    <tr><td class="paramname">hole</td><td>孔几何。</td></tr>
+  </table>
+  </dd>
+</dl>
+<p>脚与孔按同一 origin authored（XY 放置把网格中心对齐封装原点，脚轴 线落在孔轴上），故 outline 顶点按原始坐标直接落在孔空腔内才算通过。 不做质心重定位——本体底缘环、凸缘、安装耳片即使能装进孔形状也不算 通行（它们不在孔轴上，下探即与板面碰撞）；脚弯折只要弯后轮廓仍在孔 空腔内仍通过。 </p>
+
+<p class="definition">在文件 <a class="el" href="AltiumStepSeating_8cpp_source.html">AltiumStepSeating.cpp</a> 第 <a class="el" href="AltiumStepSeating_8cpp_source.html#l00445">445</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="AltiumStepSeating_8cpp_source.html#l00220">convexHull()</a>, <a class="el" href="AltiumStepSeating_8cpp_source.html#l00390">pointInHole()</a> , 以及 <a class="el" href="AltiumStepSeating_8h_source.html#l00069">EasyKiConverter::AltiumSeatingHole::radius</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="AltiumStepSeating_8cpp_source.html#l00773">computeSeat()</a>.</p>
+
+</div>
+</div>
+<a id="a3e9b50b9a0a7c1f4517f7ba71cdce36d" name="a3e9b50b9a0a7c1f4517f7ba71cdce36d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3e9b50b9a0a7c1f4517f7ba71cdce36d">&#9670;&#160;</a></span>parseStepVertices()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::vector&lt; <a class="el" href="structEasyKiConverter_1_1AltiumStepPoint.html">AltiumStepPoint</a> &gt; EasyKiConverter::AltiumStepSeating::parseStepVertices </td>
+          <td>(</td>
+          <td class="paramtype">const QByteArray &amp;&#160;</td>
+          <td class="paramname"><em>stepData</em></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>解析 STEP 文本中的网格顶点（VERTEX_POINT → CARTESIAN_POINT）。 </p>
+<p>读取 STEP 中由 VERTEX_POINT 引用的有效坐标。</p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">stepData</td><td>STEP 文件内容。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>顶点列表；超出 outlierLimit 的占位点被忽略。</dd></dl>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">stepData</td><td>STEP 原始文件内容。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>可用于几何计算的三维顶点。 </dd></dl>
+
+<p class="definition">在文件 <a class="el" href="AltiumStepSeating_8cpp_source.html">AltiumStepSeating.cpp</a> 第 <a class="el" href="AltiumStepSeating_8cpp_source.html#l00160">160</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="ExporterAltiumFootprint_8cpp_source.html#l00746">EasyKiConverter::ExporterAltiumFootprint::generateComponentBody()</a> , 以及 <a class="el" href="ExporterAltiumFootprint_8cpp_source.html#l00683">EasyKiConverter::stepVertexBounds()</a>.</p>
+
+</div>
+</div>
+<a id="aa5abaf0976101546173b851c8f2f803f" name="aa5abaf0976101546173b851c8f2f803f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa5abaf0976101546173b851c8f2f803f">&#9670;&#160;</a></span>pointInHole()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool EasyKiConverter::AltiumStepSeating::pointInHole </td>
+          <td>(</td>
+          <td class="paramtype">const QPointF &amp;&#160;</td>
+          <td class="paramname"><em>point</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const <a class="el" href="structEasyKiConverter_1_1AltiumSeatingHole.html">AltiumSeatingHole</a> &amp;&#160;</td>
+          <td class="paramname"><em>hole</em>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>判定点是否在孔形状内（圆/槽/方，按孔旋转角）。 </p>
+<p>判断平面点是否位于钻孔空腔内。</p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">point</td><td>待测试的点。 </td></tr>
+    <tr><td class="paramname">hole</td><td>钻孔中心、形状及尺寸。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>点是否在该孔空腔内。 </dd></dl>
+
+<p class="definition">在文件 <a class="el" href="AltiumStepSeating_8cpp_source.html">AltiumStepSeating.cpp</a> 第 <a class="el" href="AltiumStepSeating_8cpp_source.html#l00390">390</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="AltiumStepSeating_8h_source.html#l00068">EasyKiConverter::AltiumSeatingHole::center</a>, <a class="el" href="structEasyKiConverter_1_1AltiumSeatingHole.html#a04d8f7a65ef10f1ceb9bf07fe9afc387a30954d90085f6eaaf5817917fc5fecb3">EasyKiConverter::AltiumSeatingHole::Circle</a>, <a class="el" href="AltiumFootprintGeometryNormalizer_8cpp_source.html#l00011">EasyKiConverter::kPi</a>, <a class="el" href="AltiumStepSeating_8h_source.html#l00069">EasyKiConverter::AltiumSeatingHole::radius</a>, <a class="el" href="AltiumStepSeating_8h_source.html#l00072">EasyKiConverter::AltiumSeatingHole::rotationDeg</a>, <a class="el" href="AltiumStepSeating_8h_source.html#l00071">EasyKiConverter::AltiumSeatingHole::segmentHalfLength</a>, <a class="el" href="AltiumStepSeating_8h_source.html#l00070">EasyKiConverter::AltiumSeatingHole::shape</a>, <a class="el" href="structEasyKiConverter_1_1AltiumSeatingHole.html#a04d8f7a65ef10f1ceb9bf07fe9afc387a9234cc57c43f272b55a94b0069fe62d1">EasyKiConverter::AltiumSeatingHole::Slot</a> , 以及 <a class="el" href="structEasyKiConverter_1_1AltiumSeatingHole.html#a04d8f7a65ef10f1ceb9bf07fe9afc387aceb46ca115d05c51aa5a16a8867c3304">EasyKiConverter::AltiumSeatingHole::Square</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="AltiumStepSeating_8cpp_source.html#l00364">EasyKiConverter::fitsHoleWhenCentered()</a> , 以及 <a class="el" href="AltiumStepSeating_8cpp_source.html#l00445">outlineFitsHole()</a>.</p>
+
+</div>
+</div>
+<hr/>该类的文档由以下文件生成:<ul>
+<li>core/altium/<a class="el" href="AltiumStepSeating_8h_source.html">AltiumStepSeating.h</a></li>
+<li>core/altium/<a class="el" href="AltiumStepSeating_8cpp_source.html">AltiumStepSeating.cpp</a></li>
+</ul>
+</div><!-- contents -->
+</div><!-- doc-content -->
+<!-- start footer part -->
+<div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
+  <ul>
+    <li class="navelem"><a class="el" href="namespaceEasyKiConverter.html">EasyKiConverter</a></li><li class="navelem"><a class="el" href="classEasyKiConverter_1_1AltiumStepSeating.html">AltiumStepSeating</a></li>
+    <li class="footer">制作者 <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.9.8 </li>
+  </ul>
+</div>
+</body>
+</html>

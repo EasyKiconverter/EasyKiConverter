@@ -1,0 +1,16 @@
+<map id="EasyKiConverter::FootprintExportStage" name="EasyKiConverter::FootprintExportStage">
+<area shape="rect" id="Node000001" title="封装库导出阶段" alt="" coords="435,1111,699,1411"/>
+<area shape="rect" id="Node000002" href="$classEasyKiConverter_1_1ExportTypeStage.html" title="导出类型阶段基类" alt="" coords="271,388,509,1048"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="505,1060,521,1109,516,1111,500,1062"/>
+<area shape="rect" id="Node000003" title=" " alt="" coords="171,133,238,198"/>
+<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="222,210,282,387,277,389,217,212"/>
+<area shape="rect" id="Node000007" href="$classEasyKiConverter_1_1TempFileManager.html" title="临时文件管理器" alt="" coords="5,471,247,965"/>
+<area shape="poly" id="edge7_Node000007_Node000003" title=" " alt="" coords="201,212,164,471,159,470,196,211"/>
+<area shape="rect" id="Node000004" href="$structEasyKiConverter_1_1ExportTypeProgress.html" title="单个导出类型的总体进度" alt="" coords="289,5,491,325"/>
+<area shape="poly" id="edge3_Node000002_Node000004" title=" " alt="" coords="393,325,393,371,387,371,387,325"/>
+<area shape="rect" id="Node000005" href="$classEasyKiConverter_1_1INetworkClient.html" title="网络客户端接口" alt="" coords="533,598,722,838"/>
+<area shape="poly" id="edge4_Node000001_Node000005" title=" " alt="" coords="617,838,588,1094,583,1094,611,838"/>
+<area shape="rect" id="Node000006" href="$structEasyKiConverter_1_1ExportOptions.html" title="导出选项配置" alt="" coords="747,485,980,951"/>
+<area shape="poly" id="edge5_Node000001_Node000006" title=" " alt="" coords="788,952,755,1022,715,1088,707,1099,703,1096,710,1085,750,1020,783,950"/>
+<area shape="poly" id="edge6_Node000001_Node000007" title=" " alt="" coords="209,964,234,1007,261,1046,297,1085,337,1121,423,1182,420,1186,334,1125,293,1089,257,1050,229,1010,205,967"/>
+</map>

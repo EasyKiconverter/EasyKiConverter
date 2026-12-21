@@ -1,0 +1,5 @@
+<map id="EasyKiConverter::AltiumSchLibWriter" name="EasyKiConverter::AltiumSchLibWriter">
+<area shape="rect" id="Node000001" title="Altium SchLib 文件写入器" alt="" coords="5,248,228,668"/>
+<area shape="rect" id="Node000002" href="$classEasyKiConverter_1_1AltiumSchFontRegistry.html" title="管理 SchLib 文件头使用的字体表。" alt="" coords="19,5,215,185"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="119,186,119,232,114,232,114,186"/>
+</map>

@@ -1,0 +1,13 @@
+<map id="core/altium/writers/AltiumSchImageStorageEncoder.h" name="core/altium/writers/AltiumSchImageStorageEncoder.h">
+<area shape="rect" id="Node000001" title=" " alt="" coords="258,5,505,45"/>
+<area shape="rect" id="Node000002" href="$AltiumSchImageStorageEncoder_8cpp.html" title=" " alt="" coords="5,93,267,133"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="315,52,191,96,189,91,314,47"/>
+<area shape="rect" id="Node000003" href="$AltiumSchImageStorageWriter_8cpp.html" title=" " alt="" coords="215,181,465,221"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="354,57,341,75,332,94,327,117,328,140,336,180,331,181,322,140,322,116,327,92,337,72,350,54"/>
+<area shape="rect" id="Node000004" href="$AltiumSchImageStorageWriter_8h.html" title=" " alt="" coords="341,93,576,133"/>
+<area shape="poly" id="edge3_Node000001_Node000004" title=" " alt="" coords="409,54,444,91,440,95,405,57"/>
+<area shape="rect" id="Node000005" href="$AltiumSchLibWriter_8cpp.html" title=" " alt="" coords="506,181,683,221"/>
+<area shape="poly" id="edge6_Node000001_Node000005" title=" " alt="" coords="519,43,558,62,590,92,601,114,605,138,602,181,597,181,600,138,596,115,586,95,555,67,516,48"/>
+<area shape="poly" id="edge4_Node000004_Node000003" title=" " alt="" coords="423,144,368,183,365,179,420,139"/>
+<area shape="poly" id="edge5_Node000004_Node000005" title=" " alt="" coords="502,139,566,179,563,184,499,143"/>
+</map>

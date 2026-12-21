@@ -1,0 +1,25 @@
+var searchData=
+[
+  ['name_0',['name',['../classEasyKiConverter_1_1ComponentData.html#ad9f5477c261e7367c0f2871443021e68',1,'EasyKiConverter::ComponentData::name()'],['../classEasyKiConverter_1_1ComponentListItemData.html#a50a28b9c5486d751dce6258936407faa',1,'EasyKiConverter::ComponentListItemData::name()'],['../classEasyKiConverter_1_1Model3DData.html#aff325c5de9e54b321677755f62dbe8a3',1,'EasyKiConverter::Model3DData::name()'],['../classEasyKiConverter_1_1IR_1_1Model3DIR.html#a9b8093e27a7035f0ffdc736fd0a451de',1,'EasyKiConverter::IR::Model3DIR::name()']]],
+  ['needsembeddedmodel3dstep_1',['needsEmbeddedModel3DStep',['../structEasyKiConverter_1_1ExportOptions.html#acbea00a57916708921e565226b9823cb',1,'EasyKiConverter::ExportOptions']]],
+  ['needsmodel3dstep_2',['needsModel3DStep',['../structEasyKiConverter_1_1ExportOptions.html#af3e14e5b812c233a03d9b83843f4691d',1,'EasyKiConverter::ExportOptions']]],
+  ['needsmodel3dwrl_3',['needsModel3DWrl',['../structEasyKiConverter_1_1ExportOptions.html#a8bf3bfed37671ffcc31369149f7db23d',1,'EasyKiConverter::ExportOptions']]],
+  ['needsrollover_4',['needsRollover',['../classEasyKiConverter_1_1FileAppender.html#abe17a0ca0cfb2ca778930d7d4fcc54ac',1,'EasyKiConverter::FileAppender']]],
+  ['networkclient_5',['NetworkClient',['../classEasyKiConverter_1_1NetworkClient.html#a531dd3833b407e753c3d1f03e0be3e43',1,'EasyKiConverter::NetworkClient']]],
+  ['networkdiagnostic_6',['networkDiagnostic',['../classEasyKiConverter_1_1Model3DExportWorker.html#ac848ca0a54c08569d6291dc5be03b7bf',1,'EasyKiConverter::Model3DExportWorker']]],
+  ['networkdiagnostics_7',['networkDiagnostics',['../classEasyKiConverter_1_1ParallelFetchContext.html#a2a0df32c2a8e2153c046710f67cb10c2',1,'EasyKiConverter::ParallelFetchContext']]],
+  ['networkerror_8',['networkerror',['../classEasyKiConverter_1_1NetworkError.html#a497f47c575deca23d19a221b6c237d38',1,'EasyKiConverter::NetworkError::NetworkError()=default'],['../classEasyKiConverter_1_1NetworkError.html#a5351d30e36bd9f802483cffd434dd8c5',1,'EasyKiConverter::NetworkError::NetworkError(const QString &amp;componentId, const QString &amp;message, Severity severity, Category category, int statusCode=0)']]],
+  ['networkreason_9',['networkReason',['../classEasyKiConverter_1_1CliMachine.html#acfe4be8048d8fe2dd9433c9136fd637a',1,'EasyKiConverter::CliMachine']]],
+  ['networkreceivedbytes_10',['networkReceivedBytes',['../classEasyKiConverter_1_1ExportProgressViewModel.html#a2138c476fae4751a85e2ab16076c726c',1,'EasyKiConverter::ExportProgressViewModel']]],
+  ['networkworker_11',['NetworkWorker',['../classEasyKiConverter_1_1NetworkWorker.html#a5c50805ada9da335867eb968fe15c97a',1,'EasyKiConverter::NetworkWorker']]],
+  ['normalize_12',['normalize',['../classEasyKiConverter_1_1AltiumSchSymbolGeometryNormalizer.html#a3bbead619aeaa7f39f181e46c12ac889',1,'EasyKiConverter::AltiumSchSymbolGeometryNormalizer']]],
+  ['normalizeangle_13',['normalizeAngle',['../classEasyKiConverter_1_1GeometryUtils.html#a5dbd59951d4a1555901e57a578741c1f',1,'EasyKiConverter::GeometryUtils']]],
+  ['normalizefiniteangle_14',['normalizeFiniteAngle',['../classEasyKiConverter_1_1AltiumSchLibWriter.html#a2a4db8df894bcfa56576cc3c2fa9a6d7',1,'EasyKiConverter::AltiumSchLibWriter']]],
+  ['normalizefinitevalue_15',['normalizeFiniteValue',['../classEasyKiConverter_1_1AltiumPcbLibWriter.html#a9effda9f64ab3af2c7adee61f3b87ff3',1,'EasyKiConverter::AltiumPcbLibWriter']]],
+  ['normalizeownerpartid_16',['normalizeOwnerPartId',['../classEasyKiConverter_1_1AltiumSchLibWriter.html#aa470e77384513c15b8e664e3ad088cdb',1,'EasyKiConverter::AltiumSchLibWriter']]],
+  ['normalizepathmode_17',['normalizePathMode',['../structEasyKiConverter_1_1ExportOptions.html#a02008510f913855236dd48695b8ac213',1,'EasyKiConverter::ExportOptions']]],
+  ['normalizepreviewimageurl_18',['normalizePreviewImageUrl',['../namespaceEasyKiConverter_1_1UrlUtils.html#aab4f5ab95ce7cae0d5b66944cbd5621a',1,'EasyKiConverter::UrlUtils']]],
+  ['normalizestepheader_19',['normalizeStepHeader',['../classEasyKiConverter_1_1ExporterAltiumFootprint.html#a2a871bb79ca2b8e5f4eab7565c95ed93',1,'EasyKiConverter::ExporterAltiumFootprint']]],
+  ['normalizeversion_20',['normalizeVersion',['../classEasyKiConverter_1_1UpdateCheckerService.html#ad10e8ff408578b4b646ca27891d5ec50',1,'EasyKiConverter::UpdateCheckerService']]],
+  ['notifypreviewimageschanged_21',['notifyPreviewImagesChanged',['../classEasyKiConverter_1_1ComponentListItemData.html#ab2c71edabca00633614ab538096f84be',1,'EasyKiConverter::ComponentListItemData']]]
+];

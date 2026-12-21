@@ -1,0 +1,15 @@
+<map id="EasyKiConverter::Model3DExportWorker" name="EasyKiConverter::Model3DExportWorker">
+<area shape="rect" id="Node000001" title="3D模型导出Worker" alt="" coords="281,533,511,1013"/>
+<area shape="rect" id="Node000002" title=" " alt="" coords="5,205,72,271"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="42,284,53,373,66,423,86,469,127,532,177,591,230,643,282,688,279,692,226,647,173,594,123,536,82,472,61,424,48,374,37,285"/>
+<area shape="rect" id="Node000003" title=" " alt="" coords="96,205,181,271"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="147,284,164,371,178,421,196,470,236,548,283,622,278,625,231,550,191,472,173,423,159,373,142,285"/>
+<area shape="rect" id="Node000004" href="$classEasyKiConverter_1_1IExportWorker.html" title="导出Worker接口" alt="" coords="205,158,381,318"/>
+<area shape="poly" id="edge3_Node000001_Node000004" title=" " alt="" coords="314,331,353,533,347,534,309,332"/>
+<area shape="rect" id="Node000005" href="$structEasyKiConverter_1_1NetworkDiagnostic.html" title="网络请求的统一诊断信息" alt="" coords="406,98,591,378"/>
+<area shape="poly" id="edge4_Node000001_Node000005" title=" " alt="" coords="475,379,448,518,443,517,469,378"/>
+<area shape="rect" id="Node000006" href="$structEasyKiConverter_1_1Model3DExportWorker_1_1OutputPaths.html" title=" " alt="" coords="615,188,846,288"/>
+<area shape="poly" id="edge5_Node000001_Node000006" title=" " alt="" coords="714,289,670,393,640,453,608,511,567,571,524,629,520,625,563,568,603,508,636,450,665,391,710,287"/>
+<area shape="rect" id="Node000007" href="$structEasyKiConverter_1_1ExportOptions.html" title="导出选项配置" alt="" coords="870,5,1103,471"/>
+<area shape="poly" id="edge6_Node000001_Node000007" title=" " alt="" coords="872,460,861,473,782,546,696,611,608,667,527,712,525,707,605,662,693,607,779,542,857,469,868,456"/>
+</map>

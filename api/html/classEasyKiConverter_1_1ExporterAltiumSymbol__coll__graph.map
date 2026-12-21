@@ -1,0 +1,9 @@
+<map id="EasyKiConverter::ExporterAltiumSymbol" name="EasyKiConverter::ExporterAltiumSymbol">
+<area shape="rect" id="Node000001" title="Altium 符号导出器" alt="" coords="55,731,272,1131"/>
+<area shape="rect" id="Node000002" href="$classEasyKiConverter_1_1ISymbolExporter.html" title="符号导出器通用接口" alt="" coords="5,358,188,558"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="115,572,138,730,133,731,110,573"/>
+<area shape="rect" id="Node000003" href="$classEasyKiConverter_1_1AltiumSchLibWriter.html" title="Altium SchLib 文件写入器" alt="" coords="212,248,435,668"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="255,669,239,716,234,714,250,667"/>
+<area shape="rect" id="Node000004" href="$classEasyKiConverter_1_1AltiumSchFontRegistry.html" title="管理 SchLib 文件头使用的字体表。" alt="" coords="225,5,421,185"/>
+<area shape="poly" id="edge3_Node000003_Node000004" title=" " alt="" coords="326,186,326,232,321,232,321,186"/>
+</map>

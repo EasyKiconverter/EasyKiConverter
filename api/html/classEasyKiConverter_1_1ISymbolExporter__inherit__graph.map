@@ -1,0 +1,25 @@
+<map id="EasyKiConverter::ISymbolExporter" name="EasyKiConverter::ISymbolExporter">
+<area shape="rect" id="Node000001" title="符号导出器通用接口" alt="" coords="1157,5,1340,205"/>
+<area shape="rect" id="Node000002" href="$classEasyKiConverter_1_1ExporterAllegroFootprint.html" title="生成 Allegro PCB Footprint Import Package。" alt="" coords="5,343,207,583"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="1144,112,922,124,650,149,515,167,393,191,292,220,251,237,220,256,198,274,179,295,148,345,144,342,174,292,194,270,216,251,249,232,290,215,392,186,514,162,649,143,922,119,1143,107"/>
+<area shape="rect" id="Node000003" href="$classEasyKiConverter_1_1ExporterAltiumSymbol.html" title="Altium 符号导出器" alt="" coords="231,253,448,673"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="1144,118,973,136,772,165,674,183,586,204,513,228,461,256,450,264,447,260,458,251,511,224,585,199,673,178,771,159,972,131,1143,113"/>
+<area shape="rect" id="Node000004" href="$classEasyKiConverter_1_1ExporterCadstarLibrary.html" title="将统一 IR 写入可回读的 CADSTAR ASCII 库。" alt="" coords="472,343,673,583"/>
+<area shape="poly" id="edge3_Node000001_Node000004" title=" " alt="" coords="1144,112,1040,123,919,147,858,166,797,190,739,219,686,255,647,296,618,344,613,342,643,293,683,251,737,215,795,185,856,161,918,142,1039,118,1144,107"/>
+<area shape="rect" id="Node000005" href="$classEasyKiConverter_1_1ExporterEagleFootprint.html" title="将统一组件 IR 写入 Eagle XML library 文件。" alt="" coords="697,343,899,583"/>
+<area shape="poly" id="edge4_Node000001_Node000005" title=" " alt="" coords="1145,135,1087,154,1026,181,966,214,912,255,876,297,847,344,842,342,871,294,908,251,963,210,1024,176,1085,149,1143,130"/>
+<area shape="rect" id="Node000006" href="$classEasyKiConverter_1_1ExporterHorizonLibrary.html" title="将通用 IR 写入 Horizon Pool source files 的导出器。" alt="" coords="923,353,1124,573"/>
+<area shape="poly" id="edge5_Node000001_Node000006" title=" " alt="" coords="1163,218,1138,255,1080,354,1075,351,1133,252,1158,215"/>
+<area shape="rect" id="Node000007" href="$classEasyKiConverter_1_1ExporterLibrePcbLibrary.html" title="将统一 IR 写入 LibrePCB 2.1.x 原生库目录。" alt="" coords="1148,343,1349,583"/>
+<area shape="poly" id="edge6_Node000001_Node000007" title=" " alt="" coords="1251,219,1251,343,1246,343,1246,219"/>
+<area shape="rect" id="Node000008" href="$classEasyKiConverter_1_1ExporterOrcadSymbol.html" title="将统一符号 IR 写入 OrCAD Capture XML 符号库。" alt="" coords="1373,393,1559,533"/>
+<area shape="poly" id="edge7_Node000001_Node000008" title=" " alt="" coords="1339,215,1364,252,1405,323,1438,392,1433,394,1400,326,1360,255,1335,218"/>
+<area shape="rect" id="Node000009" href="$classEasyKiConverter_1_1ExporterPadsSymbol.html" title="PADS ASCII Schematic Decal 符号导出器。" alt="" coords="1583,373,1768,553"/>
+<area shape="poly" id="edge8_Node000001_Node000009" title=" " alt="" coords="1354,132,1409,152,1466,178,1523,211,1573,251,1597,278,1618,309,1649,372,1644,374,1613,311,1593,282,1569,255,1520,215,1464,183,1407,156,1352,137"/>
+<area shape="rect" id="Node000010" href="$classEasyKiConverter_1_1ExporterPcadSymbol.html" title="将统一符号 IR 写入 P&#45;CAD ASCII 原理图库。" alt="" coords="1792,393,1977,533"/>
+<area shape="poly" id="edge9_Node000001_Node000010" title=" " alt="" coords="1354,108,1453,120,1566,145,1623,164,1680,187,1733,216,1782,251,1812,282,1836,318,1855,356,1869,392,1864,394,1850,358,1832,321,1808,285,1779,255,1730,221,1677,192,1621,169,1564,150,1452,126,1353,113"/>
+<area shape="rect" id="Node000011" href="$classEasyKiConverter_1_1ExporterSymbol.html" title="KiCad 符号导出器类" alt="" coords="2002,323,2199,603"/>
+<area shape="poly" id="edge10_Node000001_Node000011" title=" " alt="" coords="1354,114,1515,132,1702,161,1793,180,1875,201,1943,225,1992,251,2025,283,2052,321,2047,325,2021,287,1988,255,1940,229,1873,206,1792,185,1702,167,1515,138,1353,119"/>
+<area shape="rect" id="Node000012" href="$classEasyKiConverter_1_1ExporterXpeditionSymbol.html" title="Xpedition 符号库导出器" alt="" coords="2224,373,2409,553"/>
+<area shape="poly" id="edge11_Node000001_Node000012" title=" " alt="" coords="1354,108,1562,121,1815,146,1939,165,2052,188,2146,217,2183,233,2213,251,2241,276,2263,307,2281,339,2295,372,2290,374,2277,342,2259,309,2237,280,2210,255,2181,238,2144,222,2051,194,1938,170,1814,152,1561,126,1354,113"/>
+</map>

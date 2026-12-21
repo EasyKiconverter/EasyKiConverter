@@ -1,0 +1,221 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "https://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="zh">
+<head>
+<meta http-equiv="Content-Type" content="text/xhtml;charset=UTF-8"/>
+<meta http-equiv="X-UA-Compatible" content="IE=11"/>
+<meta name="generator" content="Doxygen 1.9.8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>EasyKiConverter: services/export/AltiumFootprintNames.cpp 文件参考</title>
+<link href="tabs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="jquery.js"></script>
+<script type="text/javascript" src="dynsections.js"></script>
+<link href="navtree.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="resize.js"></script>
+<script type="text/javascript" src="navtreedata.js"></script>
+<script type="text/javascript" src="navtree.js"></script>
+<link href="search/search.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="search/searchdata.js"></script>
+<script type="text/javascript" src="search/search.js"></script>
+<script type="text/x-mathjax-config">
+MathJax.Hub.Config({
+  extensions: ["tex2jax.js"],
+  jax: ["input/TeX","output/HTML-CSS"],
+});
+</script>
+<script type="text/javascript" async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/MathJax.js"></script>
+<link href="doxygen.css" rel="stylesheet" type="text/css" />
+</head>
+<body>
+<div id="top"><!-- do not remove this div, it is closed by doxygen! -->
+<div id="titlearea">
+<table cellspacing="0" cellpadding="0">
+ <tbody>
+ <tr id="projectrow">
+  <td id="projectalign">
+   <div id="projectname">EasyKiConverter<span id="projectnumber">&#160;3.1.16</span>
+   </div>
+   <div id="projectbrief">LCSC/EasyEDA 元件转 KiCad 库文件转换器</div>
+  </td>
+ </tr>
+ </tbody>
+</table>
+</div>
+<!-- end header part -->
+<!-- 制作者 Doxygen 1.9.8 -->
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+var searchBox = new SearchBox("searchBox", "search/",'.html');
+/* @license-end */
+</script>
+<script type="text/javascript" src="menudata.js"></script>
+<script type="text/javascript" src="menu.js"></script>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(function() {
+  initMenu('',true,false,'search.php','搜索');
+  $(document).ready(function() { init_search(); });
+});
+/* @license-end */
+</script>
+<div id="main-nav"></div>
+</div><!-- top -->
+<div id="side-nav" class="ui-resizable side-nav-resizable">
+  <div id="nav-tree">
+    <div id="nav-tree-contents">
+      <div id="nav-sync" class="sync"></div>
+    </div>
+  </div>
+  <div id="splitbar" style="-moz-user-select:none;" 
+       class="ui-resizable-handle">
+  </div>
+</div>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(document).ready(function(){initNavTree('AltiumFootprintNames_8cpp.html',''); initResizable(); });
+/* @license-end */
+</script>
+<div id="doc-content">
+<!-- window showing the filter options -->
+<div id="MSearchSelectWindow"
+     onmouseover="return searchBox.OnSearchSelectShow()"
+     onmouseout="return searchBox.OnSearchSelectHide()"
+     onkeydown="return searchBox.OnSearchSelectKey(event)">
+</div>
+
+<!-- iframe showing the search results (closed by default) -->
+<div id="MSearchResultsWindow">
+<div id="MSearchResults">
+<div class="SRPage">
+<div id="SRIndex">
+<div id="SRResults"></div>
+<div class="SRStatus" id="Loading">载入中...</div>
+<div class="SRStatus" id="Searching">搜索中...</div>
+<div class="SRStatus" id="NoMatches">未找到</div>
+</div>
+</div>
+</div>
+</div>
+
+<div class="header">
+  <div class="summary">
+<a href="#namespaces">命名空间</a> &#124;
+<a href="#func-members">函数</a>  </div>
+  <div class="headertitle"><div class="title">AltiumFootprintNames.cpp 文件参考</div></div>
+</div><!--header-->
+<div class="contents">
+<div class="textblock"><code>#include &quot;<a class="el" href="AltiumFootprintNames_8h_source.html">AltiumFootprintNames.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="AltiumWriterUtils_8h_source.html">core/altium/utils/AltiumWriterUtils.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="ComponentData_8h_source.html">models/ComponentData.h</a>&quot;</code><br />
+<code>#include &lt;QJsonObject&gt;</code><br />
+<code>#include &lt;QSet&gt;</code><br />
+</div><div class="textblock"><div id="dynsection-0" onclick="return toggleVisibility(this)" class="dynheader closed" style="cursor:pointer;">
+  <img id="dynsection-0-trigger" src="closed.png" alt="+"/> AltiumFootprintNames.cpp 的引用(Include)关系图:</div>
+<div id="dynsection-0-summary" class="dynsummary" style="display:block;">
+</div>
+<div id="dynsection-0-content" class="dyncontent" style="display:none;">
+<div class="center"><iframe scrolling="no" frameborder="0" src="AltiumFootprintNames_8cpp__incl.svg" width="1187" height="359"><p><b>This browser is not able to show SVG: try Firefox, Chrome, Safari, or Opera instead.</b></p></iframe></div>
+</div>
+</div>
+<p><a href="AltiumFootprintNames_8cpp_source.html">浏览源代码.</a></p>
+<table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="namespaces" name="namespaces"></a>
+命名空间</h2></td></tr>
+<tr class="memitem:namespaceEasyKiConverter" id="r_namespaceEasyKiConverter"><td class="memItemLeft" align="right" valign="top">namespace &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespaceEasyKiConverter.html">EasyKiConverter</a></td></tr>
+<tr class="separator:"><td class="memSeparator" colspan="2">&#160;</td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="func-members" name="func-members"></a>
+函数</h2></td></tr>
+<tr class="memitem:a11538d3dac6ec6d7585ecb72230440d0" id="r_a11538d3dac6ec6d7585ecb72230440d0"><td class="memItemLeft" align="right" valign="top">QMap&lt; QString, QString &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespaceEasyKiConverter.html#a11538d3dac6ec6d7585ecb72230440d0">EasyKiConverter::altiumFootprintNames</a> (const QStringList &amp;componentIds, const QMap&lt; QString, QSharedPointer&lt; <a class="el" href="classEasyKiConverter_1_1ComponentData.html">ComponentData</a> &gt; &gt; &amp;cachedData, bool embedStep)</td></tr>
+<tr class="memdesc:a11538d3dac6ec6d7585ecb72230440d0"><td class="mdescLeft">&#160;</td><td class="mdescRight">为 SchLib 和 PcbLib 计算同一组封装名称。  <br /></td></tr>
+<tr class="separator:a11538d3dac6ec6d7585ecb72230440d0"><td class="memSeparator" colspan="2">&#160;</td></tr>
+</table>
+<h2 class="groupheader">变量说明</h2>
+<a id="a2638f25d0529c494c5aab8248a491726" name="a2638f25d0529c494c5aab8248a491726"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a2638f25d0529c494c5aab8248a491726">&#9670;&#160;</a></span>footprint</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">QJsonObject footprint</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>封装几何和元数据的完整比较依据。 </p>
+
+<p class="definition">在文件 <a class="el" href="AltiumFootprintNames_8cpp_source.html">AltiumFootprintNames.cpp</a> 第 <a class="el" href="AltiumFootprintNames_8cpp_source.html#l00015">15</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="ExporterXpeditionFootprint_8cpp_source.html#l00485">EasyKiConverter::ExporterXpeditionFootprint::cellFile()</a>, <a class="el" href="ExporterFootprint_8cpp_source.html#l00024">EasyKiConverter::computeBBox()</a>, <a class="el" href="FootprintExportStage_8cpp_source.html#l00244">EasyKiConverter::FootprintExportStage::doLibraryExport()</a>, <a class="el" href="ExporterAllegroFootprint_8cpp_source.html#l00726">EasyKiConverter::ExporterAllegroFootprint::exportFootprint()</a>, <a class="el" href="ExporterAltiumFootprint_8cpp_source.html#l00121">EasyKiConverter::ExporterAltiumFootprint::exportFootprint()</a>, <a class="el" href="ExporterCadstarLibrary_8cpp_source.html#l00348">EasyKiConverter::ExporterCadstarLibrary::exportFootprint()</a>, <a class="el" href="ExporterEagleFootprint_8cpp_source.html#l00778">EasyKiConverter::ExporterEagleFootprint::exportFootprint()</a>, <a class="el" href="ExporterHorizonLibrary_8cpp_source.html#l01939">EasyKiConverter::ExporterHorizonLibrary::exportFootprint()</a>, <a class="el" href="ExporterFootprint_8cpp_source.html#l00105">EasyKiConverter::ExporterFootprint::exportFootprint()</a>, <a class="el" href="ExporterLibrePcbLibrary_8cpp_source.html#l01766">EasyKiConverter::ExporterLibrePcbLibrary::exportFootprint()</a>, <a class="el" href="ExporterPadsFootprint_8cpp_source.html#l00303">EasyKiConverter::ExporterPadsFootprint::exportFootprint()</a>, <a class="el" href="ExporterPcadFootprint_8cpp_source.html#l00437">EasyKiConverter::ExporterPcadFootprint::exportFootprint()</a>, <a class="el" href="ExporterXpeditionFootprint_8cpp_source.html#l00616">EasyKiConverter::ExporterXpeditionFootprint::exportFootprint()</a>, <a class="el" href="ExporterFootprint_8cpp_source.html#l00135">EasyKiConverter::ExporterFootprint::exportFootprint()</a>, <a class="el" href="ExporterAllegroFootprint_8cpp_source.html#l00745">EasyKiConverter::ExporterAllegroFootprint::exportFootprintLibrary()</a>, <a class="el" href="ExporterCadstarLibrary_8cpp_source.html#l00367">EasyKiConverter::ExporterCadstarLibrary::exportFootprintLibrary()</a>, <a class="el" href="ExporterEagleFootprint_8cpp_source.html#l00798">EasyKiConverter::ExporterEagleFootprint::exportFootprintLibrary()</a>, <a class="el" href="ExporterHorizonLibrary_8cpp_source.html#l01963">EasyKiConverter::ExporterHorizonLibrary::exportFootprintLibrary()</a>, <a class="el" href="ExporterFootprint_8cpp_source.html#l00171">EasyKiConverter::ExporterFootprint::exportFootprintLibrary()</a>, <a class="el" href="ExporterLibrePcbLibrary_8cpp_source.html#l01790">EasyKiConverter::ExporterLibrePcbLibrary::exportFootprintLibrary()</a>, <a class="el" href="ExporterPadsFootprint_8cpp_source.html#l00323">EasyKiConverter::ExporterPadsFootprint::exportFootprintLibrary()</a>, <a class="el" href="ExporterXpeditionFootprint_8cpp_source.html#l00631">EasyKiConverter::ExporterXpeditionFootprint::exportFootprintLibrary()</a>, <a class="el" href="ExporterFootprint_8cpp_source.html#l00333">EasyKiConverter::ExporterFootprint::generateFootprintBaseContent()</a>, <a class="el" href="ExporterFootprint_8cpp_source.html#l00481">EasyKiConverter::ExporterFootprint::generateFootprintContent()</a>, <a class="el" href="ExporterFootprint_8cpp_source.html#l00455">EasyKiConverter::ExporterFootprint::generateFootprintContent()</a>, <a class="el" href="ExporterFootprint_8cpp_source.html#l00467">EasyKiConverter::ExporterFootprint::generateFootprintContent()</a>, <a class="el" href="ExporterFootprint_8cpp_source.html#l00510">EasyKiConverter::ExporterFootprint::generateFootprintContent()</a>, <a class="el" href="ExporterXpeditionFootprint_8cpp_source.html#l00373">EasyKiConverter::ExporterXpeditionFootprint::padstackFile()</a>, <a class="el" href="FootprintModel3DPreparation_8cpp_source.html#l00214">EasyKiConverter::FootprintModel3DPreparation::prepare()</a>, <a class="el" href="ComponentCacheLoadWorker_8cpp_source.html#l00017">EasyKiConverter::ComponentCacheLoadWorker::restoreModel3DFromFootprint()</a> , 以及 <a class="el" href="XpeditionHkpAdapter_8cpp_source.html#l00240">EasyKiConverter::XpeditionHkpAdapter::toIR()</a>.</p>
+
+</div>
+</div>
+<a id="a81fd4cedf53f0056d26ced7e6af3f34e" name="a81fd4cedf53f0056d26ced7e6af3f34e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a81fd4cedf53f0056d26ced7e6af3f34e">&#9670;&#160;</a></span>model</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">QJsonObject model</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>嵌入模型的来源和变换。 </p>
+
+<p class="definition">在文件 <a class="el" href="AltiumFootprintNames_8cpp_source.html">AltiumFootprintNames.cpp</a> 第 <a class="el" href="AltiumFootprintNames_8cpp_source.html#l00016">16</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="AltiumPcbLibWriter_8cpp_source.html#l00905">EasyKiConverter::AltiumPcbLibWriter::buildModelMetadataEntry()</a>, <a class="el" href="AltiumSymbolImplementationConverter_8cpp_source.html#l00014">EasyKiConverter::AltiumSymbolImplementationConverter::convert()</a>, <a class="el" href="ExporterAltiumFootprint_8cpp_source.html#l00200">EasyKiConverter::ExporterAltiumFootprint::convertFootprint()</a>, <a class="el" href="ExporterAllegroFootprint_8cpp_source.html#l00745">EasyKiConverter::ExporterAllegroFootprint::exportFootprintLibrary()</a>, <a class="el" href="Exporter3DModel_8cpp_source.html#l00146">EasyKiConverter::Exporter3DModel::exportToStep()</a>, <a class="el" href="Exporter3DModel_8cpp_source.html#l00107">EasyKiConverter::Exporter3DModel::exportToWrl()</a>, <a class="el" href="Exporter3DModel_8cpp_source.html#l00118">EasyKiConverter::Exporter3DModel::exportToWrl()</a>, <a class="el" href="ExporterAltiumFootprint_8cpp_source.html#l00746">EasyKiConverter::ExporterAltiumFootprint::generateComponentBody()</a>, <a class="el" href="Exporter3DModel_8cpp_source.html#l00369">EasyKiConverter::Exporter3DModel::generateWrlContent()</a>, <a class="el" href="XpeditionHkpModel_8cpp_source.html#l00657">EasyKiConverter::Parser::XpeditionHkpModelParser::parse()</a>, <a class="el" href="ExportSettingsViewModel_8cpp_source.html#l00361">EasyKiConverter::ExportSettingsViewModel::setTargetModel()</a>, <a class="el" href="ExportProgressViewModel_8cpp_source.html#l00227">EasyKiConverter::ExportProgressViewModel::startExportFromSettings()</a>, <a class="el" href="XpeditionHkpAdapter_8cpp_source.html#l00170">EasyKiConverter::XpeditionHkpAdapter::toFootprint()</a>, <a class="el" href="XpeditionHkpAdapter_8cpp_source.html#l00240">EasyKiConverter::XpeditionHkpAdapter::toIR()</a>, <a class="el" href="AltiumPcbInputValidator_8cpp_source.html#l00020">EasyKiConverter::AltiumPcbInputValidator::validate()</a>, <a class="el" href="AltiumPcbLibWriter_8cpp_source.html#l00143">EasyKiConverter::AltiumPcbLibWriter::writeAppending()</a>, <a class="el" href="Model3DExportStage_8cpp_source.html#l00448">EasyKiConverter::Model3DExportStage::writeAssociationManifest()</a> , 以及 <a class="el" href="AltiumPcbLibWriter_8cpp_source.html#l00939">EasyKiConverter::AltiumPcbLibWriter::writeModelsStorage()</a>.</p>
+
+</div>
+</div>
+<a id="abc29e461e01cc0c712944f8f47f91331" name="abc29e461e01cc0c712944f8f47f91331"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#abc29e461e01cc0c712944f8f47f91331">&#9670;&#160;</a></span>name</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">QString name</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>库中的最终封装名称。 </p>
+
+<p class="definition">在文件 <a class="el" href="AltiumFootprintNames_8cpp_source.html">AltiumFootprintNames.cpp</a> 第 <a class="el" href="AltiumFootprintNames_8cpp_source.html#l00014">14</a> 行定义.</p>
+
+</div>
+</div>
+<a id="aafc50c923d634d276656fe659b87b003" name="aafc50c923d634d276656fe659b87b003"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aafc50c923d634d276656fe659b87b003">&#9670;&#160;</a></span>step</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">QByteArray step</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>已预加载的 STEP 原始数据。 </p>
+
+<p class="definition">在文件 <a class="el" href="AltiumFootprintNames_8cpp_source.html">AltiumFootprintNames.cpp</a> 第 <a class="el" href="AltiumFootprintNames_8cpp_source.html#l00017">17</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="GeometryUtils_8cpp_source.html#l00485">EasyKiConverter::GeometryUtils::arcToPath()</a>, <a class="el" href="SvgPathParser_8cpp_source.html#l01001">EasyKiConverter::SvgPathParser::calcArcPoints()</a>, <a class="el" href="FootprintGraphicsGenerator_8cpp_source.html#l00249">EasyKiConverter::FootprintGraphicsGenerator::generateArc()</a>, <a class="el" href="ExporterAltiumFootprint_8cpp_source.html#l00027">EasyKiConverter::ExporterAltiumFootprint::normalizeStepHeader()</a> , 以及 <a class="el" href="ExporterAltiumFootprint_8cpp_source.html#l00683">EasyKiConverter::stepVertexBounds()</a>.</p>
+
+</div>
+</div>
+</div><!-- contents -->
+</div><!-- doc-content -->
+<!-- start footer part -->
+<div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
+  <ul>
+    <li class="navelem"><a class="el" href="dir_056ec8f0377ddc4293192cbc6b19c99c.html">services</a></li><li class="navelem"><a class="el" href="dir_a384dc2a66e9a2b9e112fff859fd4142.html">export</a></li><li class="navelem"><a class="el" href="AltiumFootprintNames_8cpp.html">AltiumFootprintNames.cpp</a></li>
+    <li class="footer">制作者 <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.9.8 </li>
+  </ul>
+</div>
+</body>
+</html>

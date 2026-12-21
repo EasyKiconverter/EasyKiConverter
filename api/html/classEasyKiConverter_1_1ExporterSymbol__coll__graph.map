@@ -1,0 +1,7 @@
+<map id="EasyKiConverter::ExporterSymbol" name="EasyKiConverter::ExporterSymbol">
+<area shape="rect" id="Node000001" title="KiCad 符号导出器类" alt="" coords="114,448,311,708"/>
+<area shape="rect" id="Node000002" href="$classEasyKiConverter_1_1ISymbolExporter.html" title="符号导出器通用接口" alt="" coords="5,95,188,295"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="133,307,176,447,171,449,128,309"/>
+<area shape="rect" id="Node000003" href="$classEasyKiConverter_1_1SymbolGraphicsGenerator.html" title="符号图形元素生成器" alt="" coords="212,5,448,385"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="274,386,260,433,255,431,269,385"/>
+</map>

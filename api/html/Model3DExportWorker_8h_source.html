@@ -1,0 +1,257 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "https://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="zh">
+<head>
+<meta http-equiv="Content-Type" content="text/xhtml;charset=UTF-8"/>
+<meta http-equiv="X-UA-Compatible" content="IE=11"/>
+<meta name="generator" content="Doxygen 1.9.8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>EasyKiConverter: services/export/Model3DExportWorker.h 源文件</title>
+<link href="tabs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="jquery.js"></script>
+<script type="text/javascript" src="dynsections.js"></script>
+<link href="navtree.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="resize.js"></script>
+<script type="text/javascript" src="navtreedata.js"></script>
+<script type="text/javascript" src="navtree.js"></script>
+<link href="search/search.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="search/searchdata.js"></script>
+<script type="text/javascript" src="search/search.js"></script>
+<script type="text/x-mathjax-config">
+MathJax.Hub.Config({
+  extensions: ["tex2jax.js"],
+  jax: ["input/TeX","output/HTML-CSS"],
+});
+</script>
+<script type="text/javascript" async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/MathJax.js"></script>
+<link href="doxygen.css" rel="stylesheet" type="text/css" />
+</head>
+<body>
+<div id="top"><!-- do not remove this div, it is closed by doxygen! -->
+<div id="titlearea">
+<table cellspacing="0" cellpadding="0">
+ <tbody>
+ <tr id="projectrow">
+  <td id="projectalign">
+   <div id="projectname">EasyKiConverter<span id="projectnumber">&#160;3.1.16</span>
+   </div>
+   <div id="projectbrief">LCSC/EasyEDA 元件转 KiCad 库文件转换器</div>
+  </td>
+ </tr>
+ </tbody>
+</table>
+</div>
+<!-- end header part -->
+<!-- 制作者 Doxygen 1.9.8 -->
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+var searchBox = new SearchBox("searchBox", "search/",'.html');
+/* @license-end */
+</script>
+<script type="text/javascript" src="menudata.js"></script>
+<script type="text/javascript" src="menu.js"></script>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(function() {
+  initMenu('',true,false,'search.php','搜索');
+  $(document).ready(function() { init_search(); });
+});
+/* @license-end */
+</script>
+<div id="main-nav"></div>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(document).ready(function() { init_codefold(0); });
+/* @license-end */
+</script>
+</div><!-- top -->
+<div id="side-nav" class="ui-resizable side-nav-resizable">
+  <div id="nav-tree">
+    <div id="nav-tree-contents">
+      <div id="nav-sync" class="sync"></div>
+    </div>
+  </div>
+  <div id="splitbar" style="-moz-user-select:none;" 
+       class="ui-resizable-handle">
+  </div>
+</div>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(document).ready(function(){initNavTree('Model3DExportWorker_8h_source.html',''); initResizable(); });
+/* @license-end */
+</script>
+<div id="doc-content">
+<!-- window showing the filter options -->
+<div id="MSearchSelectWindow"
+     onmouseover="return searchBox.OnSearchSelectShow()"
+     onmouseout="return searchBox.OnSearchSelectHide()"
+     onkeydown="return searchBox.OnSearchSelectKey(event)">
+</div>
+
+<!-- iframe showing the search results (closed by default) -->
+<div id="MSearchResultsWindow">
+<div id="MSearchResults">
+<div class="SRPage">
+<div id="SRIndex">
+<div id="SRResults"></div>
+<div class="SRStatus" id="Loading">载入中...</div>
+<div class="SRStatus" id="Searching">搜索中...</div>
+<div class="SRStatus" id="NoMatches">未找到</div>
+</div>
+</div>
+</div>
+</div>
+
+<div class="header">
+  <div class="headertitle"><div class="title">Model3DExportWorker.h</div></div>
+</div><!--header-->
+<div class="contents">
+<a href="Model3DExportWorker_8h.html">浏览该文件的文档.</a><div class="fragment"><div class="line"><a id="l00001" name="l00001"></a><span class="lineno">    1</span><span class="preprocessor">#pragma once</span></div>
+<div class="line"><a id="l00002" name="l00002"></a><span class="lineno">    2</span> </div>
+<div class="line"><a id="l00003" name="l00003"></a><span class="lineno">    3</span><span class="preprocessor">#include &quot;<a class="code" href="ExportProgress_8h.html">ExportProgress.h</a>&quot;</span></div>
+<div class="line"><a id="l00004" name="l00004"></a><span class="lineno">    4</span><span class="preprocessor">#include &quot;<a class="code" href="IExportWorker_8h.html">IExportWorker.h</a>&quot;</span></div>
+<div class="line"><a id="l00005" name="l00005"></a><span class="lineno">    5</span><span class="preprocessor">#include &quot;<a class="code" href="INetworkClient_8h.html">core/network/INetworkClient.h</a>&quot;</span></div>
+<div class="line"><a id="l00006" name="l00006"></a><span class="lineno">    6</span> </div>
+<div class="line"><a id="l00007" name="l00007"></a><span class="lineno">    7</span><span class="preprocessor">#include &lt;QObject&gt;</span></div>
+<div class="line"><a id="l00008" name="l00008"></a><span class="lineno">    8</span><span class="preprocessor">#include &lt;QRunnable&gt;</span></div>
+<div class="line"><a id="l00009" name="l00009"></a><span class="lineno">    9</span><span class="preprocessor">#include &lt;QSet&gt;</span></div>
+<div class="line"><a id="l00010" name="l00010"></a><span class="lineno">   10</span><span class="preprocessor">#include &lt;QSharedPointer&gt;</span></div>
+<div class="line"><a id="l00011" name="l00011"></a><span class="lineno">   11</span><span class="preprocessor">#include &lt;QString&gt;</span></div>
+<div class="line"><a id="l00012" name="l00012"></a><span class="lineno">   12</span> </div>
+<div class="line"><a id="l00013" name="l00013"></a><span class="lineno">   13</span><span class="preprocessor">#include &lt;atomic&gt;</span></div>
+<div class="line"><a id="l00014" name="l00014"></a><span class="lineno">   14</span><span class="preprocessor">#include &lt;cstdint&gt;</span></div>
+<div class="line"><a id="l00015" name="l00015"></a><span class="lineno">   15</span> </div>
+<div class="line"><a id="l00016" name="l00016"></a><span class="lineno">   16</span><span class="keyword">namespace </span><a class="code hl_namespace" href="namespaceEasyKiConverter.html">EasyKiConverter</a> {</div>
+<div class="line"><a id="l00017" name="l00017"></a><span class="lineno">   17</span> </div>
+<div class="line"><a id="l00018" name="l00018"></a><span class="lineno">   18</span><span class="keyword">class </span>ComponentData;</div>
+<div class="line"><a id="l00019" name="l00019"></a><span class="lineno">   19</span> </div>
+<div class="foldopen" id="foldopen00033" data-start="{" data-end="};">
+<div class="line"><a id="l00033" name="l00033"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Model3DExportWorker.html">   33</a></span><span class="keyword">class </span><a class="code hl_class" href="classEasyKiConverter_1_1Model3DExportWorker.html">Model3DExportWorker</a> : <span class="keyword">public</span> QObject, <span class="keyword">public</span> QRunnable, <span class="keyword">public</span> <a class="code hl_class" href="classEasyKiConverter_1_1IExportWorker.html">IExportWorker</a> {</div>
+<div class="line"><a id="l00034" name="l00034"></a><span class="lineno">   34</span>    Q_OBJECT</div>
+<div class="line"><a id="l00035" name="l00035"></a><span class="lineno">   35</span> </div>
+<div class="line"><a id="l00036" name="l00036"></a><span class="lineno">   36</span><span class="keyword">public</span>:</div>
+<div class="foldopen" id="foldopen00037" data-start="{" data-end="};">
+<div class="line"><a id="l00037" name="l00037"></a><span class="lineno"><a class="line" href="structEasyKiConverter_1_1Model3DExportWorker_1_1OutputPaths.html">   37</a></span>    <span class="keyword">struct </span><a class="code hl_struct" href="structEasyKiConverter_1_1Model3DExportWorker_1_1OutputPaths.html">OutputPaths</a> {</div>
+<div class="line"><a id="l00038" name="l00038"></a><span class="lineno"><a class="line" href="structEasyKiConverter_1_1Model3DExportWorker_1_1OutputPaths.html#ae1552cb66413c6ac578fea9135666537">   38</a></span>        QString <a class="code hl_variable" href="structEasyKiConverter_1_1Model3DExportWorker_1_1OutputPaths.html#ae1552cb66413c6ac578fea9135666537">wrlTempPath</a>;  </div>
+<div class="line"><a id="l00039" name="l00039"></a><span class="lineno"><a class="line" href="structEasyKiConverter_1_1Model3DExportWorker_1_1OutputPaths.html#a6f2f9c1919404c1327537eec705950a9">   39</a></span>        QString <a class="code hl_variable" href="structEasyKiConverter_1_1Model3DExportWorker_1_1OutputPaths.html#a6f2f9c1919404c1327537eec705950a9">stepTempPath</a>;  </div>
+<div class="line"><a id="l00040" name="l00040"></a><span class="lineno">   40</span>    };</div>
+</div>
+<div class="line"><a id="l00041" name="l00041"></a><span class="lineno">   41</span> </div>
+<div class="line"><a id="l00046" name="l00046"></a><span class="lineno">   46</span>    <span class="keyword">explicit</span> <a class="code hl_class" href="classEasyKiConverter_1_1Model3DExportWorker.html">Model3DExportWorker</a>(QObject* parent = <span class="keyword">nullptr</span>);</div>
+<div class="line"><a id="l00047" name="l00047"></a><span class="lineno">   47</span> </div>
+<div class="line"><a id="l00051" name="l00051"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Model3DExportWorker.html#a7d48653fcc76384f12e16dc26a60284f">   51</a></span>    <a class="code hl_function" href="classEasyKiConverter_1_1Model3DExportWorker.html#a7d48653fcc76384f12e16dc26a60284f">~Model3DExportWorker</a>() <span class="keyword">override</span>;</div>
+<div class="line"><a id="l00052" name="l00052"></a><span class="lineno">   52</span> </div>
+<div class="line"><a id="l00059" name="l00059"></a><span class="lineno">   59</span>    <span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1Model3DExportWorker.html#a85f1dd0f52174165ccb2581b9c1dd6e8">setData</a>(<span class="keyword">const</span> QString&amp; <a class="code hl_function" href="classEasyKiConverter_1_1Model3DExportWorker.html#aed96618877b235a6cfd4f3b64ad72a78">componentId</a>,</div>
+<div class="line"><a id="l00060" name="l00060"></a><span class="lineno">   60</span>                 <span class="keyword">const</span> QSharedPointer&lt;ComponentData&gt;&amp; data,</div>
+<div class="line"><a id="l00061" name="l00061"></a><span class="lineno">   61</span>                 <span class="keyword">const</span> <a class="code hl_struct" href="structEasyKiConverter_1_1ExportOptions.html">ExportOptions</a>&amp; options) <span class="keyword">override</span>;</div>
+<div class="line"><a id="l00062" name="l00062"></a><span class="lineno">   62</span> </div>
+<div class="foldopen" id="foldopen00068" data-start="{" data-end="}">
+<div class="line"><a id="l00068" name="l00068"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Model3DExportWorker.html#af27085e6cdc61ca438711428dd74def7">   68</a></span>    <span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1Model3DExportWorker.html#af27085e6cdc61ca438711428dd74def7">setOutputPaths</a>(<span class="keyword">const</span> <a class="code hl_struct" href="structEasyKiConverter_1_1Model3DExportWorker_1_1OutputPaths.html">OutputPaths</a>&amp; paths) {</div>
+<div class="line"><a id="l00069" name="l00069"></a><span class="lineno">   69</span>        <a class="code hl_variable" href="classEasyKiConverter_1_1Model3DExportWorker.html#aa8d113cc8205b521b4195da48ea69dc4">m_outputPaths</a> = paths;</div>
+<div class="line"><a id="l00070" name="l00070"></a><span class="lineno">   70</span>    }</div>
+</div>
+<div class="line"><a id="l00071" name="l00071"></a><span class="lineno">   71</span> </div>
+<div class="line"><a id="l00083" name="l00083"></a><span class="lineno">   83</span>    <span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1Model3DExportWorker.html#a6dd66d2b9f7e538dc460b92b677a256c">run</a>() <span class="keyword">override</span>;</div>
+<div class="line"><a id="l00084" name="l00084"></a><span class="lineno">   84</span> </div>
+<div class="line"><a id="l00088" name="l00088"></a><span class="lineno">   88</span>    <span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1Model3DExportWorker.html#a547b4e103df0ddbbef655badb244ff99">cancel</a>() <span class="keyword">override</span>;</div>
+<div class="line"><a id="l00089" name="l00089"></a><span class="lineno">   89</span> </div>
+<div class="foldopen" id="foldopen00094" data-start="{" data-end="}">
+<div class="line"><a id="l00094" name="l00094"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Model3DExportWorker.html#aed96618877b235a6cfd4f3b64ad72a78">   94</a></span>    QString <a class="code hl_function" href="classEasyKiConverter_1_1Model3DExportWorker.html#aed96618877b235a6cfd4f3b64ad72a78">componentId</a>()<span class="keyword"> const override </span>{</div>
+<div class="line"><a id="l00095" name="l00095"></a><span class="lineno">   95</span>        <span class="keywordflow">return</span> <a class="code hl_variable" href="classEasyKiConverter_1_1Model3DExportWorker.html#a099e479ff281468c17f1e26d5fbd5019">m_componentId</a>;</div>
+<div class="line"><a id="l00096" name="l00096"></a><span class="lineno">   96</span>    }</div>
+</div>
+<div class="line"><a id="l00097" name="l00097"></a><span class="lineno">   97</span> </div>
+<div class="foldopen" id="foldopen00102" data-start="{" data-end="}">
+<div class="line"><a id="l00102" name="l00102"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Model3DExportWorker.html#a21477c17da070dcbaf38dda52107c5d2">  102</a></span>    <span class="keywordtype">bool</span> <a class="code hl_function" href="classEasyKiConverter_1_1Model3DExportWorker.html#a21477c17da070dcbaf38dda52107c5d2">usedCachedSource</a>()<span class="keyword"> const </span>{</div>
+<div class="line"><a id="l00103" name="l00103"></a><span class="lineno">  103</span>        <span class="keywordflow">return</span> <a class="code hl_variable" href="classEasyKiConverter_1_1Model3DExportWorker.html#aa575e2464f26fdb0e9c2a95b5c6a71b0">m_usedCachedSource</a>.load();</div>
+<div class="line"><a id="l00104" name="l00104"></a><span class="lineno">  104</span>    }</div>
+</div>
+<div class="line"><a id="l00105" name="l00105"></a><span class="lineno">  105</span> </div>
+<div class="foldopen" id="foldopen00110" data-start="{" data-end="}">
+<div class="line"><a id="l00110" name="l00110"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Model3DExportWorker.html#ac848ca0a54c08569d6291dc5be03b7bf">  110</a></span>    <a class="code hl_struct" href="structEasyKiConverter_1_1NetworkDiagnostic.html">NetworkDiagnostic</a> <a class="code hl_function" href="classEasyKiConverter_1_1Model3DExportWorker.html#ac848ca0a54c08569d6291dc5be03b7bf">networkDiagnostic</a>()<span class="keyword"> const </span>{</div>
+<div class="line"><a id="l00111" name="l00111"></a><span class="lineno">  111</span>        <span class="keywordflow">return</span> <a class="code hl_variable" href="classEasyKiConverter_1_1Model3DExportWorker.html#a69175cfd59a9fd4013760f7fd259b67d">m_networkDiagnostic</a>;</div>
+<div class="line"><a id="l00112" name="l00112"></a><span class="lineno">  112</span>    }</div>
+</div>
+<div class="line"><a id="l00113" name="l00113"></a><span class="lineno">  113</span> </div>
+<div class="foldopen" id="foldopen00118" data-start="{" data-end="}">
+<div class="line"><a id="l00118" name="l00118"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Model3DExportWorker.html#a6976cec6e3fd9358a2da38cd6d881891">  118</a></span>    <span class="keywordtype">bool</span> <a class="code hl_function" href="classEasyKiConverter_1_1Model3DExportWorker.html#a6976cec6e3fd9358a2da38cd6d881891">hasNetworkDiagnostic</a>()<span class="keyword"> const </span>{</div>
+<div class="line"><a id="l00119" name="l00119"></a><span class="lineno">  119</span>        <span class="keywordflow">return</span> <a class="code hl_variable" href="classEasyKiConverter_1_1Model3DExportWorker.html#a941f19b2c451410b0b58de75500c6bf2">m_hasNetworkDiagnostic</a>;</div>
+<div class="line"><a id="l00120" name="l00120"></a><span class="lineno">  120</span>    }</div>
+</div>
+<div class="line"><a id="l00121" name="l00121"></a><span class="lineno">  121</span> </div>
+<div class="line"><a id="l00126" name="l00126"></a><span class="lineno">  126</span>    <span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1Model3DExportWorker.html#abe646bafb7f1fc909b5552c3264a04e3">setOptions</a>(<span class="keyword">const</span> <a class="code hl_struct" href="structEasyKiConverter_1_1ExportOptions.html">ExportOptions</a>&amp; options);</div>
+<div class="line"><a id="l00127" name="l00127"></a><span class="lineno">  127</span> </div>
+<div class="foldopen" id="foldopen00132" data-start="{" data-end="}">
+<div class="line"><a id="l00132" name="l00132"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Model3DExportWorker.html#ad9c1348f6bb66a05ac9c81a99f5f0b58">  132</a></span>    <span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1Model3DExportWorker.html#ad9c1348f6bb66a05ac9c81a99f5f0b58">setPreexistingModelCache</a>(<span class="keyword">const</span> QSet&lt;QString&gt;&amp; entries) {</div>
+<div class="line"><a id="l00133" name="l00133"></a><span class="lineno">  133</span>        <a class="code hl_variable" href="classEasyKiConverter_1_1Model3DExportWorker.html#a9d2ca07aad9ed6abd91ccd0f4074bcf6">m_preexistingModelCache</a> = entries;</div>
+<div class="line"><a id="l00134" name="l00134"></a><span class="lineno">  134</span>        <a class="code hl_variable" href="classEasyKiConverter_1_1Model3DExportWorker.html#ac4f50bd7c359d90e1f995bb096b1310e">m_hasCacheSnapshot</a> = <span class="keyword">true</span>;</div>
+<div class="line"><a id="l00135" name="l00135"></a><span class="lineno">  135</span>    }</div>
+</div>
+<div class="line"><a id="l00136" name="l00136"></a><span class="lineno">  136</span> </div>
+<div class="line"><a id="l00137" name="l00137"></a><span class="lineno">  137</span>signals:</div>
+<div class="line"><a id="l00144" name="l00144"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Model3DExportWorker.html#ab71e5ea14cd1c3257e4a259afb7c7879">  144</a></span>    <span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1Model3DExportWorker.html#ab71e5ea14cd1c3257e4a259afb7c7879">completed</a>(<span class="keyword">const</span> QString&amp; <a class="code hl_function" href="classEasyKiConverter_1_1Model3DExportWorker.html#aed96618877b235a6cfd4f3b64ad72a78">componentId</a>, <span class="keywordtype">bool</span> success, <span class="keyword">const</span> QString&amp; error);</div>
+<div class="line"><a id="l00145" name="l00145"></a><span class="lineno">  145</span> </div>
+<div class="line"><a id="l00146" name="l00146"></a><span class="lineno">  146</span><span class="keyword">private</span> slots:</div>
+<div class="line"><a id="l00151" name="l00151"></a><span class="lineno">  151</span>    <span class="keywordtype">void</span> <a class="code hl_function" href="classEasyKiConverter_1_1Model3DExportWorker.html#afc05e5017162865b86bd6f037250aaa9">onDownloadError</a>(<span class="keyword">const</span> QString&amp; error);</div>
+<div class="line"><a id="l00152" name="l00152"></a><span class="lineno">  152</span> </div>
+<div class="line"><a id="l00153" name="l00153"></a><span class="lineno">  153</span><span class="keyword">private</span>:</div>
+<div class="line"><a id="l00154" name="l00154"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Model3DExportWorker.html#a69175cfd59a9fd4013760f7fd259b67d">  154</a></span>    <a class="code hl_struct" href="structEasyKiConverter_1_1NetworkDiagnostic.html">NetworkDiagnostic</a> <a class="code hl_variable" href="classEasyKiConverter_1_1Model3DExportWorker.html#a69175cfd59a9fd4013760f7fd259b67d">m_networkDiagnostic</a>;  </div>
+<div class="line"><a id="l00155" name="l00155"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Model3DExportWorker.html#a941f19b2c451410b0b58de75500c6bf2">  155</a></span>    <span class="keywordtype">bool</span> <a class="code hl_variable" href="classEasyKiConverter_1_1Model3DExportWorker.html#a941f19b2c451410b0b58de75500c6bf2">m_hasNetworkDiagnostic</a> = <span class="keyword">false</span>;  </div>
+<div class="line"><a id="l00156" name="l00156"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Model3DExportWorker.html#a099e479ff281468c17f1e26d5fbd5019">  156</a></span>    QString <a class="code hl_variable" href="classEasyKiConverter_1_1Model3DExportWorker.html#a099e479ff281468c17f1e26d5fbd5019">m_componentId</a>;  </div>
+<div class="line"><a id="l00157" name="l00157"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Model3DExportWorker.html#aa8d113cc8205b521b4195da48ea69dc4">  157</a></span>    <a class="code hl_struct" href="structEasyKiConverter_1_1Model3DExportWorker_1_1OutputPaths.html">OutputPaths</a> <a class="code hl_variable" href="classEasyKiConverter_1_1Model3DExportWorker.html#aa8d113cc8205b521b4195da48ea69dc4">m_outputPaths</a>;  </div>
+<div class="line"><a id="l00158" name="l00158"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Model3DExportWorker.html#a8a4e493f73286e8188bc4cd8e81b5f56">  158</a></span>    QSharedPointer&lt;ComponentData&gt; <a class="code hl_variable" href="classEasyKiConverter_1_1Model3DExportWorker.html#a8a4e493f73286e8188bc4cd8e81b5f56">m_data</a>;  </div>
+<div class="line"><a id="l00159" name="l00159"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Model3DExportWorker.html#aed21afea883de66d70a661b7cbaf82b6">  159</a></span>    <a class="code hl_struct" href="structEasyKiConverter_1_1ExportOptions.html">ExportOptions</a> <a class="code hl_variable" href="classEasyKiConverter_1_1Model3DExportWorker.html#aed21afea883de66d70a661b7cbaf82b6">m_options</a>;  </div>
+<div class="line"><a id="l00160" name="l00160"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Model3DExportWorker.html#abe6645828aeb8b82e5dc6458ae41019f">  160</a></span>    uint64_t <a class="code hl_variable" href="classEasyKiConverter_1_1Model3DExportWorker.html#abe6645828aeb8b82e5dc6458ae41019f">m_cacheGeneration</a> = 0;  </div>
+<div class="line"><a id="l00161" name="l00161"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Model3DExportWorker.html#aca0a325543632d372168124fb4c5f3b4">  161</a></span>    std::atomic&lt;bool&gt; <a class="code hl_variable" href="classEasyKiConverter_1_1Model3DExportWorker.html#aca0a325543632d372168124fb4c5f3b4">m_cancelled</a>{<span class="keyword">false</span>};  </div>
+<div class="line"><a id="l00162" name="l00162"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Model3DExportWorker.html#aa575e2464f26fdb0e9c2a95b5c6a71b0">  162</a></span>    std::atomic&lt;bool&gt; <a class="code hl_variable" href="classEasyKiConverter_1_1Model3DExportWorker.html#aa575e2464f26fdb0e9c2a95b5c6a71b0">m_usedCachedSource</a>{<span class="keyword">false</span>};  </div>
+<div class="line"><a id="l00163" name="l00163"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Model3DExportWorker.html#a9d2ca07aad9ed6abd91ccd0f4074bcf6">  163</a></span>    QSet&lt;QString&gt; <a class="code hl_variable" href="classEasyKiConverter_1_1Model3DExportWorker.html#a9d2ca07aad9ed6abd91ccd0f4074bcf6">m_preexistingModelCache</a>;  </div>
+<div class="line"><a id="l00164" name="l00164"></a><span class="lineno"><a class="line" href="classEasyKiConverter_1_1Model3DExportWorker.html#ac4f50bd7c359d90e1f995bb096b1310e">  164</a></span>    <span class="keywordtype">bool</span> <a class="code hl_variable" href="classEasyKiConverter_1_1Model3DExportWorker.html#ac4f50bd7c359d90e1f995bb096b1310e">m_hasCacheSnapshot</a> = <span class="keyword">false</span>;  </div>
+<div class="line"><a id="l00165" name="l00165"></a><span class="lineno">  165</span>};</div>
+</div>
+<div class="line"><a id="l00166" name="l00166"></a><span class="lineno">  166</span> </div>
+<div class="line"><a id="l00167" name="l00167"></a><span class="lineno">  167</span>}  <span class="comment">// namespace EasyKiConverter</span></div>
+<div class="ttc" id="aExportProgress_8h_html"><div class="ttname"><a href="ExportProgress_8h.html">ExportProgress.h</a></div></div>
+<div class="ttc" id="aIExportWorker_8h_html"><div class="ttname"><a href="IExportWorker_8h.html">IExportWorker.h</a></div></div>
+<div class="ttc" id="aINetworkClient_8h_html"><div class="ttname"><a href="INetworkClient_8h.html">INetworkClient.h</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1IExportWorker_html"><div class="ttname"><a href="classEasyKiConverter_1_1IExportWorker.html">EasyKiConverter::IExportWorker</a></div><div class="ttdoc">导出Worker接口</div><div class="ttdef"><b>Definition</b> <a href="IExportWorker_8h_source.html#l00039">IExportWorker.h:39</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Model3DExportWorker_html"><div class="ttname"><a href="classEasyKiConverter_1_1Model3DExportWorker.html">EasyKiConverter::Model3DExportWorker</a></div><div class="ttdoc">3D模型导出Worker</div><div class="ttdef"><b>Definition</b> <a href="Model3DExportWorker_8h_source.html#l00033">Model3DExportWorker.h:33</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Model3DExportWorker_html_a099e479ff281468c17f1e26d5fbd5019"><div class="ttname"><a href="classEasyKiConverter_1_1Model3DExportWorker.html#a099e479ff281468c17f1e26d5fbd5019">EasyKiConverter::Model3DExportWorker::m_componentId</a></div><div class="ttdeci">QString m_componentId</div><div class="ttdoc">元器件ID</div><div class="ttdef"><b>Definition</b> <a href="Model3DExportWorker_8h_source.html#l00156">Model3DExportWorker.h:156</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Model3DExportWorker_html_a21477c17da070dcbaf38dda52107c5d2"><div class="ttname"><a href="classEasyKiConverter_1_1Model3DExportWorker.html#a21477c17da070dcbaf38dda52107c5d2">EasyKiConverter::Model3DExportWorker::usedCachedSource</a></div><div class="ttdeci">bool usedCachedSource() const</div><div class="ttdoc">判断本次导出是否读取了有效的三维模型缓存。</div><div class="ttdef"><b>Definition</b> <a href="Model3DExportWorker_8h_source.html#l00102">Model3DExportWorker.h:102</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Model3DExportWorker_html_a547b4e103df0ddbbef655badb244ff99"><div class="ttname"><a href="classEasyKiConverter_1_1Model3DExportWorker.html#a547b4e103df0ddbbef655badb244ff99">EasyKiConverter::Model3DExportWorker::cancel</a></div><div class="ttdeci">void cancel() override</div><div class="ttdoc">请求取消导出任务</div><div class="ttdef"><b>Definition</b> <a href="Model3DExportWorker_8cpp_source.html#l00394">Model3DExportWorker.cpp:394</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Model3DExportWorker_html_a69175cfd59a9fd4013760f7fd259b67d"><div class="ttname"><a href="classEasyKiConverter_1_1Model3DExportWorker.html#a69175cfd59a9fd4013760f7fd259b67d">EasyKiConverter::Model3DExportWorker::m_networkDiagnostic</a></div><div class="ttdeci">NetworkDiagnostic m_networkDiagnostic</div><div class="ttdoc">最近一次模型下载失败的网络诊断。</div><div class="ttdef"><b>Definition</b> <a href="Model3DExportWorker_8h_source.html#l00154">Model3DExportWorker.h:154</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Model3DExportWorker_html_a6976cec6e3fd9358a2da38cd6d881891"><div class="ttname"><a href="classEasyKiConverter_1_1Model3DExportWorker.html#a6976cec6e3fd9358a2da38cd6d881891">EasyKiConverter::Model3DExportWorker::hasNetworkDiagnostic</a></div><div class="ttdeci">bool hasNetworkDiagnostic() const</div><div class="ttdoc">判断是否记录了网络请求失败。</div><div class="ttdef"><b>Definition</b> <a href="Model3DExportWorker_8h_source.html#l00118">Model3DExportWorker.h:118</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Model3DExportWorker_html_a6dd66d2b9f7e538dc460b92b677a256c"><div class="ttname"><a href="classEasyKiConverter_1_1Model3DExportWorker.html#a6dd66d2b9f7e538dc460b92b677a256c">EasyKiConverter::Model3DExportWorker::run</a></div><div class="ttdeci">void run() override</div><div class="ttdoc">执行3D模型导出任务</div><div class="ttdef"><b>Definition</b> <a href="Model3DExportWorker_8cpp_source.html#l00070">Model3DExportWorker.cpp:70</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Model3DExportWorker_html_a7d48653fcc76384f12e16dc26a60284f"><div class="ttname"><a href="classEasyKiConverter_1_1Model3DExportWorker.html#a7d48653fcc76384f12e16dc26a60284f">EasyKiConverter::Model3DExportWorker::~Model3DExportWorker</a></div><div class="ttdeci">~Model3DExportWorker() override</div><div class="ttdoc">析构函数</div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Model3DExportWorker_html_a85f1dd0f52174165ccb2581b9c1dd6e8"><div class="ttname"><a href="classEasyKiConverter_1_1Model3DExportWorker.html#a85f1dd0f52174165ccb2581b9c1dd6e8">EasyKiConverter::Model3DExportWorker::setData</a></div><div class="ttdeci">void setData(const QString &amp;componentId, const QSharedPointer&lt; ComponentData &gt; &amp;data, const ExportOptions &amp;options) override</div><div class="ttdoc">设置导出所需的数据</div><div class="ttdef"><b>Definition</b> <a href="Model3DExportWorker_8cpp_source.html#l00050">Model3DExportWorker.cpp:50</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Model3DExportWorker_html_a8a4e493f73286e8188bc4cd8e81b5f56"><div class="ttname"><a href="classEasyKiConverter_1_1Model3DExportWorker.html#a8a4e493f73286e8188bc4cd8e81b5f56">EasyKiConverter::Model3DExportWorker::m_data</a></div><div class="ttdeci">QSharedPointer&lt; ComponentData &gt; m_data</div><div class="ttdoc">预加载的元器件数据</div><div class="ttdef"><b>Definition</b> <a href="Model3DExportWorker_8h_source.html#l00158">Model3DExportWorker.h:158</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Model3DExportWorker_html_a941f19b2c451410b0b58de75500c6bf2"><div class="ttname"><a href="classEasyKiConverter_1_1Model3DExportWorker.html#a941f19b2c451410b0b58de75500c6bf2">EasyKiConverter::Model3DExportWorker::m_hasNetworkDiagnostic</a></div><div class="ttdeci">bool m_hasNetworkDiagnostic</div><div class="ttdoc">是否记录了网络诊断。</div><div class="ttdef"><b>Definition</b> <a href="Model3DExportWorker_8h_source.html#l00155">Model3DExportWorker.h:155</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Model3DExportWorker_html_a9d2ca07aad9ed6abd91ccd0f4074bcf6"><div class="ttname"><a href="classEasyKiConverter_1_1Model3DExportWorker.html#a9d2ca07aad9ed6abd91ccd0f4074bcf6">EasyKiConverter::Model3DExportWorker::m_preexistingModelCache</a></div><div class="ttdeci">QSet&lt; QString &gt; m_preexistingModelCache</div><div class="ttdoc">本轮导出开始前已存在的模型缓存键。</div><div class="ttdef"><b>Definition</b> <a href="Model3DExportWorker_8h_source.html#l00163">Model3DExportWorker.h:163</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Model3DExportWorker_html_aa575e2464f26fdb0e9c2a95b5c6a71b0"><div class="ttname"><a href="classEasyKiConverter_1_1Model3DExportWorker.html#aa575e2464f26fdb0e9c2a95b5c6a71b0">EasyKiConverter::Model3DExportWorker::m_usedCachedSource</a></div><div class="ttdeci">std::atomic&lt; bool &gt; m_usedCachedSource</div><div class="ttdoc">是否使用有效的模型缓存。</div><div class="ttdef"><b>Definition</b> <a href="Model3DExportWorker_8h_source.html#l00162">Model3DExportWorker.h:162</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Model3DExportWorker_html_aa8d113cc8205b521b4195da48ea69dc4"><div class="ttname"><a href="classEasyKiConverter_1_1Model3DExportWorker.html#aa8d113cc8205b521b4195da48ea69dc4">EasyKiConverter::Model3DExportWorker::m_outputPaths</a></div><div class="ttdeci">OutputPaths m_outputPaths</div><div class="ttdoc">导出文件路径</div><div class="ttdef"><b>Definition</b> <a href="Model3DExportWorker_8h_source.html#l00157">Model3DExportWorker.h:157</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Model3DExportWorker_html_ab71e5ea14cd1c3257e4a259afb7c7879"><div class="ttname"><a href="classEasyKiConverter_1_1Model3DExportWorker.html#ab71e5ea14cd1c3257e4a259afb7c7879">EasyKiConverter::Model3DExportWorker::completed</a></div><div class="ttdeci">void completed(const QString &amp;componentId, bool success, const QString &amp;error)</div><div class="ttdoc">导出完成信号</div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Model3DExportWorker_html_abe646bafb7f1fc909b5552c3264a04e3"><div class="ttname"><a href="classEasyKiConverter_1_1Model3DExportWorker.html#abe646bafb7f1fc909b5552c3264a04e3">EasyKiConverter::Model3DExportWorker::setOptions</a></div><div class="ttdeci">void setOptions(const ExportOptions &amp;options)</div><div class="ttdoc">设置导出选项。</div><div class="ttdef"><b>Definition</b> <a href="Model3DExportWorker_8cpp_source.html#l00063">Model3DExportWorker.cpp:63</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Model3DExportWorker_html_abe6645828aeb8b82e5dc6458ae41019f"><div class="ttname"><a href="classEasyKiConverter_1_1Model3DExportWorker.html#abe6645828aeb8b82e5dc6458ae41019f">EasyKiConverter::Model3DExportWorker::m_cacheGeneration</a></div><div class="ttdeci">uint64_t m_cacheGeneration</div><div class="ttdoc">接收任务数据时捕获的缓存代次</div><div class="ttdef"><b>Definition</b> <a href="Model3DExportWorker_8h_source.html#l00160">Model3DExportWorker.h:160</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Model3DExportWorker_html_ac4f50bd7c359d90e1f995bb096b1310e"><div class="ttname"><a href="classEasyKiConverter_1_1Model3DExportWorker.html#ac4f50bd7c359d90e1f995bb096b1310e">EasyKiConverter::Model3DExportWorker::m_hasCacheSnapshot</a></div><div class="ttdeci">bool m_hasCacheSnapshot</div><div class="ttdoc">是否使用了导出批次缓存快照。</div><div class="ttdef"><b>Definition</b> <a href="Model3DExportWorker_8h_source.html#l00164">Model3DExportWorker.h:164</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Model3DExportWorker_html_ac848ca0a54c08569d6291dc5be03b7bf"><div class="ttname"><a href="classEasyKiConverter_1_1Model3DExportWorker.html#ac848ca0a54c08569d6291dc5be03b7bf">EasyKiConverter::Model3DExportWorker::networkDiagnostic</a></div><div class="ttdeci">NetworkDiagnostic networkDiagnostic() const</div><div class="ttdoc">返回本次下载的网络诊断。</div><div class="ttdef"><b>Definition</b> <a href="Model3DExportWorker_8h_source.html#l00110">Model3DExportWorker.h:110</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Model3DExportWorker_html_aca0a325543632d372168124fb4c5f3b4"><div class="ttname"><a href="classEasyKiConverter_1_1Model3DExportWorker.html#aca0a325543632d372168124fb4c5f3b4">EasyKiConverter::Model3DExportWorker::m_cancelled</a></div><div class="ttdeci">std::atomic&lt; bool &gt; m_cancelled</div><div class="ttdoc">取消标志</div><div class="ttdef"><b>Definition</b> <a href="Model3DExportWorker_8h_source.html#l00161">Model3DExportWorker.h:161</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Model3DExportWorker_html_ad9c1348f6bb66a05ac9c81a99f5f0b58"><div class="ttname"><a href="classEasyKiConverter_1_1Model3DExportWorker.html#ad9c1348f6bb66a05ac9c81a99f5f0b58">EasyKiConverter::Model3DExportWorker::setPreexistingModelCache</a></div><div class="ttdeci">void setPreexistingModelCache(const QSet&lt; QString &gt; &amp;entries)</div><div class="ttdoc">设置导出阶段启动前存在的模型缓存条目。</div><div class="ttdef"><b>Definition</b> <a href="Model3DExportWorker_8h_source.html#l00132">Model3DExportWorker.h:132</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Model3DExportWorker_html_aed21afea883de66d70a661b7cbaf82b6"><div class="ttname"><a href="classEasyKiConverter_1_1Model3DExportWorker.html#aed21afea883de66d70a661b7cbaf82b6">EasyKiConverter::Model3DExportWorker::m_options</a></div><div class="ttdeci">ExportOptions m_options</div><div class="ttdoc">导出选项</div><div class="ttdef"><b>Definition</b> <a href="Model3DExportWorker_8h_source.html#l00159">Model3DExportWorker.h:159</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Model3DExportWorker_html_aed96618877b235a6cfd4f3b64ad72a78"><div class="ttname"><a href="classEasyKiConverter_1_1Model3DExportWorker.html#aed96618877b235a6cfd4f3b64ad72a78">EasyKiConverter::Model3DExportWorker::componentId</a></div><div class="ttdeci">QString componentId() const override</div><div class="ttdoc">获取元器件 ID。</div><div class="ttdef"><b>Definition</b> <a href="Model3DExportWorker_8h_source.html#l00094">Model3DExportWorker.h:94</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Model3DExportWorker_html_af27085e6cdc61ca438711428dd74def7"><div class="ttname"><a href="classEasyKiConverter_1_1Model3DExportWorker.html#af27085e6cdc61ca438711428dd74def7">EasyKiConverter::Model3DExportWorker::setOutputPaths</a></div><div class="ttdeci">void setOutputPaths(const OutputPaths &amp;paths)</div><div class="ttdoc">设置临时文件路径</div><div class="ttdef"><b>Definition</b> <a href="Model3DExportWorker_8h_source.html#l00068">Model3DExportWorker.h:68</a></div></div>
+<div class="ttc" id="aclassEasyKiConverter_1_1Model3DExportWorker_html_afc05e5017162865b86bd6f037250aaa9"><div class="ttname"><a href="classEasyKiConverter_1_1Model3DExportWorker.html#afc05e5017162865b86bd6f037250aaa9">EasyKiConverter::Model3DExportWorker::onDownloadError</a></div><div class="ttdeci">void onDownloadError(const QString &amp;error)</div><div class="ttdoc">处理下载错误</div><div class="ttdef"><b>Definition</b> <a href="Model3DExportWorker_8cpp_source.html#l00386">Model3DExportWorker.cpp:386</a></div></div>
+<div class="ttc" id="anamespaceEasyKiConverter_html"><div class="ttname"><a href="namespaceEasyKiConverter.html">EasyKiConverter</a></div><div class="ttdef"><b>Definition</b> <a href="AllegroFootprintModel_8h_source.html#l00015">AllegroFootprintModel.h:15</a></div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1ExportOptions_html"><div class="ttname"><a href="structEasyKiConverter_1_1ExportOptions.html">EasyKiConverter::ExportOptions</a></div><div class="ttdoc">导出选项配置</div><div class="ttdef"><b>Definition</b> <a href="ExportProgress_8h_source.html#l00042">ExportProgress.h:42</a></div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1Model3DExportWorker_1_1OutputPaths_html"><div class="ttname"><a href="structEasyKiConverter_1_1Model3DExportWorker_1_1OutputPaths.html">EasyKiConverter::Model3DExportWorker::OutputPaths</a></div><div class="ttdef"><b>Definition</b> <a href="Model3DExportWorker_8h_source.html#l00037">Model3DExportWorker.h:37</a></div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1Model3DExportWorker_1_1OutputPaths_html_a6f2f9c1919404c1327537eec705950a9"><div class="ttname"><a href="structEasyKiConverter_1_1Model3DExportWorker_1_1OutputPaths.html#a6f2f9c1919404c1327537eec705950a9">EasyKiConverter::Model3DExportWorker::OutputPaths::stepTempPath</a></div><div class="ttdeci">QString stepTempPath</div><div class="ttdoc">STEP 临时文件路径。</div><div class="ttdef"><b>Definition</b> <a href="Model3DExportWorker_8h_source.html#l00039">Model3DExportWorker.h:39</a></div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1Model3DExportWorker_1_1OutputPaths_html_ae1552cb66413c6ac578fea9135666537"><div class="ttname"><a href="structEasyKiConverter_1_1Model3DExportWorker_1_1OutputPaths.html#ae1552cb66413c6ac578fea9135666537">EasyKiConverter::Model3DExportWorker::OutputPaths::wrlTempPath</a></div><div class="ttdeci">QString wrlTempPath</div><div class="ttdoc">WRL 临时文件路径。</div><div class="ttdef"><b>Definition</b> <a href="Model3DExportWorker_8h_source.html#l00038">Model3DExportWorker.h:38</a></div></div>
+<div class="ttc" id="astructEasyKiConverter_1_1NetworkDiagnostic_html"><div class="ttname"><a href="structEasyKiConverter_1_1NetworkDiagnostic.html">EasyKiConverter::NetworkDiagnostic</a></div><div class="ttdoc">网络请求的统一诊断信息</div><div class="ttdef"><b>Definition</b> <a href="INetworkClient_8h_source.html#l00304">INetworkClient.h:304</a></div></div>
+</div><!-- fragment --></div><!-- contents -->
+</div><!-- doc-content -->
+<!-- start footer part -->
+<div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
+  <ul>
+    <li class="navelem"><a class="el" href="dir_056ec8f0377ddc4293192cbc6b19c99c.html">services</a></li><li class="navelem"><a class="el" href="dir_a384dc2a66e9a2b9e112fff859fd4142.html">export</a></li><li class="navelem"><a class="el" href="Model3DExportWorker_8h.html">Model3DExportWorker.h</a></li>
+    <li class="footer">制作者 <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.9.8 </li>
+  </ul>
+</div>
+</body>
+</html>

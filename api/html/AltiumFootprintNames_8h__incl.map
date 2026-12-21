@@ -1,0 +1,9 @@
+<map id="services/export/AltiumFootprintNames.h" name="services/export/AltiumFootprintNames.h">
+<area shape="rect" id="Node000001" title=" " alt="" coords="38,5,265,45"/>
+<area shape="rect" id="Node000002" title=" " alt="" coords="5,93,65,119"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="125,48,65,88,62,83,122,43"/>
+<area shape="rect" id="Node000003" title=" " alt="" coords="90,93,213,119"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="154,46,154,79,149,79,149,46"/>
+<area shape="rect" id="Node000004" title=" " alt="" coords="237,93,330,119"/>
+<area shape="poly" id="edge3_Node000001_Node000004" title=" " alt="" coords="184,43,253,84,250,88,182,48"/>
+</map>

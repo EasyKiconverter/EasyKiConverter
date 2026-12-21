@@ -1,0 +1,3 @@
+<map id="EasyKiConverter::AltiumModelFrame" name="EasyKiConverter::AltiumModelFrame">
+<area shape="rect" id="Node000001" title="模型放置的平面投影框架：Altium 按 ROTX/ROTY/ROTZ 旋转 STEP 网格后再加 XY 平移，故渲染坐标 = M·p_step + t（M 为三轴旋转矩阵的 2×2 左上块）。" alt="" coords="5,5,219,285"/>
+</map>

@@ -1,0 +1,11 @@
+<map id="core/altium/AltiumStepSeating.h" name="core/altium/AltiumStepSeating.h">
+<area shape="rect" id="Node000001" title=" " alt="" coords="95,5,328,31"/>
+<area shape="rect" id="Node000002" title=" " alt="" coords="5,79,103,104"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="187,33,93,75,91,71,185,28"/>
+<area shape="rect" id="Node000003" title=" " alt="" coords="127,79,200,104"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="206,33,181,69,176,66,201,30"/>
+<area shape="rect" id="Node000004" title=" " alt="" coords="224,79,295,104"/>
+<area shape="poly" id="edge3_Node000001_Node000004" title=" " alt="" coords="221,30,246,66,242,69,217,33"/>
+<area shape="rect" id="Node000005" title=" " alt="" coords="319,79,381,104"/>
+<area shape="poly" id="edge4_Node000001_Node000005" title=" " alt="" coords="235,28,316,70,314,75,232,33"/>
+</map>

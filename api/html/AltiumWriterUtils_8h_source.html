@@ -1,0 +1,342 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "https://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="zh">
+<head>
+<meta http-equiv="Content-Type" content="text/xhtml;charset=UTF-8"/>
+<meta http-equiv="X-UA-Compatible" content="IE=11"/>
+<meta name="generator" content="Doxygen 1.9.8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>EasyKiConverter: core/altium/utils/AltiumWriterUtils.h 源文件</title>
+<link href="tabs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="jquery.js"></script>
+<script type="text/javascript" src="dynsections.js"></script>
+<link href="navtree.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="resize.js"></script>
+<script type="text/javascript" src="navtreedata.js"></script>
+<script type="text/javascript" src="navtree.js"></script>
+<link href="search/search.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="search/searchdata.js"></script>
+<script type="text/javascript" src="search/search.js"></script>
+<script type="text/x-mathjax-config">
+MathJax.Hub.Config({
+  extensions: ["tex2jax.js"],
+  jax: ["input/TeX","output/HTML-CSS"],
+});
+</script>
+<script type="text/javascript" async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/MathJax.js"></script>
+<link href="doxygen.css" rel="stylesheet" type="text/css" />
+</head>
+<body>
+<div id="top"><!-- do not remove this div, it is closed by doxygen! -->
+<div id="titlearea">
+<table cellspacing="0" cellpadding="0">
+ <tbody>
+ <tr id="projectrow">
+  <td id="projectalign">
+   <div id="projectname">EasyKiConverter<span id="projectnumber">&#160;3.1.16</span>
+   </div>
+   <div id="projectbrief">LCSC/EasyEDA 元件转 KiCad 库文件转换器</div>
+  </td>
+ </tr>
+ </tbody>
+</table>
+</div>
+<!-- end header part -->
+<!-- 制作者 Doxygen 1.9.8 -->
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+var searchBox = new SearchBox("searchBox", "search/",'.html');
+/* @license-end */
+</script>
+<script type="text/javascript" src="menudata.js"></script>
+<script type="text/javascript" src="menu.js"></script>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(function() {
+  initMenu('',true,false,'search.php','搜索');
+  $(document).ready(function() { init_search(); });
+});
+/* @license-end */
+</script>
+<div id="main-nav"></div>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(document).ready(function() { init_codefold(0); });
+/* @license-end */
+</script>
+</div><!-- top -->
+<div id="side-nav" class="ui-resizable side-nav-resizable">
+  <div id="nav-tree">
+    <div id="nav-tree-contents">
+      <div id="nav-sync" class="sync"></div>
+    </div>
+  </div>
+  <div id="splitbar" style="-moz-user-select:none;" 
+       class="ui-resizable-handle">
+  </div>
+</div>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(document).ready(function(){initNavTree('AltiumWriterUtils_8h_source.html',''); initResizable(); });
+/* @license-end */
+</script>
+<div id="doc-content">
+<!-- window showing the filter options -->
+<div id="MSearchSelectWindow"
+     onmouseover="return searchBox.OnSearchSelectShow()"
+     onmouseout="return searchBox.OnSearchSelectHide()"
+     onkeydown="return searchBox.OnSearchSelectKey(event)">
+</div>
+
+<!-- iframe showing the search results (closed by default) -->
+<div id="MSearchResultsWindow">
+<div id="MSearchResults">
+<div class="SRPage">
+<div id="SRIndex">
+<div id="SRResults"></div>
+<div class="SRStatus" id="Loading">载入中...</div>
+<div class="SRStatus" id="Searching">搜索中...</div>
+<div class="SRStatus" id="NoMatches">未找到</div>
+</div>
+</div>
+</div>
+</div>
+
+<div class="header">
+  <div class="headertitle"><div class="title">AltiumWriterUtils.h</div></div>
+</div><!--header-->
+<div class="contents">
+<a href="AltiumWriterUtils_8h.html">浏览该文件的文档.</a><div class="fragment"><div class="line"><a id="l00001" name="l00001"></a><span class="lineno">    1</span><span class="preprocessor">#pragma once</span></div>
+<div class="line"><a id="l00002" name="l00002"></a><span class="lineno">    2</span> </div>
+<div class="line"><a id="l00003" name="l00003"></a><span class="lineno">    3</span><span class="preprocessor">#include &lt;QByteArray&gt;</span></div>
+<div class="line"><a id="l00004" name="l00004"></a><span class="lineno">    4</span><span class="preprocessor">#include &lt;QMap&gt;</span></div>
+<div class="line"><a id="l00005" name="l00005"></a><span class="lineno">    5</span><span class="preprocessor">#include &lt;QSet&gt;</span></div>
+<div class="line"><a id="l00006" name="l00006"></a><span class="lineno">    6</span><span class="preprocessor">#include &lt;QString&gt;</span></div>
+<div class="line"><a id="l00007" name="l00007"></a><span class="lineno">    7</span><span class="preprocessor">#include &lt;QStringList&gt;</span></div>
+<div class="line"><a id="l00008" name="l00008"></a><span class="lineno">    8</span> </div>
+<div class="line"><a id="l00009" name="l00009"></a><span class="lineno">    9</span><span class="keyword">namespace </span><a class="code hl_namespace" href="namespaceEasyKiConverter.html">EasyKiConverter</a> {</div>
+<div class="line"><a id="l00010" name="l00010"></a><span class="lineno">   10</span> </div>
+<div class="foldopen" id="foldopen00015" data-start="{" data-end="}">
+<div class="line"><a id="l00015" name="l00015"></a><span class="lineno"><a class="line" href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html">   15</a></span><span class="keyword">namespace </span>AltiumWriterUtils {</div>
+<div class="line"><a id="l00016" name="l00016"></a><span class="lineno">   16</span> </div>
+<div class="foldopen" id="foldopen00022" data-start="{" data-end="}">
+<div class="line"><a id="l00022" name="l00022"></a><span class="lineno"><a class="line" href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#a358fa6cdb75f74071c5011b503787182">   22</a></span><span class="keyword">inline</span> <span class="keywordtype">bool</span> <a class="code hl_function" href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#a358fa6cdb75f74071c5011b503787182">isValidImageStorageName</a>(<span class="keyword">const</span> QString&amp; <a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>) {</div>
+<div class="line"><a id="l00023" name="l00023"></a><span class="lineno">   23</span>    <span class="keywordflow">if</span> (<a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>.trimmed() != <a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a> || <a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>.isEmpty() || <a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a> == QStringLiteral(<span class="stringliteral">&quot;.&quot;</span>) || <a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a> == QStringLiteral(<span class="stringliteral">&quot;..&quot;</span>) ||</div>
+<div class="line"><a id="l00024" name="l00024"></a><span class="lineno">   24</span>        <a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>.size() &gt; 255)</div>
+<div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span>        <span class="keywordflow">return</span> <span class="keyword">false</span>;</div>
+<div class="line"><a id="l00026" name="l00026"></a><span class="lineno">   26</span>    <span class="keywordflow">if</span> (<a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>.contains(QChar::Null) || <a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>.contains(QChar(<span class="charliteral">&#39;\n&#39;</span>)) || <a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>.contains(QChar(<span class="charliteral">&#39;\r&#39;</span>)) ||</div>
+<div class="line"><a id="l00027" name="l00027"></a><span class="lineno">   27</span>        <a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>.contains(QChar(<span class="charliteral">&#39;\t&#39;</span>)))</div>
+<div class="line"><a id="l00028" name="l00028"></a><span class="lineno">   28</span>        <span class="keywordflow">return</span> <span class="keyword">false</span>;</div>
+<div class="line"><a id="l00029" name="l00029"></a><span class="lineno">   29</span>    <span class="keywordflow">for</span> (<span class="keyword">const</span> QChar ch : <a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>) {</div>
+<div class="line"><a id="l00030" name="l00030"></a><span class="lineno">   30</span>        <span class="keywordflow">if</span> (ch.unicode() &lt; 0x20 || QStringLiteral(<span class="stringliteral">&quot;&lt;&gt;:\&quot;/\\|?*&quot;</span>).contains(ch))</div>
+<div class="line"><a id="l00031" name="l00031"></a><span class="lineno">   31</span>            <span class="keywordflow">return</span> <span class="keyword">false</span>;</div>
+<div class="line"><a id="l00032" name="l00032"></a><span class="lineno">   32</span>    }</div>
+<div class="line"><a id="l00033" name="l00033"></a><span class="lineno">   33</span>    <span class="keywordflow">if</span> (<a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>.endsWith(QChar(<span class="charliteral">&#39; &#39;</span>)) || <a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>.endsWith(QChar(<span class="charliteral">&#39;.&#39;</span>)))</div>
+<div class="line"><a id="l00034" name="l00034"></a><span class="lineno">   34</span>        <span class="keywordflow">return</span> <span class="keyword">false</span>;</div>
+<div class="line"><a id="l00035" name="l00035"></a><span class="lineno">   35</span>    <span class="keywordflow">if</span> (<a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>.contains(QChar(0x200B)) || <a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>.contains(QChar(0x200C)) || <a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>.contains(QChar(0x200D)) ||</div>
+<div class="line"><a id="l00036" name="l00036"></a><span class="lineno">   36</span>        <a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>.contains(QChar(0xFEFF)))</div>
+<div class="line"><a id="l00037" name="l00037"></a><span class="lineno">   37</span>        <span class="keywordflow">return</span> <span class="keyword">false</span>;</div>
+<div class="line"><a id="l00038" name="l00038"></a><span class="lineno">   38</span> </div>
+<div class="line"><a id="l00039" name="l00039"></a><span class="lineno">   39</span>    QString deviceName = <a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>;  <span class="comment">// 去除扩展名后用于保留设备名检查的字符串。</span></div>
+<div class="line"><a id="l00040" name="l00040"></a><span class="lineno">   40</span>    <span class="keyword">const</span> qsizetype extensionStart = deviceName.indexOf(QChar(<span class="charliteral">&#39;.&#39;</span>));  <span class="comment">// 第一个扩展名分隔点。</span></div>
+<div class="line"><a id="l00041" name="l00041"></a><span class="lineno">   41</span>    <span class="keywordflow">if</span> (extensionStart &gt;= 0)</div>
+<div class="line"><a id="l00042" name="l00042"></a><span class="lineno">   42</span>        deviceName.truncate(extensionStart);</div>
+<div class="line"><a id="l00043" name="l00043"></a><span class="lineno">   43</span>    <span class="keyword">static</span> <span class="keyword">const</span> QStringList reservedNames = {</div>
+<div class="line"><a id="l00044" name="l00044"></a><span class="lineno">   44</span>        <span class="comment">// Windows 保留设备名列表。</span></div>
+<div class="line"><a id="l00045" name="l00045"></a><span class="lineno">   45</span>        QStringLiteral(<span class="stringliteral">&quot;CON&quot;</span>),  QStringLiteral(<span class="stringliteral">&quot;PRN&quot;</span>),  QStringLiteral(<span class="stringliteral">&quot;AUX&quot;</span>),  QStringLiteral(<span class="stringliteral">&quot;NUL&quot;</span>),</div>
+<div class="line"><a id="l00046" name="l00046"></a><span class="lineno">   46</span>        QStringLiteral(<span class="stringliteral">&quot;COM1&quot;</span>), QStringLiteral(<span class="stringliteral">&quot;COM2&quot;</span>), QStringLiteral(<span class="stringliteral">&quot;COM3&quot;</span>), QStringLiteral(<span class="stringliteral">&quot;COM4&quot;</span>),</div>
+<div class="line"><a id="l00047" name="l00047"></a><span class="lineno">   47</span>        QStringLiteral(<span class="stringliteral">&quot;COM5&quot;</span>), QStringLiteral(<span class="stringliteral">&quot;COM6&quot;</span>), QStringLiteral(<span class="stringliteral">&quot;COM7&quot;</span>), QStringLiteral(<span class="stringliteral">&quot;COM8&quot;</span>),</div>
+<div class="line"><a id="l00048" name="l00048"></a><span class="lineno">   48</span>        QStringLiteral(<span class="stringliteral">&quot;COM9&quot;</span>), QStringLiteral(<span class="stringliteral">&quot;LPT1&quot;</span>), QStringLiteral(<span class="stringliteral">&quot;LPT2&quot;</span>), QStringLiteral(<span class="stringliteral">&quot;LPT3&quot;</span>),</div>
+<div class="line"><a id="l00049" name="l00049"></a><span class="lineno">   49</span>        QStringLiteral(<span class="stringliteral">&quot;LPT4&quot;</span>), QStringLiteral(<span class="stringliteral">&quot;LPT5&quot;</span>), QStringLiteral(<span class="stringliteral">&quot;LPT6&quot;</span>), QStringLiteral(<span class="stringliteral">&quot;LPT7&quot;</span>),</div>
+<div class="line"><a id="l00050" name="l00050"></a><span class="lineno">   50</span>        QStringLiteral(<span class="stringliteral">&quot;LPT8&quot;</span>), QStringLiteral(<span class="stringliteral">&quot;LPT9&quot;</span>)};</div>
+<div class="line"><a id="l00051" name="l00051"></a><span class="lineno">   51</span>    <span class="keywordflow">if</span> (reservedNames.contains(deviceName.trimmed(), Qt::CaseInsensitive))</div>
+<div class="line"><a id="l00052" name="l00052"></a><span class="lineno">   52</span>        <span class="keywordflow">return</span> <span class="keyword">false</span>;</div>
+<div class="line"><a id="l00053" name="l00053"></a><span class="lineno">   53</span> </div>
+<div class="line"><a id="l00054" name="l00054"></a><span class="lineno">   54</span>    <span class="keyword">const</span> QByteArray encodedName = <a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>.toLocal8Bit();  <span class="comment">// 当前平台本地编码后的文件名。</span></div>
+<div class="line"><a id="l00055" name="l00055"></a><span class="lineno">   55</span>    <span class="keywordflow">return</span> encodedName.size() &lt;= 255 &amp;&amp; QString::fromLocal8Bit(encodedName) == <a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>;</div>
+<div class="line"><a id="l00056" name="l00056"></a><span class="lineno">   56</span>}</div>
+</div>
+<div class="line"><a id="l00057" name="l00057"></a><span class="lineno">   57</span> </div>
+<div class="foldopen" id="foldopen00066" data-start="{" data-end="}">
+<div class="line"><a id="l00066" name="l00066"></a><span class="lineno"><a class="line" href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#a29c52a458efe7ad0230c190edb0de983">   66</a></span><span class="keyword">inline</span> QString <a class="code hl_function" href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#a29c52a458efe7ad0230c190edb0de983">ensureStepExtension</a>(<span class="keyword">const</span> QString&amp; <a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>) {</div>
+<div class="line"><a id="l00067" name="l00067"></a><span class="lineno">   67</span>    <span class="keyword">const</span> QString trimmed = <a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>.trimmed();  <span class="comment">// 去除首尾空白后的模型名。</span></div>
+<div class="line"><a id="l00068" name="l00068"></a><span class="lineno">   68</span>    <span class="keywordflow">if</span> (trimmed.isEmpty())</div>
+<div class="line"><a id="l00069" name="l00069"></a><span class="lineno">   69</span>        <span class="keywordflow">return</span> trimmed;</div>
+<div class="line"><a id="l00070" name="l00070"></a><span class="lineno">   70</span>    <span class="keywordflow">if</span> (trimmed.endsWith(QStringLiteral(<span class="stringliteral">&quot;.step&quot;</span>), Qt::CaseInsensitive) ||</div>
+<div class="line"><a id="l00071" name="l00071"></a><span class="lineno">   71</span>        trimmed.endsWith(QStringLiteral(<span class="stringliteral">&quot;.stp&quot;</span>), Qt::CaseInsensitive))</div>
+<div class="line"><a id="l00072" name="l00072"></a><span class="lineno">   72</span>        <span class="keywordflow">return</span> trimmed;</div>
+<div class="line"><a id="l00073" name="l00073"></a><span class="lineno">   73</span>    <span class="keywordflow">return</span> trimmed + QStringLiteral(<span class="stringliteral">&quot;.step&quot;</span>);</div>
+<div class="line"><a id="l00074" name="l00074"></a><span class="lineno">   74</span>}</div>
+</div>
+<div class="line"><a id="l00075" name="l00075"></a><span class="lineno">   75</span> </div>
+<div class="foldopen" id="foldopen00090" data-start="{" data-end="}">
+<div class="line"><a id="l00090" name="l00090"></a><span class="lineno"><a class="line" href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#a8f51cc591c60f3a5ac7589da428402be">   90</a></span><span class="keyword">inline</span> QString <a class="code hl_function" href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#a8f51cc591c60f3a5ac7589da428402be">getSectionKey</a>(<span class="keyword">const</span> QString&amp; <a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>) {</div>
+<div class="line"><a id="l00091" name="l00091"></a><span class="lineno">   91</span>    QString <a class="code hl_variable" href="UpdateCheckerService_8cpp.html#a3a6daab86f22e8ccb8130ef57414f0eb">key</a>;  <span class="comment">// 生成中的 OLE 存储键。</span></div>
+<div class="line"><a id="l00092" name="l00092"></a><span class="lineno">   92</span>    <span class="keyword">const</span> QString trimmed = <a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>.trimmed();  <span class="comment">// 去除首尾空白后的元件名称。</span></div>
+<div class="line"><a id="l00093" name="l00093"></a><span class="lineno">   93</span>    <span class="keywordflow">for</span> (<span class="keyword">const</span> QChar ch : trimmed) {</div>
+<div class="line"><a id="l00094" name="l00094"></a><span class="lineno">   94</span>        <span class="keywordflow">if</span> (<a class="code hl_variable" href="UpdateCheckerService_8cpp.html#a3a6daab86f22e8ccb8130ef57414f0eb">key</a>.size() &gt;= 31) {</div>
+<div class="line"><a id="l00095" name="l00095"></a><span class="lineno">   95</span>            <span class="keywordflow">break</span>;</div>
+<div class="line"><a id="l00096" name="l00096"></a><span class="lineno">   96</span>        }</div>
+<div class="line"><a id="l00097" name="l00097"></a><span class="lineno">   97</span>        <span class="keyword">const</span> <span class="keywordtype">bool</span> asciiAlphaNumeric = ch.unicode() &lt; 128 &amp;&amp; ch.isLetterOrNumber();  <span class="comment">// 是否为可保留的 ASCII 字符。</span></div>
+<div class="line"><a id="l00098" name="l00098"></a><span class="lineno">   98</span>        <a class="code hl_variable" href="UpdateCheckerService_8cpp.html#a3a6daab86f22e8ccb8130ef57414f0eb">key</a> += asciiAlphaNumeric || ch == <span class="charliteral">&#39;_&#39;</span> || ch == <span class="charliteral">&#39;-&#39;</span> || ch == <span class="charliteral">&#39;.&#39;</span> ? ch : QChar(<span class="charliteral">&#39;_&#39;</span>);</div>
+<div class="line"><a id="l00099" name="l00099"></a><span class="lineno">   99</span>    }</div>
+<div class="line"><a id="l00100" name="l00100"></a><span class="lineno">  100</span>    <span class="keywordflow">if</span> (<a class="code hl_variable" href="UpdateCheckerService_8cpp.html#a3a6daab86f22e8ccb8130ef57414f0eb">key</a>.isEmpty()) {</div>
+<div class="line"><a id="l00101" name="l00101"></a><span class="lineno">  101</span>        <a class="code hl_variable" href="UpdateCheckerService_8cpp.html#a3a6daab86f22e8ccb8130ef57414f0eb">key</a> = <span class="stringliteral">&quot;_&quot;</span>;</div>
+<div class="line"><a id="l00102" name="l00102"></a><span class="lineno">  102</span>    }</div>
+<div class="line"><a id="l00103" name="l00103"></a><span class="lineno">  103</span>    <span class="keywordflow">return</span> <a class="code hl_variable" href="UpdateCheckerService_8cpp.html#a3a6daab86f22e8ccb8130ef57414f0eb">key</a>;</div>
+<div class="line"><a id="l00104" name="l00104"></a><span class="lineno">  104</span>}</div>
+</div>
+<div class="line"><a id="l00105" name="l00105"></a><span class="lineno">  105</span> </div>
+<div class="foldopen" id="foldopen00113" data-start="{" data-end="}">
+<div class="line"><a id="l00113" name="l00113"></a><span class="lineno"><a class="line" href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#a788beae2350e52bd164eeacf475d12c9">  113</a></span><span class="keyword">inline</span> QStringList <a class="code hl_function" href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#a788beae2350e52bd164eeacf475d12c9">makeUniqueSectionKeys</a>(<span class="keyword">const</span> QStringList&amp; names, <span class="keyword">const</span> QStringList&amp; reservedKeys) {</div>
+<div class="line"><a id="l00114" name="l00114"></a><span class="lineno">  114</span>    QStringList result;  <span class="comment">// 生成后的唯一存储键列表。</span></div>
+<div class="line"><a id="l00115" name="l00115"></a><span class="lineno">  115</span>    QSet&lt;QString&gt; used;  <span class="comment">// 已使用的大小写折叠键集合。</span></div>
+<div class="line"><a id="l00116" name="l00116"></a><span class="lineno">  116</span>    <span class="keywordflow">for</span> (<span class="keyword">const</span> QString&amp; reserved : reservedKeys)</div>
+<div class="line"><a id="l00117" name="l00117"></a><span class="lineno">  117</span>        used.insert(reserved.toCaseFolded());</div>
+<div class="line"><a id="l00118" name="l00118"></a><span class="lineno">  118</span>    <span class="keywordflow">for</span> (<span class="keyword">const</span> QString&amp; <a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a> : names) {</div>
+<div class="line"><a id="l00119" name="l00119"></a><span class="lineno">  119</span>        <span class="keyword">const</span> QString base = <a class="code hl_function" href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#a8f51cc591c60f3a5ac7589da428402be">getSectionKey</a>(<a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>);  <span class="comment">// 当前名称的基础存储键。</span></div>
+<div class="line"><a id="l00120" name="l00120"></a><span class="lineno">  120</span>        QString candidate = base;  <span class="comment">// 当前尝试使用的存储键。</span></div>
+<div class="line"><a id="l00121" name="l00121"></a><span class="lineno">  121</span>        <span class="keywordtype">int</span> suffixNumber = 2;  <span class="comment">// 冲突后缀起始编号。</span></div>
+<div class="line"><a id="l00122" name="l00122"></a><span class="lineno">  122</span>        <span class="keywordflow">while</span> (used.contains(candidate.toCaseFolded())) {</div>
+<div class="line"><a id="l00123" name="l00123"></a><span class="lineno">  123</span>            <span class="keyword">const</span> QString suffix = QString(<span class="stringliteral">&quot;_%1&quot;</span>).arg(suffixNumber++);  <span class="comment">// 当前冲突后缀。</span></div>
+<div class="line"><a id="l00124" name="l00124"></a><span class="lineno">  124</span>            candidate = base.left(qMax(1, 31 - suffix.size())) + suffix;</div>
+<div class="line"><a id="l00125" name="l00125"></a><span class="lineno">  125</span>        }</div>
+<div class="line"><a id="l00126" name="l00126"></a><span class="lineno">  126</span>        used.insert(candidate.toCaseFolded());</div>
+<div class="line"><a id="l00127" name="l00127"></a><span class="lineno">  127</span>        result.append(candidate);</div>
+<div class="line"><a id="l00128" name="l00128"></a><span class="lineno">  128</span>    }</div>
+<div class="line"><a id="l00129" name="l00129"></a><span class="lineno">  129</span>    <span class="keywordflow">return</span> result;</div>
+<div class="line"><a id="l00130" name="l00130"></a><span class="lineno">  130</span>}</div>
+</div>
+<div class="line"><a id="l00131" name="l00131"></a><span class="lineno">  131</span> </div>
+<div class="foldopen" id="foldopen00137" data-start="{" data-end="}">
+<div class="line"><a id="l00137" name="l00137"></a><span class="lineno"><a class="line" href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#ae49ece8600a9604776e66295a8f64e78">  137</a></span><span class="keyword">inline</span> QStringList <a class="code hl_function" href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#a788beae2350e52bd164eeacf475d12c9">makeUniqueSectionKeys</a>(<span class="keyword">const</span> QStringList&amp; names) {</div>
+<div class="line"><a id="l00138" name="l00138"></a><span class="lineno">  138</span>    <span class="keywordflow">return</span> <a class="code hl_function" href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#a788beae2350e52bd164eeacf475d12c9">makeUniqueSectionKeys</a>(names, QStringList());</div>
+<div class="line"><a id="l00139" name="l00139"></a><span class="lineno">  139</span>}</div>
+</div>
+<div class="line"><a id="l00140" name="l00140"></a><span class="lineno">  140</span> </div>
+<div class="foldopen" id="foldopen00150" data-start="{" data-end="}">
+<div class="line"><a id="l00150" name="l00150"></a><span class="lineno"><a class="line" href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#a1b08ea2833f7fb28127c531a56f31842">  150</a></span><span class="keyword">inline</span> QString <a class="code hl_function" href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#a1b08ea2833f7fb28127c531a56f31842">parameterValueIgnoreCase</a>(<span class="keyword">const</span> QMap&lt;QString, QString&gt;&amp; parameters, <span class="keyword">const</span> QString&amp; <a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>) {</div>
+<div class="line"><a id="l00151" name="l00151"></a><span class="lineno">  151</span>    <span class="keyword">const</span> <span class="keyword">auto</span> exact = parameters.constFind(<a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>);  <span class="comment">// 精确匹配的键值对。</span></div>
+<div class="line"><a id="l00152" name="l00152"></a><span class="lineno">  152</span>    <span class="keywordflow">if</span> (exact != parameters.constEnd())</div>
+<div class="line"><a id="l00153" name="l00153"></a><span class="lineno">  153</span>        <span class="keywordflow">return</span> exact.value();</div>
+<div class="line"><a id="l00154" name="l00154"></a><span class="lineno">  154</span>    <span class="keywordflow">for</span> (<span class="keyword">auto</span> it = parameters.constBegin(); it != parameters.constEnd(); ++it) {</div>
+<div class="line"><a id="l00155" name="l00155"></a><span class="lineno">  155</span>        <span class="keywordflow">if</span> (it.key().compare(<a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>, Qt::CaseInsensitive) == 0)</div>
+<div class="line"><a id="l00156" name="l00156"></a><span class="lineno">  156</span>            <span class="keywordflow">return</span> it.value();</div>
+<div class="line"><a id="l00157" name="l00157"></a><span class="lineno">  157</span>    }</div>
+<div class="line"><a id="l00158" name="l00158"></a><span class="lineno">  158</span>    <span class="keywordflow">return</span> QString();</div>
+<div class="line"><a id="l00159" name="l00159"></a><span class="lineno">  159</span>}</div>
+</div>
+<div class="line"><a id="l00160" name="l00160"></a><span class="lineno">  160</span> </div>
+<div class="foldopen" id="foldopen00167" data-start="{" data-end="}">
+<div class="line"><a id="l00167" name="l00167"></a><span class="lineno"><a class="line" href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#ad2ff58ac169cd6d103fcac8d3f82e058">  167</a></span><span class="keyword">inline</span> <span class="keywordtype">bool</span> <a class="code hl_function" href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#ad2ff58ac169cd6d103fcac8d3f82e058">parameterExistsIgnoreCase</a>(<span class="keyword">const</span> QMap&lt;QString, QString&gt;&amp; parameters, <span class="keyword">const</span> QString&amp; <a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>) {</div>
+<div class="line"><a id="l00168" name="l00168"></a><span class="lineno">  168</span>    <span class="keywordflow">if</span> (parameters.contains(<a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>))</div>
+<div class="line"><a id="l00169" name="l00169"></a><span class="lineno">  169</span>        <span class="keywordflow">return</span> <span class="keyword">true</span>;</div>
+<div class="line"><a id="l00170" name="l00170"></a><span class="lineno">  170</span>    <span class="keywordflow">for</span> (<span class="keyword">auto</span> it = parameters.constBegin(); it != parameters.constEnd(); ++it) {</div>
+<div class="line"><a id="l00171" name="l00171"></a><span class="lineno">  171</span>        <span class="keywordflow">if</span> (it.key().compare(<a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>, Qt::CaseInsensitive) == 0)</div>
+<div class="line"><a id="l00172" name="l00172"></a><span class="lineno">  172</span>            <span class="keywordflow">return</span> <span class="keyword">true</span>;</div>
+<div class="line"><a id="l00173" name="l00173"></a><span class="lineno">  173</span>    }</div>
+<div class="line"><a id="l00174" name="l00174"></a><span class="lineno">  174</span>    <span class="keywordflow">return</span> <span class="keyword">false</span>;</div>
+<div class="line"><a id="l00175" name="l00175"></a><span class="lineno">  175</span>}</div>
+</div>
+<div class="line"><a id="l00176" name="l00176"></a><span class="lineno">  176</span> </div>
+<div class="foldopen" id="foldopen00184" data-start="{" data-end="}">
+<div class="line"><a id="l00184" name="l00184"></a><span class="lineno"><a class="line" href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#a9ef2a06b7d05cdd2aee1335506765add">  184</a></span><span class="keyword">inline</span> <span class="keywordtype">int</span> <a class="code hl_function" href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#a9ef2a06b7d05cdd2aee1335506765add">parameterIntIgnoreCase</a>(<span class="keyword">const</span> QMap&lt;QString, QString&gt;&amp; parameters, <span class="keyword">const</span> QString&amp; <a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>, <span class="keywordtype">int</span> fallback) {</div>
+<div class="line"><a id="l00185" name="l00185"></a><span class="lineno">  185</span>    <span class="keywordtype">bool</span> ok = <span class="keyword">false</span>;  <span class="comment">// 参数转换是否成功。</span></div>
+<div class="line"><a id="l00186" name="l00186"></a><span class="lineno">  186</span>    <span class="keyword">const</span> <span class="keywordtype">int</span> <a class="code hl_variable" href="AltiumSchComponentRecordWriter_8cpp.html#a0c0d1b18d3033cb858562e5e8636c18f">value</a> = <a class="code hl_function" href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#a1b08ea2833f7fb28127c531a56f31842">parameterValueIgnoreCase</a>(parameters, <a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>).toInt(&amp;ok);  <span class="comment">// 转换后的整数值。</span></div>
+<div class="line"><a id="l00187" name="l00187"></a><span class="lineno">  187</span>    <span class="keywordflow">return</span> ok ? <a class="code hl_variable" href="AltiumSchComponentRecordWriter_8cpp.html#a0c0d1b18d3033cb858562e5e8636c18f">value</a> : fallback;</div>
+<div class="line"><a id="l00188" name="l00188"></a><span class="lineno">  188</span>}</div>
+</div>
+<div class="line"><a id="l00189" name="l00189"></a><span class="lineno">  189</span> </div>
+<div class="foldopen" id="foldopen00196" data-start="{" data-end="}">
+<div class="line"><a id="l00196" name="l00196"></a><span class="lineno"><a class="line" href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#a3c4105dd654aeab23c22d36ed77d7e53">  196</a></span><span class="keyword">inline</span> uint32_t <a class="code hl_function" href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#a3c4105dd654aeab23c22d36ed77d7e53">stepModelChecksum</a>(<span class="keyword">const</span> QByteArray&amp; stepPayload) {</div>
+<div class="line"><a id="l00197" name="l00197"></a><span class="lineno">  197</span>    uint32_t checksum = 0;  <span class="comment">// 累加校验和。</span></div>
+<div class="line"><a id="l00198" name="l00198"></a><span class="lineno">  198</span>    <span class="keywordflow">for</span> (<span class="keywordtype">int</span> i = 0; i &lt; stepPayload.size(); ++i) {</div>
+<div class="line"><a id="l00199" name="l00199"></a><span class="lineno">  199</span>        <span class="keyword">const</span> uint32_t weight = (i == 0) ? 1u : <span class="keyword">static_cast&lt;</span>uint32_t<span class="keyword">&gt;</span>(i);  <span class="comment">// 位置权重。</span></div>
+<div class="line"><a id="l00200" name="l00200"></a><span class="lineno">  200</span>        checksum += <span class="keyword">static_cast&lt;</span>uint8_t<span class="keyword">&gt;</span>(stepPayload.at(i)) * weight;</div>
+<div class="line"><a id="l00201" name="l00201"></a><span class="lineno">  201</span>    }</div>
+<div class="line"><a id="l00202" name="l00202"></a><span class="lineno">  202</span>    <span class="keywordflow">return</span> checksum;</div>
+<div class="line"><a id="l00203" name="l00203"></a><span class="lineno">  203</span>}</div>
+</div>
+<div class="line"><a id="l00204" name="l00204"></a><span class="lineno">  204</span> </div>
+<div class="foldopen" id="foldopen00213" data-start="{" data-end="}">
+<div class="line"><a id="l00213" name="l00213"></a><span class="lineno"><a class="line" href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#af84e6da207dc3b735a41aab90af0ebd1">  213</a></span><span class="keyword">inline</span> QString <a class="code hl_function" href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#af84e6da207dc3b735a41aab90af0ebd1">toAltiumLatin1</a>(<span class="keyword">const</span> QString&amp; <a class="code hl_variable" href="AltiumSchComponentRecordWriter_8cpp.html#a0c0d1b18d3033cb858562e5e8636c18f">value</a>) {</div>
+<div class="line"><a id="l00214" name="l00214"></a><span class="lineno">  214</span>    QString folded;</div>
+<div class="line"><a id="l00215" name="l00215"></a><span class="lineno">  215</span>    folded.reserve(<a class="code hl_variable" href="AltiumSchComponentRecordWriter_8cpp.html#a0c0d1b18d3033cb858562e5e8636c18f">value</a>.size());</div>
+<div class="line"><a id="l00216" name="l00216"></a><span class="lineno">  216</span>    <span class="keywordflow">for</span> (<span class="keyword">const</span> QChar c : <a class="code hl_variable" href="AltiumSchComponentRecordWriter_8cpp.html#a0c0d1b18d3033cb858562e5e8636c18f">value</a>) {</div>
+<div class="line"><a id="l00217" name="l00217"></a><span class="lineno">  217</span>        <span class="comment">// 优先映射常见工程符号，再处理其余字符。</span></div>
+<div class="line"><a id="l00218" name="l00218"></a><span class="lineno">  218</span>        <span class="keywordflow">switch</span> (c.unicode()) {</div>
+<div class="line"><a id="l00219" name="l00219"></a><span class="lineno">  219</span>            <span class="keywordflow">case</span> 0x207A:</div>
+<div class="line"><a id="l00220" name="l00220"></a><span class="lineno">  220</span>                folded += QLatin1String(<span class="stringliteral">&quot;+&quot;</span>);  <span class="comment">// 上标加号。</span></div>
+<div class="line"><a id="l00221" name="l00221"></a><span class="lineno">  221</span>                <span class="keywordflow">break</span>;</div>
+<div class="line"><a id="l00222" name="l00222"></a><span class="lineno">  222</span>            <span class="keywordflow">case</span> 0x207B:</div>
+<div class="line"><a id="l00223" name="l00223"></a><span class="lineno">  223</span>                folded += QLatin1String(<span class="stringliteral">&quot;-&quot;</span>);  <span class="comment">// 上标减号。</span></div>
+<div class="line"><a id="l00224" name="l00224"></a><span class="lineno">  224</span>                <span class="keywordflow">break</span>;</div>
+<div class="line"><a id="l00225" name="l00225"></a><span class="lineno">  225</span>            <span class="keywordflow">case</span> 0x2212:</div>
+<div class="line"><a id="l00226" name="l00226"></a><span class="lineno">  226</span>            <span class="keywordflow">case</span> 0x2013:</div>
+<div class="line"><a id="l00227" name="l00227"></a><span class="lineno">  227</span>            <span class="keywordflow">case</span> 0x2014:</div>
+<div class="line"><a id="l00228" name="l00228"></a><span class="lineno">  228</span>                folded += QLatin1String(<span class="stringliteral">&quot;-&quot;</span>);  <span class="comment">// 各类长破折号 → ASCII 连字符。</span></div>
+<div class="line"><a id="l00229" name="l00229"></a><span class="lineno">  229</span>                <span class="keywordflow">break</span>;</div>
+<div class="line"><a id="l00230" name="l00230"></a><span class="lineno">  230</span>            <span class="keywordflow">case</span> 0xFF0B:</div>
+<div class="line"><a id="l00231" name="l00231"></a><span class="lineno">  231</span>                folded += QLatin1String(<span class="stringliteral">&quot;+&quot;</span>);  <span class="comment">// 全角加号。</span></div>
+<div class="line"><a id="l00232" name="l00232"></a><span class="lineno">  232</span>                <span class="keywordflow">break</span>;</div>
+<div class="line"><a id="l00233" name="l00233"></a><span class="lineno">  233</span>            <span class="keywordflow">case</span> 0xFF0D:</div>
+<div class="line"><a id="l00234" name="l00234"></a><span class="lineno">  234</span>                folded += QLatin1String(<span class="stringliteral">&quot;-&quot;</span>);  <span class="comment">// 全角减号。</span></div>
+<div class="line"><a id="l00235" name="l00235"></a><span class="lineno">  235</span>                <span class="keywordflow">break</span>;</div>
+<div class="line"><a id="l00236" name="l00236"></a><span class="lineno">  236</span>            <span class="keywordflow">case</span> 0x03BC:</div>
+<div class="line"><a id="l00237" name="l00237"></a><span class="lineno">  237</span>                folded += QChar(0x00B5);  <span class="comment">// 希腊 μ → Latin-1 微符号 µ。</span></div>
+<div class="line"><a id="l00238" name="l00238"></a><span class="lineno">  238</span>                <span class="keywordflow">break</span>;</div>
+<div class="line"><a id="l00239" name="l00239"></a><span class="lineno">  239</span>            <span class="keywordflow">case</span> 0x2103:</div>
+<div class="line"><a id="l00240" name="l00240"></a><span class="lineno">  240</span>                folded += QString::fromLatin1(<span class="stringliteral">&quot;°C&quot;</span>);  <span class="comment">// ℃ → Latin-1 度符号 + C。</span></div>
+<div class="line"><a id="l00241" name="l00241"></a><span class="lineno">  241</span>                <span class="keywordflow">break</span>;</div>
+<div class="line"><a id="l00242" name="l00242"></a><span class="lineno">  242</span>            <span class="keywordflow">case</span> 0x03A9:</div>
+<div class="line"><a id="l00243" name="l00243"></a><span class="lineno">  243</span>            <span class="keywordflow">case</span> 0x2126:</div>
+<div class="line"><a id="l00244" name="l00244"></a><span class="lineno">  244</span>                folded += QLatin1String(<span class="stringliteral">&quot;Ohm&quot;</span>);  <span class="comment">// 希腊 Ω 与 Ohm 符号 → ASCII Ohm。</span></div>
+<div class="line"><a id="l00245" name="l00245"></a><span class="lineno">  245</span>                <span class="keywordflow">break</span>;</div>
+<div class="line"><a id="l00246" name="l00246"></a><span class="lineno">  246</span>            <span class="keywordflow">default</span>:</div>
+<div class="line"><a id="l00247" name="l00247"></a><span class="lineno">  247</span>                folded += c;</div>
+<div class="line"><a id="l00248" name="l00248"></a><span class="lineno">  248</span>                <span class="keywordflow">break</span>;</div>
+<div class="line"><a id="l00249" name="l00249"></a><span class="lineno">  249</span>        }</div>
+<div class="line"><a id="l00250" name="l00250"></a><span class="lineno">  250</span>    }</div>
+<div class="line"><a id="l00251" name="l00251"></a><span class="lineno">  251</span>    <span class="keywordflow">return</span> QString::fromLatin1(folded.toLatin1());</div>
+<div class="line"><a id="l00252" name="l00252"></a><span class="lineno">  252</span>}</div>
+</div>
+<div class="line"><a id="l00253" name="l00253"></a><span class="lineno">  253</span> </div>
+<div class="foldopen" id="foldopen00259" data-start="{" data-end="}">
+<div class="line"><a id="l00259" name="l00259"></a><span class="lineno"><a class="line" href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#a7ecba8ce87444b3581820dbffe082391">  259</a></span><span class="keyword">inline</span> QString <a class="code hl_function" href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#a7ecba8ce87444b3581820dbffe082391">bodyIdentifierCodes</a>(<span class="keyword">const</span> QString&amp; <a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>) {</div>
+<div class="line"><a id="l00260" name="l00260"></a><span class="lineno">  260</span>    QString encoded;  <span class="comment">// 码点列表。</span></div>
+<div class="line"><a id="l00261" name="l00261"></a><span class="lineno">  261</span>    <span class="keywordflow">for</span> (<span class="keywordtype">int</span> i = 0; i &lt; <a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>.size(); ++i) {</div>
+<div class="line"><a id="l00262" name="l00262"></a><span class="lineno">  262</span>        <span class="keywordflow">if</span> (i &gt; 0)</div>
+<div class="line"><a id="l00263" name="l00263"></a><span class="lineno">  263</span>            encoded += <span class="stringliteral">&quot;,&quot;</span>;</div>
+<div class="line"><a id="l00264" name="l00264"></a><span class="lineno">  264</span>        encoded += QString::number(<span class="keyword">static_cast&lt;</span><span class="keywordtype">int</span><span class="keyword">&gt;</span>(<a class="code hl_variable" href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a>.at(i).unicode()));</div>
+<div class="line"><a id="l00265" name="l00265"></a><span class="lineno">  265</span>    }</div>
+<div class="line"><a id="l00266" name="l00266"></a><span class="lineno">  266</span>    <span class="keywordflow">return</span> encoded;</div>
+<div class="line"><a id="l00267" name="l00267"></a><span class="lineno">  267</span>}</div>
+</div>
+<div class="line"><a id="l00268" name="l00268"></a><span class="lineno">  268</span> </div>
+<div class="line"><a id="l00269" name="l00269"></a><span class="lineno">  269</span>}  <span class="comment">// namespace AltiumWriterUtils</span></div>
+</div>
+<div class="line"><a id="l00270" name="l00270"></a><span class="lineno">  270</span>}  <span class="comment">// namespace EasyKiConverter</span></div>
+<div class="ttc" id="aAltiumSchComponentRecordWriter_8cpp_html_a0c0d1b18d3033cb858562e5e8636c18f"><div class="ttname"><a href="AltiumSchComponentRecordWriter_8cpp.html#a0c0d1b18d3033cb858562e5e8636c18f">value</a></div><div class="ttdeci">QString value</div><div class="ttdoc">参数显示值。</div><div class="ttdef"><b>Definition</b> <a href="AltiumSchComponentRecordWriter_8cpp_source.html#l00020">AltiumSchComponentRecordWriter.cpp:20</a></div></div>
+<div class="ttc" id="aOLECompoundReader_8cpp_html_abc29e461e01cc0c712944f8f47f91331"><div class="ttname"><a href="OLECompoundReader_8cpp.html#abc29e461e01cc0c712944f8f47f91331">name</a></div><div class="ttdeci">QString name</div><div class="ttdoc">名称。</div><div class="ttdef"><b>Definition</b> <a href="OLECompoundReader_8cpp_source.html#l00071">OLECompoundReader.cpp:71</a></div></div>
+<div class="ttc" id="aUpdateCheckerService_8cpp_html_a3a6daab86f22e8ccb8130ef57414f0eb"><div class="ttname"><a href="UpdateCheckerService_8cpp.html#a3a6daab86f22e8ccb8130ef57414f0eb">key</a></div><div class="ttdeci">std::array&lt; int, 6 &gt; key</div><div class="ttdoc">主版本、功能版本、补丁、阶段、日期和序号。</div><div class="ttdef"><b>Definition</b> <a href="UpdateCheckerService_8cpp_source.html#l00032">UpdateCheckerService.cpp:32</a></div></div>
+<div class="ttc" id="anamespaceEasyKiConverter_1_1AltiumWriterUtils_html_a1b08ea2833f7fb28127c531a56f31842"><div class="ttname"><a href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#a1b08ea2833f7fb28127c531a56f31842">EasyKiConverter::AltiumWriterUtils::parameterValueIgnoreCase</a></div><div class="ttdeci">QString parameterValueIgnoreCase(const QMap&lt; QString, QString &gt; &amp;parameters, const QString &amp;name)</div><div class="ttdoc">按名称读取参数表中的值，名称匹配不区分大小写</div><div class="ttdef"><b>Definition</b> <a href="AltiumWriterUtils_8h_source.html#l00150">AltiumWriterUtils.h:150</a></div></div>
+<div class="ttc" id="anamespaceEasyKiConverter_1_1AltiumWriterUtils_html_a29c52a458efe7ad0230c190edb0de983"><div class="ttname"><a href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#a29c52a458efe7ad0230c190edb0de983">EasyKiConverter::AltiumWriterUtils::ensureStepExtension</a></div><div class="ttdeci">QString ensureStepExtension(const QString &amp;name)</div><div class="ttdoc">为嵌入的 3D 模型名补齐文件扩展名。</div><div class="ttdef"><b>Definition</b> <a href="AltiumWriterUtils_8h_source.html#l00066">AltiumWriterUtils.h:66</a></div></div>
+<div class="ttc" id="anamespaceEasyKiConverter_1_1AltiumWriterUtils_html_a358fa6cdb75f74071c5011b503787182"><div class="ttname"><a href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#a358fa6cdb75f74071c5011b503787182">EasyKiConverter::AltiumWriterUtils::isValidImageStorageName</a></div><div class="ttdeci">bool isValidImageStorageName(const QString &amp;name)</div><div class="ttdoc">校验嵌入图片在 SchLib Storage 中使用的文件名。</div><div class="ttdef"><b>Definition</b> <a href="AltiumWriterUtils_8h_source.html#l00022">AltiumWriterUtils.h:22</a></div></div>
+<div class="ttc" id="anamespaceEasyKiConverter_1_1AltiumWriterUtils_html_a3c4105dd654aeab23c22d36ed77d7e53"><div class="ttname"><a href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#a3c4105dd654aeab23c22d36ed77d7e53">EasyKiConverter::AltiumWriterUtils::stepModelChecksum</a></div><div class="ttdeci">uint32_t stepModelChecksum(const QByteArray &amp;stepPayload)</div><div class="ttdoc">计算 Altium 3D 模型校验和（未压缩 STEP 载荷的位置加权字节和，模 2^32）。</div><div class="ttdef"><b>Definition</b> <a href="AltiumWriterUtils_8h_source.html#l00196">AltiumWriterUtils.h:196</a></div></div>
+<div class="ttc" id="anamespaceEasyKiConverter_1_1AltiumWriterUtils_html_a788beae2350e52bd164eeacf475d12c9"><div class="ttname"><a href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#a788beae2350e52bd164eeacf475d12c9">EasyKiConverter::AltiumWriterUtils::makeUniqueSectionKeys</a></div><div class="ttdeci">QStringList makeUniqueSectionKeys(const QStringList &amp;names, const QStringList &amp;reservedKeys)</div><div class="ttdoc">为一组库条目生成互不冲突的 CFB storage 名称</div><div class="ttdef"><b>Definition</b> <a href="AltiumWriterUtils_8h_source.html#l00113">AltiumWriterUtils.h:113</a></div></div>
+<div class="ttc" id="anamespaceEasyKiConverter_1_1AltiumWriterUtils_html_a7ecba8ce87444b3581820dbffe082391"><div class="ttname"><a href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#a7ecba8ce87444b3581820dbffe082391">EasyKiConverter::AltiumWriterUtils::bodyIdentifierCodes</a></div><div class="ttdeci">QString bodyIdentifierCodes(const QString &amp;name)</div><div class="ttdoc">将封装名编码为 Altium IDENTIFIER 字段（ASCII 码点逗号列表）。</div><div class="ttdef"><b>Definition</b> <a href="AltiumWriterUtils_8h_source.html#l00259">AltiumWriterUtils.h:259</a></div></div>
+<div class="ttc" id="anamespaceEasyKiConverter_1_1AltiumWriterUtils_html_a8f51cc591c60f3a5ac7589da428402be"><div class="ttname"><a href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#a8f51cc591c60f3a5ac7589da428402be">EasyKiConverter::AltiumWriterUtils::getSectionKey</a></div><div class="ttdeci">QString getSectionKey(const QString &amp;name)</div><div class="ttdoc">获取元件的 Section Key（OLE 存储键）</div><div class="ttdef"><b>Definition</b> <a href="AltiumWriterUtils_8h_source.html#l00090">AltiumWriterUtils.h:90</a></div></div>
+<div class="ttc" id="anamespaceEasyKiConverter_1_1AltiumWriterUtils_html_a9ef2a06b7d05cdd2aee1335506765add"><div class="ttname"><a href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#a9ef2a06b7d05cdd2aee1335506765add">EasyKiConverter::AltiumWriterUtils::parameterIntIgnoreCase</a></div><div class="ttdeci">int parameterIntIgnoreCase(const QMap&lt; QString, QString &gt; &amp;parameters, const QString &amp;name, int fallback)</div><div class="ttdoc">按名称读取整数参数，名称匹配不区分大小写</div><div class="ttdef"><b>Definition</b> <a href="AltiumWriterUtils_8h_source.html#l00184">AltiumWriterUtils.h:184</a></div></div>
+<div class="ttc" id="anamespaceEasyKiConverter_1_1AltiumWriterUtils_html_ad2ff58ac169cd6d103fcac8d3f82e058"><div class="ttname"><a href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#ad2ff58ac169cd6d103fcac8d3f82e058">EasyKiConverter::AltiumWriterUtils::parameterExistsIgnoreCase</a></div><div class="ttdeci">bool parameterExistsIgnoreCase(const QMap&lt; QString, QString &gt; &amp;parameters, const QString &amp;name)</div><div class="ttdoc">判断参数表中是否存在指定名称的键，名称匹配不区分大小写</div><div class="ttdef"><b>Definition</b> <a href="AltiumWriterUtils_8h_source.html#l00167">AltiumWriterUtils.h:167</a></div></div>
+<div class="ttc" id="anamespaceEasyKiConverter_1_1AltiumWriterUtils_html_af84e6da207dc3b735a41aab90af0ebd1"><div class="ttname"><a href="namespaceEasyKiConverter_1_1AltiumWriterUtils.html#af84e6da207dc3b735a41aab90af0ebd1">EasyKiConverter::AltiumWriterUtils::toAltiumLatin1</a></div><div class="ttdeci">QString toAltiumLatin1(const QString &amp;value)</div><div class="ttdoc">把文本折算为 Altium 短字符串要求的 Latin-1 编码。</div><div class="ttdef"><b>Definition</b> <a href="AltiumWriterUtils_8h_source.html#l00213">AltiumWriterUtils.h:213</a></div></div>
+<div class="ttc" id="anamespaceEasyKiConverter_html"><div class="ttname"><a href="namespaceEasyKiConverter.html">EasyKiConverter</a></div><div class="ttdef"><b>Definition</b> <a href="AllegroFootprintModel_8h_source.html#l00015">AllegroFootprintModel.h:15</a></div></div>
+</div><!-- fragment --></div><!-- contents -->
+</div><!-- doc-content -->
+<!-- start footer part -->
+<div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
+  <ul>
+    <li class="navelem"><a class="el" href="dir_4270bfced15e0e73154b13468c7c9ad9.html">core</a></li><li class="navelem"><a class="el" href="dir_1333824a0f8f59d34138c3c3865a5a2e.html">altium</a></li><li class="navelem"><a class="el" href="dir_56f847198c0ccc8b1dcbc43eadb2d0cc.html">utils</a></li><li class="navelem"><a class="el" href="AltiumWriterUtils_8h.html">AltiumWriterUtils.h</a></li>
+    <li class="footer">制作者 <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.9.8 </li>
+  </ul>
+</div>
+</body>
+</html>

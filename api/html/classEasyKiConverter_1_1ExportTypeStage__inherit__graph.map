@@ -1,0 +1,15 @@
+<map id="EasyKiConverter::ExportTypeStage" name="EasyKiConverter::ExportTypeStage">
+<area shape="rect" id="Node000001" title="导出类型阶段基类" alt="" coords="512,119,749,799"/>
+<area shape="rect" id="Node000003" href="$classEasyKiConverter_1_1DatasheetExportStage.html" title="数据手册导出阶段" alt="" coords="5,917,203,1177"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="503,564,433,624,359,693,285,769,217,848,170,918,166,915,213,845,281,765,355,690,430,620,499,560"/>
+<area shape="rect" id="Node000004" href="$classEasyKiConverter_1_1FootprintExportStage.html" title="封装库导出阶段" alt="" coords="227,867,491,1227"/>
+<area shape="poly" id="edge3_Node000001_Node000004" title=" " alt="" coords="509,729,444,868,439,865,504,727"/>
+<area shape="rect" id="Node000005" href="$classEasyKiConverter_1_1Model3DExportStage.html" title="3D模型导出阶段" alt="" coords="515,847,746,1247"/>
+<area shape="poly" id="edge4_Node000001_Node000005" title=" " alt="" coords="633,812,633,847,628,847,628,812"/>
+<area shape="rect" id="Node000006" href="$classEasyKiConverter_1_1PreviewImagesExportStage.html" title="预览图导出阶段" alt="" coords="771,907,1016,1187"/>
+<area shape="poly" id="edge5_Node000001_Node000006" title=" " alt="" coords="758,736,833,905,829,907,753,738"/>
+<area shape="rect" id="Node000007" href="$classEasyKiConverter_1_1SymbolExportStage.html" title="符号库导出阶段" alt="" coords="1040,887,1261,1207"/>
+<area shape="poly" id="edge6_Node000001_Node000007" title=" " alt="" coords="762,569,896,697,965,770,1030,845,1059,885,1055,888,1026,848,962,773,892,700,758,573"/>
+<area shape="rect" id="Node000002" title=" " alt="" coords="597,5,664,71"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="633,84,633,119,628,119,628,84"/>
+</map>

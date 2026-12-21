@@ -1,0 +1,19 @@
+<map id="services/CadDataLoader.h" name="services/CadDataLoader.h">
+<area shape="rect" id="Node000001" title=" " alt="" coords="372,5,563,31"/>
+<area shape="rect" id="Node000002" href="$CadDataLoader_8cpp.html" title=" " alt="" coords="5,86,212,111"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="402,36,161,89,160,83,401,31"/>
+<area shape="rect" id="Node000003" href="$ComponentCacheLoadCoordinator_8cpp.html" title=" " alt="" coords="37,167,263,207"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="397,37,337,55,277,81,227,119,172,168,168,164,224,115,274,76,335,50,395,31"/>
+<area shape="rect" id="Node000004" href="$ComponentCadFetchCoordinator_8h.html" title=" " alt="" coords="288,79,503,119"/>
+<area shape="poly" id="edge3_Node000001_Node000004" title=" " alt="" coords="450,43,415,80,411,77,446,39"/>
+<area shape="rect" id="Node000006" href="$ComponentService_8cpp.html" title=" " alt="" coords="527,174,757,199"/>
+<area shape="poly" id="edge8_Node000001_Node000006" title=" " alt="" coords="490,39,568,117,630,172,627,176,564,121,486,43"/>
+<area shape="rect" id="Node000007" href="$ComponentRequestCoordinator_8cpp.html" title=" " alt="" coords="578,79,786,119"/>
+<area shape="poly" id="edge7_Node000001_Node000007" title=" " alt="" coords="512,33,631,76,629,81,511,38"/>
+<area shape="rect" id="Node000008" href="$SymbolExportStage_8cpp.html" title=" " alt="" coords="811,79,1028,119"/>
+<area shape="poly" id="edge9_Node000001_Node000008" title=" " alt="" coords="547,30,812,76,811,81,546,36"/>
+<area shape="poly" id="edge4_Node000004_Node000003" title=" " alt="" coords="329,126,205,169,203,164,328,121"/>
+<area shape="rect" id="Node000005" href="$ComponentCadFetchCoordinator_8cpp.html" title=" " alt="" coords="288,167,503,207"/>
+<area shape="poly" id="edge5_Node000004_Node000005" title=" " alt="" coords="398,133,398,166,393,166,393,133"/>
+<area shape="poly" id="edge6_Node000004_Node000006" title=" " alt="" coords="463,121,610,171,608,176,462,126"/>
+</map>

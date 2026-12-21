@@ -1,0 +1,145 @@
+<map id="core/ir/SymbolIR.h" name="core/ir/SymbolIR.h">
+<area shape="rect" id="Node000001" title="原理图符号的通用中间表示" alt="" coords="2212,5,2353,31"/>
+<area shape="rect" id="Node000002" href="$AltiumSymbolAnnotationConverter_8h.html" title=" " alt="" coords="1147,79,1339,119"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="2199,26,1843,45,1614,61,1383,81,1339,86,1339,81,1382,76,1614,56,1843,40,2198,20"/>
+<area shape="rect" id="Node000005" href="$AltiumSymbolCurveConverter_8h.html" title=" " alt="" coords="880,79,1072,119"/>
+<area shape="poly" id="edge4_Node000001_Node000005" title=" " alt="" coords="2198,24,1744,43,1441,59,1135,81,1073,88,1072,82,1134,76,1441,54,1743,37,2197,19"/>
+<area shape="rect" id="Node000008" href="$AltiumSymbolImplementationConverter_8h.html" title=" " alt="" coords="158,79,359,119"/>
+<area shape="poly" id="edge8_Node000001_Node000008" title=" " alt="" coords="2198,23,1908,26,1473,35,961,53,436,81,360,88,359,83,436,76,961,47,1473,30,1908,21,2198,17"/>
+<area shape="rect" id="Node000010" href="$AltiumSymbolParameterConverter_8h.html" title=" " alt="" coords="1971,79,2163,119"/>
+<area shape="poly" id="edge11_Node000001_Node000010" title=" " alt="" coords="2240,38,2120,81,2118,76,2238,33"/>
+<area shape="rect" id="Node000012" href="$AltiumSymbolPathConverter_8h.html" title=" " alt="" coords="448,79,640,119"/>
+<area shape="poly" id="edge14_Node000001_Node000012" title=" " alt="" coords="2198,24,1431,43,981,60,794,70,652,81,641,83,640,77,652,76,794,65,981,54,1431,37,2198,18"/>
+<area shape="rect" id="Node000013" href="$AltiumSymbolPinConverter_8h.html" title=" " alt="" coords="2187,79,2379,119"/>
+<area shape="poly" id="edge17_Node000001_Node000013" title=" " alt="" coords="2285,44,2285,79,2280,79,2280,44"/>
+<area shape="rect" id="Node000015" href="$AltiumSymbolPinTextConverter_8h.html" title=" " alt="" coords="1704,79,1896,119"/>
+<area shape="poly" id="edge20_Node000001_Node000015" title=" " alt="" coords="2199,36,1897,84,1896,79,2198,30"/>
+<area shape="rect" id="Node000017" href="$AltiumSymbolPrimitiveConverter_8h.html" title=" " alt="" coords="664,79,856,119"/>
+<area shape="poly" id="edge22_Node000001_Node000017" title=" " alt="" coords="2198,22,1968,24,1639,31,1257,49,1061,63,868,81,857,83,856,77,868,76,1060,58,1257,44,1639,26,1968,18,2198,16"/>
+<area shape="rect" id="Node000019" href="$ExporterAltiumSymbol_8h.html" title=" " alt="" coords="2270,255,2469,295"/>
+<area shape="poly" id="edge25_Node000001_Node000019" title=" " alt="" coords="2338,34,2369,51,2393,77,2403,100,2408,125,2406,175,2394,220,2381,256,2376,254,2389,219,2401,174,2403,125,2398,102,2388,80,2365,55,2336,38"/>
+<area shape="rect" id="Node000022" href="$AltiumSymbolConversionUtils_8h.html" title=" " alt="" coords="1395,79,1581,119"/>
+<area shape="poly" id="edge29_Node000001_Node000022" title=" " alt="" coords="2199,30,1582,91,1582,85,2198,25"/>
+<area shape="rect" id="Node000024" href="$CadstarAdapter_8h.html" title="Cadstar 格式专用模型到统一 IR 的适配器。" alt="" coords="5665,174,5884,199"/>
+<area shape="poly" id="edge39_Node000001_Node000024" title=" " alt="" coords="2367,17,3016,19,3988,28,4474,35,4897,45,5207,59,5305,67,5358,76,5375,85,5386,96,5396,107,5410,116,5453,127,5529,142,5703,171,5702,177,5528,147,5452,133,5408,121,5392,111,5382,100,5372,89,5356,81,5305,72,5207,64,4896,51,4474,41,3988,33,3016,25,2367,22"/>
+<area shape="rect" id="Node000026" href="$ISymbolExporter_8h.html" title=" " alt="" coords="3503,174,3745,199"/>
+<area shape="poly" id="edge41_Node000001_Node000026" title=" " alt="" coords="2367,27,3533,171,3532,177,2366,32"/>
+<area shape="rect" id="Node000053" href="$ComponentIR_8h.html" title="顶层组件聚合结构体" alt="" coords="5178,86,5345,111"/>
+<area shape="poly" id="edge70_Node000001_Node000053" title=" " alt="" coords="2367,19,5178,92,5178,98,2367,24"/>
+<area shape="rect" id="Node000068" href="$IrBuilder_8h.html" title="SymbolData &#45;&gt; SymbolComponentIR 的 IR 构建器" alt="" coords="3437,86,3571,111"/>
+<area shape="poly" id="edge84_Node000001_Node000068" title=" " alt="" coords="2367,22,3437,90,3437,96,2367,27"/>
+<area shape="rect" id="Node000070" href="$SymbolIR_8cpp.html" title="符号 IR 辅助函数实现" alt="" coords="5421,86,5577,111"/>
+<area shape="poly" id="edge88_Node000001_Node000070" title=" " alt="" coords="2367,16,2938,16,3817,22,4287,29,4730,39,5113,55,5402,76,5449,83,5448,89,5401,81,5113,60,4730,45,4286,34,3817,27,2938,21,2367,22"/>
+<area shape="rect" id="Node000071" href="$SymbolGraphicsGenerator_8h.html" title=" " alt="" coords="2453,167,2651,207"/>
+<area shape="poly" id="edge89_Node000001_Node000071" title=" " alt="" coords="2337,32,2386,51,2436,76,2494,121,2537,165,2534,168,2490,125,2433,81,2384,56,2335,37"/>
+<area shape="rect" id="Node000073" href="$XpeditionSymbolAdapter_8h.html" title="Xpedition 符号格式模型到统一 IR 的适配器。" alt="" coords="4307,79,4488,119"/>
+<area shape="poly" id="edge92_Node000001_Node000073" title=" " alt="" coords="2367,20,4306,91,4306,97,2367,25"/>
+<area shape="rect" id="Node000003" href="$AltiumSymbolAnnotationConverter_8cpp.html" title=" " alt="" coords="1147,167,1339,207"/>
+<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="1245,133,1245,166,1240,166,1240,133"/>
+<area shape="rect" id="Node000004" href="$ExporterAltiumSymbol_8cpp.html" title=" " alt="" coords="1010,343,1209,383"/>
+<area shape="poly" id="edge3_Node000002_Node000004" title=" " alt="" coords="1183,128,1157,145,1137,168,1117,213,1108,262,1107,307,1109,342,1104,343,1102,307,1103,261,1112,212,1132,165,1154,141,1180,123"/>
+<area shape="poly" id="edge7_Node000005_Node000004" title=" " alt="" coords="866,121,759,124,631,123,569,127,514,134,469,148,451,157,438,168,432,178,430,186,438,205,454,221,475,235,533,262,605,285,686,305,859,334,1010,351,1010,356,858,339,685,310,603,290,531,267,473,240,451,225,434,208,425,187,427,176,434,165,448,153,467,143,513,129,569,121,631,118,759,118,866,116"/>
+<area shape="rect" id="Node000006" href="$AltiumSymbolCurveConverter_8cpp.html" title=" " alt="" coords="880,167,1072,207"/>
+<area shape="poly" id="edge5_Node000005_Node000006" title=" " alt="" coords="979,133,979,166,973,166,973,133"/>
+<area shape="rect" id="Node000007" href="$AltiumSymbolPathConverter_8cpp.html" title=" " alt="" coords="448,167,640,207"/>
+<area shape="poly" id="edge6_Node000005_Node000007" title=" " alt="" coords="868,124,639,169,638,164,867,119"/>
+<area shape="poly" id="edge10_Node000008_Node000004" title=" " alt="" coords="276,130,299,169,331,214,372,258,420,292,467,310,530,325,606,336,689,344,861,355,1010,358,1009,364,861,360,689,350,605,341,529,330,465,315,417,297,368,262,327,218,295,172,272,133"/>
+<area shape="rect" id="Node000009" href="$AltiumSymbolImplementationConverter_8cpp.html" title=" " alt="" coords="5,167,221,207"/>
+<area shape="poly" id="edge9_Node000008_Node000009" title=" " alt="" coords="216,128,147,169,144,164,213,123"/>
+<area shape="poly" id="edge13_Node000010_Node000004" title=" " alt="" coords="2177,117,2246,138,2274,150,2291,165,2300,187,2298,198,2291,209,2157,231,1852,271,1209,352,1209,346,1852,266,2156,226,2288,204,2293,196,2295,187,2287,168,2271,155,2245,143,2175,122"/>
+<area shape="rect" id="Node000011" href="$AltiumSymbolParameterConverter_8cpp.html" title=" " alt="" coords="1869,167,2061,207"/>
+<area shape="poly" id="edge12_Node000010_Node000011" title=" " alt="" coords="2035,130,1989,168,1986,164,2032,126"/>
+<area shape="poly" id="edge16_Node000012_Node000004" title=" " alt="" coords="462,127,434,144,413,168,408,183,408,202,421,243,438,278,447,293,476,304,528,315,679,333,854,346,1010,354,1010,360,854,351,678,338,527,320,474,309,444,297,433,280,416,245,403,203,403,183,408,165,431,140,459,122"/>
+<area shape="poly" id="edge15_Node000012_Node000007" title=" " alt="" coords="547,133,547,166,541,166,541,133"/>
+<area shape="poly" id="edge19_Node000013_Node000004" title=" " alt="" coords="2307,129,2317,148,2324,169,2324,189,2315,208,2294,224,2262,235,2182,247,2099,252,2035,257,1930,279,1824,297,1656,318,1487,336,1209,358,1209,352,1486,330,1655,313,1824,292,1929,273,2034,252,2098,247,2182,242,2261,230,2291,220,2311,205,2319,188,2319,169,2312,150,2302,131"/>
+<area shape="rect" id="Node000014" href="$AltiumSymbolPinConverter_8cpp.html" title=" " alt="" coords="2085,167,2277,207"/>
+<area shape="poly" id="edge18_Node000013_Node000014" title=" " alt="" coords="2251,130,2205,168,2202,164,2248,126"/>
+<area shape="rect" id="Node000016" href="$AltiumSymbolPinTextConverter_8cpp.html" title=" " alt="" coords="1653,167,1845,207"/>
+<area shape="poly" id="edge21_Node000015_Node000016" title=" " alt="" coords="1784,132,1763,168,1758,165,1779,129"/>
+<area shape="poly" id="edge24_Node000017_Node000004" title=" " alt="" coords="651,123,502,151,424,169,419,177,419,185,425,206,440,237,457,259,478,276,509,292,549,307,602,319,736,338,881,349,1010,356,1010,361,881,355,736,343,601,324,547,312,507,297,475,280,453,262,435,240,420,208,413,186,414,176,421,165,501,146,650,117"/>
+<area shape="rect" id="Node000018" href="$AltiumSymbolPrimitiveConverter_8cpp.html" title=" " alt="" coords="664,167,856,207"/>
+<area shape="poly" id="edge23_Node000017_Node000018" title=" " alt="" coords="763,133,763,166,757,166,757,133"/>
+<area shape="poly" id="edge27_Node000019_Node000004" title=" " alt="" coords="2257,297,1954,325,1658,344,1209,362,1209,356,1658,339,1953,320,2256,292"/>
+<area shape="rect" id="Node000020" href="$ExporterFactory_8cpp.html" title=" " alt="" coords="3647,350,3828,375"/>
+<area shape="poly" id="edge26_Node000019_Node000020" title=" " alt="" coords="2483,292,2823,322,3154,341,3441,352,3646,357,3646,363,3440,358,3154,347,2823,327,2482,297"/>
+<area shape="rect" id="Node000021" href="$SymbolExportStage_8cpp.html" title=" " alt="" coords="2795,343,3013,383"/>
+<area shape="poly" id="edge28_Node000019_Node000021" title=" " alt="" coords="2483,292,2795,342,2795,347,2482,297"/>
+<area shape="poly" id="edge31_Node000022_Node000003" title=" " alt="" coords="1422,126,1297,169,1296,164,1420,121"/>
+<area shape="poly" id="edge38_Node000022_Node000004" title=" " alt="" coords="1454,129,1403,169,1352,209,1237,286,1142,345,1139,340,1234,281,1349,205,1400,165,1451,125"/>
+<area shape="poly" id="edge32_Node000022_Node000006" title=" " alt="" coords="1381,121,1073,172,1072,167,1380,115"/>
+<area shape="poly" id="edge34_Node000022_Node000007" title=" " alt="" coords="1381,118,1351,121,1154,137,1001,143,848,151,652,169,641,171,640,166,652,164,848,145,1001,138,1154,132,1350,116,1381,113"/>
+<area shape="poly" id="edge33_Node000022_Node000011" title=" " alt="" coords="1596,117,1869,165,1868,171,1595,122"/>
+<area shape="poly" id="edge35_Node000022_Node000014" title=" " alt="" coords="1595,108,1816,131,2074,164,2085,166,2084,171,2073,169,1816,137,1595,113"/>
+<area shape="poly" id="edge36_Node000022_Node000016" title=" " alt="" coords="1559,121,1693,164,1691,169,1558,126"/>
+<area shape="poly" id="edge37_Node000022_Node000018" title=" " alt="" coords="1381,118,1351,121,1109,144,1004,153,868,169,857,171,856,166,868,164,1003,148,1109,139,1350,116,1381,112"/>
+<area shape="rect" id="Node000023" href="$AltiumSchSymbolGeometryNormalizer_8cpp.html" title=" " alt="" coords="1414,167,1629,207"/>
+<area shape="poly" id="edge30_Node000022_Node000023" title=" " alt="" coords="1503,131,1516,165,1511,167,1498,132"/>
+<area shape="rect" id="Node000025" href="$CadstarAdapter_8cpp.html" title=" " alt="" coords="5666,262,5899,287"/>
+<area shape="poly" id="edge40_Node000024_Node000025" title=" " alt="" coords="5780,213,5784,261,5779,262,5774,213"/>
+<area shape="poly" id="edge48_Node000026_Node000019" title=" " alt="" coords="3489,194,3041,213,2762,231,2482,257,2469,259,2468,254,2481,252,2761,226,3040,207,3488,189"/>
+<area shape="rect" id="Node000027" href="$ExporterFactory_8h.html" title=" " alt="" coords="3766,262,3933,287"/>
+<area shape="poly" id="edge42_Node000026_Node000027" title=" " alt="" coords="3668,202,3820,259,3818,264,3666,207"/>
+<area shape="rect" id="Node000028" href="$FootprintExportStage_8cpp.html" title=" " alt="" coords="4107,343,4291,383"/>
+<area shape="poly" id="edge69_Node000026_Node000028" title=" " alt="" coords="3717,199,3759,204,3853,208,3975,209,4036,213,4093,220,4140,233,4175,253,4190,273,4199,297,4203,342,4197,343,4194,298,4186,275,4172,257,4138,238,4092,225,4036,218,3974,215,3852,213,3758,209,3717,204"/>
+<area shape="rect" id="Node000030" href="$ExporterAllegroFootprint_8h.html" title=" " alt="" coords="3957,255,4161,295"/>
+<area shape="poly" id="edge46_Node000026_Node000030" title=" " alt="" coords="3696,199,3964,252,3963,257,3695,205"/>
+<area shape="rect" id="Node000032" href="$ExporterCadstarLibrary_8h.html" title="CADSTAR ASCII 符号、封装和器件关联库导出器。" alt="" coords="4903,255,5113,295"/>
+<area shape="poly" id="edge49_Node000026_Node000032" title=" " alt="" coords="3710,199,3759,204,3931,217,4077,224,4325,226,4573,230,4719,237,4891,252,4903,253,4902,259,4890,257,4719,243,4573,235,4325,231,4077,229,3931,222,3758,209,3710,204"/>
+<area shape="rect" id="Node000034" href="$ExporterEagleFootprint_8h.html" title="Eagle XML 组合库导出器。" alt="" coords="4237,255,4422,295"/>
+<area shape="poly" id="edge52_Node000026_Node000034" title=" " alt="" coords="3716,199,3759,204,3988,227,4218,252,4237,255,4236,260,4217,257,3988,232,3758,209,3716,204"/>
+<area shape="rect" id="Node000036" href="$ExporterHorizonLibrary_8h.html" title=" " alt="" coords="4447,255,4657,295"/>
+<area shape="poly" id="edge54_Node000026_Node000036" title=" " alt="" coords="3713,199,3759,204,3949,220,4097,227,4245,234,4435,252,4447,253,4446,259,4434,257,4245,240,4097,232,3948,225,3758,209,3712,204"/>
+<area shape="rect" id="Node000038" href="$ExporterSymbol_8h.html" title=" " alt="" coords="2493,262,2702,287"/>
+<area shape="poly" id="edge56_Node000026_Node000038" title=" " alt="" coords="3489,197,3138,219,2926,236,2715,257,2663,265,2662,259,2714,252,2926,230,3138,213,3489,192"/>
+<area shape="rect" id="Node000043" href="$ExporterLibrePcbLibrary_8h.html" title="LibrePCB 2 原生 .lplib 库导出器。" alt="" coords="4681,255,4879,295"/>
+<area shape="poly" id="edge59_Node000026_Node000043" title=" " alt="" coords="3712,199,3759,204,3897,215,4015,222,4214,226,4414,231,4531,239,4670,252,4681,253,4681,259,4669,257,4531,244,4414,236,4214,231,4014,227,3897,221,3758,209,3711,204"/>
+<area shape="rect" id="Node000045" href="$ExporterOrcadSymbol_8h.html" title="OrCAD Capture XML 符号库导出器。" alt="" coords="2727,255,2913,295"/>
+<area shape="poly" id="edge61_Node000026_Node000045" title=" " alt="" coords="3489,200,3228,223,2926,257,2914,259,2913,254,2925,252,3227,218,3489,195"/>
+<area shape="rect" id="Node000047" href="$ExporterPadsSymbol_8h.html" title=" " alt="" coords="2937,262,3172,287"/>
+<area shape="poly" id="edge63_Node000026_Node000047" title=" " alt="" coords="3535,204,3131,265,3130,259,3534,199"/>
+<area shape="rect" id="Node000049" href="$ExporterPcadSymbol_8h.html" title="P&#45;CAD ASCII 原理图符号库导出器。" alt="" coords="3246,262,3482,287"/>
+<area shape="poly" id="edge65_Node000026_Node000049" title=" " alt="" coords="3577,206,3400,264,3398,259,3575,201"/>
+<area shape="rect" id="Node000051" href="$ExporterXpeditionSymbol_8h.html" title=" " alt="" coords="3506,255,3742,295"/>
+<area shape="poly" id="edge67_Node000026_Node000051" title=" " alt="" coords="3627,213,3627,254,3621,254,3621,213"/>
+<area shape="poly" id="edge43_Node000027_Node000020" title=" " alt="" coords="3825,298,3754,352,3751,348,3821,294"/>
+<area shape="poly" id="edge45_Node000027_Node000021" title=" " alt="" coords="3785,293,3755,297,3550,321,3345,339,3013,360,3013,354,3345,334,3549,316,3754,292,3784,287"/>
+<area shape="poly" id="edge44_Node000027_Node000028" title=" " alt="" coords="3910,288,4123,340,4121,345,3909,293"/>
+<area shape="poly" id="edge47_Node000030_Node000020" title=" " alt="" coords="3976,301,3781,353,3779,347,3974,296"/>
+<area shape="poly" id="edge50_Node000032_Node000020" title=" " alt="" coords="4889,297,4395,329,3828,359,3828,354,4395,323,4889,292"/>
+<area shape="rect" id="Node000033" href="$ExporterCadstarLibrary_8cpp.html" title=" " alt="" coords="5212,343,5423,383"/>
+<area shape="poly" id="edge51_Node000032_Node000033" title=" " alt="" coords="5090,296,5250,340,5249,345,5088,301"/>
+<area shape="poly" id="edge53_Node000034_Node000020" title=" " alt="" coords="4223,294,3817,353,3816,347,4223,289"/>
+<area shape="poly" id="edge55_Node000036_Node000020" title=" " alt="" coords="4433,297,4096,334,3829,357,3828,352,4095,329,4433,292"/>
+<area shape="poly" id="edge57_Node000038_Node000020" title=" " alt="" coords="2676,287,2715,292,2980,317,3242,336,3647,356,3646,361,3242,341,2980,322,2714,297,2675,292"/>
+<area shape="poly" id="edge58_Node000038_Node000021" title=" " alt="" coords="2653,289,2837,340,2836,345,2651,294"/>
+<area shape="poly" id="edge60_Node000043_Node000020" title=" " alt="" coords="4668,297,4487,314,4253,331,3828,359,3828,353,4252,326,4486,309,4667,292"/>
+<area shape="poly" id="edge62_Node000045_Node000020" title=" " alt="" coords="2927,292,3132,315,3332,333,3646,354,3646,359,3332,338,3132,320,2927,297"/>
+<area shape="poly" id="edge64_Node000047_Node000020" title=" " alt="" coords="3159,286,3647,347,3646,353,3159,292"/>
+<area shape="poly" id="edge66_Node000049_Node000020" title=" " alt="" coords="3428,288,3688,347,3687,353,3427,293"/>
+<area shape="poly" id="edge68_Node000051_Node000020" title=" " alt="" coords="3662,301,3723,347,3720,352,3659,305"/>
+<area shape="poly" id="edge71_Node000053_Node000024" title=" " alt="" coords="5337,111,5364,116,5702,171,5701,177,5364,121,5336,116"/>
+<area shape="poly" id="edge72_Node000053_Node000033" title=" " alt="" coords="5329,112,5466,142,5549,164,5572,184,5587,203,5605,254,5611,276,5611,286,5605,296,5576,316,5532,332,5479,344,5423,353,5423,348,5478,339,5531,327,5574,312,5601,293,5605,284,5606,276,5600,255,5582,205,5569,187,5547,169,5465,147,5328,117"/>
+<area shape="rect" id="Node000054" href="$IFootprintExporter_8h.html" title=" " alt="" coords="4459,167,4645,207"/>
+<area shape="poly" id="edge73_Node000053_Node000054" title=" " alt="" coords="5165,114,4645,177,4644,172,5164,109"/>
+<area shape="rect" id="Node000065" href="$ComponentDataConverter_8h.html" title="ComponentData &#45;&gt; ComponentIR 转换桥接" alt="" coords="5137,262,5385,287"/>
+<area shape="poly" id="edge80_Node000053_Node000065" title=" " alt="" coords="5264,125,5264,262,5259,262,5259,125"/>
+<area shape="rect" id="Node000066" href="$XpeditionHkpAdapter_8h.html" title="Xpedition HKP 模型到统一封装和组件 IR 的适配器。" alt="" coords="5355,167,5536,207"/>
+<area shape="poly" id="edge82_Node000053_Node000066" title=" " alt="" coords="5300,115,5406,164,5404,169,5297,120"/>
+<area shape="poly" id="edge74_Node000054_Node000027" title=" " alt="" coords="4446,200,4216,223,3946,257,3904,265,3903,259,3945,252,4215,217,4446,194"/>
+<area shape="poly" id="edge75_Node000054_Node000030" title=" " alt="" coords="4446,209,4161,258,4160,253,4446,204"/>
+<area shape="poly" id="edge76_Node000054_Node000032" title=" " alt="" coords="4659,205,4909,252,4908,257,4658,210"/>
+<area shape="poly" id="edge77_Node000054_Node000034" title=" " alt="" coords="4491,214,4379,257,4377,252,4490,209"/>
+<area shape="poly" id="edge78_Node000054_Node000036" title=" " alt="" coords="4555,221,4555,254,4549,254,4549,221"/>
+<area shape="poly" id="edge79_Node000054_Node000043" title=" " alt="" coords="4616,209,4731,252,4729,257,4614,214"/>
+<area shape="poly" id="edge81_Node000065_Node000028" title=" " alt="" coords="5172,292,5126,297,4890,319,4657,337,4291,359,4291,354,4656,332,4890,314,5125,292,5171,287"/>
+<area shape="rect" id="Node000067" href="$XpeditionHkpAdapter_8cpp.html" title=" " alt="" coords="5409,255,5591,295"/>
+<area shape="poly" id="edge83_Node000066_Node000067" title=" " alt="" coords="5467,217,5490,253,5486,256,5463,220"/>
+<area shape="rect" id="Node000069" href="$SymbolDataConverter_8h.html" title="SymbolData &#45;&gt; SymbolComponentIR 转换桥接（薄包装层）" alt="" coords="3770,174,3993,199"/>
+<area shape="poly" id="edge85_Node000068_Node000069" title=" " alt="" coords="3568,112,3832,171,3831,177,3567,117"/>
+<area shape="poly" id="edge87_Node000069_Node000021" title=" " alt="" coords="3798,204,3758,209,3677,216,3608,216,3490,211,3434,212,3376,217,3311,231,3236,257,3221,266,3211,276,3201,287,3185,297,3143,315,3099,329,3013,349,3012,344,3098,324,3141,310,3183,292,3197,283,3207,272,3218,262,3234,252,3309,226,3375,212,3434,206,3490,206,3608,211,3677,211,3757,204,3797,199"/>
+<area shape="poly" id="edge86_Node000069_Node000065" title=" " alt="" coords="4007,189,4497,208,4810,227,5126,252,5187,259,5187,265,5125,257,4810,232,4497,214,4006,194"/>
+<area shape="poly" id="edge90_Node000071_Node000038" title=" " alt="" coords="2571,217,2593,260,2589,263,2566,220"/>
+<area shape="rect" id="Node000072" href="$SymbolGraphicsGenerator_8cpp.html" title="SymbolGraphicsGenerator 的实现。" alt="" coords="2047,255,2246,295"/>
+<area shape="poly" id="edge91_Node000071_Node000072" title=" " alt="" coords="2450,212,2236,257,2235,252,2449,207"/>
+<area shape="poly" id="edge93_Node000073_Node000067" title=" " alt="" coords="4502,113,4896,172,5398,252,5410,254,5409,259,5397,257,4895,177,4501,118"/>
+</map>

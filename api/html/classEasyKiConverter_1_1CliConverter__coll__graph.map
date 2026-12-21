@@ -1,0 +1,45 @@
+<map id="EasyKiConverter::CliConverter" name="EasyKiConverter::CliConverter">
+<area shape="rect" id="Node000001" title="CLI 转换器主协调器" alt="" coords="122,3607,333,3772"/>
+<area shape="rect" id="Node000002" title=" " alt="" coords="384,93,450,158"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="371,138,299,157,214,190,171,212,130,240,94,272,63,309,33,363,16,411,9,456,9,501,21,597,28,653,30,717,30,3293,34,3366,46,3423,69,3477,105,3543,125,3575,148,3605,144,3608,120,3578,100,3545,65,3479,41,3425,29,3367,25,3293,25,717,22,653,16,598,4,501,4,456,11,410,28,361,59,307,90,268,127,235,168,208,212,185,297,152,369,133"/>
+<area shape="rect" id="Node000005" href="$classEasyKiConverter_1_1ComponentService.html" title="元件服务类" alt="" coords="565,1191,802,1851"/>
+<area shape="poly" id="edge5_Node000005_Node000002" title=" " alt="" coords="372,145,318,169,258,204,200,251,176,279,157,309,149,330,143,363,133,459,128,582,126,718,128,854,134,977,143,1072,157,1127,193,1187,238,1243,290,1293,345,1338,402,1379,460,1414,566,1468,563,1473,457,1418,399,1383,342,1343,286,1297,234,1246,189,1190,152,1129,138,1073,128,977,122,854,120,718,122,581,128,459,138,363,144,329,152,307,172,275,197,247,255,200,316,164,370,140"/>
+<area shape="rect" id="Node000006" href="$classEasyKiConverter_1_1EasyedaApi.html" title=" " alt="" coords="1150,445,1396,991"/>
+<area shape="poly" id="edge7_Node000006_Node000002" title=" " alt="" coords="464,130,616,152,818,190,919,214,1012,241,1088,272,1117,289,1140,306,1168,336,1192,370,1212,406,1228,444,1223,446,1207,409,1187,373,1164,340,1137,310,1114,293,1085,277,1010,246,918,219,817,195,615,157,463,135"/>
+<area shape="rect" id="Node000008" href="$classEasyKiConverter_1_1LcscImageService.html" title="LCSC 图片服务类" alt="" coords="873,308,1126,1128"/>
+<area shape="poly" id="edge10_Node000008_Node000002" title=" " alt="" coords="465,130,549,147,656,179,712,202,766,231,818,265,863,306,875,320,871,323,859,310,814,270,764,236,710,207,654,184,548,152,464,136"/>
+<area shape="rect" id="Node000010" href="$classEasyKiConverter_1_1ParallelFetchContext.html" title=" " alt="" coords="167,478,371,958"/>
+<area shape="poly" id="edge13_Node000010_Node000002" title=" " alt="" coords="408,172,332,478,326,477,403,171"/>
+<area shape="rect" id="Node000011" href="$classEasyKiConverter_1_1ComponentQueueManager.html" title=" " alt="" coords="396,448,620,988"/>
+<area shape="poly" id="edge15_Node000011_Node000002" title=" " alt="" coords="427,171,469,447,464,448,421,172"/>
+<area shape="rect" id="Node000012" href="$classEasyKiConverter_1_1ParallelExportService.html" title="并行导出服务" alt="" coords="1209,1913,1449,2668"/>
+<area shape="poly" id="edge17_Node000012_Node000002" title=" " alt="" coords="464,129,1048,190,1371,231,1489,250,1558,267,1590,281,1602,291,1613,307,1626,348,1637,411,1653,590,1660,820,1661,1075,1655,1331,1645,1562,1630,1744,1622,1808,1613,1851,1582,1932,1543,2011,1498,2083,1451,2149,1447,2146,1493,2081,1538,2008,1578,1930,1608,1850,1617,1808,1625,1743,1639,1562,1650,1330,1655,1075,1655,820,1648,590,1632,412,1621,349,1608,309,1598,294,1587,285,1556,272,1488,255,1371,236,1047,195,464,134"/>
+<area shape="rect" id="Node000016" href="$classEasyKiConverter_1_1BaseConverter.html" title="转换器基类" alt="" coords="114,3039,341,3544"/>
+<area shape="poly" id="edge24_Node000016_Node000002" title=" " alt="" coords="371,141,310,163,239,197,204,219,172,245,143,275,121,309,94,365,79,415,71,460,69,504,75,598,81,717,81,2855,84,2904,91,2953,117,3050,112,3051,86,2954,78,2904,76,2855,76,717,70,599,64,504,65,460,73,414,90,363,116,307,139,272,168,241,201,215,236,192,308,158,370,136"/>
+<area shape="rect" id="Node000003" href="$classEasyKiConverter_1_1CliContext.html" title="CLI 上下文" alt="" coords="355,2731,554,2976"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="456,2976,450,3098,433,3243,403,3396,382,3472,355,3545,327,3595,322,3592,351,3543,377,3471,398,3395,428,3242,444,3098,451,2976"/>
+<area shape="poly" id="edge25_Node000016_Node000003" title=" " alt="" coords="367,2978,353,3001,340,3025,335,3022,348,2999,362,2975"/>
+<area shape="rect" id="Node000004" href="$classEasyKiConverter_1_1CommandLineParser.html" title="命令行参数解析器" alt="" coords="356,2031,553,2551"/>
+<area shape="poly" id="edge3_Node000003_Node000004" title=" " alt="" coords="457,2551,457,2714,452,2714,452,2551"/>
+<area shape="poly" id="edge4_Node000003_Node000005" title=" " alt="" coords="690,1851,681,2040,660,2248,644,2355,623,2462,598,2567,567,2669,547,2717,542,2715,562,2667,593,2566,618,2461,638,2354,654,2247,675,2040,685,1851"/>
+<area shape="poly" id="edge20_Node000012_Node000005" title=" " alt="" coords="804,1661,1200,2132,1196,2136,800,1665"/>
+<area shape="poly" id="edge6_Node000005_Node000006" title=" " alt="" coords="1209,992,1178,1063,1141,1129,1106,1176,1068,1221,985,1304,899,1377,818,1437,815,1433,896,1373,982,1300,1065,1218,1102,1173,1136,1127,1174,1061,1204,990"/>
+<area shape="rect" id="Node000007" href="$classEasyKiConverter_1_1INetworkClient.html" title="网络客户端接口" alt="" coords="1488,5,1677,245"/>
+<area shape="poly" id="edge8_Node000006_Node000007" title=" " alt="" coords="1489,211,1447,258,1410,309,1378,369,1351,431,1347,429,1374,366,1405,307,1443,255,1485,208"/>
+<area shape="poly" id="edge19_Node000012_Node000007" title=" " alt="" coords="1650,245,1657,269,1715,512,1761,722,1794,910,1804,1000,1810,1087,1811,1175,1807,1263,1797,1354,1782,1449,1761,1549,1733,1654,1698,1768,1657,1890,1620,1971,1572,2046,1518,2115,1463,2174,1459,2171,1514,2111,1568,2043,1616,1968,1652,1888,1693,1766,1728,1653,1756,1547,1777,1448,1792,1354,1802,1263,1806,1175,1805,1088,1799,1000,1788,911,1756,723,1709,513,1652,270,1645,246"/>
+<area shape="poly" id="edge9_Node000005_Node000008" title=" " alt="" coords="877,1129,862,1168,812,1281,807,1279,857,1166,872,1127"/>
+<area shape="rect" id="Node000009" href="$classEasyKiConverter_1_1ComponentDataMemoryStore.html" title="管理组件服务使用的线程安全内存数据缓存。" alt="" coords="644,608,849,828"/>
+<area shape="poly" id="edge11_Node000005_Node000009" title=" " alt="" coords="740,828,713,1175,708,1174,735,828"/>
+<area shape="poly" id="edge12_Node000005_Node000010" title=" " alt="" coords="322,958,350,1044,386,1127,423,1194,466,1259,556,1376,552,1380,461,1262,419,1196,381,1129,345,1046,317,959"/>
+<area shape="poly" id="edge14_Node000005_Node000011" title=" " alt="" coords="548,988,582,1166,584,1174,579,1175,577,1167,543,989"/>
+<area shape="poly" id="edge16_Node000003_Node000012" title=" " alt="" coords="1210,2383,1015,2521,789,2670,677,2736,570,2795,567,2790,674,2732,786,2666,1012,2517,1207,2379"/>
+<area shape="rect" id="Node000013" href="$structEasyKiConverter_1_1ExportOptions.html" title="导出选项配置" alt="" coords="1122,1288,1355,1753"/>
+<area shape="poly" id="edge18_Node000012_Node000013" title=" " alt="" coords="1268,1753,1285,1897,1280,1898,1263,1754"/>
+<area shape="rect" id="Node000014" href="$structEasyKiConverter_1_1ExportOverallProgress.html" title="整体导出进度" alt="" coords="1380,1411,1598,1631"/>
+<area shape="poly" id="edge21_Node000012_Node000014" title=" " alt="" coords="1469,1631,1413,1898,1408,1897,1464,1630"/>
+<area shape="rect" id="Node000015" href="$structEasyKiConverter_1_1PreloadProgress.html" title="预加载阶段进度" alt="" coords="1420,598,1598,838"/>
+<area shape="poly" id="edge22_Node000014_Node000015" title=" " alt="" coords="1508,838,1498,1152,1494,1394,1488,1394,1493,1152,1502,838"/>
+<area shape="poly" id="edge23_Node000001_Node000016" title=" " alt="" coords="230,3544,230,3591,225,3591,225,3544"/>
+<area shape="rect" id="Node000017" href="$classEasyKiConverter_1_1CliPrinter.html" title="CLI 输出工具" alt="" coords="132,2761,323,2946"/>
+<area shape="poly" id="edge26_Node000016_Node000017" title=" " alt="" coords="230,2946,230,3022,225,3022,225,2946"/>
+</map>

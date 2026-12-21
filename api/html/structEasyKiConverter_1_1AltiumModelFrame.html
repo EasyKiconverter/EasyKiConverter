@@ -1,0 +1,466 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "https://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="zh">
+<head>
+<meta http-equiv="Content-Type" content="text/xhtml;charset=UTF-8"/>
+<meta http-equiv="X-UA-Compatible" content="IE=11"/>
+<meta name="generator" content="Doxygen 1.9.8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>EasyKiConverter: EasyKiConverter::AltiumModelFrame结构体 参考</title>
+<link href="tabs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="jquery.js"></script>
+<script type="text/javascript" src="dynsections.js"></script>
+<link href="navtree.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="resize.js"></script>
+<script type="text/javascript" src="navtreedata.js"></script>
+<script type="text/javascript" src="navtree.js"></script>
+<link href="search/search.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="search/searchdata.js"></script>
+<script type="text/javascript" src="search/search.js"></script>
+<script type="text/x-mathjax-config">
+MathJax.Hub.Config({
+  extensions: ["tex2jax.js"],
+  jax: ["input/TeX","output/HTML-CSS"],
+});
+</script>
+<script type="text/javascript" async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/MathJax.js"></script>
+<link href="doxygen.css" rel="stylesheet" type="text/css" />
+</head>
+<body>
+<div id="top"><!-- do not remove this div, it is closed by doxygen! -->
+<div id="titlearea">
+<table cellspacing="0" cellpadding="0">
+ <tbody>
+ <tr id="projectrow">
+  <td id="projectalign">
+   <div id="projectname">EasyKiConverter<span id="projectnumber">&#160;3.1.16</span>
+   </div>
+   <div id="projectbrief">LCSC/EasyEDA 元件转 KiCad 库文件转换器</div>
+  </td>
+ </tr>
+ </tbody>
+</table>
+</div>
+<!-- end header part -->
+<!-- 制作者 Doxygen 1.9.8 -->
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+var searchBox = new SearchBox("searchBox", "search/",'.html');
+/* @license-end */
+</script>
+<script type="text/javascript" src="menudata.js"></script>
+<script type="text/javascript" src="menu.js"></script>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(function() {
+  initMenu('',true,false,'search.php','搜索');
+  $(document).ready(function() { init_search(); });
+});
+/* @license-end */
+</script>
+<div id="main-nav"></div>
+</div><!-- top -->
+<div id="side-nav" class="ui-resizable side-nav-resizable">
+  <div id="nav-tree">
+    <div id="nav-tree-contents">
+      <div id="nav-sync" class="sync"></div>
+    </div>
+  </div>
+  <div id="splitbar" style="-moz-user-select:none;" 
+       class="ui-resizable-handle">
+  </div>
+</div>
+<script type="text/javascript">
+/* @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&amp;dn=expat.txt MIT */
+$(document).ready(function(){initNavTree('structEasyKiConverter_1_1AltiumModelFrame.html',''); initResizable(); });
+/* @license-end */
+</script>
+<div id="doc-content">
+<!-- window showing the filter options -->
+<div id="MSearchSelectWindow"
+     onmouseover="return searchBox.OnSearchSelectShow()"
+     onmouseout="return searchBox.OnSearchSelectHide()"
+     onkeydown="return searchBox.OnSearchSelectKey(event)">
+</div>
+
+<!-- iframe showing the search results (closed by default) -->
+<div id="MSearchResultsWindow">
+<div id="MSearchResults">
+<div class="SRPage">
+<div id="SRIndex">
+<div id="SRResults"></div>
+<div class="SRStatus" id="Loading">载入中...</div>
+<div class="SRStatus" id="Searching">搜索中...</div>
+<div class="SRStatus" id="NoMatches">未找到</div>
+</div>
+</div>
+</div>
+</div>
+
+<div class="header">
+  <div class="summary">
+<a href="#pub-methods">Public 成员函数</a> &#124;
+<a href="#pub-attribs">Public 属性</a> &#124;
+<a href="structEasyKiConverter_1_1AltiumModelFrame-members.html">所有成员列表</a>  </div>
+  <div class="headertitle"><div class="title">EasyKiConverter::AltiumModelFrame结构体 参考</div></div>
+</div><!--header-->
+<div class="contents">
+
+<p>模型放置的平面投影框架：Altium 按 ROTX/ROTY/ROTZ 旋转 STEP 网格后再加 XY 平移，故渲染坐标 = M·p_step + t（M 为三轴旋转矩阵的 2×2 左上块）。  
+ <a href="structEasyKiConverter_1_1AltiumModelFrame.html#details">更多...</a></p>
+
+<p><code>#include &lt;<a class="el" href="AltiumStepSeating_8h_source.html">AltiumStepSeating.h</a>&gt;</code></p>
+<div id="dynsection-0" onclick="return toggleVisibility(this)" class="dynheader closed" style="cursor:pointer;">
+  <img id="dynsection-0-trigger" src="closed.png" alt="+"/> EasyKiConverter::AltiumModelFrame 的协作图:</div>
+<div id="dynsection-0-summary" class="dynsummary" style="display:block;">
+</div>
+<div id="dynsection-0-content" class="dyncontent" style="display:none;">
+<div class="center"><iframe scrolling="no" frameborder="0" src="structEasyKiConverter_1_1AltiumModelFrame__coll__graph.svg" width="224" height="291"><p><b>This browser is not able to show SVG: try Firefox, Chrome, Safari, or Opera instead.</b></p></iframe></div>
+</div>
+<table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="pub-methods" name="pub-methods"></a>
+Public 成员函数</h2></td></tr>
+<tr class="memitem:a25f2adf90cb28f591720f0e975c69314" id="r_a25f2adf90cb28f591720f0e975c69314"><td class="memItemLeft" align="right" valign="top">QPointF&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structEasyKiConverter_1_1AltiumModelFrame.html#a25f2adf90cb28f591720f0e975c69314">toRender</a> (const QPointF &amp;point) const</td></tr>
+<tr class="memdesc:a25f2adf90cb28f591720f0e975c69314"><td class="mdescLeft">&#160;</td><td class="mdescRight">STEP 坐标 → 渲染平面坐标。  <br /></td></tr>
+<tr class="separator:a25f2adf90cb28f591720f0e975c69314"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ab4327406f62f1d976edc2544b4571661" id="r_ab4327406f62f1d976edc2544b4571661"><td class="memItemLeft" align="right" valign="top">QPointF&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structEasyKiConverter_1_1AltiumModelFrame.html#ab4327406f62f1d976edc2544b4571661">toStep</a> (const QPointF &amp;point) const</td></tr>
+<tr class="memdesc:ab4327406f62f1d976edc2544b4571661"><td class="mdescLeft">&#160;</td><td class="mdescRight">渲染平面坐标 → STEP 坐标。  <br /></td></tr>
+<tr class="separator:ab4327406f62f1d976edc2544b4571661"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a697090e110b8fa4187288eea2f742e63" id="r_a697090e110b8fa4187288eea2f742e63"><td class="memItemLeft" align="right" valign="top">double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structEasyKiConverter_1_1AltiumModelFrame.html#a697090e110b8fa4187288eea2f742e63">angleToStep</a> (double renderDeg) const</td></tr>
+<tr class="memdesc:a697090e110b8fa4187288eea2f742e63"><td class="mdescLeft">&#160;</td><td class="mdescRight">方向角逆投影（度 → 度）。  <br /></td></tr>
+<tr class="separator:a697090e110b8fa4187288eea2f742e63"><td class="memSeparator" colspan="2">&#160;</td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="pub-attribs" name="pub-attribs"></a>
+Public 属性</h2></td></tr>
+<tr class="memitem:a33293bdb0972bc81fb3d685005ef8eae" id="r_a33293bdb0972bc81fb3d685005ef8eae"><td class="memItemLeft" align="right" valign="top">double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structEasyKiConverter_1_1AltiumModelFrame.html#a33293bdb0972bc81fb3d685005ef8eae">a</a> = 1.0</td></tr>
+<tr class="memdesc:a33293bdb0972bc81fb3d685005ef8eae"><td class="mdescLeft">&#160;</td><td class="mdescRight">M[0][0]。  <br /></td></tr>
+<tr class="separator:a33293bdb0972bc81fb3d685005ef8eae"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a2b8a281ea8ab4275bff58c40d62b6f56" id="r_a2b8a281ea8ab4275bff58c40d62b6f56"><td class="memItemLeft" align="right" valign="top">double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structEasyKiConverter_1_1AltiumModelFrame.html#a2b8a281ea8ab4275bff58c40d62b6f56">b</a> = 0.0</td></tr>
+<tr class="memdesc:a2b8a281ea8ab4275bff58c40d62b6f56"><td class="mdescLeft">&#160;</td><td class="mdescRight">M[0][1]。  <br /></td></tr>
+<tr class="separator:a2b8a281ea8ab4275bff58c40d62b6f56"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a9b83fb9cafcc99bf4e270dfa45ebb057" id="r_a9b83fb9cafcc99bf4e270dfa45ebb057"><td class="memItemLeft" align="right" valign="top">double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structEasyKiConverter_1_1AltiumModelFrame.html#a9b83fb9cafcc99bf4e270dfa45ebb057">c</a> = 0.0</td></tr>
+<tr class="memdesc:a9b83fb9cafcc99bf4e270dfa45ebb057"><td class="mdescLeft">&#160;</td><td class="mdescRight">M[1][0]。  <br /></td></tr>
+<tr class="separator:a9b83fb9cafcc99bf4e270dfa45ebb057"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a15f915c14f16a9837d6b1791f71c6b5a" id="r_a15f915c14f16a9837d6b1791f71c6b5a"><td class="memItemLeft" align="right" valign="top">double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structEasyKiConverter_1_1AltiumModelFrame.html#a15f915c14f16a9837d6b1791f71c6b5a">d</a> = 1.0</td></tr>
+<tr class="memdesc:a15f915c14f16a9837d6b1791f71c6b5a"><td class="mdescLeft">&#160;</td><td class="mdescRight">M[1][1]。  <br /></td></tr>
+<tr class="separator:a15f915c14f16a9837d6b1791f71c6b5a"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a44c07a1c39fc50d3f0f0f3b9dc203b4c" id="r_a44c07a1c39fc50d3f0f0f3b9dc203b4c"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structEasyKiConverter_1_1AltiumModelFrame.html#a44c07a1c39fc50d3f0f0f3b9dc203b4c">mirrored</a> = false</td></tr>
+<tr class="memdesc:a44c07a1c39fc50d3f0f0f3b9dc203b4c"><td class="mdescLeft">&#160;</td><td class="mdescRight">det(M) &lt; 0（绕 X 或 Y 轴 180° 翻转所致）。  <br /></td></tr>
+<tr class="separator:a44c07a1c39fc50d3f0f0f3b9dc203b4c"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:af7a98fd725d670121e81faebf108182f" id="r_af7a98fd725d670121e81faebf108182f"><td class="memItemLeft" align="right" valign="top">double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structEasyKiConverter_1_1AltiumModelFrame.html#af7a98fd725d670121e81faebf108182f">zx</a> = 0.0</td></tr>
+<tr class="memdesc:af7a98fd725d670121e81faebf108182f"><td class="mdescLeft">&#160;</td><td class="mdescRight">STEP X 对旋转后高度的贡献。  <br /></td></tr>
+<tr class="separator:af7a98fd725d670121e81faebf108182f"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a90235a85b1cbe1955b235a81006ea72a" id="r_a90235a85b1cbe1955b235a81006ea72a"><td class="memItemLeft" align="right" valign="top">double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structEasyKiConverter_1_1AltiumModelFrame.html#a90235a85b1cbe1955b235a81006ea72a">zy</a> = 0.0</td></tr>
+<tr class="memdesc:a90235a85b1cbe1955b235a81006ea72a"><td class="mdescLeft">&#160;</td><td class="mdescRight">STEP Y 对旋转后高度的贡献。  <br /></td></tr>
+<tr class="separator:a90235a85b1cbe1955b235a81006ea72a"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ac8d94b7fd92fbaf4f1deeca06b39bd33" id="r_ac8d94b7fd92fbaf4f1deeca06b39bd33"><td class="memItemLeft" align="right" valign="top">double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structEasyKiConverter_1_1AltiumModelFrame.html#ac8d94b7fd92fbaf4f1deeca06b39bd33">zz</a> = 1.0</td></tr>
+<tr class="memdesc:ac8d94b7fd92fbaf4f1deeca06b39bd33"><td class="mdescLeft">&#160;</td><td class="mdescRight">STEP Z 对旋转后高度的贡献。  <br /></td></tr>
+<tr class="separator:ac8d94b7fd92fbaf4f1deeca06b39bd33"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a7f55020da9b75c5da71bf9268d63e1b4" id="r_a7f55020da9b75c5da71bf9268d63e1b4"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structEasyKiConverter_1_1AltiumModelFrame.html#a7f55020da9b75c5da71bf9268d63e1b4">exact</a> = true</td></tr>
+<tr class="memdesc:a7f55020da9b75c5da71bf9268d63e1b4"><td class="mdescLeft">&#160;</td><td class="mdescRight">false 时平面比较（seating、XY 对位、端子自检）不适用。  <br /></td></tr>
+<tr class="separator:a7f55020da9b75c5da71bf9268d63e1b4"><td class="memSeparator" colspan="2">&#160;</td></tr>
+</table>
+<a name="details" id="details"></a><h2 class="groupheader">详细描述</h2>
+<div class="textblock"><p>模型放置的平面投影框架：Altium 按 ROTX/ROTY/ROTZ 旋转 STEP 网格后再加 XY 平移，故渲染坐标 = M·p_step + t（M 为三轴旋转矩阵的 2×2 左上块）。 </p>
+<p>孔、脚、网格中心都只在各自的平面里比较；把封装焊盘坐标投回 STEP 坐标系必须用 M⁻¹，否则绕 Z 轴旋转过的模型（EasyEDA 常配 90/270） 的脚图案会与孔图案正交——脚看起来“在孔里”只是方形图案的巧合。 完整投影是 渲染 = M·(x,y) + z·(R02,R12)，其中 R02 = cosZ·sinY·cosX + sinZ·sinX，R12 = sinZ·sinY·cosX − cosZ·sinX。 2×2 块单独成立当且仅当 R02 = R12 = 0，即 sinX = sinY = 0（rotX/rotY 都是 180° 的整数倍）——此时 det = cosX·cosY = ±1，块同时非奇异。 其余情形按 exact=false 上报，调用方必须放弃平面判定： · mirrored（rotX/rotY=180）：M 成为反射，手性反转，XY 投影仍正确， 但 Z 被翻转，下降首触的“板下”语义不再适用； · 倾斜（|sinX| 或 |sinY| &gt; 0）：被丢弃的 z 项给孔坐标带来最多 模型高度 × sin(倾角) 的误差； · 绕 X/Y 转 ±90°：det = cosX·cosY = 0，块秩亏，toStep 只能原样 返回渲染坐标，于是孔图案（渲染系）与脚图案（STEP 系）被拿去比较。 </p>
+
+<p class="definition">在文件 <a class="el" href="AltiumStepSeating_8h_source.html">AltiumStepSeating.h</a> 第 <a class="el" href="AltiumStepSeating_8h_source.html#l00038">38</a> 行定义.</p>
+</div><h2 class="groupheader">成员函数说明</h2>
+<a id="a697090e110b8fa4187288eea2f742e63" name="a697090e110b8fa4187288eea2f742e63"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a697090e110b8fa4187288eea2f742e63">&#9670;&#160;</a></span>angleToStep()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">double EasyKiConverter::AltiumModelFrame::angleToStep </td>
+          <td>(</td>
+          <td class="paramtype">double&#160;</td>
+          <td class="paramname"><em>renderDeg</em></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>方向角逆投影（度 → 度）。 </p>
+<p>将渲染方向角转换到 STEP 平面。</p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">renderDeg</td><td>渲染方向角，单位为度。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>STEP 方向角，单位为度。 </dd></dl>
+
+<p class="definition">在文件 <a class="el" href="AltiumStepSeating_8cpp_source.html">AltiumStepSeating.cpp</a> 第 <a class="el" href="AltiumStepSeating_8cpp_source.html#l00056">56</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="AltiumFootprintGeometryNormalizer_8cpp_source.html#l00011">EasyKiConverter::kPi</a> , 以及 <a class="el" href="AltiumStepSeating_8cpp_source.html#l00042">toStep()</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="ExporterAltiumFootprint_8cpp_source.html#l00746">EasyKiConverter::ExporterAltiumFootprint::generateComponentBody()</a>.</p>
+
+</div>
+</div>
+<a id="a25f2adf90cb28f591720f0e975c69314" name="a25f2adf90cb28f591720f0e975c69314"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a25f2adf90cb28f591720f0e975c69314">&#9670;&#160;</a></span>toRender()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">QPointF EasyKiConverter::AltiumModelFrame::toRender </td>
+          <td>(</td>
+          <td class="paramtype">const QPointF &amp;&#160;</td>
+          <td class="paramname"><em>point</em></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>STEP 坐标 → 渲染平面坐标。 </p>
+<p>将 STEP 平面点正向投影到渲染平面。</p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">point</td><td>STEP 平面坐标。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>不含平移的渲染坐标。 </dd></dl>
+
+<p class="definition">在文件 <a class="el" href="AltiumStepSeating_8cpp_source.html">AltiumStepSeating.cpp</a> 第 <a class="el" href="AltiumStepSeating_8cpp_source.html#l00033">33</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="AltiumStepSeating_8h_source.html#l00039">a</a>, <a class="el" href="AltiumStepSeating_8h_source.html#l00040">b</a>, <a class="el" href="AltiumStepSeating_8h_source.html#l00041">c</a> , 以及 <a class="el" href="AltiumStepSeating_8h_source.html#l00042">d</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="AltiumStepSeating_8cpp_source.html#l01630">EasyKiConverter::AltiumStepSeating::checkSmdTerminals()</a>, <a class="el" href="ExporterAltiumFootprint_8cpp_source.html#l00200">EasyKiConverter::ExporterAltiumFootprint::convertFootprint()</a> , 以及 <a class="el" href="ExporterAltiumFootprint_8cpp_source.html#l00746">EasyKiConverter::ExporterAltiumFootprint::generateComponentBody()</a>.</p>
+
+</div>
+</div>
+<a id="ab4327406f62f1d976edc2544b4571661" name="ab4327406f62f1d976edc2544b4571661"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ab4327406f62f1d976edc2544b4571661">&#9670;&#160;</a></span>toStep()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">QPointF EasyKiConverter::AltiumModelFrame::toStep </td>
+          <td>(</td>
+          <td class="paramtype">const QPointF &amp;&#160;</td>
+          <td class="paramname"><em>point</em></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>渲染平面坐标 → STEP 坐标。 </p>
+<p>将渲染平面点逆投影到 STEP 平面。</p>
+<dl class="params"><dt>参数</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">point</td><td>已去除平移的渲染坐标。 </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>返回</dt><dd>STEP 平面坐标，秩亏时保留输入。 </dd></dl>
+
+<p class="definition">在文件 <a class="el" href="AltiumStepSeating_8cpp_source.html">AltiumStepSeating.cpp</a> 第 <a class="el" href="AltiumStepSeating_8cpp_source.html#l00042">42</a> 行定义.</p>
+
+<p class="reference">引用了 <a class="el" href="AltiumStepSeating_8h_source.html#l00039">a</a>, <a class="el" href="AltiumStepSeating_8h_source.html#l00040">b</a>, <a class="el" href="AltiumStepSeating_8h_source.html#l00041">c</a> , 以及 <a class="el" href="AltiumStepSeating_8h_source.html#l00042">d</a>.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="AltiumStepSeating_8cpp_source.html#l00056">angleToStep()</a> , 以及 <a class="el" href="ExporterAltiumFootprint_8cpp_source.html#l00746">EasyKiConverter::ExporterAltiumFootprint::generateComponentBody()</a>.</p>
+
+</div>
+</div>
+<h2 class="groupheader">类成员变量说明</h2>
+<a id="a33293bdb0972bc81fb3d685005ef8eae" name="a33293bdb0972bc81fb3d685005ef8eae"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a33293bdb0972bc81fb3d685005ef8eae">&#9670;&#160;</a></span>a</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">double EasyKiConverter::AltiumModelFrame::a = 1.0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>M[0][0]。 </p>
+
+<p class="definition">在文件 <a class="el" href="AltiumStepSeating_8h_source.html">AltiumStepSeating.h</a> 第 <a class="el" href="AltiumStepSeating_8h_source.html#l00039">39</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="AltiumStepSeating_8cpp_source.html#l00069">EasyKiConverter::AltiumStepSeating::modelFrame()</a>, <a class="el" href="AltiumStepSeating_8cpp_source.html#l00033">toRender()</a> , 以及 <a class="el" href="AltiumStepSeating_8cpp_source.html#l00042">toStep()</a>.</p>
+
+</div>
+</div>
+<a id="a2b8a281ea8ab4275bff58c40d62b6f56" name="a2b8a281ea8ab4275bff58c40d62b6f56"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a2b8a281ea8ab4275bff58c40d62b6f56">&#9670;&#160;</a></span>b</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">double EasyKiConverter::AltiumModelFrame::b = 0.0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>M[0][1]。 </p>
+
+<p class="definition">在文件 <a class="el" href="AltiumStepSeating_8h_source.html">AltiumStepSeating.h</a> 第 <a class="el" href="AltiumStepSeating_8h_source.html#l00040">40</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="AltiumStepSeating_8cpp_source.html#l00069">EasyKiConverter::AltiumStepSeating::modelFrame()</a>, <a class="el" href="AltiumStepSeating_8cpp_source.html#l00033">toRender()</a> , 以及 <a class="el" href="AltiumStepSeating_8cpp_source.html#l00042">toStep()</a>.</p>
+
+</div>
+</div>
+<a id="a9b83fb9cafcc99bf4e270dfa45ebb057" name="a9b83fb9cafcc99bf4e270dfa45ebb057"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a9b83fb9cafcc99bf4e270dfa45ebb057">&#9670;&#160;</a></span>c</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">double EasyKiConverter::AltiumModelFrame::c = 0.0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>M[1][0]。 </p>
+
+<p class="definition">在文件 <a class="el" href="AltiumStepSeating_8h_source.html">AltiumStepSeating.h</a> 第 <a class="el" href="AltiumStepSeating_8h_source.html#l00041">41</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="AltiumStepSeating_8cpp_source.html#l00069">EasyKiConverter::AltiumStepSeating::modelFrame()</a>, <a class="el" href="AltiumStepSeating_8cpp_source.html#l00033">toRender()</a> , 以及 <a class="el" href="AltiumStepSeating_8cpp_source.html#l00042">toStep()</a>.</p>
+
+</div>
+</div>
+<a id="a15f915c14f16a9837d6b1791f71c6b5a" name="a15f915c14f16a9837d6b1791f71c6b5a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a15f915c14f16a9837d6b1791f71c6b5a">&#9670;&#160;</a></span>d</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">double EasyKiConverter::AltiumModelFrame::d = 1.0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>M[1][1]。 </p>
+
+<p class="definition">在文件 <a class="el" href="AltiumStepSeating_8h_source.html">AltiumStepSeating.h</a> 第 <a class="el" href="AltiumStepSeating_8h_source.html#l00042">42</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="AltiumStepSeating_8cpp_source.html#l00069">EasyKiConverter::AltiumStepSeating::modelFrame()</a>, <a class="el" href="AltiumStepSeating_8cpp_source.html#l00033">toRender()</a> , 以及 <a class="el" href="AltiumStepSeating_8cpp_source.html#l00042">toStep()</a>.</p>
+
+</div>
+</div>
+<a id="a7f55020da9b75c5da71bf9268d63e1b4" name="a7f55020da9b75c5da71bf9268d63e1b4"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a7f55020da9b75c5da71bf9268d63e1b4">&#9670;&#160;</a></span>exact</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool EasyKiConverter::AltiumModelFrame::exact = true</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>false 时平面比较（seating、XY 对位、端子自检）不适用。 </p>
+<p>2×2 块完整表达投影（rotX/rotY 均为 180° 整数倍）； </p>
+
+<p class="definition">在文件 <a class="el" href="AltiumStepSeating_8h_source.html">AltiumStepSeating.h</a> 第 <a class="el" href="AltiumStepSeating_8h_source.html#l00047">47</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="ExporterAltiumFootprint_8cpp_source.html#l00746">EasyKiConverter::ExporterAltiumFootprint::generateComponentBody()</a> , 以及 <a class="el" href="AltiumStepSeating_8cpp_source.html#l00069">EasyKiConverter::AltiumStepSeating::modelFrame()</a>.</p>
+
+</div>
+</div>
+<a id="a44c07a1c39fc50d3f0f0f3b9dc203b4c" name="a44c07a1c39fc50d3f0f0f3b9dc203b4c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a44c07a1c39fc50d3f0f0f3b9dc203b4c">&#9670;&#160;</a></span>mirrored</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool EasyKiConverter::AltiumModelFrame::mirrored = false</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>det(M) &lt; 0（绕 X 或 Y 轴 180° 翻转所致）。 </p>
+
+<p class="definition">在文件 <a class="el" href="AltiumStepSeating_8h_source.html">AltiumStepSeating.h</a> 第 <a class="el" href="AltiumStepSeating_8h_source.html#l00043">43</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="ExporterAltiumFootprint_8cpp_source.html#l00746">EasyKiConverter::ExporterAltiumFootprint::generateComponentBody()</a> , 以及 <a class="el" href="AltiumStepSeating_8cpp_source.html#l00069">EasyKiConverter::AltiumStepSeating::modelFrame()</a>.</p>
+
+</div>
+</div>
+<a id="af7a98fd725d670121e81faebf108182f" name="af7a98fd725d670121e81faebf108182f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af7a98fd725d670121e81faebf108182f">&#9670;&#160;</a></span>zx</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">double EasyKiConverter::AltiumModelFrame::zx = 0.0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>STEP X 对旋转后高度的贡献。 </p>
+
+<p class="definition">在文件 <a class="el" href="AltiumStepSeating_8h_source.html">AltiumStepSeating.h</a> 第 <a class="el" href="AltiumStepSeating_8h_source.html#l00044">44</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="ExporterAltiumFootprint_8cpp_source.html#l00746">EasyKiConverter::ExporterAltiumFootprint::generateComponentBody()</a> , 以及 <a class="el" href="AltiumStepSeating_8cpp_source.html#l00069">EasyKiConverter::AltiumStepSeating::modelFrame()</a>.</p>
+
+</div>
+</div>
+<a id="a90235a85b1cbe1955b235a81006ea72a" name="a90235a85b1cbe1955b235a81006ea72a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a90235a85b1cbe1955b235a81006ea72a">&#9670;&#160;</a></span>zy</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">double EasyKiConverter::AltiumModelFrame::zy = 0.0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>STEP Y 对旋转后高度的贡献。 </p>
+
+<p class="definition">在文件 <a class="el" href="AltiumStepSeating_8h_source.html">AltiumStepSeating.h</a> 第 <a class="el" href="AltiumStepSeating_8h_source.html#l00045">45</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="ExporterAltiumFootprint_8cpp_source.html#l00746">EasyKiConverter::ExporterAltiumFootprint::generateComponentBody()</a> , 以及 <a class="el" href="AltiumStepSeating_8cpp_source.html#l00069">EasyKiConverter::AltiumStepSeating::modelFrame()</a>.</p>
+
+</div>
+</div>
+<a id="ac8d94b7fd92fbaf4f1deeca06b39bd33" name="ac8d94b7fd92fbaf4f1deeca06b39bd33"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ac8d94b7fd92fbaf4f1deeca06b39bd33">&#9670;&#160;</a></span>zz</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">double EasyKiConverter::AltiumModelFrame::zz = 1.0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>STEP Z 对旋转后高度的贡献。 </p>
+
+<p class="definition">在文件 <a class="el" href="AltiumStepSeating_8h_source.html">AltiumStepSeating.h</a> 第 <a class="el" href="AltiumStepSeating_8h_source.html#l00046">46</a> 行定义.</p>
+
+<p class="reference">被这些函数引用 <a class="el" href="ExporterAltiumFootprint_8cpp_source.html#l00746">EasyKiConverter::ExporterAltiumFootprint::generateComponentBody()</a> , 以及 <a class="el" href="AltiumStepSeating_8cpp_source.html#l00069">EasyKiConverter::AltiumStepSeating::modelFrame()</a>.</p>
+
+</div>
+</div>
+<hr/>该结构体的文档由以下文件生成:<ul>
+<li>core/altium/<a class="el" href="AltiumStepSeating_8h_source.html">AltiumStepSeating.h</a></li>
+<li>core/altium/<a class="el" href="AltiumStepSeating_8cpp_source.html">AltiumStepSeating.cpp</a></li>
+</ul>
+</div><!-- contents -->
+</div><!-- doc-content -->
+<!-- start footer part -->
+<div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
+  <ul>
+    <li class="navelem"><a class="el" href="namespaceEasyKiConverter.html">EasyKiConverter</a></li><li class="navelem"><a class="el" href="structEasyKiConverter_1_1AltiumModelFrame.html">AltiumModelFrame</a></li>
+    <li class="footer">制作者 <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.9.8 </li>
+  </ul>
+</div>
+</body>
+</html>

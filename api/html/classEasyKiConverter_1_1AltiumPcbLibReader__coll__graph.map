@@ -1,0 +1,5 @@
+<map id="EasyKiConverter::AltiumPcbLibReader" name="EasyKiConverter::AltiumPcbLibReader">
+<area shape="rect" id="Node000001" title="Altium PcbLib 库级读取器" alt="" coords="20,488,216,848"/>
+<area shape="rect" id="Node000002" href="$classEasyKiConverter_1_1OLECompoundReader.html" title="OLE 复合文档 V3 只读解析器" alt="" coords="5,5,231,425"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="121,426,121,471,115,471,115,426"/>
+</map>
