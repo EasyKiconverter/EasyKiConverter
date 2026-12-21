@@ -20,12 +20,12 @@ concurrency:
 jobs:
   nightly:
     if: github.repository == 'EasyKiconverter/EasyKiConverter' && github.ref == 'refs/heads/master'
-    # 限定被调用工作流的权限上限，只有其 publish 作业启用写权限。
+    # 限定被调用工作流的权限上限，预检需要查看草稿，仅发布作业执行写入。
     permissions:
       actions: read
       contents: write
       packages: read
-    uses: EasyKiconverter/EasyKiConverter/.github/workflows/nightly-packages.yml@24d9581bf4c1acd0287138ce2b880fc52a2f57f2
+    uses: ./.github/workflows/nightly-packages.yml
     with:
-      tooling_sha: '24d9581bf4c1acd0287138ce2b880fc52a2f57f2'
+      tooling_sha: ${{ github.sha }}
       rebuild: ${{ inputs.rebuild || false }}

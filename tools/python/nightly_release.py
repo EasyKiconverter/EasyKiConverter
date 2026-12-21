@@ -166,6 +166,9 @@ class GitHub:
         found = []  # 所有同名记录。
         for page in range(1, 101):  # 逐页查询，超过边界时失败关闭。
             items = self.api(f"releases?per_page=100&page={page}")  # 当前分页。
+            for item in items:  # 同名失联草稿须人工核实，禁止自动接管或新建重复记录。
+                require(not (item["draft"] and item["name"] == TITLE and item["tag_name"].startswith("untagged-")),
+                        "夜间草稿标签异常，请核实所有权后恢复关联")
             found.extend(item for item in items if item["tag_name"] == "nightly")
             if len(items) < 100:
                 require(len(found) <= 1, "存在重复 nightly")
@@ -228,15 +231,15 @@ def verify_public(api, release, state, repair=False):
     inventory(public, state, repair)
 
 
-def eligible(api, build, force, *, planning=False):
+def eligible(api, build, force):
     """校验分支 HEAD、运行顺序和已有完整制品，重复运行默认跳过。"""
     head = api.api("git/ref/heads/" + build.branch)["object"]["sha"]  # 当前维护线提交。
     require(head == build.sha, "版本分支已前移，请发起新运行")
     release = api.release()  # 已发布页面或首次草稿。
     tag = api.tag()  # nightly 轻量标签的实际提交。
     if not release:
-        # 只读令牌可能看不到草稿。串行发布必须再次检查，拒绝真正的孤立标签。
-        require(planning or tag is None, "存在孤立标签，请核实所有权后人工恢复")
+        # 预检和发布均能查看草稿，两个阶段均拒绝孤立标签。
+        require(tag is None, "存在孤立标签，请核实所有权后人工恢复")
         return True
     _, state = read_state(release)  # 已登记批次。
     inventory(release, state, force and not state["retired"])
@@ -272,8 +275,11 @@ def publish(api, build, root, files, force=False):
         nonlocal release, route
         payload = dict(name=TITLE, prerelease=True, make_latest="false", draft=not state["current"],
                        body=text + MARK + json.dumps(state, separators=(",", ":")) + " -->")  # 固定渠道属性。
+        # 创建、更新草稿和转为公开预发布时均显式保留标签，避免草稿被改为 untagged-*。
+        if not release or release["draft"]:
+            payload["tag_name"] = "nightly"
         if not release:
-            payload.update(tag_name="nightly", target_commitish=build.sha)
+            payload["target_commitish"] = build.sha
         release = api.api(route, payload, "PATCH" if release else "POST")
         route = "releases/" + str(release["id"])
         require(read_state(release) == (text, state), "发布状态写入失败")
@@ -295,7 +301,7 @@ def publish(api, build, root, files, force=False):
                 api.api("releases/assets/" + str(assets[name]["id"]), method="DELETE")
         require(not set(group["files"]).intersection(refresh()), "回收未完成")
 
-    # 先持久化草稿作为所有权凭据。取消后只有经验证的本工作流草稿能恢复建标。
+    # 首次建标后再写草稿。两步之间中断须人工核实孤立标签。
     if not release:
         if api.tag() is None:
             api.move(None, state["pending"]["build"]["sha"])  # 先建标签再建草稿，防止 tag_name 被 GitHub 替换为 untagged-*
@@ -376,7 +382,7 @@ def main(mode):
             and build.attempt <= int(env["GITHUB_RUN_ATTEMPT"]), "制品序号不符")
     force = env.get("REBUILD") == "true" and env["GITHUB_EVENT_NAME"] == "workflow_dispatch"  # 手动重建。
     if mode == "plan":
-        outputs(needed=str(eligible(api, build, force, planning=True)).lower())
+        outputs(needed=str(eligible(api, build, force)).lower())
         return
     root = Path(env["RUNNER_TEMP"]) / "packages"  # 与可信脚本分开的下载目录。
     files = prepare(build, root)  # 发布前重新计算校验和。
