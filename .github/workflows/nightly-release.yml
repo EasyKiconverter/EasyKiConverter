@@ -20,7 +20,7 @@ concurrency:
 jobs:
   nightly:
     if: github.repository == 'EasyKiconverter/EasyKiConverter' && github.ref == 'refs/heads/master'
-    # 限定被调用工作流的权限上限，只有其 publish 作业启用写权限。
+    # 限定被调用工作流的权限上限，预检需要查看草稿，仅发布作业执行写入。
     permissions:
       actions: read
       contents: write

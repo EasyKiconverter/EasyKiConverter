@@ -23,6 +23,44 @@ class NightlyTest(unittest.TestCase):
             (root / name).write_bytes(data)
             (root / (name + ".sha256sum")).write_text(hashlib.sha256(data).hexdigest() + " *" + name)
 
+    def test_workflow_revision(self):
+        workflows = Path(__file__).resolve().parents[2] / ".github/workflows"  # 工作流目录。
+        entry = (workflows / "nightly-release.yml").read_text("utf8")  # 入口与工具取自同一次运行。
+        self.assertIn("uses: ./.github/workflows/nightly-packages.yml", entry)
+        self.assertIn("tooling_sha: ${{ github.sha }}", entry)
+        matrix = (workflows / "nightly-packages.yml").read_text("utf8")  # 检查预检及工具检出。
+        self.assertEqual(matrix.count("ref: ${{ inputs.tooling_sha }}"), 3)
+        plan = matrix.split("\n  plan:")[1].split("\n  package-linux:")[0]  # 构建前的检查作业。
+        self.assertIn("contents: write", plan)
+        self.assertIn("nightly_release.py plan", plan)
+
+    def test_detached_draft(self):
+        from unittest.mock import patch
+        api = nr.GitHub()  # 使用真实分页筛选逻辑，隔离网络。
+        draft = dict(draft=True, name=nr.TITLE, tag_name="untagged-123")  # 关联丢失的草稿。
+        with patch.object(api, "api", return_value=[draft]):
+            with self.assertRaisesRegex(ValueError, "草稿"):
+                api.release()
+
+    def test_draft_updates_preserve_tag(self):
+        api = FakeGitHub(self.build.sha)  # 模拟更新草稿省略标签后服务端改名。
+        api.failure = "replace-tag"
+        files = nr.prepare(self.build, self.root)  # 首次发布的完整清单。
+        nr.publish(api, self.build, self.root, files)
+        self.assertFalse(api.item["draft"])
+        self.assertEqual(api.item["tag_name"], "nightly")
+        self.assertEqual(len(api.item["assets"]), 8)
+
+    def test_interrupted_creation(self):
+        api = FakeGitHub(self.build.sha)  # 标签创建后、草稿写入前中断。
+        api.failure = "create-draft"
+        with self.assertRaises(RuntimeError):
+            nr.publish(api, self.build, self.root, nr.prepare(self.build, self.root))
+        self.assertEqual(api.tag(), self.build.sha)
+        self.assertIsNone(api.release())
+        with self.assertRaisesRegex(ValueError, "孤立标签"):
+            nr.eligible(api, self.build, False)
+
     def test_manifest(self):
         files = nr.prepare(self.build, self.root)  # 已验证的文件摘要。
         self.assertEqual(len(files), 8)
@@ -85,7 +123,6 @@ class NightlyTest(unittest.TestCase):
     def test_ownership_and_rebuild(self):
         api = FakeGitHub(self.build.sha)  # 模拟未知标签和正常重建。
         api.ref = self.build.sha
-        self.assertTrue(nr.eligible(api, self.build, False, planning=True))
         with self.assertRaises(ValueError):
             nr.eligible(api, self.build, True)
         api.ref = None
@@ -106,11 +143,7 @@ class NightlyTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             nr.publish(api, self.build, self.root, nr.prepare(self.build, self.root))
         self.assertTrue(api.item["draft"])
-        from unittest.mock import patch
-        with patch.object(api, "release", return_value=None):
-            self.assertTrue(nr.eligible(api, self.build, False, planning=True))
-            with self.assertRaises(ValueError):
-                nr.eligible(api, self.build, False)
+        self.assertTrue(nr.eligible(api, self.build, False))
         api.failure = None
         api.head = "b" * 40
         next_build = nr.Build("v3.1.15", api.head, "3.1.15-dev.20261214.201+git.bbbbbbbbbbbb", 101, 1)  # 最新构建。
@@ -207,6 +240,8 @@ class FakeGitHub:
         if path == "releases/tags/nightly" and self.failure == "body" and self.ref == self.head:
             return dict(self.item, body=nr.MARK + self.item["body"].split(nr.MARK)[1])
         if path == "releases":
+            if self.failure == "create-draft":
+                raise RuntimeError("草稿写入中断")
             self.item = dict(data, assets=[], author={"login": nr.BOT}, immutable=False, id=1)
         elif path.startswith("releases/assets/") and method == "DELETE":
             if self.failure == "delete":
@@ -227,6 +262,8 @@ class FakeGitHub:
         elif path == "releases/1" and method == "PATCH":
             if self.failure == "switch" and self.ref == self.head:
                 raise RuntimeError("标签已更新，页面写入失败")
+            if self.failure == "replace-tag" and self.item["draft"] and "tag_name" not in data:
+                self.item["tag_name"] = "untagged-test"
             self.item.update(data)
         elif path not in ("releases/1", "releases/tags/nightly"):
             raise AssertionError(path)

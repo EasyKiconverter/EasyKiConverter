@@ -12,8 +12,9 @@
 - `security.yml` - 安全检查
 
 ### 夜间预发布
-- `nightly-release.yml` 每天北京时间 02:17 或手动调用 [固定提交中的夜间矩阵](https://github.com/EasyKiconverter/EasyKiConverter/blob/24d9581bf4c1acd0287138ce2b880fc52a2f57f2/.github/workflows/nightly-packages.yml)。更新入口时保持工作流引用与 tooling_sha 一致。
-- 源码分支由该提交的 nightly-version.yml 统一配置。构建、测试和打包只读，仅发布作业写入专用 nightly 标签与预发布。相同源码默认跳过。操作与异常恢复见[夜间构建指南](https://github.com/EasyKiconverter/EasyKiConverter/blob/24d9581bf4c1acd0287138ce2b880fc52a2f57f2/docs/developer/BUILD.md#nightly)。
+- `nightly-release.yml` - 每天北京时间 02:17 或手动调用同一提交中的夜间矩阵。
+- `nightly-version.yml` - 配置源码分支并解析版本。
+- `nightly-packages.yml` - 工具版本取自 `github.sha`。预检通过后构建、测试和打包，仅发布作业写入专用 nightly 标签与预发布。相同源码默认跳过。操作与异常恢复见[夜间构建指南](../../docs/developer/BUILD.md#nightly)。
 
 ### 持续部署 (CD)
 - `pack-linux.yml` - Linux 打包
@@ -178,7 +179,7 @@ gh workflow run test.yml --ref v3.1.16 -f platform=linux -f test_name=test_text_
 
 ## 夜间构建与测试包
 
-默认分支的 nightly-release.yml 通过 schedule 或 workflow_dispatch 调用锁定完整 SHA 的 `nightly-packages.yml`。仅在默认分支部署后生效。入口授权上限为 contents: write，实际只有 publish 获得写权限。切换维护线时修改 `nightly-version.yml` 并同步升级入口固定的提交。
+默认分支的 nightly-release.yml 通过 schedule 或 workflow_dispatch 调用同一提交的 nightly-packages.yml。plan 和 publish 获得 contents: write，前者仅查询草稿和标签，后者在六包校验后再次核对状态并发布。切换维护线时修改 nightly-version.yml。
 
 ```mermaid
 flowchart LR
