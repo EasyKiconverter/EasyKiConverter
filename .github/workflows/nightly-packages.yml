@@ -21,6 +21,9 @@ jobs:
     uses: ./.github/workflows/nightly-version.yml
 
   plan:
+    # 查看未公开草稿需要推送权限。只运行入口提交中的只读预检。
+    permissions:
+      contents: write
     needs: [version]
     runs-on: ubuntu-24.04
     outputs:
