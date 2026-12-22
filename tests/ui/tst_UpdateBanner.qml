@@ -40,6 +40,7 @@ TestCase {
         updateChecker.hasUpdate = true
         updateChecker.dismissed = false
         updateChecker.statusText = "update_available"
+        updateChecker.assetUrl = "https://example.com/package"
         updateChecker.error = ""
         updateChecker.dismissCount = 0
         updateChecker.ignoreCount = 0
@@ -77,6 +78,12 @@ TestCase {
         button("ignoreVersionButton").clicked()
         compare(updateChecker.dismissCount, 1)
         compare(updateChecker.ignoreCount, 1)
+    }
+
+    function test_matchingPackageChangesActionLabel() {
+        compare(button("updateActionButton").text, "下载更新包")
+        updateChecker.assetUrl = ""
+        compare(button("updateActionButton").text, "打开 Release 页面")
     }
 
     function test_failedStateShowsRetry() {

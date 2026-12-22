@@ -813,6 +813,10 @@
 <context>
     <name>MainWindow</name>
     <message>
+        <source>请检查网络连接后重试。</source>
+        <translation>请检查网络连接后重试。</translation>
+    </message>
+    <message>
         <source>默认所有引脚为 Passive；开启后保留源电气类型用于 ERC，源数据错误可能影响检查结果</source>
         <translation>默认所有引脚为 Passive；开启后保留源电气类型用于 ERC，源数据错误可能影响检查结果</translation>
     </message>
@@ -1470,6 +1474,11 @@
         <location filename="../../src/ui/qml/components/UpdateDialog.qml" line="107"/>
         <source>GitHub 暂时限制了更新检查，请稍后重试。</source>
         <translation>GitHub 暂时限制了更新检查，请稍后重试。</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/qml/components/UpdateBanner.qml" line="72"/>
+        <source>下载更新包</source>
+        <translation>下载更新包</translation>
     </message>
     <message>
         <location filename="../../src/ui/qml/components/UpdateBanner.qml" line="72"/>

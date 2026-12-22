@@ -726,6 +726,10 @@ Output: Symbols %1 · Footprints %2 · 3D %3</translation>
 <context>
     <name>MainWindow</name>
     <message>
+        <source>请检查网络连接后重试。</source>
+        <translation>Check your network connection and try again.</translation>
+    </message>
+    <message>
         <source>默认所有引脚为 Passive；开启后保留源电气类型用于 ERC，源数据错误可能影响检查结果</source>
         <translation>Pins are passive by default. Preserving source types enables ERC but inaccurate source data can affect results.</translation>
     </message>
@@ -1406,6 +1410,11 @@ Output: Symbols %1 · Footprints %2 · 3D %3</translation>
         <location filename="../../src/ui/qml/components/UpdateDialog.qml" line="107"/>
         <source>GitHub 暂时限制了更新检查，请稍后重试。</source>
         <translation>GitHub temporarily limited update checks. Please try again later.</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/qml/components/UpdateBanner.qml" line="72"/>
+        <source>下载更新包</source>
+        <translation>Download Update</translation>
     </message>
     <message>
         <location filename="../../src/ui/qml/components/UpdateBanner.qml" line="72"/>
