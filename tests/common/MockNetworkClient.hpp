@@ -20,6 +20,19 @@ public:
     };
 
     /**
+     * @brief 通过注入的模拟传输层检查真实请求头，不访问外网。
+     * @param url 测试请求地址。
+     * @param manager 接管请求的模拟网络管理器。
+     * @param type 资源类型。
+     */
+    static AsyncNetworkRequest* startWithTransport(const QUrl& url, QNetworkAccessManager& manager, ResourceType type) {
+        // 调用方负责在模拟响应结束后释放请求。
+        auto* request = new AsyncNetworkRequest(url, &manager, type, RetryPolicy(), QByteArray(), nullptr);
+        request->start();
+        return request;
+    }
+
+    /**
      * @brief 注册一个可按 URL 查询的 JSON 响应。
      */
     void addJsonResponse(const QString& url, const QJsonObject& object, int statusCode = 200) {

@@ -96,6 +96,7 @@ class PackageNetwork final : public QNetworkAccessManager {
 public:
     QByteArray body{"sample package"};  ///< 仅用于测试的模拟文件。
     QUrl redirect;  ///< 首跳的模拟目标。
+    QNetworkRequest lastRequest;  ///< 记录实际发出的请求头，避免仅测试解析函数。
 
 protected:
     /**
@@ -103,6 +104,7 @@ protected:
      * @param request 当前请求。
      */
     QNetworkReply* createRequest(Operation, const QNetworkRequest& request, QIODevice*) override {
+        lastRequest = request;
         return new PackageReply(request, body, request.url().host() == "github.com" ? redirect : QUrl(), this);
     }
 };
@@ -204,6 +206,7 @@ private slots:
     void automaticCheckHonorsIntervalAndManualCheckBypassesIt();
     void networkFailureFallsBackToCachedRelease();
     void rateLimitFailureExposesFriendlyState();
+    void releaseRequestHeaders();
     void unmatchedAssetFallsBackToReleasePage();
 
 private:
@@ -610,6 +613,23 @@ void TestUpdateCheckerService::unmatchedAssetFallsBackToReleasePage() {
     QTRY_COMPARE(service.status(), UpdateCheckerService::Status::UpdateAvailable);
     QVERIFY(service.assetUrl().isEmpty());
     QVERIFY(!service.releaseUrl().isEmpty());
+}
+
+/**
+ * @brief 真实请求构造必须区分 GitHub 网页和 API，避免备用发布页返回 406。
+ */
+void TestUpdateCheckerService::releaseRequestHeaders() {
+    PackageNetwork network;  ///< 模拟 Qt 传输层。
+    const auto check = [&](const QUrl& url, ResourceType type, const QByteArray& accept) {
+        // 经过实际的异步请求构造流程，仅替换最后一层传输。
+        QScopedPointer<AsyncNetworkRequest> request(MockNetworkClient::startWithTransport(url, network, type));
+        QCOMPARE(network.lastRequest.rawHeader("Accept"), accept);
+        QCOMPARE(network.lastRequest.hasRawHeader("X-Requested-With"), type != ResourceType::UpdateCheck);
+        QTRY_VERIFY(request->isFinished());
+    };
+    check(QUrl(QString::fromLatin1(RELEASES_URL)), ResourceType::UpdateCheck, "application/json");
+    check(QUrl("https://github.com/EasyKiconverter/EasyKiConverter/releases"), ResourceType::UpdateCheck, "text/html");
+    check(QUrl("https://easyeda.com/"), ResourceType::ComponentInfo, {});
 }
 
 QTEST_GUILESS_MAIN(TestUpdateCheckerService)

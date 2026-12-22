@@ -284,7 +284,12 @@ void AsyncNetworkRequest::startAttempt(int attemptNumber) {
 
     QNetworkRequest request(m_url);
     request.setHeader(QNetworkRequest::UserAgentHeader, "EasyKiConverter/1.0");
-    request.setRawHeader("X-Requested-With", "XMLHttpRequest");
+    if (m_resourceType == ResourceType::UpdateCheck) {
+        // 发布页不接受未指定响应格式的异步请求，按目标主机声明网页或接口格式。
+        request.setRawHeader("Accept", m_url.host() == QStringLiteral("github.com") ? "text/html" : "application/json");
+    } else {
+        request.setRawHeader("X-Requested-With", "XMLHttpRequest");
+    }
     request.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
     // 禁止不安全的重定向（HTTPS -> HTTP），防止降级攻击
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
