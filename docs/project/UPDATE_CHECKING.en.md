@@ -37,7 +37,13 @@ When the network fails, a valid local Release cache is applied first and the sta
 
 Version comparison follows the basic SemVer rules and accepts `v3.1.13`, `3.1.13-beta.1`, `3.1.13-rc.1`, and versions with build metadata. Major, minor, and patch components are compared in order. A prerelease is lower than the stable version with the same base version; prerelease identifiers follow numeric and lexical ordering. Build metadata does not affect precedence. Invalid versions fail safely and never report a false update.
 
-Only published stable Releases are accepted by default. Drafts, prereleases, and responses missing `tag_name`, `name`, a valid HTTPS `html_url`, or `assets` enter the failed state. When an update is available, the application always opens the Release page in the system browser so the user can choose the appropriate package.
+Only published stable Releases are accepted by default. Drafts, prereleases, and responses missing `tag_name`, `name`, a valid HTTPS `html_url`, or `assets` enter the failed state. The version dialog keeps a link to the Release page. When a matching package is available, the banner offers Download Update in the system browser.
+
+When the GitHub API returns 403 or 429, both commands use the public releases page and avoid the limited API for 60 seconds. The latest check requires exactly one stable release explicitly marked Latest. History excludes prereleases and unrecognized headers. The fallback never extracts package URLs or digests from HTML. Version selection opens the release page. Unrecognized responses still report a failure.
+
+Windows packaging generates `distribution.json` with the application, version, channel, architecture and distribution type. Stable installer and portable builds require one official asset matching the binary architecture and distribution. Missing or mismatched identities, invalid links, MSIX and Nightly builds fall back to the Release page. This file only selects a link and cannot authorize installation or prove authenticity.
+
+Select **Recent stable versions** to load up to five distinct stable versions from the latest 30 releases. Drafts, prereleases, Nightly and unofficial pages are excluded. Selecting a version does not start a download. Use the download or release page button to upgrade, reinstall or downgrade manually. Back up user data first because older versions may not read newer settings. The application does not install, uninstall or restore settings automatically.
 
 ## User interface
 
@@ -45,4 +51,6 @@ The update Banner shows checking, update available, and failed states. When an u
 
 ## Limitations
 
-GitHub ETag support is not implemented yet, and the application does not download or install updates automatically. The selected link is opened in the system browser; remote files are never executed directly.
+The version list supports in-app downloads for stable Windows builds when distribution, architecture, filename, official URL, size (up to 1 GiB) and GitHub SHA-256 metadata match. Cancel and restart a download at any time. Closing the dialog leaves the transfer running. After verification, select **Open folder** to view the file in a separate subfolder of Downloads. Missing metadata falls back to manual browser downloads.
+
+SHA-256 checks the file against the release record. It does not independently verify the publisher. Resuming partial files and automatic installation are not supported. Verify the publisher before installing.
