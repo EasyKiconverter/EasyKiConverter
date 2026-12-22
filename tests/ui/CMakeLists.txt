@@ -11,6 +11,7 @@ set(QML_FILES
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/ResultListItem.qml
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/Icon.qml
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/ModernButton.qml
+    ${CMAKE_SOURCE_DIR}/src/ui/qml/components/StyledComboBox.qml
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/StatItem.qml
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/StepItem.qml
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/TitleBar.qml

@@ -1,8 +1,6 @@
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
-import QtQuick.Shapes
-import EasyKiconverter_Cpp_Version.src.ui.qml.styles 1.0
+import "../styles"
 
 ColumnLayout {
     id: root
@@ -41,114 +39,15 @@ ColumnLayout {
         color: AppStyle.colors.textPrimary
     }
 
-    ComboBox {
-        id: targetCombo
+    StyledComboBox {
         Layout.fillWidth: true
         Layout.preferredHeight: 44
         model: root.targetModel ? root.targetModel.availableTargets : []
         textRole: "displayName"
         currentIndex: root.targetModel ? root.targetModel.currentIndex : -1
-        font.pixelSize: AppStyle.fontSizes.sm
         onActivated: function (index) {
             if (root.targetModel)
                 root.targetModel.currentIndex = index;
-        }
-
-        background: Rectangle {
-            color: AppStyle.colors.surface
-            border.color: targetCombo.activeFocus || targetCombo.hovered ? AppStyle.colors.borderFocus : AppStyle.colors.border
-            border.width: AppStyle.borderWidths.thin
-            radius: AppStyle.radius.md
-            Behavior on border.color {
-                ColorAnimation {
-                    duration: 150
-                }
-            }
-        }
-
-        contentItem: Text {
-            leftPadding: AppStyle.spacing.md
-            rightPadding: targetCombo.indicator.width + AppStyle.spacing.md
-            text: targetCombo.displayText
-            font: targetCombo.font
-            color: AppStyle.colors.textPrimary
-            verticalAlignment: Text.AlignVCenter
-            elide: Text.ElideRight
-        }
-
-        indicator: Shape {
-            id: targetIndicator
-            x: targetCombo.width - width - targetCombo.rightPadding
-            y: targetCombo.topPadding + (targetCombo.availableHeight - height) / 2
-            width: 12
-            height: 8
-            rotation: targetCombo.popup.visible ? 180 : 0
-            Behavior on rotation {
-                NumberAnimation {
-                    duration: 150
-                }
-            }
-
-            ShapePath {
-                strokeWidth: 0
-                fillColor: AppStyle.colors.textSecondary
-                PathMove {
-                    x: 0
-                    y: 0
-                }
-                PathLine {
-                    x: targetIndicator.width / 2
-                    y: targetIndicator.height
-                }
-                PathLine {
-                    x: targetIndicator.width
-                    y: 0
-                }
-                PathLine {
-                    x: 0
-                    y: 0
-                }
-            }
-        }
-
-        delegate: ItemDelegate {
-            width: targetCombo.width
-            height: 40
-            contentItem: Text {
-                text: modelData.displayName
-                font.pixelSize: AppStyle.fontSizes.sm
-                color: AppStyle.colors.textPrimary
-                verticalAlignment: Text.AlignVCenter
-                leftPadding: AppStyle.spacing.md
-                elide: Text.ElideRight
-            }
-
-            background: Rectangle {
-                color: parent.highlighted ? (AppStyle.isDarkMode ? "#334155" : "#e2e8f0") : "transparent"
-            }
-        }
-
-        popup: Popup {
-            y: targetCombo.height - 1
-            width: targetCombo.width
-            padding: 0
-            implicitHeight: Math.min(targetListView.contentHeight, 9 * 40)
-            contentItem: ListView {
-                id: targetListView
-                clip: true
-                model: targetCombo.popup.visible ? targetCombo.delegateModel : null
-                currentIndex: targetCombo.highlightedIndex
-                ScrollBar.vertical: ScrollBar {
-                    policy: ScrollBar.AsNeeded
-                }
-            }
-
-            background: Rectangle {
-                color: AppStyle.colors.surface
-                border.color: AppStyle.colors.border
-                border.width: AppStyle.borderWidths.thin
-                radius: AppStyle.radius.md
-            }
         }
     }
 
