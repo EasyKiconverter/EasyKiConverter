@@ -1,5 +1,6 @@
 #include "../common/MockNetworkClient.hpp"
 #include "../common/TestPaths.hpp"
+#include "core/update/WindowsUpdatePackage.h"
 #include "services/ConfigService.h"
 #include "services/UpdateCheckerService.h"
 
@@ -74,9 +75,8 @@ QJsonObject release(const QString& tag, bool draft = false, bool prerelease = fa
  */
 QString expectedAssetUrl() {
 #if defined(Q_OS_WIN)
-    if (QSysInfo::currentCpuArchitecture().contains(QStringLiteral("arm"), Qt::CaseInsensitive))
-        return QStringLiteral("https://example.com/EasyKiConverter-windows-arm64.msix");
-    return QStringLiteral("https://example.com/EasyKiConverter-windows-x64.zip");
+    // 未打包的测试程序没有可信分发身份。
+    return {};
 #elif defined(Q_OS_MACOS)
     if (QSysInfo::currentCpuArchitecture().contains(QStringLiteral("arm"), Qt::CaseInsensitive))
         return QStringLiteral("https://example.com/EasyKiConverter-macos-arm64.dmg");
@@ -96,6 +96,7 @@ class TestUpdateCheckerService : public QObject {
     Q_OBJECT
 
 private slots:
+    void windowsDistributionSelection();
     void initTestCase();
     void init();
     void cleanup();
@@ -122,6 +123,55 @@ private:
     // m_configPath：测试使用的文件系统路径。
     QString m_configPath;
 };
+
+/**
+ * @brief 不依赖宿主平台验证 Windows 安装包匹配及失败回退。
+ */
+void TestUpdateCheckerService::windowsDistributionSelection() {
+    // 同一发布中同时包含多个架构和安装方式。
+    auto candidate = release("v3.1.17");
+    QJsonArray assets;  ///< 构造顺序与选择优先级无关。
+    for (const QString& arch : QStringList{"arm64", "x86_64"}) {
+        for (const QString& suffix : QStringList{"portable.zip", "installer.exe"}) {
+            const QString name = "EasyKiConverter-3.1.17-windows-" + arch + "-" + suffix;  ///< 标准文件名。
+            assets.append(
+                QJsonObject{{"name", name},
+                            {"browser_download_url",
+                             "https://github.com/EasyKiconverter/EasyKiConverter/releases/download/v3.1.17/" + name}});
+        }
+    }
+    candidate["assets"] = assets;
+    // 仅稳定通道、版本和编译架构均一致的直接分发包可提供链接。
+    QJsonObject identity{{"schemaVersion", 1},
+                         {"applicationId", "EasyKiConverter"},
+                         {"platform", "windows"},
+                         {"version", "3.1.16"},
+                         {"channel", "stable"},
+                         {"architecture", "x86_64"},
+                         {"distribution", "installer"}};
+    // 使用固定版本和架构验证多种身份。
+    const auto selectPackage = [&]() { return windowsUpdatePackage(identity, "x86_64", "3.1.16", candidate); };
+    QVERIFY(selectPackage().endsWith("x86_64-installer.exe"));
+    QVERIFY(windowsUpdatePackage(identity, "arm64", "3.1.16", candidate).isEmpty());
+    QVERIFY(windowsUpdatePackage(identity, "x86_64", "3.1.15", candidate).isEmpty());
+    identity["distribution"] = "msix";
+    QVERIFY(selectPackage().isEmpty());
+    identity["distribution"] = "portable";
+    QVERIFY(selectPackage().endsWith("x86_64-portable.zip"));
+    identity["channel"] = "nightly";
+    QVERIFY(selectPackage().isEmpty());
+    identity["channel"] = "stable";
+    identity["architecture"] = "arm64";
+    QVERIFY(windowsUpdatePackage(identity, "arm64", "3.1.16", candidate).endsWith("arm64-portable.zip"));
+    identity["architecture"] = "x86_64";
+    auto duplicate = assets.at(2).toObject();  ///< 模拟重名或地址不符的制品。
+    assets.append(duplicate);
+    candidate["assets"] = assets;
+    QVERIFY(selectPackage().isEmpty());
+    duplicate["browser_download_url"] = "https://example.com/portable.zip";
+    candidate["assets"] = QJsonArray{duplicate};
+    QVERIFY(selectPackage().isEmpty());
+}
 
 // 初始化测试使用的应用版本和临时配置文件路径。
 /**

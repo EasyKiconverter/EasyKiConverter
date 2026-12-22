@@ -3,9 +3,11 @@
 #include "ConfigService.h"
 #include "core/network/INetworkClient.h"
 #include "core/network/NetworkClient.h"
+#include "core/update/WindowsUpdatePackage.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QRegularExpression>
@@ -82,24 +84,46 @@ bool sameVersion(const QString& saved, const QString& target) {
     return left.valid && right.valid && left.key == right.key;
 }
 
+#if defined(Q_OS_WIN)
+/**
+ * @brief 从程序目录读取有大小限制的分发标记，旧版本和开发构建回退到发布页。
+ */
+QJsonObject windowsIdentity() {
+    // 标记仅用于选择浏览器下载链接，不能指定可执行命令。
+    QFile file(QCoreApplication::applicationDirPath() + QStringLiteral("/distribution.json"));
+    constexpr qint64 limit = 4096;  ///< 身份文件字节上限。
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    const auto bytes = file.read(limit + 1);  ///< 有界读取的身份数据。
+    if (bytes.size() > limit || file.error() != QFileDevice::NoError)
+        return {};
+    return QJsonDocument::fromJson(bytes).object();
+}
+
+/**
+ * @brief 根据当前程序架构和版本选择浏览器下载地址。
+ * @param release 稳定版发布记录。
+ * @param identity 同一批查询共享的本机分发信息。
+ */
+QString chooseAsset(const QJsonObject& release, const QJsonObject& identity = windowsIdentity()) {
+    return windowsUpdatePackage(
+        identity, QSysInfo::buildCpuArchitecture(), QCoreApplication::applicationVersion(), release);
+}
+#else
 /**
  * @brief 返回当前平台支持的资产架构名称候选。
  */
 QStringList assetArchitectureTokens() {
     QStringList preferred;  ///< 首选架构标记列表。
-#if defined(Q_OS_WIN)
-    preferred << (QSysInfo::currentCpuArchitecture().contains(QStringLiteral("arm"), Qt::CaseInsensitive)
-                      ? QStringList{QStringLiteral("arm64")}
-                      : QStringList{QStringLiteral("x64"), QStringLiteral("win64"), QStringLiteral("amd64")});
-#elif defined(Q_OS_MACOS)
+#    if defined(Q_OS_MACOS)
     preferred << (QSysInfo::currentCpuArchitecture().contains(QStringLiteral("arm"), Qt::CaseInsensitive)
                       ? QStringList{QStringLiteral("arm64")}
                       : QStringList{QStringLiteral("intel"), QStringLiteral("x64")});
-#elif defined(Q_OS_LINUX)
+#    elif defined(Q_OS_LINUX)
     preferred << (QSysInfo::currentCpuArchitecture().contains(QStringLiteral("arm"), Qt::CaseInsensitive)
                       ? QStringList{QStringLiteral("aarch64"), QStringLiteral("arm64")}
                       : QStringList{QStringLiteral("x86_64"), QStringLiteral("amd64")});
-#endif
+#    endif
     return preferred;
 }
 
@@ -108,23 +132,22 @@ QStringList assetArchitectureTokens() {
  * @param name 名称。
  */
 bool isPlatformAssetName(const QString& name) {
-#if defined(Q_OS_WIN)
-    return name.endsWith(QStringLiteral(".zip")) || name.endsWith(QStringLiteral(".msix"));
-#elif defined(Q_OS_MACOS)
+#    if defined(Q_OS_MACOS)
     return name.endsWith(QStringLiteral(".dmg"));
-#elif defined(Q_OS_LINUX)
+#    elif defined(Q_OS_LINUX)
     return name.endsWith(QStringLiteral(".appimage"));
-#else
+#    else
     Q_UNUSED(name);
     return false;
-#endif
+#    endif
 }
 
 /**
  * @brief 从 Release 资产中选择当前平台和架构的下载地址。
- * @param assets 发布资产列表。
+ * @param release 发布资产列表。
  */
-QString chooseAsset(const QJsonArray& assets) {
+QString chooseAsset(const QJsonObject& release) {
+    const auto assets = release["assets"].toArray();  ///< 非 Windows 平台发布资产。
     const QStringList preferred = assetArchitectureTokens();  ///< 首选架构标记列表。
 
     for (const QJsonValue& value : assets) {
@@ -140,6 +163,8 @@ QString chooseAsset(const QJsonArray& assets) {
     }
     return QString();
 }
+
+#endif
 
 }  // namespace
 
@@ -426,7 +451,7 @@ bool UpdateCheckerService::applyRelease(const QJsonObject& release, bool fromCac
     applyUpdateInfo(version,
                     release.value(QStringLiteral("name")).toString(),
                     release.value(QStringLiteral("html_url")).toString(),
-                    chooseAsset(release.value(QStringLiteral("assets")).toArray()));
+                    chooseAsset(release));
     setError(QString());
     setStatus(m_hasUpdate ? (m_dismissed ? Status::Ignored : Status::UpdateAvailable) : Status::UpToDate);
     emit metadataChanged();
