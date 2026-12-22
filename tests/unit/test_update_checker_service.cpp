@@ -7,15 +7,105 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
+#include <QNetworkReply>
 #include <QScopeGuard>
 #include <QSysInfo>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <QtTest>
+
+#include <cstring>
 
 using namespace EasyKiConverter;
 using EasyKiConverter::Test::MockNetworkClient;
 
 namespace {
+
+/**
+ * @brief 以两段异步响应模拟下载或重定向，不访问真实网络。
+ */
+class PackageReply final : public QNetworkReply {
+public:
+    /**
+     * @brief 构造一次可取消的分块响应。
+     * @param request 原始请求。
+     * @param body 响应字节。
+     * @param redirect 模拟跳转地址。
+     * @param parent 模拟网络管理器。
+     */
+    PackageReply(const QNetworkRequest& request, const QByteArray& body, const QUrl& redirect, QObject* parent)
+        : QNetworkReply(parent), m_body(body) {
+        setUrl(request.url());
+        setRequest(request);
+        open(QIODevice::ReadOnly | QIODevice::Unbuffered);
+        setAttribute(QNetworkRequest::HttpStatusCodeAttribute, redirect.isEmpty() ? 200 : 302);
+        if (body.isNull())
+            setError(QNetworkReply::RemoteHostClosedError, "offline");
+        if (!redirect.isEmpty())
+            setAttribute(QNetworkRequest::RedirectionTargetAttribute, redirect);
+        QTimer::singleShot(0, this, [this]() {
+            if (isFinished())
+                return;
+            m_available = m_body.size() / 2;
+            emit readyRead();
+            if (isFinished())
+                return;
+            m_available = m_body.size();
+            setFinished(true);
+            emit finished();
+        });
+    }
+
+    /**
+     * @brief 终止后不再交付剩余内容。
+     */
+    void abort() override {
+        setFinished(true);
+    }
+
+    /**
+     * @brief 返回当前可读字节数。
+     */
+    qint64 bytesAvailable() const override {
+        return m_available - m_offset;
+    }
+
+protected:
+    /**
+     * @brief 仅复制当前分段中的字节。
+     * @param data 读取缓冲区。
+     * @param length 本次最大长度。
+     */
+    qint64 readData(char* data, qint64 length) override {
+        const auto count = qMin(length, bytesAvailable());  ///< 实际复制长度。
+        std::memcpy(data, m_body.constData() + m_offset, count);
+        m_offset += count;
+        return count;
+    }
+
+private:
+    QByteArray m_body;  ///< 模拟制品内容。
+    qint64 m_available{0};  ///< 已到达的字节总数。
+    qint64 m_offset{0};  ///< 已读取的字节总数。
+};
+
+/**
+ * @brief 模拟下载服务的独立网络管理器。
+ */
+class PackageNetwork final : public QNetworkAccessManager {
+public:
+    QByteArray body{"sample package"};  ///< 仅用于测试的模拟文件。
+    QUrl redirect;  ///< 首跳的模拟目标。
+
+protected:
+    /**
+     * @brief 根据请求域名返回首跳或最终响应。
+     * @param request 当前请求。
+     */
+    QNetworkReply* createRequest(Operation, const QNetworkRequest& request, QIODevice*) override {
+        return new PackageReply(request, body, request.url().host() == "github.com" ? redirect : QUrl(), this);
+    }
+};
 
 constexpr auto RELEASES_URL = "https://api.github.com/repos/EasyKiconverter/EasyKiConverter/releases/latest";
 
@@ -96,6 +186,7 @@ class TestUpdateCheckerService : public QObject {
     Q_OBJECT
 
 private slots:
+    void verifiedDownload();
     void windowsDistributionSelection();
     void initTestCase();
     void init();
@@ -123,6 +214,68 @@ private:
     // m_configPath：测试使用的文件系统路径。
     QString m_configPath;
 };
+
+/**
+ * @brief 验证大小与摘要检查、跳转白名单、取消清理和完整文件提交。
+ */
+void TestUpdateCheckerService::verifiedDownload() {
+    QTemporaryDir dir;  ///< 与用户下载目录隔离。
+    QVERIFY(dir.isValid());
+    PackageNetwork network;  ///< 仅使用模拟响应。
+    UpdateDownloadService service(nullptr, &network, dir.path());  ///< 受测下载器。
+    const QString name = "EasyKiConverter-3.1.17-windows-x86_64-installer.exe";  ///< 模拟文件名。
+    // 地址必须和正式发布路径完全一致。
+    const QString url = "https://github.com/EasyKiconverter/EasyKiConverter/releases/download/v3.1.17/" + name;
+    const auto hash = QCryptographicHash::hash(network.body, QCryptographicHash::Sha256);  ///< 预期摘要。
+    // 构造含摘要和长度的资产元数据。
+    QJsonObject record{{"name", name},
+                       {"browser_download_url", url},
+                       {"size", network.body.size()},
+                       {"digest", "sha256:" + QString::fromLatin1(hash.toHex())}};
+    // 从模拟记录生成不可由界面指定的制品。
+    const auto parse = [&]() { return UpdateAsset::fromRelease({{"assets", QJsonArray{record}}}, url); };
+    const auto asset = parse();  ///< 正常制品。
+    QCOMPARE(asset.digest, hash);
+    record["digest"] = "sha256:bogus";
+    QCOMPARE(parse().size, 0);
+    record.remove("digest");
+    QCOMPARE(parse().size, 0);
+    service.start("3.1.18", asset);
+    QCOMPARE(service.state(), "invalid");
+    const auto original = network.body;  ///< 恢复网络时使用的完整制品。
+    network.body = QByteArray();
+    service.start("3.1.17", asset);
+    QTRY_COMPARE(service.state(), "network");
+    network.body = original;
+    network.redirect = QUrl("https://example.org/other");
+    service.start("3.1.17", asset);
+    QTRY_COMPARE(service.state(), "invalid");
+    network.redirect = QUrl("https://release-assets.githubusercontent.com/asset");
+    auto bad = asset;  ///< 模拟提前结束、超长和内容损坏。
+    bad.size++;
+    service.start("3.1.17", bad);
+    QTRY_COMPARE(service.state(), "invalid");
+    bad.size = 2;
+    service.start("3.1.17", bad);
+    QTRY_COMPARE(service.state(), "invalid");
+    bad = asset;
+    bad.digest.fill('x');
+    service.start("3.1.17", bad);
+    QTRY_COMPARE(service.state(), "invalid");
+    service.start("3.1.17", asset);
+    service.cancel();
+    QCOMPARE(service.state(), "cancelled");
+    QVERIFY(service.folder().isEmpty());
+    QVERIFY(QDir(dir.path()).isEmpty());
+    service.start("3.1.17", asset);
+    service.start("3.1.18", bad);
+    QTRY_COMPARE(service.state(), "complete");
+    QCOMPARE(service.version(), "3.1.17");
+    QCOMPARE(service.received(), asset.size);
+    QFile file(QDir(service.folder().toLocalFile()).filePath(name));  ///< 校验通过的文件。
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), network.body);
+}
 
 /**
  * @brief 不依赖宿主平台验证 Windows 安装包匹配及失败回退。

@@ -1,6 +1,7 @@
 #ifndef UPDATECHECKERSERVICE_H
 #define UPDATECHECKERSERVICE_H
 
+#include "UpdateDownloadService.h"
 #include "core/network/AsyncNetworkRequest.h"
 
 #include <QJsonObject>
