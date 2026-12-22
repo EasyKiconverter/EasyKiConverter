@@ -4,9 +4,13 @@
 #include "UpdateDownloadService.h"
 #include "core/network/AsyncNetworkRequest.h"
 
+#include <QElapsedTimer>
+#include <QHash>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QObject>
 #include <QString>
+#include <QVariantList>
 
 namespace EasyKiConverter {
 
@@ -20,6 +24,9 @@ class INetworkClient;
  */
 class UpdateCheckerService : public QObject {
     Q_OBJECT
+    Q_PROPERTY(QObject* download READ download CONSTANT)
+    Q_PROPERTY(QVariantList recentVersions READ recentVersions NOTIFY historyChanged)
+    Q_PROPERTY(QString historyStatus READ historyStatus NOTIFY historyChanged)
     Q_PROPERTY(bool checking READ checking NOTIFY checkingChanged)
     Q_PROPERTY(bool hasUpdate READ hasUpdate NOTIFY updateStateChanged)
     Q_PROPERTY(bool dismissed READ dismissed NOTIFY updateStateChanged)
@@ -208,7 +215,44 @@ public:
      */
     static bool isRemoteVersionNewer(const QString& currentVersion, const QString& latestVersion);
 
+    /**
+     * @brief 按用户请求读取最近的稳定版本，不修改自动更新检查状态。
+     */
+    Q_INVOKABLE void loadRecentVersions();
+
+    /**
+     * @brief 提供下载状态和取消入口。
+     */
+    QObject* download() {
+        return &m_download;
+    }
+
+    /**
+     * @brief 仅下载本次历史查询中已匹配的完整制品。
+     * @param version 选择的版本号。
+     */
+    Q_INVOKABLE void downloadVersion(const QString& version);
+
+    /**
+     * @brief 返回可供用户手动选择的版本及其浏览器链接。
+     */
+    QVariantList recentVersions() const {
+        return m_recentVersions;
+    }
+
+    /**
+     * @brief 返回历史版本请求的独立状态。
+     */
+    QString historyStatus() const {
+        return m_historyStatus;
+    }
+
 signals:
+    /**
+     * @brief 历史版本列表或请求状态发生变化。
+     */
+    void historyChanged();
+
     /**
      * @brief 当前检查中状态发生变化。
      */
@@ -231,6 +275,19 @@ signals:
     void metadataChanged();
 
 private:
+    /**
+     * @brief 查询最新版本或历史列表，限流时只切换一次数据源。
+     * @param history 是否读取历史列表。
+     * @param fallback 是否已进入备用查询。
+     */
+    void requestReleases(bool history, bool fallback);
+    /**
+     * @brief 校验和展示历史列表。
+     * @param document 统一的发布数组。
+     */
+    void applyHistory(const QJsonDocument& document);
+    QElapsedTimer m_limitTimer;  ///< 两个入口共享的匿名接口冷却计时。
+    QString m_limitError;  ///< 备用查询失败时保留原始限流原因。
     /**
      * @brief 更新正在检查状态并通知 QML。
      * @param checking 是否正在检查
@@ -273,6 +330,11 @@ private:
                          const QString& assetUrl);
 
     INetworkClient* m_networkClient{nullptr};  ///< 注入的网络客户端，不由本对象管理其生命周期。
+    AsyncNetworkRequest* m_historyRequest{nullptr};  ///< 历史版本请求，与最新版本检查互不覆盖。
+    UpdateDownloadService m_download;  ///< 独立于对话框生命周期的下载任务。
+    QHash<QString, UpdateAsset> m_packages;  ///< 由服务持有的可下载制品，界面仅传版本号。
+    QVariantList m_recentVersions;  ///< 最近五个正式发布版本。
+    QString m_historyStatus{"idle"};  ///< 历史版本查询状态。
     AsyncNetworkRequest* m_activeRequest{nullptr};  ///< 当前活动的异步更新请求。
     bool m_checking{false};  ///< 是否正在执行更新检查。
     bool m_hasUpdate{false};  ///< 是否检测到可用更新。

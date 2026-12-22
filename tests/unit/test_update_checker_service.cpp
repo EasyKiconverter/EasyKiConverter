@@ -188,6 +188,7 @@ class TestUpdateCheckerService : public QObject {
     Q_OBJECT
 
 private slots:
+    void recentStableVersions();
     void verifiedDownload();
     void windowsDistributionSelection();
     void initTestCase();
@@ -206,6 +207,7 @@ private slots:
     void automaticCheckHonorsIntervalAndManualCheckBypassesIt();
     void networkFailureFallsBackToCachedRelease();
     void rateLimitFailureExposesFriendlyState();
+    void rateLimitedPublicReleases();
     void releaseRequestHeaders();
     void unmatchedAssetFallsBackToReleasePage();
 
@@ -278,6 +280,50 @@ void TestUpdateCheckerService::verifiedDownload() {
     QFile file(QDir(service.folder().toLocalFile()).filePath(name));  ///< 校验通过的文件。
     QVERIFY(file.open(QIODevice::ReadOnly));
     QCOMPARE(file.readAll(), network.body);
+}
+
+/**
+ * @brief 验证版本历史过滤、方向、数量上限和网络失败隔离。
+ */
+void TestUpdateCheckerService::recentStableVersions() {
+    // 使用独立的模拟请求，不触发实际网络访问。
+    MockNetworkClient network;
+    const QString url =
+        "https://api.github.com/repos/EasyKiconverter/EasyKiConverter/releases?per_page=30";  ///< 列表接口。
+    auto invalid = release("v3.1.16");  ///< 非官方页面不能作为回退地址。
+    invalid["html_url"] = "https://example.com/other";
+    // 包含重复版本、草稿、预发布和超出显示上限的正式版本。
+    const QJsonArray items{invalid,
+                           release("v3.1.15", true),
+                           release("v3.1.14", false, true),
+                           release("nightly"),
+                           release("v3.1.13"),
+                           release("3.1.13"),
+                           release("v3.1.12"),
+                           release("v3.1.11"),
+                           release("v3.1.10"),
+                           release("v3.1.9"),
+                           release("v3.1.8")};
+    network.addResponse(url, QJsonDocument(items).toJson());
+    UpdateCheckerService service(network);  ///< 仅测试独立的版本列表。
+    const auto previous = service.status();  ///< 原先的自动检查状态。
+    service.loadRecentVersions();
+    QCOMPARE(service.historyStatus(), "loading");
+    QTRY_COMPARE(service.historyStatus(), "ready");
+    const auto versions = service.recentVersions();  ///< 过滤后的版本列表。
+    QCOMPARE(versions.size(), 5);
+    QCOMPARE(versions.first().toMap()["version"].toString(), "3.1.13");
+    QVERIFY(versions.at(1).toMap()["current"].toBool());
+    QVERIFY(versions.at(2).toMap()["older"].toBool());
+    QCOMPARE(versions.last().toMap()["version"].toString(), "3.1.9");
+    network.addResponse(url, "[]");
+    service.loadRecentVersions();
+    QTRY_COMPARE(service.historyStatus(), "empty");
+    network.addErrorResponse(url, "offline");
+    service.loadRecentVersions();
+    QTRY_COMPARE(service.historyStatus(), "failed");
+    QVERIFY(service.recentVersions().isEmpty());
+    QCOMPARE(service.status(), previous);
 }
 
 /**
@@ -591,6 +637,54 @@ void TestUpdateCheckerService::rateLimitFailureExposesFriendlyState() {
     QTRY_COMPARE(service.status(), UpdateCheckerService::Status::Failed);
     QVERIFY(service.rateLimited());
     QVERIFY(service.error().contains(QStringLiteral("HTTP 403")));
+}
+
+/**
+ * @brief 两个查询均可在限流时读取官方标题，排除预发布和伪造正文链接。
+ */
+void TestUpdateCheckerService::rateLimitedPublicReleases() {
+    const QString page = "https://github.com/EasyKiconverter/EasyKiConverter/releases";  ///< 官方公开页面。
+    const QString api =
+        "https://api.github.com/repos/EasyKiconverter/EasyKiConverter/releases?per_page=30";  ///< 列表接口。
+    // 还原发布标题结构，普通历史版本没有徽标。
+    const auto section = [](const QString& tag, const QString& badge) {
+        return QStringLiteral(
+                   R"(<section id="release-%1"><span><a href="/EasyKiconverter/EasyKiConverter/releases/tag/%1">Title</a></span>
+        <span>%2<div class="actions"></div></span></section>)")
+            .arg(tag, badge);
+    };
+    // 只有明确的官方最新标记可以用于检查更新。
+    const QString latest = R"(<a href="/EasyKiconverter/EasyKiConverter/releases/latest"><span>Latest</span></a>)";
+    // 同时包含夜间、预发布、最新及历史正式版本。
+    const auto html = (section("nightly", "") + section("v3.1.16", "<span>Pre-release</span>") +
+                       section("v3.1.15", latest) + section("v3.1.14", ""))
+                          .toUtf8();
+    for (bool historyFirst : {true, false}) {
+        MockNetworkClient network;  ///< 离线模拟两种限流和页面加载。
+        network.addErrorResponse(api, "HTTP 429", 429);
+        network.addErrorResponse(QString::fromLatin1(RELEASES_URL), "HTTP 403", 403);
+        network.addResponse(page, html);
+        UpdateCheckerService service(network);  ///< 两个入口共用限流冷却时间。
+        if (historyFirst) {
+            service.loadRecentVersions();
+            QTRY_COMPARE(service.historyStatus(), "ready");
+        }
+        service.checkForUpdates();
+        QTRY_COMPARE(service.status(), UpdateCheckerService::Status::UpdateAvailable);
+        QCOMPARE(service.latestVersion(), "3.1.15");
+        QVERIFY(service.assetUrl().isEmpty());
+        QVERIFY(!service.rateLimited());
+        service.loadRecentVersions();
+        QTRY_COMPARE(service.historyStatus(), "ready");
+        QCOMPARE(service.recentVersions().size(), 2);
+        QCOMPARE(service.recentVersions().last().toMap()["version"].toString(), "3.1.14");
+        QCOMPARE(network.lastUrl(), page);
+        network.addResponse(page, section("v3.1.99", "").toUtf8());
+        service.checkForUpdates();
+        QTRY_COMPARE(service.status(), UpdateCheckerService::Status::Failed);
+        QCOMPARE(service.latestVersion(), "3.1.15");
+        QVERIFY(service.rateLimited());
+    }
 }
 
 // 验证当前平台没有匹配资产时不会误打开其他平台的下载包。

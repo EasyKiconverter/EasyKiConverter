@@ -11,6 +11,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QRegularExpression>
+#include <QSet>
 #include <QSysInfo>
 #include <QUrl>
 
@@ -71,6 +72,57 @@ SemanticVersion parseVersion(const QString& value) {
         result.key[3] = result.key[5] ? Candidate : Stable;
     result.valid = true;
     return result;
+}
+
+/**
+ * @brief 从官方发布页的标题区提取版本，忽略正文链接和所有不认识的徽标。
+ * @param html 仓库公开发布页。
+ * @param latestOnly 仅返回带有官方最新标记的一条记录。
+ */
+QJsonArray publicReleases(const QByteArray& html, bool latestOnly) {
+    // 固定仓库、标签与标题链接必须完全对应，结构变化时不猜测版本。
+    static const auto header = QRegularExpression(
+        QStringLiteral(R"rx(<section\s+id="release-([vV]?[0-9.]{3,20})"[^>]{0,512}>.{0,2048}?)rx"
+                       R"rx(<a href="/EasyKiconverter/EasyKiConverter/releases/tag/\1"[^>]*>[^<]*</a></span>\s*)rx"
+                       R"rx(<span>\s*(.*?)<div\s)rx"),
+        QRegularExpression::DotMatchesEverythingOption);
+    const QString page = QString::fromUtf8(html);  ///< 仅处理网络层已限制大小的响应。
+    auto matches = header.globalMatch(page);  ///< 按页面顺序扫描发布标题。
+    QJsonArray records;  ///< 备用结果只含发布页，不提供资产下载授权。
+    while (matches.hasNext()) {
+        const auto match = matches.next();  ///< 当前标题区域。
+        const auto tag = match.captured(1);  ///< 由固定格式提取的版本标签。
+        const auto parsed = parseVersion(tag);  ///< 复用版本合法性及范围检查。
+        if (!parsed.valid || parsed.key[3] != Stable)
+            continue;
+        const auto badge = match.captured(2).trimmed();  ///< 空标记代表普通历史正式版。
+        // 只有官方最新版本徽标可以决定自动检查的结果。
+        const bool latest =
+            badge.startsWith(QStringLiteral("<a href=\"/EasyKiconverter/EasyKiConverter/releases/latest\"")) &&
+            badge.endsWith(QStringLiteral(">Latest</span></a>"));
+        if (!latest && (latestOnly || !badge.isEmpty()))
+            continue;
+        records.append(
+            QJsonObject{{"tag_name", tag},
+                        {"name", "EasyKiConverter " + UpdateCheckerService::normalizeVersion(tag)},
+                        {"draft", false},
+                        {"prerelease", false},
+                        {"assets", QJsonArray()},
+                        {"html_url", "https://github.com/EasyKiconverter/EasyKiConverter/releases/tag/" + tag}});
+    }
+    if (latestOnly && records.size() != 1)
+        return {};
+    return records;
+}
+
+/**
+ * @brief 判断是否应停止使用匿名接口并改查公开发布页。
+ * @param result 网络请求结果。
+ */
+bool isLimited(const NetworkResult& result) {
+    return result.statusCode == 403 || result.statusCode == 429 ||
+           result.diagnostic.errorType == NetworkErrorType::Forbidden ||
+           result.diagnostic.errorType == NetworkErrorType::RateLimited || result.diagnostic.wasRateLimited;
 }
 
 /**
@@ -196,7 +248,13 @@ UpdateCheckerService::UpdateCheckerService(INetworkClient& networkClient, QObjec
  * @brief 释放正在进行的请求，避免服务销毁后继续回调。
  */
 UpdateCheckerService::~UpdateCheckerService() {
+    if (m_historyRequest) {
+        m_historyRequest->disconnect(this);
+        m_historyRequest->cancel();
+        m_historyRequest->deleteLater();
+    }
     if (m_activeRequest) {
+        m_activeRequest->disconnect(this);
         m_activeRequest->cancel();
         m_activeRequest->deleteLater();
         m_activeRequest = nullptr;
@@ -254,6 +312,146 @@ qint64 UpdateCheckerService::lastSuccessfulCheckTime() const {
 }
 
 /**
+ * @brief 查询最近发布的正式版本，仅提供用户主动打开的浏览器链接。
+ */
+void UpdateCheckerService::loadRecentVersions() {
+    if (m_historyRequest || m_download.state() == "downloading")
+        return;
+    m_historyStatus = QStringLiteral("loading");
+    m_recentVersions.clear();
+    m_packages.clear();
+    requestReleases(true, false);
+    emit historyChanged();
+}
+
+/**
+ * @brief 构造两个入口共用的请求，匿名接口限流后短暂改用公开页面。
+ * @param history 是否读取历史列表。
+ * @param fallback 本轮是否已从接口切换到公开页面。
+ */
+void UpdateCheckerService::requestReleases(bool history, bool fallback) {
+    const bool web = fallback || (m_limitTimer.isValid() && m_limitTimer.elapsed() < 60000);  ///< 限流冷却期。
+    // 固定地址，不接受服务端下发的查询端点。
+    const QUrl url(
+        web       ? QStringLiteral("https://github.com/EasyKiconverter/EasyKiConverter/releases")
+        : history ? QStringLiteral("https://api.github.com/repos/EasyKiconverter/EasyKiConverter/releases?per_page=30")
+                  : QString::fromLatin1(RELEASES_URL));
+    // 使用相同的超时、调度和域名限制。
+    const auto policy =
+        RetryPolicy::fromProfile(RequestProfiles::updateCheck(), ConfigService::instance()->getWeakNetworkSupport());
+    auto*& pending = history ? m_historyRequest : m_activeRequest;  ///< 两个查询各自维护请求。
+    pending = m_networkClient->getAsync(url, ResourceType::UpdateCheck, policy);
+    connect(pending, &AsyncNetworkRequest::finished, this, [this, history, web](const NetworkResult& result) {
+        auto*& active = history ? m_historyRequest : m_activeRequest;  ///< 释放本轮请求再处理备用查询。
+        active->deleteLater();
+        active = nullptr;
+        if (!web && !result.wasCancelled && !result.success && isLimited(result)) {
+            m_limitTimer.start();
+            m_limitError = result.error.isEmpty() ? QStringLiteral("GitHub API rate limited") : result.error;
+            requestReleases(history, true);
+            return;
+        }
+
+        QJsonDocument document;  ///< 统一两种数据源，异常页面不作为空列表或最新版本。
+        if (result.success) {
+            if (web) {
+                const auto releases = publicReleases(result.data, !history);  ///< 只用可信仓库的发布标题。
+                if (!releases.isEmpty())
+                    document = history ? QJsonDocument(releases) : QJsonDocument(releases.first().toObject());
+            } else {
+                document = QJsonDocument::fromJson(result.data);
+            }
+        }
+        if (history) {
+            applyHistory(document);
+            return;
+        }
+        setChecking(false);
+        if (result.wasCancelled) {
+            m_rateLimited = false;
+            setError(QStringLiteral("Update check was cancelled"));
+            setStatus(Status::NotChecked);
+            return;
+        }
+        if (!document.isObject()) {
+            loadCachedRelease();
+            m_rateLimited = web;
+            setError(web                      ? m_limitError
+                     : result.error.isEmpty() ? QStringLiteral("Invalid release response")
+                                              : result.error);
+            setStatus(Status::Failed);
+            return;
+        }
+        m_rateLimited = false;
+        auto release = document.object();  ///< 同一版本的缓存可能含有网页未提供的完整资产。
+        if (web) {
+            const auto cached = ConfigService::instance()->getUpdateCachedRelease();  ///< 同标签的已校验缓存。
+            if (cached["tag_name"] == release["tag_name"] && cached["html_url"] == release["html_url"] &&
+                validateRelease(cached, nullptr))
+                release = cached;
+        }
+        applyRelease(release, false);
+    });
+}
+
+/**
+ * @brief 根据最新查询结果更新版本选择列表。
+ * @param document 正式发布数组或空文档。
+ */
+void UpdateCheckerService::applyHistory(const QJsonDocument& document) {
+    // 失败和空列表需要提供不同的提示。
+    if (!document.isArray()) {
+        m_historyStatus = QStringLiteral("failed");
+        emit historyChanged();
+        return;
+    }
+    QSet<QString> seen;  ///< 去除带或不带标签前缀的重复版本。
+    const auto current = currentVersion();  ///< 当前版本，用于区分升级、重装和回退。
+    const auto items = document.array();  ///< 按发布接口返回的顺序展示。
+#if defined(Q_OS_WIN)
+    const auto identity = windowsIdentity();  ///< 每次刷新仅读取一次分发信息。
+#endif
+    for (const auto& item : items) {
+        const auto release = item.toObject();  ///< 当前候选发布。
+        if (release["draft"].toBool(true) || release["prerelease"].toBool(true) || !validateRelease(release, nullptr))
+            continue;
+        const auto tag = release["tag_name"].toString();  ///< 保留标签原文构造官方地址。
+        const auto version = normalizeVersion(tag);  ///< 展示版本。
+        // 禁止从发布记录跳转至其他仓库或域名。
+        const auto page = QStringLiteral("https://github.com/EasyKiconverter/EasyKiConverter/releases/tag/") + tag;
+        if (release["html_url"].toString() != page || seen.contains(version))
+            continue;
+        seen.insert(version);
+        QString package;  ///< 只有分发类型可确认时才提供直接下载。
+#if defined(Q_OS_WIN)
+        package = chooseAsset(release, identity);
+#endif
+        const auto asset = UpdateAsset::fromRelease(release, package);  ///< 有摘要且大小合理才允许应用内下载。
+        if (asset.size > 0)
+            m_packages.insert(version, asset);
+        m_recentVersions.append(QVariantMap{{"version", version},
+                                            {"size", asset.size},
+                                            {"releaseUrl", page},
+                                            {"assetUrl", package},
+                                            {"older", isRemoteVersionNewer(version, current)},
+                                            {"current", sameVersion(version, current)}});
+        if (m_recentVersions.size() == 5)
+            break;
+    }
+    m_historyStatus = m_recentVersions.isEmpty() ? QStringLiteral("empty") : QStringLiteral("ready");
+    emit historyChanged();
+}
+
+/**
+ * @brief 通过内部版本索引启动下载，忽略过期或伪造的界面选择。
+ * @param version 已展示的正式版本号。
+ */
+void UpdateCheckerService::downloadVersion(const QString& version) {
+    if (m_packages.contains(version))
+        m_download.start(version, m_packages.value(version));
+}
+
+/**
  * @brief 按自动检查策略发起一次不会重复并发的 Release 请求。
  * @param force 是否强制执行。
  */
@@ -275,44 +473,7 @@ void UpdateCheckerService::checkForUpdates(bool force) {
     setStatus(Status::Checking);
     setChecking(true);
 
-    const RetryPolicy policy =
-        RetryPolicy::fromProfile(RequestProfiles::updateCheck(), config->getWeakNetworkSupport());
-    m_activeRequest =
-        m_networkClient->getAsync(QUrl(QString::fromLatin1(RELEASES_URL)), ResourceType::UpdateCheck, policy);
-    connect(m_activeRequest, &AsyncNetworkRequest::finished, this, [this](const NetworkResult& result) {
-        if (m_activeRequest) {
-            m_activeRequest->deleteLater();
-            m_activeRequest = nullptr;
-        }
-        setChecking(false);
-        if (result.wasCancelled) {
-            m_rateLimited = false;
-            setError(QStringLiteral("Update check was cancelled"));
-            setStatus(Status::NotChecked);
-            return;
-        }
-
-        if (!result.success) {
-            loadCachedRelease();
-            m_rateLimited = result.statusCode == 403 || result.statusCode == 429 ||
-                            result.diagnostic.errorType == NetworkErrorType::Forbidden ||
-                            result.diagnostic.errorType == NetworkErrorType::RateLimited ||
-                            result.diagnostic.wasRateLimited;
-            setError(result.error.isEmpty() ? QStringLiteral("Update check failed") : result.error);
-            setStatus(Status::Failed);
-            return;
-        }
-
-        m_rateLimited = false;
-        QJsonParseError parseError;  ///< 错误。
-        const QJsonDocument document = QJsonDocument::fromJson(result.data, &parseError);  ///< JSON 文档。
-        if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
-            setError(QStringLiteral("Invalid release response"));
-            setStatus(Status::Failed);
-            return;
-        }
-        applyRelease(document.object(), false);
-    });
+    requestReleases(false, false);
 }
 
 /**
