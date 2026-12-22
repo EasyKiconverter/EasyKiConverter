@@ -730,6 +730,38 @@ Output: Symbols %1 · Footprints %2 · 3D %3</translation>
         <translation>Check your network connection and try again.</translation>
     </message>
     <message>
+        <source>取消下载</source>
+        <translation>Cancel download</translation>
+    </message>
+    <message>
+        <source>打开文件夹</source>
+        <translation>Open folder</translation>
+    </message>
+    <message>
+        <source>正在下载 %1 / %2 MiB</source>
+        <translation>Downloading %1 / %2 MiB</translation>
+    </message>
+    <message>
+        <source>文件大小和 SHA-256 校验通过。请自行确认发布者后安装。</source>
+        <translation>Size and SHA-256 match. Verify the publisher before installing.</translation>
+    </message>
+    <message>
+        <source>下载来源或文件校验异常，已丢弃文件。</source>
+        <translation>Source or integrity check failed. File discarded.</translation>
+    </message>
+    <message>
+        <source>下载中断，请检查网络后重试。</source>
+        <translation>Download interrupted. Check your connection and retry.</translation>
+    </message>
+    <message>
+        <source>无法保存，请检查下载目录和可用空间。</source>
+        <translation>Cannot save. Check your Downloads folder and available space.</translation>
+    </message>
+    <message>
+        <source>下载已取消，可重新下载。</source>
+        <translation>Download cancelled. You can start again.</translation>
+    </message>
+    <message>
         <source>默认所有引脚为 Passive；开启后保留源电气类型用于 ERC，源数据错误可能影响检查结果</source>
         <translation>Pins are passive by default. Preserving source types enables ERC but inaccurate source data can affect results.</translation>
     </message>
@@ -1410,6 +1442,42 @@ Output: Symbols %1 · Footprints %2 · 3D %3</translation>
         <location filename="../../src/ui/qml/components/UpdateDialog.qml" line="107"/>
         <source>GitHub 暂时限制了更新检查，请稍后重试。</source>
         <translation>GitHub temporarily limited update checks. Please try again later.</translation>
+    </message>
+    <message>
+        <source>正在加载版本…</source>
+        <translation>Loading versions…</translation>
+    </message>
+    <message>
+        <source>重新加载版本列表</source>
+        <translation>Reload version list</translation>
+    </message>
+    <message>
+        <source>暂无正式版，刷新</source>
+        <translation>No stable releases. Refresh</translation>
+    </message>
+    <message>
+        <source>刷新</source>
+        <translation>Refresh</translation>
+    </message>
+    <message>
+        <source>最近的正式版本</source>
+        <translation>Recent stable versions</translation>
+    </message>
+    <message>
+        <source>发布页</source>
+        <translation>Release page</translation>
+    </message>
+    <message>
+        <source>回退到旧版前请备份配置。旧版可能无法读取新版数据。</source>
+        <translation>Back up your settings before downgrading. Older versions may not read newer data.</translation>
+    </message>
+    <message>
+        <source>当前版本，可下载后手动重装。</source>
+        <translation>Current version. Download to reinstall manually.</translation>
+    </message>
+    <message>
+        <source>可下载后手动升级。</source>
+        <translation>Download to upgrade manually.</translation>
     </message>
     <message>
         <location filename="../../src/ui/qml/components/UpdateBanner.qml" line="72"/>

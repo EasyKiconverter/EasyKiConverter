@@ -13,6 +13,12 @@ SliderDialogBase {
     title: qsTranslate("MainWindow", "版本更新")
     message: updateChecker ? qsTranslate("MainWindow", "当前版本 %1").arg(updateChecker.currentVersion) : ""
     property var updateChecker
+    // 历史查询独立于自动检查，只有用户主动展开才联网。
+    readonly property string historyStatus: updateChecker && updateChecker.historyStatus ? updateChecker.historyStatus : "idle"
+    readonly property var versions: updateChecker && updateChecker.recentVersions ? updateChecker.recentVersions : []
+    // 下载由服务持有，关闭对话框不会销毁任务。
+    readonly property var transfer: updateChecker && updateChecker.download ? updateChecker.download : null
+    readonly property bool downloading: transfer !== null && transfer.state === "downloading"
     buttonSpecs: [
         {
             text: updateChecker && updateChecker.statusText === "failed" ? qsTranslate("MainWindow", "重试") : qsTranslate("MainWindow", "检查更新"),
@@ -79,7 +85,7 @@ SliderDialogBase {
                 if (root.updateChecker.statusText === "checking")
                     return qsTranslate("MainWindow", "正在检查更新");
                 if (root.updateChecker.statusText === "failed")
-                    return qsTranslate("MainWindow", "更新检查失败，可稍后重试。");
+                    return qsTranslate("MainWindow", "更新检查失败");
                 if (root.updateChecker.statusText === "up_to_date")
                     return qsTranslate("MainWindow", "已是最新版本");
                 if (root.updateChecker.statusText === "ignored")
@@ -97,19 +103,143 @@ SliderDialogBase {
 
         Text {
             Layout.fillWidth: true
-            text: {
-                if (!root.updateChecker)
-                    return "";
-                if (root.updateChecker.error && root.updateChecker.statusText === "failed")
-                    return root.updateChecker.rateLimited ? qsTranslate("MainWindow", "GitHub 暂时限制了更新检查，请稍后重试。") : qsTranslate("MainWindow", "更新检查失败，请稍后重试。");
-                if (root.updateChecker.releaseName)
-                    return qsTranslate("MainWindow", "当前版本 %1，最新发布：%2").arg(root.updateChecker.currentVersion).arg(root.updateChecker.releaseName);
-                return qsTranslate("MainWindow", "当前版本 %1，可前往 GitHub 查看发布说明。").arg(root.updateChecker.currentVersion);
-            }
+            visible: !!root.updateChecker && root.updateChecker.statusText === "failed"
+            text: root.updateChecker && root.updateChecker.rateLimited ? qsTranslate("MainWindow", "GitHub 暂时限制了更新检查，请稍后重试。") : qsTranslate("MainWindow", "请检查网络连接后重试。")
             color: AppStyle.colors.textSecondary
             font.pixelSize: AppStyle.fontSizes.sm
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: AppStyle.spacing.sm
+            ModernButton {
+                objectName: "historyLoadButton"
+                Layout.preferredHeight: 40
+                implicitWidth: contentItem.implicitWidth + AppStyle.spacing.lg * 2
+                font.pixelSize: AppStyle.fontSizes.sm
+                backgroundColor: AppStyle.colors.infoSurface
+                hoverColor: AppStyle.colors.infoLight
+                pressedColor: AppStyle.colors.infoBorder
+                disabledColor: AppStyle.colors.background
+                textColor: enabled ? AppStyle.colors.textPrimary : AppStyle.colors.textSecondary
+                Layout.fillWidth: !versionPicker.visible
+                enabled: !!root.updateChecker && !root.downloading && root.historyStatus !== "loading"
+                text: {
+                    if (root.historyStatus === "loading")
+                        return qsTranslate("MainWindow", "正在加载版本…");
+                    if (root.historyStatus === "failed")
+                        return qsTranslate("MainWindow", "重新加载版本列表");
+                    if (root.historyStatus === "empty")
+                        return qsTranslate("MainWindow", "暂无正式版，刷新");
+                    return versionPicker.visible ? qsTranslate("MainWindow", "刷新") : qsTranslate("MainWindow", "最近的正式版本");
+                }
+                onClicked: root.updateChecker.loadRecentVersions()
+            }
+            StyledComboBox {
+                id: versionPicker
+                objectName: "versionPicker"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 90
+                Layout.preferredHeight: 40
+                visible: root.versions.length > 0
+                enabled: !root.downloading
+                model: root.versions
+                textRole: "version"
+                // 只允许用户点击操作按钮后打开所选版本，切换选项本身不下载。
+                readonly property var selected: currentIndex >= 0 && currentIndex < root.versions.length ? root.versions[currentIndex] : null
+            }
+            ModernButton {
+                objectName: "selectedVersionButton"
+                Layout.preferredHeight: 40
+                implicitWidth: contentItem.implicitWidth + AppStyle.spacing.md * 2
+                font.pixelSize: AppStyle.fontSizes.sm
+                backgroundColor: root.downloading ? AppStyle.colors.danger : AppStyle.colors.primary
+                hoverColor: root.downloading ? AppStyle.colors.dangerDark : AppStyle.colors.primaryHover
+                pressedColor: root.downloading ? AppStyle.colors.dangerDark : AppStyle.colors.primaryPressed
+                visible: versionPicker.visible
+                enabled: !!versionPicker.selected
+                // 完成后仅打开文件夹，不直接执行下载的文件。
+                readonly property bool sameTarget: !!versionPicker.selected && !!root.transfer && root.transfer.version === versionPicker.selected.version
+                text: {
+                    if (root.downloading)
+                        return qsTranslate("MainWindow", "取消下载");
+                    if (sameTarget && root.transfer.state === "complete")
+                        return qsTranslate("MainWindow", "打开文件夹");
+                    return versionPicker.selected && versionPicker.selected.assetUrl ? qsTranslate("MainWindow", "下载更新包") : qsTranslate("MainWindow", "发布页");
+                }
+                onClicked: {
+                    if (root.downloading)
+                        root.transfer.cancel();
+                    else if (sameTarget && root.transfer.state === "complete")
+                        Qt.openUrlExternally(root.transfer.folder);
+                    else if (versionPicker.selected.size > 0 && root.transfer)
+                        root.updateChecker.downloadVersion(versionPicker.selected.version);
+                    else
+                        Qt.openUrlExternally(versionPicker.selected.assetUrl || versionPicker.selected.releaseUrl);
+                }
+            }
+        }
+        Rectangle {
+            id: progressTrack
+            Layout.preferredHeight: AppStyle.spacing.sm
+            radius: height / 2
+            color: AppStyle.colors.border
+            Accessible.role: Accessible.ProgressBar
+            Accessible.name: Math.round(value * 100) + "%"
+            Rectangle {
+                height: parent.height
+                width: parent.width * progressTrack.value
+                radius: parent.radius
+                color: AppStyle.colors.primary
+            }
+            objectName: "downloadProgress"
+            Layout.fillWidth: true
+            visible: root.downloading
+            readonly property real value: root.downloading && root.transfer.total > 0 ? root.transfer.received / root.transfer.total : 0
+        }
+        Text {
+            objectName: "versionActionHint"
+            Layout.fillWidth: true
+            visible: !!versionPicker.selected
+            wrapMode: Text.WordWrap
+            horizontalAlignment: Text.AlignHCenter
+            font.pixelSize: AppStyle.fontSizes.sm
+            color: {
+                if (versionPicker.selected && root.transfer && root.transfer.version === versionPicker.selected.version) {
+                    if (["invalid", "network", "storage"].includes(root.transfer.state))
+                        return AppStyle.colors.danger;
+                    if (root.transfer.state === "complete")
+                        return AppStyle.colors.success;
+                }
+                return versionPicker.selected && versionPicker.selected.older ? (AppStyle.isDarkMode ? AppStyle.colors.warning : AppStyle.colors.warningDark) : AppStyle.colors.textSecondary;
+            }
+            text: {
+                if (!versionPicker.selected)
+                    return "";
+                if (root.transfer && root.transfer.version === versionPicker.selected.version) {
+                    switch (root.transfer.state) {
+                    case "downloading":
+                        return qsTranslate("MainWindow", "正在下载 %1 / %2 MiB").arg((root.transfer.received / 1048576).toFixed(1)).arg((root.transfer.total / 1048576).toFixed(1));
+                    case "complete":
+                        return qsTranslate("MainWindow", "文件大小和 SHA-256 校验通过。请自行确认发布者后安装。");
+                    case "invalid":
+                        return qsTranslate("MainWindow", "下载来源或文件校验异常，已丢弃文件。");
+                    case "network":
+                        return qsTranslate("MainWindow", "下载中断，请检查网络后重试。");
+                    case "storage":
+                        return qsTranslate("MainWindow", "无法保存，请检查下载目录和可用空间。");
+                    case "cancelled":
+                        return qsTranslate("MainWindow", "下载已取消，可重新下载。");
+                    }
+                }
+                if (versionPicker.selected.older)
+                    return qsTranslate("MainWindow", "回退到旧版前请备份配置。旧版可能无法读取新版数据。");
+                if (versionPicker.selected.current)
+                    return qsTranslate("MainWindow", "当前版本，可下载后手动重装。");
+                return qsTranslate("MainWindow", "可下载后手动升级。");
+            }
         }
     }
 

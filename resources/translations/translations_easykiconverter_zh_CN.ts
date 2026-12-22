@@ -817,6 +817,38 @@
         <translation>请检查网络连接后重试。</translation>
     </message>
     <message>
+        <source>取消下载</source>
+        <translation>取消下载</translation>
+    </message>
+    <message>
+        <source>打开文件夹</source>
+        <translation>打开文件夹</translation>
+    </message>
+    <message>
+        <source>正在下载 %1 / %2 MiB</source>
+        <translation>正在下载 %1 / %2 MiB</translation>
+    </message>
+    <message>
+        <source>文件大小和 SHA-256 校验通过。请自行确认发布者后安装。</source>
+        <translation>文件大小和 SHA-256 校验通过。请自行确认发布者后安装。</translation>
+    </message>
+    <message>
+        <source>下载来源或文件校验异常，已丢弃文件。</source>
+        <translation>下载来源或文件校验异常，已丢弃文件。</translation>
+    </message>
+    <message>
+        <source>下载中断，请检查网络后重试。</source>
+        <translation>下载中断，请检查网络后重试。</translation>
+    </message>
+    <message>
+        <source>无法保存，请检查下载目录和可用空间。</source>
+        <translation>无法保存，请检查下载目录和可用空间。</translation>
+    </message>
+    <message>
+        <source>下载已取消，可重新下载。</source>
+        <translation>下载已取消，可重新下载。</translation>
+    </message>
+    <message>
         <source>默认所有引脚为 Passive；开启后保留源电气类型用于 ERC，源数据错误可能影响检查结果</source>
         <translation>默认所有引脚为 Passive；开启后保留源电气类型用于 ERC，源数据错误可能影响检查结果</translation>
     </message>
@@ -1474,6 +1506,42 @@
         <location filename="../../src/ui/qml/components/UpdateDialog.qml" line="107"/>
         <source>GitHub 暂时限制了更新检查，请稍后重试。</source>
         <translation>GitHub 暂时限制了更新检查，请稍后重试。</translation>
+    </message>
+    <message>
+        <source>正在加载版本…</source>
+        <translation>正在加载版本…</translation>
+    </message>
+    <message>
+        <source>重新加载版本列表</source>
+        <translation>重新加载版本列表</translation>
+    </message>
+    <message>
+        <source>暂无正式版，刷新</source>
+        <translation>暂无正式版，刷新</translation>
+    </message>
+    <message>
+        <source>刷新</source>
+        <translation>刷新</translation>
+    </message>
+    <message>
+        <source>最近的正式版本</source>
+        <translation>最近的正式版本</translation>
+    </message>
+    <message>
+        <source>发布页</source>
+        <translation>发布页</translation>
+    </message>
+    <message>
+        <source>回退到旧版前请备份配置。旧版可能无法读取新版数据。</source>
+        <translation>回退到旧版前请备份配置。旧版可能无法读取新版数据。</translation>
+    </message>
+    <message>
+        <source>当前版本，可下载后手动重装。</source>
+        <translation>当前版本，可下载后手动重装。</translation>
+    </message>
+    <message>
+        <source>可下载后手动升级。</source>
+        <translation>可下载后手动升级。</translation>
     </message>
     <message>
         <location filename="../../src/ui/qml/components/UpdateBanner.qml" line="72"/>

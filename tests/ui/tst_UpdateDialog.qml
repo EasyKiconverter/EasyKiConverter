@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import "../../src/ui/qml/styles"
 import "../../src/ui/qml/components"
 
 TestCase {
@@ -23,6 +24,27 @@ TestCase {
         property string assetUrl: "https://example.com/package"
         property string error: ""
         property int checkCount: 0
+        property QtObject download: QtObject {
+            property string state: "idle"
+            property string version: ""
+            property int received: 25
+            property int total: 100
+            function cancel() { state = "cancelled" }
+        }
+        function downloadVersion(version) {
+            download.version = version
+            download.state = "downloading"
+        }
+        property string historyStatus: "idle"
+        property var recentVersions: []
+        function loadRecentVersions() {
+            historyStatus = "ready"
+            recentVersions = [
+                {version: "3.1.13", size: 100, assetUrl: "https://example.com/package"},
+                {version: "3.1.12", current: true},
+                {version: "3.1.11", older: true}
+            ]
+        }
         property bool changedAutoCheck: false
         function checkForUpdates() { checkCount++ }
         function setAutoCheckEnabled(enabled) { changedAutoCheck = true; autoCheckEnabled = enabled }
@@ -55,7 +77,40 @@ TestCase {
         updateChecker.checking = false
         updateChecker.hasUpdate = true
         updateChecker.checkCount = 0
+        updateChecker.download.state = "idle"
+        updateChecker.historyStatus = "idle"
+        updateChecker.recentVersions = []
         wait(0)
+    }
+
+    function test_versionControlsFollowTheme() {
+        const previous = AppStyle.isDarkMode
+        try {
+            dialog.open()
+            const history = findByObjectName(dialog, "historyLoadButton")
+            history.clicked()
+            const picker = findByObjectName(dialog, "versionPicker")
+            const action = findByObjectName(dialog, "selectedVersionButton")
+            const progress = findByObjectName(dialog, "downloadProgress")
+            for (const dark of [false, true]) {
+                AppStyle.isDarkMode = dark
+                compare(history.backgroundColor, AppStyle.colors.infoSurface)
+                compare(picker.background.color, AppStyle.colors.surface)
+                compare(picker.background.radius, AppStyle.radius.md)
+                compare(picker.popup.background.color, AppStyle.colors.surface)
+                compare(action.backgroundColor, AppStyle.colors.primary)
+                compare(progress.color, AppStyle.colors.border)
+            }
+            picker.popup.open()
+            tryCompare(picker.popup, "visible", true)
+            compare(picker.displayText, "3.1.13")
+            picker.popup.close()
+            action.clicked()
+            compare(action.backgroundColor, AppStyle.colors.danger)
+            action.clicked()
+        } finally {
+            AppStyle.isDarkMode = previous
+        }
     }
 
     function test_versionDialogOpensFromVersionContext() {
@@ -63,6 +118,43 @@ TestCase {
         tryCompare(dialog, "visible", true)
         verify(findByObjectName(dialog, "dialogUpdateActionButton") !== null)
         verify(findByObjectName(dialog, "dialogViewReleaseButton") !== null)
+    }
+
+    function test_selectRecentVersionWithoutUpdating() {
+        dialog.open()
+        const picker = findByObjectName(dialog, "versionPicker")
+        const hint = findByObjectName(dialog, "versionActionHint")
+        const action = findByObjectName(dialog, "selectedVersionButton")
+        compare(picker.count, 0)
+        findByObjectName(dialog, "historyLoadButton").clicked()
+        tryCompare(picker, "count", 3)
+        compare(action.text, "下载更新包")
+        picker.currentIndex = 1
+        verify(hint.text.indexOf("重装") >= 0)
+        picker.currentIndex = 2
+        verify(hint.text.indexOf("备份") >= 0)
+        compare(action.text, "发布页")
+        compare(updateChecker.checkCount, 0)
+    }
+
+    function test_downloadCanBeCancelledAndRetried() {
+        dialog.open()
+        findByObjectName(dialog, "historyLoadButton").clicked()
+        const action = findByObjectName(dialog, "selectedVersionButton")
+        const picker = findByObjectName(dialog, "versionPicker")
+        action.clicked()
+        compare(updateChecker.download.version, "3.1.13")
+        compare(action.text, "取消下载")
+        compare(picker.enabled, false)
+        compare(findByObjectName(dialog, "downloadProgress").value, 0.25)
+        action.clicked()
+        compare(updateChecker.download.state, "cancelled")
+        compare(picker.enabled, true)
+        action.clicked()
+        updateChecker.download.state = "complete"
+        compare(action.text, "打开文件夹")
+        picker.currentIndex = 1
+        compare(action.text, "发布页")
     }
 
     function test_manualCheckUsesUpdateService() {
