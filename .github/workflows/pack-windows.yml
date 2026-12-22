@@ -285,6 +285,8 @@ jobs:
           Copy-Item -Path $env:GITHUB_WORKSPACE\build\lib\* -Destination $env:GITHUB_WORKSPACE\build\Package\portable\ -Recurse -ErrorAction SilentlyContinue
           Copy-Item -Path $env:GITHUB_WORKSPACE\README*.md -Destination $env:GITHUB_WORKSPACE\build\Package\portable\ -ErrorAction SilentlyContinue
           Copy-Item -Path $env:GITHUB_WORKSPACE\LICENSE -Destination $env:GITHUB_WORKSPACE\build\Package\portable\
+          python tools/python/update_distribution.py "$env:GITHUB_WORKSPACE\build\Package\portable" "$env:VERSION" "${{ matrix.config.file_arch }}" portable
+          if ($LASTEXITCODE -ne 0) { throw "Failed to identify portable package" }
           Compress-Archive -Path $env:GITHUB_WORKSPACE\build\Package\portable\* -DestinationPath $env:GITHUB_WORKSPACE\build\Package\portable\${env:PRODUCT}-${env:VERSION}-windows-${{ matrix.config.file_arch }}-portable.zip
 
       - name: 'Smoke test portable executable'
@@ -295,6 +297,8 @@ jobs:
           $archive = "$env:GITHUB_WORKSPACE\build\Package\portable\${env:PRODUCT}-${env:VERSION}-windows-${{ matrix.config.file_arch }}-portable.zip"
           $unpacked = Join-Path $env:RUNNER_TEMP 'portable-smoke'
           Expand-Archive -LiteralPath $archive -DestinationPath $unpacked
+          python tools/python/update_distribution.py "$unpacked" "$env:VERSION" "${{ matrix.config.file_arch }}" portable --check
+          if ($LASTEXITCODE -ne 0) { throw "Portable ZIP contains invalid distribution metadata" }
           foreach ($relativePath in @('easykiconverter.exe', 'easyki-log-worker.exe', 'Qt6Core.dll', 'Qt6Quick.dll', 'Qt6Qml.dll', 'platforms\qwindows.dll')) {
             if (-not (Test-Path -LiteralPath (Join-Path $unpacked $relativePath) -PathType Leaf)) {
               throw "Portable ZIP is missing $relativePath"
@@ -359,6 +363,8 @@ jobs:
             exit 1
           }
           
+          python tools/python/update_distribution.py "$stagingDir" "$env:VERSION" "${{ matrix.config.file_arch }}" installer
+          if ($LASTEXITCODE -ne 0) { throw "Failed to identify installer package" }
           & "$env:INNO_SETUP_PATH" "/DMyAppVersion=${{ env.VERSION }}" "/DSourceDir=$stagingDir" "/DAppIconPath=$iconPath" "/DLicensePath=$licensePath" "/O$outputDir" "$issFile"
 
           if ($LASTEXITCODE -ne 0) {
@@ -425,6 +431,8 @@ jobs:
           $stagingDir = "$env:GITHUB_WORKSPACE\build\Staging"
           
           # 复制图标
+          python tools/python/update_distribution.py "$stagingDir" "$env:VERSION" "${{ matrix.config.file_arch }}" msix
+          if ($LASTEXITCODE -ne 0) { throw "Failed to identify msix package" }
           $iconSource = "$env:GITHUB_WORKSPACE\resources\icons\app_icon.png"
           if (Test-Path $iconSource) {
             Copy-Item -Path $iconSource -Destination "$stagingDir\app_icon.png" -Force
