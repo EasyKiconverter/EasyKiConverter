@@ -19,6 +19,16 @@ SliderDialogBase {
     // 下载由服务持有，关闭对话框不会销毁任务。
     readonly property var transfer: updateChecker && updateChecker.download ? updateChecker.download : null
     readonly property bool downloading: transfer !== null && transfer.state === "downloading"
+    // 确认只绑定当前下载，关闭窗口、刷新或切换版本都会撤销。
+    property bool confirmingInstall: false
+    property string installError: ""
+    property string installTarget: ""
+    function resetInstall() {
+        confirmingInstall = false;
+        installError = "";
+    }
+    onInstallTargetChanged: resetInstall()
+    onVisibleChanged: resetInstall()
     buttonSpecs: [
         {
             text: updateChecker && updateChecker.statusText === "failed" ? qsTranslate("MainWindow", "重试") : qsTranslate("MainWindow", "检查更新"),
@@ -76,6 +86,11 @@ SliderDialogBase {
         }
     ]
     mainContentSource: ColumnLayout {
+        Binding {
+            target: root
+            property: "installTarget"
+            value: root.transfer && root.transfer.state === "complete" && root.transfer.installerReady && versionPicker.selected && versionPicker.selected.version === root.transfer.version ? root.transfer.version : ""
+        }
         spacing: AppStyle.spacing.md
         Text {
             Layout.fillWidth: true
@@ -224,6 +239,35 @@ SliderDialogBase {
             visible: root.downloading
             readonly property real value: root.downloading && root.transfer.total > 0 ? root.transfer.received / root.transfer.total : 0
         }
+        RowLayout {
+            Layout.fillWidth: true
+            visible: root.installTarget.length > 0
+            spacing: AppStyle.spacing.sm
+            ModernButton {
+                objectName: "confirmInstallButton"
+                Layout.fillWidth: true
+                Layout.preferredHeight: 40
+                visible: root.confirmingInstall
+                backgroundColor: AppStyle.colors.warning
+                text: qsTranslate("MainWindow", "确认退出并安装")
+                onClicked: {
+                    if (!root.confirmingInstall || !root.installTarget)
+                        return;
+                    root.confirmingInstall = false;
+                    root.installError = root.updateChecker.installVersion(root.installTarget);
+                }
+            }
+            ModernButton {
+                objectName: "installVersionButton"
+                Layout.fillWidth: true
+                Layout.preferredHeight: 40
+                text: root.confirmingInstall ? qsTranslate("ExitDialog", "取消") : qsTranslate("MainWindow", "安装并重启");
+                onClicked: {
+                    root.installError = "";
+                    root.confirmingInstall = !root.confirmingInstall;
+                }
+            }
+        }
         Text {
             objectName: "versionActionHint"
             Layout.fillWidth: true
@@ -248,6 +292,12 @@ SliderDialogBase {
                     case "downloading":
                         return qsTranslate("MainWindow", "正在下载 %1 / %2 MiB").arg((root.transfer.received / 1048576).toFixed(1)).arg((root.transfer.total / 1048576).toFixed(1));
                     case "complete":
+                        if (root.installError === "busy")
+                            return qsTranslate("MainWindow", "请等待验证或导出任务结束后再安装。");
+                        if (root.installError)
+                            return qsTranslate("MainWindow", "无法启动安装，请重新下载或打开文件夹手动安装。");
+                        if (root.confirmingInstall)
+                            return qsTranslate("MainWindow", "将退出并安装 %1，成功后自动重启应用。请保存工作、备份配置并核对系统授权提示中的发布者。").arg(root.installTarget);
                         return qsTranslate("MainWindow", "文件大小和 SHA-256 校验通过。请自行确认发布者后安装。");
                     case "invalid":
                         return qsTranslate("MainWindow", "下载来源或文件校验异常，已丢弃文件。");

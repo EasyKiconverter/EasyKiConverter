@@ -24,7 +24,13 @@ TestCase {
         property string assetUrl: "https://example.com/package"
         property string error: ""
         property int checkCount: 0
+        property string requestedInstall: ""
+        function installVersion(version) {
+            requestedInstall = version
+            return "busy"
+        }
         property QtObject download: QtObject {
+            property bool installerReady: false
             property string state: "idle"
             property string version: ""
             property int received: 25
@@ -77,6 +83,8 @@ TestCase {
         updateChecker.checking = false
         updateChecker.hasUpdate = true
         updateChecker.checkCount = 0
+        updateChecker.requestedInstall = ""
+        updateChecker.download.installerReady = false
         updateChecker.download.state = "idle"
         updateChecker.historyStatus = "idle"
         updateChecker.recentVersions = []
@@ -183,6 +191,35 @@ TestCase {
         compare(action.text, "打开文件夹")
         picker.currentIndex = 1
         compare(action.text, "发布页")
+    }
+
+    function test_installRequiresMatchingTargetAndConfirmation() {
+        dialog.open()
+        findByObjectName(dialog, "historyLoadButton").clicked()
+        const picker = findByObjectName(dialog, "versionPicker")
+        const start = findByObjectName(dialog, "installVersionButton")
+        const confirm = findByObjectName(dialog, "confirmInstallButton")
+        const hint = findByObjectName(dialog, "versionActionHint")
+        updateChecker.download.version = "3.1.13"
+        updateChecker.download.state = "complete"
+        compare(dialog.installTarget, "")
+        updateChecker.download.installerReady = true
+        compare(dialog.installTarget, "3.1.13")
+        start.clicked()
+        verify(hint.text.includes("3.1.13"))
+        compare(updateChecker.requestedInstall, "")
+        start.clicked()
+        verify(!dialog.confirmingInstall)
+        start.clicked()
+        picker.currentIndex = 1
+        compare(dialog.installTarget, "")
+        picker.currentIndex = 0
+        verify(!dialog.confirmingInstall)
+        start.clicked()
+        confirm.clicked()
+        compare(updateChecker.requestedInstall, "3.1.13")
+        verify(hint.text.includes("导出"))
+        verify(!dialog.confirmingInstall)
     }
 
     function test_manualCheckUsesUpdateService() {

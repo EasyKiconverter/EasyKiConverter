@@ -1572,6 +1572,26 @@
         <translation>请在发布页下载适用于当前系统的软件包。</translation>
     </message>
     <message>
+        <source>确认退出并安装</source>
+        <translation>确认退出并安装</translation>
+    </message>
+    <message>
+        <source>安装并重启</source>
+        <translation>安装并重启</translation>
+    </message>
+    <message>
+        <source>请等待验证或导出任务结束后再安装。</source>
+        <translation>请等待验证或导出任务结束后再安装。</translation>
+    </message>
+    <message>
+        <source>无法启动安装，请重新下载或打开文件夹手动安装。</source>
+        <translation>无法启动安装，请重新下载或打开文件夹手动安装。</translation>
+    </message>
+    <message>
+        <source>将退出并安装 %1，成功后自动重启应用。请保存工作、备份配置并核对系统授权提示中的发布者。</source>
+        <translation>将退出并安装 %1，成功后自动重启应用。请保存工作、备份配置并核对系统授权提示中的发布者。</translation>
+    </message>
+    <message>
         <source>可下载后手动升级。</source>
         <translation>可下载后手动升级。</translation>
     </message>

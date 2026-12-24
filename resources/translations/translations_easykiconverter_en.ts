@@ -1508,6 +1508,26 @@ Output: Symbols %1 · Footprints %2 · 3D %3</translation>
         <translation>Download the package for your system from the release page.</translation>
     </message>
     <message>
+        <source>确认退出并安装</source>
+        <translation>Confirm exit and install</translation>
+    </message>
+    <message>
+        <source>安装并重启</source>
+        <translation>Install and restart</translation>
+    </message>
+    <message>
+        <source>请等待验证或导出任务结束后再安装。</source>
+        <translation>Wait for validation or export to finish before installing.</translation>
+    </message>
+    <message>
+        <source>无法启动安装，请重新下载或打开文件夹手动安装。</source>
+        <translation>Cannot start setup. Download again or open the folder to install manually.</translation>
+    </message>
+    <message>
+        <source>将退出并安装 %1，成功后自动重启应用。请保存工作、备份配置并核对系统授权提示中的发布者。</source>
+        <translation>The app will exit, install %1 and restart on success. Save your work, back up settings and check the publisher in the Windows prompt.</translation>
+    </message>
+    <message>
         <source>可下载后手动升级。</source>
         <translation>Download to upgrade manually.</translation>
     </message>
