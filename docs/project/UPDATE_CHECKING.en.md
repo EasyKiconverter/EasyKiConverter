@@ -51,6 +51,8 @@ The update Banner shows checking, update available, and failed states. When an u
 
 ## Limitations
 
+Select a version to see the release date, filename and size when available. Back up settings before downgrading. **Download older version** and **Download for reinstall** only save the package. Run the installer manually. If only the release page is available, check the explanation below the button. For development builds without a distribution marker or when GitHub limits API requests, select the package on the release page.
+
 The version list supports in-app downloads for stable Windows builds when distribution, architecture, filename, official URL, size (up to 1 GiB) and GitHub SHA-256 metadata match. Cancel and restart a download at any time. Closing the dialog leaves the transfer running. After verification, select **Open folder** to view the file in a separate subfolder of Downloads. Missing metadata falls back to manual browser downloads.
 
 SHA-256 checks the file against the release record. It does not independently verify the publisher. Resuming partial files and automatic installation are not supported. Verify the publisher before installing.
