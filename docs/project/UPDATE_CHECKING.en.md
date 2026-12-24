@@ -43,7 +43,7 @@ When the GitHub API returns 403 or 429, both commands use the public releases pa
 
 Windows packaging generates `distribution.json` with the application, version, channel, architecture and distribution type. Stable installer and portable builds require one official asset matching the binary architecture and distribution. Missing or mismatched identities, invalid links, MSIX and Nightly builds fall back to the Release page. This file only selects a link and cannot authorize installation or prove authenticity.
 
-Select **Recent stable versions** to load up to five distinct stable versions from the latest 30 releases. Drafts, prereleases, Nightly and unofficial pages are excluded. Selecting a version does not start a download. Use the download or release page button to upgrade, reinstall or downgrade manually. Back up user data first because older versions may not read newer settings. The application does not install, uninstall or restore settings automatically.
+Select **Recent stable versions** to load up to five distinct stable versions from the latest 30 releases. Drafts, prereleases, Nightly and unofficial pages are excluded. Selecting a version does not start a download. Use the download or release page button to upgrade, reinstall or downgrade manually. Back up user data first because older versions may not read newer settings. Selecting a version alone does not install it or change settings.
 
 ## User interface
 
@@ -51,8 +51,14 @@ The update Banner shows checking, update available, and failed states. When an u
 
 ## Limitations
 
-Select a version to see the release date, filename and size when available. Back up settings before downgrading. **Download older version** and **Download for reinstall** only save the package. Run the installer manually. If only the release page is available, check the explanation below the button. For development builds without a distribution marker or when GitHub limits API requests, select the package on the release page.
+Select a version to see the release date, filename and size when available. Back up settings before downgrading. **Download older version** and **Download for reinstall** only save the package. Installation requires a separate confirmation. If only the release page is available, check the explanation below the button. For development builds without a distribution marker or when GitHub limits API requests, select the package on the release page.
 
 The version list supports in-app downloads for stable Windows builds when distribution, architecture, filename, official URL, size (up to 1 GiB) and GitHub SHA-256 metadata match. Cancel and restart a download at any time. Closing the dialog leaves the transfer running. After verification, select **Open folder** to view the file in a separate subfolder of Downloads. Missing metadata falls back to manual browser downloads.
 
-SHA-256 checks the file against the release record. It does not independently verify the publisher. Resuming partial files and automatic installation are not supported. Verify the publisher before installing.
+SHA-256 checks the file against the release record. It does not independently verify the publisher. Check the publisher in the Windows prompt and cancel if unsure. Partial downloads cannot be resumed.
+
+## Switching versions with the Windows installer
+
+After download verification, select **Install and restart**, check the target version, save your work and back up settings. **Confirm exit and install** checks for active preload, export and component validation tasks. Retry when these finish. Portable packages and browser downloads still require manual installation.
+
+The helper waits for the app to exit, verifies the package digest again and requests Windows approval to run Inno Setup in the original directory. It restarts the app only after setup succeeds and the installed executable matches the target version. It does not reboot Windows. If approval is cancelled, installation fails or the version differs, check the installed files and downloaded package. Reinstall manually if necessary. There is no automatic rollback or settings recovery. Older versions without the updater may require a manual upgrade.
