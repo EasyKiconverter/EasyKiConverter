@@ -12,6 +12,8 @@
 #include <QString>
 #include <QVariantList>
 
+#include <functional>
+
 namespace EasyKiConverter {
 
 class INetworkClient;
@@ -234,6 +236,20 @@ public:
     Q_INVOKABLE void downloadVersion(const QString& version);
 
     /**
+     * @brief 注册主窗口的任务状态检查，未注册时禁止安装。
+     * @param guard 可以安全退出时返回真。
+     */
+    void setInstallGuard(std::function<bool()> guard) {
+        m_installGuard = std::move(guard);
+    }
+
+    /**
+     * @brief 在用户确认后交接安装，返回空串或阻塞原因。
+     * @param version 对话框确认的目标版本。
+     */
+    Q_INVOKABLE QString installVersion(const QString& version);
+
+    /**
      * @brief 返回可供用户手动选择的版本及其浏览器链接。
      */
     QVariantList recentVersions() const {
@@ -332,6 +348,7 @@ private:
 
     INetworkClient* m_networkClient{nullptr};  ///< 注入的网络客户端，不由本对象管理其生命周期。
     AsyncNetworkRequest* m_historyRequest{nullptr};  ///< 历史版本请求，与最新版本检查互不覆盖。
+    std::function<bool()> m_installGuard;  ///< 主程序提供的退出条件。
     UpdateDownloadService m_download;  ///< 独立于对话框生命周期的下载任务。
     QHash<QString, UpdateAsset> m_packages;  ///< 由服务持有的可下载制品，界面仅传版本号。
     QVariantList m_recentVersions;  ///< 最近五个正式发布版本。

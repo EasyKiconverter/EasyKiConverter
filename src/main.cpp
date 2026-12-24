@@ -1089,6 +1089,11 @@ int main(int argc, char* argv[]) {
     EasyKiConverter::ThemeSettingsViewModel* themeSettingsViewModel = new EasyKiConverter::ThemeSettingsViewModel();
     // 更新检查服务实例。
     EasyKiConverter::UpdateCheckerService* updateCheckerService = new EasyKiConverter::UpdateCheckerService();
+    // 在交接安装前同步复查预加载、导出和元件验证，避免界面状态滞后。
+    updateCheckerService->setInstallGuard([exportService, exportProgressViewModel, componentListViewModel]() {
+        return !exportService->isRunning() && !exportProgressViewModel->isExporting() &&
+               componentListViewModel->validatingCount() == 0;
+    });
     // 导出目标模型。
     EasyKiConverter::ExportTargetModel* exportTargetModel = new EasyKiConverter::ExportTargetModel();
     exportTargetModel->loadPlugins(":/qt/qml/EasyKiconverter_Cpp_Version/src/resources/export_plugins.json");

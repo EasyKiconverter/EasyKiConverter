@@ -37,6 +37,7 @@ class UpdateDownloadService : public QObject {
     Q_PROPERTY(QString version READ version NOTIFY changed)
     Q_PROPERTY(qint64 received READ received NOTIFY changed)
     Q_PROPERTY(qint64 total READ total NOTIFY changed)
+    Q_PROPERTY(bool installerReady READ installerReady NOTIFY changed)
     Q_PROPERTY(QUrl folder READ folder NOTIFY changed)
 
 public:
@@ -50,6 +51,20 @@ public:
                                    QNetworkAccessManager* network = nullptr,
                                    const QString& directory = {});
     ~UpdateDownloadService() override;
+
+    /**
+     * @brief 仅允许已完成校验的安装程序进入安装确认。
+     */
+    bool installerReady() const {
+        return m_state == "complete" && m_asset.url.fileName().endsWith("-installer.exe");
+    }
+
+    /**
+     * @brief 供安装服务核对已下载的版本与制品。
+     */
+    const UpdateAsset& downloadedAsset() const {
+        return m_asset;
+    }
 
     /**
      * @brief 从已匹配的资产启动一次下载，不向界面开放任意地址。

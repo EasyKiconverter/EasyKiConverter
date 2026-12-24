@@ -275,6 +275,7 @@ void TestUpdateCheckerService::verifiedDownload() {
     service.start("3.1.17", asset);
     service.start("3.1.18", bad);
     QTRY_COMPARE(service.state(), "complete");
+    QVERIFY(service.installerReady());
     QCOMPARE(service.version(), "3.1.17");
     QCOMPARE(service.received(), asset.size);
     QFile file(QDir(service.folder().toLocalFile()).filePath(name));  ///< 校验通过的文件。
@@ -314,6 +315,7 @@ void TestUpdateCheckerService::recentStableVersions() {
     QTRY_COMPARE(service.historyStatus(), "ready");
     const auto versions = service.recentVersions();  ///< 过滤后的版本列表。
     QCOMPARE(versions.size(), 5);
+    QCOMPARE(service.installVersion("3.1.13"), "invalid");
     QCOMPARE(versions.first().toMap()["version"].toString(), "3.1.13");
     QCOMPARE(versions.first().toMap()["published"].toString(), "2026-12-01");
     QVERIFY(!versions.first().toMap()["downloadReason"].toString().isEmpty());

@@ -7,9 +7,12 @@
 
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QProcess>
 #include <QRegularExpression>
 #include <QSet>
 #include <QSysInfo>
@@ -468,6 +471,53 @@ void UpdateCheckerService::applyHistory(const QJsonDocument& document, bool web)
 void UpdateCheckerService::downloadVersion(const QString& version) {
     if (m_packages.contains(version))
         m_download.start(version, m_packages.value(version));
+}
+
+/**
+ * @brief 使用内部下载记录启动独立安装助手，不接受界面提供的外部路径。
+ * @param version 用户确认安装的正式版本。
+ */
+QString UpdateCheckerService::installVersion(const QString& version) {
+    if (!m_download.installerReady() || m_download.version() != version || !m_packages.contains(version))
+        return "invalid";
+#if defined(Q_OS_WIN)
+    const auto identity = windowsIdentity();  ///< 确认当前仍为原架构的正式安装版。
+    const auto& asset = m_download.downloadedAsset();  ///< 已完成下载时保存的摘要和地址。
+    const auto expected = m_packages.value(version);  ///< 最新列表中该版本的可信记录。
+    const auto tag = asset.url.path().section('/', -2, -2);  ///< 对应的正式发布标签。
+    const QJsonObject item{{"name", asset.url.fileName()},
+                           {"browser_download_url", asset.url.toString()}};  ///< 复用精确匹配规则。
+    if (asset.url != expected.url || asset.digest != expected.digest || asset.size != expected.size ||
+        chooseAsset({{"tag_name", tag}, {"assets", QJsonArray{item}}}, identity) != asset.url.toString())
+        return "invalid";
+    if (!m_installGuard || !m_installGuard())
+        return "busy";
+    const auto package =
+        QDir(m_download.folder().toLocalFile()).filePath(asset.url.fileName());  ///< 仅使用已校验文件名。
+    const QFileInfo file(package);  ///< 正式交接前拒绝已删除或替换的文件。
+    if (!file.isFile() || file.isSymLink() || file.size() != asset.size)
+        return "invalid";
+    // 从临时目录运行，避免助手锁定自身所在的安装目录。
+    QTemporaryDir staging(QDir::tempPath() + "/EasyKiConverter-install-XXXXXX");
+    const QString worker = "/easyki-update-worker.exe";  ///< 随应用部署的独立助手。
+    const auto executable = staging.path() + worker;  ///< 本次安装独占的助手副本。
+    if (!staging.isValid() || !QFile::copy(QCoreApplication::applicationDirPath() + worker, executable))
+        return "launch";
+    // 仅传递内部路径和目标摘要，不使用命令解释器。
+    const QStringList args{QString::number(QCoreApplication::applicationPid()),
+                           QDir::toNativeSeparators(QCoreApplication::applicationFilePath()),
+                           QDir::toNativeSeparators(package),
+                           QString::fromLatin1(asset.digest.toHex()),
+                           version};
+    if (!QProcess::startDetached(executable, args, staging.path()))
+        return "launch";
+    staging.setAutoRemove(false);
+    m_installGuard = {};
+    QCoreApplication::exit(0);
+    return {};
+#else
+    return "invalid";
+#endif
 }
 
 /**
