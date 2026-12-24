@@ -1476,6 +1476,38 @@ Output: Symbols %1 · Footprints %2 · 3D %3</translation>
         <translation>Current version. Download to reinstall manually.</translation>
     </message>
     <message>
+        <source>浏览器下载</source>
+        <translation>Download in browser</translation>
+    </message>
+    <message>
+        <source>下载旧版</source>
+        <translation>Download older version</translation>
+    </message>
+    <message>
+        <source>下载重装包</source>
+        <translation>Download for reinstall</translation>
+    </message>
+    <message>
+        <source>GitHub 接口限流，请从发布页下载或稍后刷新。</source>
+        <translation>GitHub rate limit reached. Download from the release page or refresh later.</translation>
+    </message>
+    <message>
+        <source>无法识别安装类型，请在发布页选择安装版或便携版。</source>
+        <translation>Unknown installation type. Choose the installer or portable package on the release page.</translation>
+    </message>
+    <message>
+        <source>未匹配到适用的安装包，请查看发布页。</source>
+        <translation>No matching package found. Check the release page.</translation>
+    </message>
+    <message>
+        <source>无法在应用内校验此包，浏览器下载后请核对文件。</source>
+        <translation>This app cannot verify the package. Verify the file after downloading it in your browser.</translation>
+    </message>
+    <message>
+        <source>请在发布页下载适用于当前系统的软件包。</source>
+        <translation>Download the package for your system from the release page.</translation>
+    </message>
+    <message>
         <source>可下载后手动升级。</source>
         <translation>Download to upgrade manually.</translation>
     </message>

@@ -167,7 +167,15 @@ SliderDialogBase {
                         return qsTranslate("MainWindow", "取消下载");
                     if (sameTarget && root.transfer.state === "complete")
                         return qsTranslate("MainWindow", "打开文件夹");
-                    return versionPicker.selected && versionPicker.selected.assetUrl ? qsTranslate("MainWindow", "下载更新包") : qsTranslate("MainWindow", "发布页");
+                    if (!versionPicker.selected || !versionPicker.selected.assetUrl)
+                        return qsTranslate("MainWindow", "发布页");
+                    if (!(versionPicker.selected.size > 0) || !root.transfer)
+                        return qsTranslate("MainWindow", "浏览器下载");
+                    if (versionPicker.selected.older)
+                        return qsTranslate("MainWindow", "下载旧版");
+                    if (versionPicker.selected.current)
+                        return qsTranslate("MainWindow", "下载重装包");
+                    return qsTranslate("MainWindow", "下载更新包");
                 }
                 onClicked: {
                     if (root.downloading)
@@ -179,6 +187,23 @@ SliderDialogBase {
                     else
                         Qt.openUrlExternally(versionPicker.selected.assetUrl || versionPicker.selected.releaseUrl);
                 }
+            }
+        }
+        Text {
+            objectName: "versionPackageDetails"
+            Layout.fillWidth: true
+            visible: text.length > 0 && !root.downloading
+            textFormat: Text.PlainText
+            wrapMode: Text.WrapAnywhere
+            horizontalAlignment: Text.AlignHCenter
+            color: AppStyle.colors.textSecondary
+            font.pixelSize: AppStyle.fontSizes.sm
+            text: {
+                const item = versionPicker.selected;
+                if (!item)
+                    return "";
+                const size = item.size > 0 ? (item.size / 1048576).toFixed(1) + " MiB" : "";
+                return [item.published, item.fileName, size].filter(value => !!value).join(" · ");
             }
         }
         Rectangle {
@@ -234,8 +259,27 @@ SliderDialogBase {
                         return qsTranslate("MainWindow", "下载已取消，可重新下载。");
                     }
                 }
-                if (versionPicker.selected.older)
-                    return qsTranslate("MainWindow", "回退到旧版前请备份配置。旧版可能无法读取新版数据。");
+                const warning = versionPicker.selected.older ? qsTranslate("MainWindow", "回退到旧版前请备份配置。旧版可能无法读取新版数据。") : "";
+                let reason = "";
+                switch (versionPicker.selected.downloadReason) {
+                case "rateLimited":
+                    reason = qsTranslate("MainWindow", "GitHub 接口限流，请从发布页下载或稍后刷新。");
+                    break;
+                case "identity":
+                    reason = qsTranslate("MainWindow", "无法识别安装类型，请在发布页选择安装版或便携版。");
+                    break;
+                case "unmatched":
+                    reason = qsTranslate("MainWindow", "未匹配到适用的安装包，请查看发布页。");
+                    break;
+                case "metadata":
+                    reason = qsTranslate("MainWindow", "无法在应用内校验此包，浏览器下载后请核对文件。");
+                    break;
+                case "platform":
+                    reason = qsTranslate("MainWindow", "请在发布页下载适用于当前系统的软件包。");
+                    break;
+                }
+                if (reason || warning)
+                    return [reason, warning].filter(value => !!value).join("\n");
                 if (versionPicker.selected.current)
                     return qsTranslate("MainWindow", "当前版本，可下载后手动重装。");
                 return qsTranslate("MainWindow", "可下载后手动升级。");

@@ -137,6 +137,34 @@ TestCase {
         compare(updateChecker.checkCount, 0)
     }
 
+    function test_targetDetailsAndFallback() {
+        dialog.open()
+        findByObjectName(dialog, "historyLoadButton").clicked()
+        const action = findByObjectName(dialog, "selectedVersionButton")
+        const hint = findByObjectName(dialog, "versionActionHint")
+        const picker = findByObjectName(dialog, "versionPicker")
+        updateChecker.recentVersions = [
+            {version: "3.1.11", older: true, size: 1048576, fileName: "old.exe", published: "2026-12-01", assetUrl: "https://example.com/old.exe"},
+            {version: "3.1.12", current: true, size: 100, assetUrl: "https://example.com/current.exe"},
+            {version: "3.1.10", older: true, downloadReason: "rateLimited"},
+            {version: "3.1.9", downloadReason: "identity"},
+            {version: "3.1.8", downloadReason: "metadata", assetUrl: "https://example.com/package"}
+        ]
+        picker.currentIndex = 0
+        compare(action.text, "下载旧版")
+        compare(findByObjectName(dialog, "versionPackageDetails").text, "2026-12-01 · old.exe · 1.0 MiB")
+        picker.currentIndex = 1
+        compare(action.text, "下载重装包")
+        picker.currentIndex = 2
+        compare(action.text, "发布页")
+        verify(hint.text.includes("限流") && hint.text.includes("备份"))
+        picker.currentIndex = 3
+        verify(hint.text.includes("安装类型"))
+        picker.currentIndex = 4
+        compare(action.text, "浏览器下载")
+        verify(hint.text.includes("校验"))
+    }
+
     function test_downloadCanBeCancelledAndRetried() {
         dialog.open()
         findByObjectName(dialog, "historyLoadButton").clicked()
