@@ -67,7 +67,6 @@ set(QML_FILES
 )
 
 set(QML_RESOURCES
-    ${CMAKE_CURRENT_SOURCE_DIR}/qmldir
     ${CMAKE_SOURCE_DIR}/src/ui/qml/styles/qmldir
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/qmldir
     ${CMAKE_SOURCE_DIR}/resources/icons/close.svg
@@ -116,6 +115,8 @@ qt_add_executable(test_ui
 qt_add_qml_module(test_ui
     URI EasyKiconverter_Cpp_Version
     VERSION 1.0
+    # 与主程序一致，保留组件和样式目录中手写的类型及单例声明。
+    NO_GENERATE_EXTRA_QMLDIRS
     QML_FILES ${QML_FILES}
     RESOURCES ${QML_RESOURCES}
 )
