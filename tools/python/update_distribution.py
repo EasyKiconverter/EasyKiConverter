@@ -41,6 +41,8 @@ def main():
     args = parser.parse_args()  # 工作流传入的制品信息。
     if not (args.directory / "easykiconverter.exe").is_file():
         parser.error("分发目录缺少主程序")
+    if args.distribution == "installer" and not (args.directory / "easyki-update-worker.exe").is_file():
+        parser.error("安装版缺少独立更新助手")
     data = identity(args.version, args.architecture, args.distribution)  # 当前包的身份。
     target = args.directory / "distribution.json"  # 仅写入目标打包目录。
     if args.check:

@@ -17,6 +17,14 @@ class DistributionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)  # 隔离的打包目录。
             (root / "easykiconverter.exe").touch()
+            # 不允许将缺少安装助手的目录标记为可执行升级的安装版。
+            missing = subprocess.run(
+                [sys.executable, str(script), directory, "v3.1.16", "x86_64", "installer"],
+                capture_output=True,
+            )
+            self.assertNotEqual(missing.returncode, 0)
+            self.assertFalse((root / "distribution.json").exists())
+            (root / "easyki-update-worker.exe").touch()
             for kind in ("installer", "msix", "portable"):
                 subprocess.run(
                     [sys.executable, str(script), directory, "v3.1.16", "x86_64", kind],

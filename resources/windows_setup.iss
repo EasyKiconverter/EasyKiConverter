@@ -71,13 +71,8 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
 
 [Code]
-var
-  AppMutexName: String;
-
-procedure InitializeWizard();
-begin
-  AppMutexName := 'EasyKiConverter_SingleInstance';
-end;
+const
+  AppMutexName = 'EasyKiConverter_SingleInstance';
 
 // 安装前检查程序是否在运行（静默和非静默都支持）
 function InitializeSetup(): Boolean;
