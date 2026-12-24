@@ -750,6 +750,15 @@ target_include_directories(test_validation_state_manager PRIVATE
 )
 add_test(NAME test_validation_state_manager COMMAND test_validation_state_manager)
 
+if(WIN32)
+    add_executable(test_windows_install_verification test_windows_install_verification.cpp ${CMAKE_BINARY_DIR}/windows_meta.rc)
+    target_include_directories(test_windows_install_verification PRIVATE "${CMAKE_SOURCE_DIR}")
+    target_compile_definitions(test_windows_install_verification PRIVATE EXPECTED_VERSION=L"${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}.${PROJECT_VERSION_PATCH}")
+    target_link_libraries(test_windows_install_verification PRIVATE bcrypt version)
+    add_test(NAME test_windows_install_verification COMMAND test_windows_install_verification)
+    set_tests_properties(test_windows_install_verification PROPERTIES LABELS "unit;fast")
+endif()
+
 add_executable(test_update_checker_service
     test_update_checker_service.cpp
     ../common/MockNetworkClient.hpp
