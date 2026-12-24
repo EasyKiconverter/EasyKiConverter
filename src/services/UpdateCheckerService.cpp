@@ -363,7 +363,7 @@ void UpdateCheckerService::requestReleases(bool history, bool fallback) {
             }
         }
         if (history) {
-            applyHistory(document);
+            applyHistory(document, web);
             return;
         }
         setChecking(false);
@@ -397,8 +397,9 @@ void UpdateCheckerService::requestReleases(bool history, bool fallback) {
 /**
  * @brief 根据最新查询结果更新版本选择列表。
  * @param document 正式发布数组或空文档。
+ * @param web 是否来自限流后的公开页面。
  */
-void UpdateCheckerService::applyHistory(const QJsonDocument& document) {
+void UpdateCheckerService::applyHistory(const QJsonDocument& document, bool web) {
     // 失败和空列表需要提供不同的提示。
     if (!document.isArray()) {
         m_historyStatus = QStringLiteral("failed");
@@ -429,7 +430,25 @@ void UpdateCheckerService::applyHistory(const QJsonDocument& document) {
         const auto asset = UpdateAsset::fromRelease(release, package);  ///< 有摘要且大小合理才允许应用内下载。
         if (asset.size > 0)
             m_packages.insert(version, asset);
+        // 区分网页回退、缺少安装身份和只能通过浏览器下载的情况。
+        QString reason;  ///< 仅描述下载限制，不参与下载授权。
+        if (web)
+            reason = "rateLimited";
+#if defined(Q_OS_WIN)
+        else if (identity.isEmpty())
+            reason = "identity";
+        else if (package.isEmpty())
+            reason = "unmatched";
+        else if (asset.size <= 0)
+            reason = "metadata";
+#else
+        else
+            reason = "platform";
+#endif
         m_recentVersions.append(QVariantMap{{"version", version},
+                                            {"downloadReason", reason},
+                                            {"published", release["published_at"].toString().left(10)},
+                                            {"fileName", QUrl(package).fileName()},
                                             {"size", asset.size},
                                             {"releaseUrl", page},
                                             {"assetUrl", package},

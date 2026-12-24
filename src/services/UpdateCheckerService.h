@@ -284,8 +284,9 @@ private:
     /**
      * @brief 校验和展示历史列表。
      * @param document 统一的发布数组。
+     * @param web 是否来自限流后的公开页面。
      */
-    void applyHistory(const QJsonDocument& document);
+    void applyHistory(const QJsonDocument& document, bool web);
     QElapsedTimer m_limitTimer;  ///< 两个入口共享的匿名接口冷却计时。
     QString m_limitError;  ///< 备用查询失败时保留原始限流原因。
     /**

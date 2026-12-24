@@ -292,12 +292,14 @@ void TestUpdateCheckerService::recentStableVersions() {
         "https://api.github.com/repos/EasyKiconverter/EasyKiConverter/releases?per_page=30";  ///< 列表接口。
     auto invalid = release("v3.1.16");  ///< 非官方页面不能作为回退地址。
     invalid["html_url"] = "https://example.com/other";
+    auto latest = release("v3.1.13");  ///< 带有发布日期的正式版。
+    latest["published_at"] = "2026-12-01T00:00:00Z";
     // 包含重复版本、草稿、预发布和超出显示上限的正式版本。
     const QJsonArray items{invalid,
                            release("v3.1.15", true),
                            release("v3.1.14", false, true),
                            release("nightly"),
-                           release("v3.1.13"),
+                           latest,
                            release("3.1.13"),
                            release("v3.1.12"),
                            release("v3.1.11"),
@@ -313,6 +315,8 @@ void TestUpdateCheckerService::recentStableVersions() {
     const auto versions = service.recentVersions();  ///< 过滤后的版本列表。
     QCOMPARE(versions.size(), 5);
     QCOMPARE(versions.first().toMap()["version"].toString(), "3.1.13");
+    QCOMPARE(versions.first().toMap()["published"].toString(), "2026-12-01");
+    QVERIFY(!versions.first().toMap()["downloadReason"].toString().isEmpty());
     QVERIFY(versions.at(1).toMap()["current"].toBool());
     QVERIFY(versions.at(2).toMap()["older"].toBool());
     QCOMPARE(versions.last().toMap()["version"].toString(), "3.1.9");
@@ -677,6 +681,7 @@ void TestUpdateCheckerService::rateLimitedPublicReleases() {
         service.loadRecentVersions();
         QTRY_COMPARE(service.historyStatus(), "ready");
         QCOMPARE(service.recentVersions().size(), 2);
+        QCOMPARE(service.recentVersions().first().toMap()["downloadReason"].toString(), "rateLimited");
         QCOMPARE(service.recentVersions().last().toMap()["version"].toString(), "3.1.14");
         QCOMPARE(network.lastUrl(), page);
         network.addResponse(page, section("v3.1.99", "").toUtf8());
