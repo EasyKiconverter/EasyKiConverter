@@ -234,7 +234,9 @@ void transactions(const fs::path& root) {
         REQUIRE(saveStage(where, request, "installing"));
         REQUIRE(transactionState(where) == "installing");
     }
-    REQUIRE(transactionState(where) == "recoveryRequired");
+    REQUIRE(transactionState(where, &id) == "recoveryRequired" && id == request.transactionId);
+    // 异常退出后重复读取结果稳定，提示去重由 UpdateBackup::remember 负责。
+    REQUIRE(transactionState(where, &id) == "recoveryRequired" && id == request.transactionId);
     {
         auto lock = exclusive(mutexName(where, L"Transaction"));  ///< 事务标识覆盖健康回执前后的同一笔安装。
         REQUIRE(lock && saveStage(where, request, "restarting"));

@@ -2,6 +2,7 @@
  * @file test_linux_update.cpp
  * @brief 在临时目录验证镜像切换、回滚、误匹配和本地文件保护。
  */
+#include "services/UpdateBackup.h"
 #include "update/LinuxInstallStrategy.h"
 #include "update/LinuxUpdateFiles.h"
 
@@ -132,6 +133,33 @@ private slots:
         const auto legacy = recoverTransaction(temp.path(), "appimage", "3.1.16", {}, 1);  ///< 兼容原有健康记录。
         QCOMPARE(std::get<0>(legacy), "completed");
         QCOMPARE(std::get<2>(legacy), nonce);
+    }
+
+    /**
+     * @brief 异常退出后状态稳定为 recoveryRequired，同一结果不重复提示，结果变化后重新提示。
+     */
+    void abnormalExitIsRecoverableWithoutRepeat() {
+        QTemporaryDir temp;  ///< 隔离事务目录。
+        QVERIFY(temp.isValid());
+        auto state = restarting();  ///< 崩溃前的同一笔安装。
+        const auto id = state["transactionId"].toString();  ///< 本次事务标识。
+        state["stage"] = "installing";  ///< 模拟助手在安装中异常退出。
+        QVERIFY(saveTransaction(temp.path(), state));
+        const auto first = recoverTransaction(temp.path(), "appimage", "3.1.16", {}, 1);  ///< 无健康回执。
+        QCOMPARE(std::get<0>(first), QString("recoveryRequired"));
+        QCOMPARE(std::get<2>(first), id);
+        QJsonObject prefs;  ///< 启动时持久化的已提示结果。
+        QVERIFY(UpdateBackup::remember(prefs, id, std::get<0>(first)));  ///< 首次提示恢复事项。
+        const auto again = recoverTransaction(temp.path(), "appimage", "3.1.16", {}, 1);  ///< 再次启动读取同一事务。
+        QCOMPARE(std::get<0>(again), QString("recoveryRequired"));
+        QCOMPARE(std::get<2>(again), id);
+        QVERIFY(!UpdateBackup::remember(prefs, id, std::get<0>(again)));  ///< 同一结果不重复提示。
+        state["stage"] = "completed";  ///< 助手或人工处理后落入终态。
+        QVERIFY(saveTransaction(temp.path(), state));
+        const auto settled = recoverTransaction(temp.path(), "appimage", "3.1.16", {}, 1);  ///< 终态后的恢复读取。
+        QCOMPARE(std::get<0>(settled), QString("completed"));
+        QCOMPARE(std::get<2>(settled), id);
+        QVERIFY(UpdateBackup::remember(prefs, id, std::get<0>(settled)));  ///< 结果变化后重新提示。
     }
 
     /**

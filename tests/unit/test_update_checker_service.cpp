@@ -10,6 +10,7 @@
 #include <QDir>
 #include <QNetworkReply>
 #include <QScopeGuard>
+#include <QSignalSpy>
 #include <QSysInfo>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -217,6 +218,49 @@ public:
     }
 };
 
+/**
+ * @brief 重写恢复点创建时间，使保留顺序在测试中可复现。
+ * @param root 备份根目录。
+ * @param id 恢复点事务标识。
+ * @param created 要写入的创建时间戳。
+ * @return 是否成功改写记录。
+ */
+bool stampCreated(const QString& root, const QString& id, qint64 created) {
+    QFile marker(QDir(root).filePath(id + "/transaction.json"));  ///< 恢复点事务记录。
+    if (!marker.open(QIODevice::ReadOnly))
+        return false;
+    auto record = QJsonDocument::fromJson(marker.readAll()).object();  ///< 现有事务字段。
+    marker.close();
+    record["created"] = created;  ///< 只改排序键，摘要与状态保持原样。
+    if (!marker.open(QIODevice::WriteOnly))
+        return false;
+    return marker.write(QJsonDocument(record).toJson()) > 0;
+}
+
+/**
+ * @brief 读取恢复点记录中的事务状态，损坏或缺失记录返回空串。
+ * @param root 备份根目录。
+ * @param id 恢复点事务标识。
+ * @return 状态字段，无法解析时为空。
+ */
+QString backupStatus(const QString& root, const QString& id) {
+    QFile marker(QDir(root).filePath(id + "/transaction.json"));  ///< 固定记录文件名。
+    if (!marker.open(QIODevice::ReadOnly))
+        return {};
+    return QJsonDocument::fromJson(marker.readAll()).object()["status"].toString();
+}
+
+/**
+ * @brief 向指定路径写入任意字节，用于构造损坏记录或用户附加文件。
+ * @param path 目标文件路径。
+ * @param body 要写入的内容。
+ * @return 是否写入成功。
+ */
+bool writeBytes(const QString& path, const QByteArray& body) {
+    QFile file(path);  ///< 测试夹具文件。
+    return file.open(QIODevice::WriteOnly) && file.write(body) == body.size();
+}
+
 }  // namespace
 
 class TestUpdateCheckerService : public QObject {
@@ -229,6 +273,20 @@ private slots:
     void maintenanceReleaseFloor();
     void transactionBackups();
     void resultIdentity();
+    /** @brief 连续超过三个终态恢复点时旧的被清理，未超限的全部保留。 */
+    void terminalBackupsKeepThreeNewest();
+    /** @brief 未完成事务不进自动清理；崩溃孤儿按设计保留。 */
+    void unfinishedBackupsSurviveCleanup();
+    /** @brief 清理终态恢复点时陌名目录与用户附加内容原样保留。 */
+    void foreignEntriesSurviveCleanup();
+    /** @brief 损坏事务记录不被清理，也不覆盖既有状态。 */
+    void corruptTransactionRecordsUntouched();
+    /** @brief 配置备份创建失败安全拒绝且不残留半成品目录。 */
+    void backupCreateFailuresAreSafelyRejected();
+    /** @brief 事务结果变化后重新提示，同一结果不重复提示。 */
+    void rememberRepromptsOnResultChanges();
+    /** @brief 备份提交失败只进入 Failed，主程序不退出且可继续。 */
+    void failedBackupDoesNotForceExit();
     void lifecycleTransitions();
     void recentStableVersions();
     void verifiedDownload();
@@ -577,6 +635,247 @@ void TestUpdateCheckerService::resultIdentity() {
     QVERIFY(!UpdateBackup::remember(prefs, "two", "completed"));
     QVERIFY(!UpdateBackup::remember(prefs, "", "completed"));
     QVERIFY(UpdateBackup::remember(prefs, "", "recoveryRequired"));
+}
+
+/**
+ * @brief 连续创建超过三个终态恢复点时旧的被清理，未超限的全部保留。
+ */
+void TestUpdateCheckerService::terminalBackupsKeepThreeNewest() {
+    QTemporaryDir root;  ///< 每次用例独立的备份根目录。
+    QVERIFY(root.isValid());
+    QStringList ids;  ///< 按创建时间递增的恢复点标识。
+    for (qint64 created : {1000, 2000}) {
+        const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);  ///< 独立事务身份。
+        ids.append(id);
+        QVERIFY(UpdateBackup::create(root.path(), id, "3.1.15", "3.1.16", "{}", "[]"));
+        QVERIFY(stampCreated(root.path(), id, created));
+        UpdateBackup::finish(root.path(), id, "completed");
+    }
+    // 未超限：两个终态恢复点均保留。
+    QVERIFY(QFileInfo::exists(root.filePath(ids[0] + "/transaction.json")));
+    QVERIFY(QFileInfo::exists(root.filePath(ids[1] + "/transaction.json")));
+    QCOMPARE(QDir(root.path()).entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks).size(), 2);
+    // 连续创建超过三个：只保留创建时间最新的三份。
+    for (qint64 created : {3000, 4000, 5000}) {
+        const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);  ///< 后续安装的独立身份。
+        ids.append(id);
+        QVERIFY(UpdateBackup::create(root.path(), id, "3.1.15", "3.1.16", "{}", "[]"));
+        QVERIFY(stampCreated(root.path(), id, created));
+        UpdateBackup::finish(root.path(), id, "completed");
+    }
+    QVERIFY(!QFileInfo::exists(root.filePath(ids[0])));  ///< 最旧两份超出保留窗口。
+    QVERIFY(!QFileInfo::exists(root.filePath(ids[1])));
+    for (int i = 2; i < 5; ++i)
+        QVERIFY(QFileInfo::exists(root.filePath(ids[i] + "/config.json")));
+    QCOMPARE(QDir(root.path()).entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks).size(), 3);
+}
+
+/**
+ * @brief 未完成事务不进自动清理；崩溃孤儿 prepared 备份按设计保留，不设自动回收。
+ */
+void TestUpdateCheckerService::unfinishedBackupsSurviveCleanup() {
+    QTemporaryDir root;  ///< 隔离备份根目录。
+    QVERIFY(root.isValid());
+    const auto orphan = QUuid::createUuid().toString(QUuid::WithoutBraces);  ///< 模拟崩溃后仍为 prepared 的孤儿。
+    QVERIFY(UpdateBackup::create(root.path(), orphan, "3.1.15", "3.1.16", "{}", "[]"));
+    QStringList finished;  ///< 后续完成的终态恢复点。
+    for (int i = 0; i < 4; ++i) {
+        const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);  ///< 终态事务身份。
+        finished.append(id);
+        QVERIFY(UpdateBackup::create(root.path(), id, "3.1.15", "3.1.16", "{}", "[]"));
+        QVERIFY(stampCreated(root.path(), id, 1000 + i));
+        UpdateBackup::finish(root.path(), id, "completed");
+    }
+    // 超限清理只淘汰终态恢复点，未完成事务原样保留。
+    QVERIFY(QFileInfo::exists(root.filePath(orphan + "/transaction.json")));
+    QCOMPARE(backupStatus(root.path(), orphan), QString("prepared"));
+    QVERIFY(!QFileInfo::exists(root.filePath(finished[0])));
+    for (int i = 1; i < 4; ++i)
+        QVERIFY(QFileInfo::exists(root.filePath(finished[i] + "/transaction.json")));
+    // 已知缺口：崩溃孤儿永不进清理候选（不触碰仍在交接的备份），目前无超时或人工回收策略。
+    // 此处锁定现状，防止后续改动误删未完成事务；若引入孤儿回收需另立策略与用例。
+}
+
+/**
+ * @brief 清理终态恢复点时陌名目录、损坏目录和用户附加内容原样保留。
+ */
+void TestUpdateCheckerService::foreignEntriesSurviveCleanup() {
+    QTemporaryDir root;  ///< 隔离备份根目录。
+    QVERIFY(root.isValid());
+    QVERIFY(QDir(root.path()).mkdir("user-notes"));  ///< 名称不是规范 UUID 的陌名目录。
+    QVERIFY(writeBytes(root.filePath("user-notes/keep.txt"), "user"));
+    const auto broken = QUuid::createUuid().toString(QUuid::WithoutBraces);  ///< 规范 UUID 但记录损坏。
+    QVERIFY(QDir(root.path()).mkdir(broken));
+    QVERIFY(writeBytes(root.filePath(broken + "/transaction.json"), "{not json"));
+    const auto touched = QUuid::createUuid().toString(QUuid::WithoutBraces);  ///< 用户追加文件的恢复点。
+    QVERIFY(UpdateBackup::create(root.path(), touched, "3.1.15", "3.1.16", "{}", "[]"));
+    QVERIFY(writeBytes(root.filePath(touched + "/notes"), "keep"));
+    QVERIFY(writeBytes(root.filePath("stray.txt"), "keep"));  ///< 根目录下的陌名文件。
+    QStringList live;  ///< 参与清理的合法终态恢复点。
+    for (int i = 0; i < 4; ++i) {
+        const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);  ///< 合法事务身份。
+        live.append(id);
+        QVERIFY(UpdateBackup::create(root.path(), id, "3.1.15", "3.1.16", "{}", "[]"));
+        QVERIFY(stampCreated(root.path(), id, 1000 + i));
+        UpdateBackup::finish(root.path(), id, "completed");
+    }
+    // 只有超出保留窗口的合法终态恢复点被删除，保留最新三份。
+    QVERIFY(!QFileInfo::exists(root.filePath(live[0])));
+    QVERIFY(QFileInfo::exists(root.filePath(live[1] + "/config.json")));
+    QVERIFY(QFileInfo::exists(root.filePath(live[2] + "/config.json")));
+    QVERIFY(QFileInfo::exists(root.filePath(live[3] + "/config.json")));
+    QVERIFY(QFileInfo::exists(root.filePath("user-notes/keep.txt")));
+    QVERIFY(QFileInfo::exists(root.filePath(broken + "/transaction.json")));
+    QVERIFY(QFileInfo::exists(root.filePath(touched + "/notes")));
+    QVERIFY(QFileInfo::exists(root.filePath("stray.txt")));
+}
+
+/**
+ * @brief 损坏或身份不一致的事务记录不被清理，finish 也不覆盖其状态。
+ */
+void TestUpdateCheckerService::corruptTransactionRecordsUntouched() {
+    QTemporaryDir root;  ///< 隔离备份根目录。
+    QVERIFY(root.isValid());
+    const auto invalidJson = QUuid::createUuid().toString(QUuid::WithoutBraces);  ///< 非法 JSON 记录。
+    const auto wrongSchema = QUuid::createUuid().toString(QUuid::WithoutBraces);  ///< 架构版本不匹配。
+    const auto idMismatch = QUuid::createUuid().toString(QUuid::WithoutBraces);  ///< 记录 id 与目录名不一致。
+    const auto emptyId = QUuid::createUuid().toString(QUuid::WithoutBraces);  ///< 记录 id 为空。
+    const auto zeroCreated = QUuid::createUuid().toString(QUuid::WithoutBraces);  ///< 创建时间非法。
+    for (const auto& id : {invalidJson, wrongSchema, idMismatch, emptyId, zeroCreated}) {
+        QVERIFY(QDir(root.path()).mkdir(id));
+        QVERIFY(writeBytes(root.filePath(id + "/config.json"), "{}"));
+        QVERIFY(writeBytes(root.filePath(id + "/components.json"), "[]"));
+    }
+    QVERIFY(writeBytes(root.filePath(invalidJson + "/transaction.json"), "{broken"));
+    QVERIFY(writeBytes(root.filePath(wrongSchema + "/transaction.json"),
+                       QJsonDocument(QJsonObject{{"schema", "other.v9"},
+                                                 {"id", wrongSchema},
+                                                 {"created", 10},
+                                                 {"status", "prepared"},
+                                                 {"config.json", "x"},
+                                                 {"components.json", "y"}})
+                           .toJson()));
+    QVERIFY(writeBytes(root.filePath(idMismatch + "/transaction.json"),
+                       QJsonDocument(QJsonObject{{"schema", "EasyKiConverter.backup.v1"},
+                                                 {"id", "00000000-0000-0000-0000-000000000000"},
+                                                 {"created", 10},
+                                                 {"status", "prepared"},
+                                                 {"config.json", "x"},
+                                                 {"components.json", "y"}})
+                           .toJson()));
+    QVERIFY(writeBytes(root.filePath(emptyId + "/transaction.json"),
+                       QJsonDocument(QJsonObject{{"schema", "EasyKiConverter.backup.v1"},
+                                                 {"id", ""},
+                                                 {"created", 10},
+                                                 {"status", "prepared"},
+                                                 {"config.json", "x"},
+                                                 {"components.json", "y"}})
+                           .toJson()));
+    QVERIFY(writeBytes(root.filePath(zeroCreated + "/transaction.json"),
+                       QJsonDocument(QJsonObject{{"schema", "EasyKiConverter.backup.v1"},
+                                                 {"id", zeroCreated},
+                                                 {"created", 0},
+                                                 {"status", "prepared"},
+                                                 {"config.json", "x"},
+                                                 {"components.json", "y"}})
+                           .toJson()));
+    const auto keeper = QUuid::createUuid().toString(QUuid::WithoutBraces);  ///< 合法恢复点，用于触发清理。
+    QVERIFY(UpdateBackup::create(root.path(), keeper, "3.1.15", "3.1.16", "{}", "[]"));
+    UpdateBackup::finish(root.path(), keeper, "completed");
+    for (const auto& id : {invalidJson, wrongSchema, idMismatch, emptyId, zeroCreated}) {
+        QVERIFY(QFileInfo::exists(root.filePath(id + "/transaction.json")));
+        QVERIFY(QFileInfo::exists(root.filePath(id + "/config.json")));
+    }
+    QCOMPARE(backupStatus(root.path(), invalidJson), QString());
+    QCOMPARE(backupStatus(root.path(), wrongSchema), QString("prepared"));
+    // 空 id 无事务身份可去重：仅 recoveryRequired 会提示，且每次启动都返回真。
+    QJsonObject prefs;  ///< 启动时已提示结果。
+    QVERIFY(!UpdateBackup::remember(prefs, "", "completed"));
+    QVERIFY(UpdateBackup::remember(prefs, "", "recoveryRequired"));
+    QVERIFY(UpdateBackup::remember(prefs, "", "recoveryRequired"));
+}
+
+/**
+ * @brief 配置备份创建失败安全拒绝，且不残留半成品目录。
+ */
+void TestUpdateCheckerService::backupCreateFailuresAreSafelyRejected() {
+    QTemporaryDir root;  ///< 隔离备份根目录。
+    QVERIFY(root.isValid());
+    const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);  ///< 合法事务标识。
+    const auto upper = QUuid::createUuid().toString(QUuid::WithoutBraces).toUpper();  ///< 非规范大小写。
+    QVERIFY(!UpdateBackup::create({}, id, "1", "2", "{}", "[]"));
+    QVERIFY(!UpdateBackup::create(root.path(), {}, "1", "2", "{}", "[]"));
+    QVERIFY(!UpdateBackup::create(root.path(), "not-a-uuid", "1", "2", "{}", "[]"));
+    QVERIFY(!UpdateBackup::create(root.path(), "../escape", "1", "2", "{}", "[]"));
+    QVERIFY(!UpdateBackup::create(root.path(), upper, "1", "2", "{}", "[]"));
+    QVERIFY(UpdateBackup::create(root.path(), id, "3.1.15", "3.1.16", "{}", "[]"));
+    QVERIFY(!UpdateBackup::create(root.path(), id, "3.1.15", "3.1.16", "{}", "[]"));  ///< 重复事务不覆盖。
+    QTemporaryDir blockedRoot;  ///< 用于构造不可建目录的根路径。
+    QVERIFY(blockedRoot.isValid());
+    const auto blocker = blockedRoot.filePath("blocked");  ///< 以文件占位使 mkpath 失败。
+    QVERIFY(writeBytes(blocker, "x"));
+    const auto other = QUuid::createUuid().toString(QUuid::WithoutBraces);  ///< 无法创建的事务标识。
+    QVERIFY(!UpdateBackup::create(blocker, other, "1", "2", "{}", "[]"));
+    // 失败路径不留下额外目录，仅保留一次成功的恢复点。
+    QCOMPARE(QDir(root.path()).entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks).size(), 1);
+    QVERIFY(!QFileInfo::exists(blockedRoot.filePath("blocked/other")));
+}
+
+/**
+ * @brief 事务结果变化后重新提示；同一结果不重复提示，去重上限 32 条。
+ */
+void TestUpdateCheckerService::rememberRepromptsOnResultChanges() {
+    QJsonObject prefs;  ///< 模拟跨启动持久化的已提示记录。
+    const QString id = "b54f6de3-87d3-4081-aea3-f8f2d271b3d9";  ///< 规范事务标识。
+    // 异常退出后 recoveryRequired 首次提示，同一结果不重复提示。
+    QVERIFY(UpdateBackup::remember(prefs, id, "recoveryRequired"));
+    QVERIFY(!UpdateBackup::remember(prefs, id, "recoveryRequired"));
+    // 结果变化后重新提示。
+    QVERIFY(UpdateBackup::remember(prefs, id, "rolledBack"));
+    QVERIFY(!UpdateBackup::remember(prefs, id, "rolledBack"));
+    QVERIFY(UpdateBackup::remember(prefs, id, "completed"));
+    QVERIFY(UpdateBackup::remember(prefs, id, "failed"));
+    QVERIFY(UpdateBackup::remember(prefs, id, "cancelled"));
+    QVERIFY(!UpdateBackup::remember(prefs, id, "cancelled"));
+    QVERIFY(!UpdateBackup::remember(prefs, id, "restarting"));  ///< 非终态不进入提示记录。
+    // 去重上限 32 条，超出后最旧记录被淘汰并允许再次提示。
+    QJsonObject bounded;  ///< 独立的有界提示记录。
+    for (int i = 0; i < 32; ++i)
+        QVERIFY(UpdateBackup::remember(bounded, QString("tx-%1").arg(i), "completed"));
+    QVERIFY(!UpdateBackup::remember(bounded, "tx-0", "completed"));
+    QVERIFY(UpdateBackup::remember(bounded, "tx-32", "completed"));
+    QCOMPARE(bounded["reportedTransactions"].toArray().size(), 32);
+    QVERIFY(UpdateBackup::remember(bounded, "tx-0", "completed"));  ///< 最旧记录被淘汰后可再次提示。
+}
+
+/**
+ * @brief 备份提交失败只进入 Failed，主程序不退出且可继续后续更新操作。
+ */
+void TestUpdateCheckerService::failedBackupDoesNotForceExit() {
+    UpdateDownloadService transfer;  ///< 无网络请求的下载器。
+    UpdateSession session(transfer);  ///< 受测安装协调器。
+    session.setGuard([] { return true; });  ///< 测试期间没有业务任务。
+    QSignalSpy approved(&session, &UpdateSession::exitApproved);  ///< 只有提交成功才允许退出。
+    QVERIFY(session.transition(UpdateSession::Phase::Checking));
+    QVERIFY(session.transition(UpdateSession::Phase::Available));
+    QVERIFY(session.transition(UpdateSession::Phase::Downloading));
+    QVERIFY(session.transition(UpdateSession::Phase::Verifying));
+    QVERIFY(session.transition(UpdateSession::Phase::Ready));
+    QVERIFY(session.transition(UpdateSession::Phase::WaitingForTasks));
+    QVERIFY(session.transition(UpdateSession::Phase::Preparing));
+    // 配置备份失败映射为 Storage：不进入 Installing，也不触发退出批准。
+    QVERIFY(session.transition(UpdateSession::Phase::Failed, UpdateSession::Error::Storage));
+    QCOMPARE(session.phase(), UpdateSession::Phase::Failed);
+    QCOMPARE(session.error(), UpdateSession::Error::Storage);
+    QCOMPARE(approved.count(), 0);
+    QVERIFY(!session.locked());
+    QVERIFY(session.mayExit());
+    // 主程序继续运行：允许开始新的检查并再次到达可安装状态。
+    QVERIFY(session.transition(UpdateSession::Phase::Checking));
+    QVERIFY(session.transition(UpdateSession::Phase::Available));
+    QVERIFY(session.transition(UpdateSession::Phase::Downloading));
+    QVERIFY(session.transition(UpdateSession::Phase::Verifying));
+    QVERIFY(session.transition(UpdateSession::Phase::Ready));
 }
 
 /**
