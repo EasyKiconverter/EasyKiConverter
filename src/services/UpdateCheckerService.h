@@ -7,6 +7,7 @@
 
 #include <QElapsedTimer>
 #include <QHash>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QObject>
@@ -177,11 +178,11 @@ public:
      */
     bool autoCheckEnabled() const;
     /**
-     * @brief 返回最近一次检查时间。
+     * @brief 返回当前通道最近一次检查时间。
      */
     qint64 lastCheckTime() const;
     /**
-     * @brief 返回最近一次成功检查时间。
+     * @brief 返回当前通道最近一次成功检查时间。
      */
     qint64 lastSuccessfulCheckTime() const;
 
@@ -386,11 +387,18 @@ signals:
 
 private:
     /**
-     * @brief 查询最新版本或历史列表，限流时只切换一次数据源。
+     * @brief 查询最新版本或历史列表，限流后改用公开页面，列表失败时可回退 latest 端点。
      * @param history 是否读取历史列表。
      * @param fallback 是否已进入备用查询。
+     * @param latestFallback 是否改用 /releases/latest 单条端点。
      */
-    void requestReleases(bool history, bool fallback);
+    void requestReleases(bool history, bool fallback, bool latestFallback = false);
+    /**
+     * @brief 从候选发布数组中选出语义版本最高的有效记录。
+     * @param releases 候选发布数组。
+     * @return 语义版本最高的有效记录，无有效候选时返回空对象。
+     */
+    QJsonObject selectHighestRelease(const QJsonArray& releases) const;
     /**
      * @brief 校验和展示历史列表。
      * @param document 统一的发布数组。
@@ -460,7 +468,7 @@ private:
     UpdateDownloadService m_download;  ///< 独立于对话框生命周期的下载任务。
     UpdateSession m_session{m_download};  ///< 下载及安装协调器。
     QHash<QString, UpdateAsset> m_packages;  ///< 由服务持有的可下载制品，界面仅传版本号。
-    QVariantList m_recentVersions;  ///< 最近五个正式发布版本。
+    QVariantList m_recentVersions;  ///< 语义序最高的五个发布版本。
     QString m_historyStatus{"idle"};  ///< 历史版本查询状态。
     AsyncNetworkRequest* m_activeRequest{nullptr};  ///< 当前活动的异步更新请求。
     bool m_checking{false};  ///< 是否正在执行更新检查。

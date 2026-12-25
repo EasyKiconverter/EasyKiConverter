@@ -22,6 +22,7 @@
 #include <QSysInfo>
 #include <QUrl>
 
+#include <algorithm>
 #include <array>
 
 namespace EasyKiConverter {
@@ -84,9 +85,9 @@ SemanticVersion parseVersion(const QString& value) {
 /**
  * @brief 从官方发布页的标题区提取版本，忽略正文链接和所有不认识的徽标。
  * @param html 仓库公开发布页。
- * @param latestOnly 仅返回带有官方最新标记的一条记录。
+ * @param sawLatest 输出页面是否含官方 Latest 徽标，可为空。
  */
-QJsonArray publicReleases(const QByteArray& html, bool latestOnly) {
+QJsonArray publicReleases(const QByteArray& html, bool* sawLatest = nullptr) {
     // 固定仓库、标签与标题链接必须完全对应，结构变化时不猜测版本。
     static const auto header = QRegularExpression(
         QStringLiteral(R"rx(<section\s+id="release-([vV]?[0-9.]{3,20})"[^>]{0,512}>.{0,2048}?)rx"
@@ -96,6 +97,8 @@ QJsonArray publicReleases(const QByteArray& html, bool latestOnly) {
     const QString page = QString::fromUtf8(html);  ///< 仅处理网络层已限制大小的响应。
     auto matches = header.globalMatch(page);  ///< 按页面顺序扫描发布标题。
     QJsonArray records;  ///< 备用结果只含发布页，不提供资产下载授权。
+    if (sawLatest)
+        *sawLatest = false;  ///< 默认页面未出现官方最新标记。
     while (matches.hasNext()) {
         const auto match = matches.next();  ///< 当前标题区域。
         const auto tag = match.captured(1);  ///< 由固定格式提取的版本标签。
@@ -103,12 +106,14 @@ QJsonArray publicReleases(const QByteArray& html, bool latestOnly) {
         if (!parsed.valid || parsed.key[3] != Stable)
             continue;
         const auto badge = match.captured(2).trimmed();  ///< 空标记代表普通历史正式版。
-        // 只有官方最新版本徽标可以决定自动检查的结果。
+        // 只认官方最新版本徽标本身，不将其直接等同于语义最高版本。
         const bool latest =
             badge.startsWith(QStringLiteral("<a href=\"/EasyKiconverter/EasyKiConverter/releases/latest\"")) &&
             badge.endsWith(QStringLiteral(">Latest</span></a>"));
-        if (!latest && (latestOnly || !badge.isEmpty()))
+        if (!badge.isEmpty() && !latest)
             continue;
+        if (latest && sawLatest)
+            *sawLatest = true;
         records.append(
             QJsonObject{{"tag_name", tag},
                         {"name", "EasyKiConverter " + UpdateCheckerService::normalizeVersion(tag)},
@@ -117,8 +122,6 @@ QJsonArray publicReleases(const QByteArray& html, bool latestOnly) {
                         {"assets", QJsonArray()},
                         {"html_url", "https://github.com/EasyKiconverter/EasyKiConverter/releases/tag/" + tag}});
     }
-    if (latestOnly && records.size() != 1)
-        return {};
     return records;
 }
 
@@ -226,14 +229,14 @@ bool UpdateCheckerService::autoCheckEnabled() const {
  * @brief 读取最近一次检查开始时间。
  */
 qint64 UpdateCheckerService::lastCheckTime() const {
-    return ConfigService::instance()->getUpdateLastCheckTime();
+    return ConfigService::instance()->getUpdateLastCheckTime(m_channel);
 }
 
 /**
  * @brief 读取最近一次成功检查时间。
  */
 qint64 UpdateCheckerService::lastSuccessfulCheckTime() const {
-    return ConfigService::instance()->getUpdateLastSuccessfulCheckTime();
+    return ConfigService::instance()->getUpdateLastSuccessfulCheckTime(m_channel);
 }
 
 /**
@@ -252,94 +255,102 @@ void UpdateCheckerService::loadRecentVersions() {
 }
 
 /**
- * @brief 构造两个入口共用的请求，匿名接口限流后短暂改用公开页面。
+ * @brief 构造两个入口共用的请求，匿名接口限流后短暂改用公开页面，列表失败可回退 latest 端点。
  * @param history 是否读取历史列表。
  * @param fallback 本轮是否已从接口切换到公开页面。
+ * @param latestFallback 是否改用 /releases/latest 单条端点。
  */
-void UpdateCheckerService::requestReleases(bool history, bool fallback) {
-    const bool web = m_channel == "stable" &&
+void UpdateCheckerService::requestReleases(bool history, bool fallback, bool latestFallback) {
+    // 限流冷却期内稳定通道改用公开页面；latest 回退请求不被冷却期劫持。
+    const bool web = !latestFallback && m_channel == "stable" &&
                      (fallback || (m_limitTimer.isValid() && m_limitTimer.elapsed() < 60000));  ///< 限流冷却期。
     // 固定地址，不接受服务端下发的查询端点。
     const QUrl url(
-        web ? QStringLiteral("https://github.com/EasyKiconverter/EasyKiConverter/releases")
+        web              ? QStringLiteral("https://github.com/EasyKiconverter/EasyKiConverter/releases")
+        : latestFallback ? QString::fromLatin1(RELEASES_URL)
         : m_channel == "nightly"
             ? QStringLiteral("https://api.github.com/repos/EasyKiconverter/EasyKiConverter/releases/tags/nightly")
-        : (history || m_channel != "stable")
-            ? QStringLiteral("https://api.github.com/repos/EasyKiconverter/EasyKiConverter/releases?per_page=30")
-            : QString::fromLatin1(RELEASES_URL));
+            : QStringLiteral("https://api.github.com/repos/EasyKiconverter/EasyKiConverter/releases?per_page=30"));
     // 使用相同的超时、调度和域名限制。
     const auto policy =
         RetryPolicy::fromProfile(RequestProfiles::updateCheck(), ConfigService::instance()->getWeakNetworkSupport());
     auto*& pending = history ? m_historyRequest : m_activeRequest;  ///< 两个查询各自维护请求。
     pending = m_networkClient->getAsync(url, ResourceType::UpdateCheck, policy);
-    connect(pending, &AsyncNetworkRequest::finished, this, [this, history, web](const NetworkResult& result) {
-        auto*& active = history ? m_historyRequest : m_activeRequest;  ///< 释放本轮请求再处理备用查询。
-        active->deleteLater();
-        active = nullptr;
-        if (m_channel == "stable" && !web && !result.wasCancelled && !result.success && isLimited(result)) {
-            m_limitTimer.start();
-            m_limitError = result.error.isEmpty() ? QStringLiteral("GitHub API rate limited") : result.error;
-            requestReleases(history, true);
-            return;
-        }
+    connect(
+        pending,
+        &AsyncNetworkRequest::finished,
+        this,
+        [this, history, web, latestFallback](const NetworkResult& result) {
+            auto*& active = history ? m_historyRequest : m_activeRequest;  ///< 释放本轮请求再处理备用查询。
+            active->deleteLater();
+            active = nullptr;
+            if (m_channel == "stable" && !web && !result.wasCancelled && !result.success && isLimited(result)) {
+                m_limitTimer.start();
+                m_limitError = result.error.isEmpty() ? QStringLiteral("GitHub API rate limited") : result.error;
+                requestReleases(history, true);
+                return;
+            }
+            // 列表接口失败且未限流时，稳定通道自动检查回退 /releases/latest 单条数据源。
+            if (!history && m_channel == "stable" && !web && !latestFallback && !result.wasCancelled &&
+                !result.success) {
+                requestReleases(false, false, true);
+                return;
+            }
 
-        QJsonDocument document;  ///< 统一两种数据源，异常页面不作为空列表或最新版本。
-        if (result.success) {
-            if (web) {
-                const auto releases = publicReleases(result.data, !history);  ///< 只用可信仓库的发布标题。
-                if (!releases.isEmpty())
-                    document = history ? QJsonDocument(releases) : QJsonDocument(releases.first().toObject());
-            } else {
-                document = QJsonDocument::fromJson(result.data);
-                if (history && m_channel == "nightly" && document.isObject())
-                    document = QJsonDocument(QJsonArray{document.object()});
+            QJsonDocument document;  ///< 统一两种数据源，异常页面不作为空列表或最新版本。
+            if (result.success) {
+                if (web) {
+                    bool sawLatest = false;  ///< 页面是否出现官方 Latest 徽标，仅作结构可信证明。
+                    const auto releases = publicReleases(result.data, &sawLatest);  ///< 只用可信仓库的发布标题。
+                    // 自动检查仍要求官方 Latest 徽标证明页面结构，再在全部候选中取语义最高。
+                    if (!releases.isEmpty() && (history || sawLatest))
+                        document = QJsonDocument(releases);
+                } else {
+                    document = QJsonDocument::fromJson(result.data);
+                    if (history && m_channel == "nightly" && document.isObject())
+                        document = QJsonDocument(QJsonArray{document.object()});
+                }
             }
-        }
-        if (history) {
-            applyHistory(document, web);
-            return;
-        }
-        if (m_channel != "stable" && document.isArray()) {
-            const auto releases = document.array();  ///< 从同一批记录中选择目标通道最高版本。
-            QJsonObject selected;  ///< 不使用稳定版的 latest 入口。
-            for (const auto& item : releases) {
-                const auto candidate = item.toObject();  ///< 拒绝非目标通道及草稿。
-                if (validateRelease(candidate, nullptr) &&
-                    (selected.isEmpty() || isRemoteVersionNewer(versionFor(selected), versionFor(candidate))))
-                    selected = candidate;
+            if (history) {
+                applyHistory(document, web);
+                return;
             }
-            document = selected.isEmpty() ? QJsonDocument() : QJsonDocument(selected);
-        }
-        setChecking(false);
-        if (result.wasCancelled) {
+            if (document.isArray()) {
+                const auto selected = selectHighestRelease(document.array());  ///< 从同一批记录中选择目标通道最高版本。
+                document = selected.isEmpty() ? QJsonDocument() : QJsonDocument(selected);
+            }
+            setChecking(false);
+            if (result.wasCancelled) {
+                m_rateLimited = false;
+                setError(QStringLiteral("Update check was cancelled"));
+                setStatus(Status::NotChecked);
+                return;
+            }
+            if (!document.isObject()) {
+                loadCachedRelease();
+                m_rateLimited = web;
+                setError(web                      ? m_limitError
+                         : result.error.isEmpty() ? QStringLiteral("Invalid release response")
+                                                  : result.error);
+                setStatus(Status::Failed);
+                return;
+            }
+            // 回退成功即恢复正常状态；限流事实由 m_limitError 与历史行的 rateLimited 原因保留。
             m_rateLimited = false;
-            setError(QStringLiteral("Update check was cancelled"));
-            setStatus(Status::NotChecked);
-            return;
-        }
-        if (!document.isObject()) {
-            loadCachedRelease();
-            m_rateLimited = web;
-            setError(web                      ? m_limitError
-                     : result.error.isEmpty() ? QStringLiteral("Invalid release response")
-                                              : result.error);
-            setStatus(Status::Failed);
-            return;
-        }
-        m_rateLimited = false;
-        auto release = document.object();  ///< 同一版本的缓存可能含有网页未提供的完整资产。
-        if (web) {
-            const auto cached = ConfigService::instance()->getUpdateCachedRelease();  ///< 同标签的已校验缓存。
-            if (cached["tag_name"] == release["tag_name"] && cached["html_url"] == release["html_url"] &&
-                validateRelease(cached, nullptr))
-                release = cached;
-        }
-        if (applyRelease(release, false) && m_autoDownload && m_hasUpdate && !m_dismissed &&
-            m_historyStatus != "loading" && !m_download.active() && !m_session.locked() && !m_session.waiting()) {
-            m_automatic = true;
-            loadRecentVersions();
-        }
-    });
+            auto release = document.object();  ///< 同一版本的缓存可能含有网页未提供的完整资产。
+            if (web) {
+                const auto cached =
+                    ConfigService::instance()->getUpdateCachedRelease(m_channel);  ///< 同通道同标签的已校验缓存。
+                if (cached["tag_name"] == release["tag_name"] && cached["html_url"] == release["html_url"] &&
+                    validateRelease(cached, nullptr))
+                    release = cached;
+            }
+            if (applyRelease(release, false) && m_autoDownload && m_hasUpdate && !m_dismissed &&
+                m_historyStatus != "loading" && !m_download.active() && !m_session.locked() && !m_session.waiting()) {
+                m_automatic = true;
+                loadRecentVersions();
+            }
+        });
 }
 
 /**
@@ -445,7 +456,11 @@ void UpdateCheckerService::setChannel(const QString& channel) {
     persistPreferences();
     emit historyChanged();
     emit updateStateChanged();
+    emit metadataChanged();
+    loadCachedRelease();
     loadRecentVersions();
+    // 切换通道后主动刷新最新版本；与手动刷新共用 in-flight 去重，避免重复请求。
+    checkForUpdates(true);
 }
 
 /**
@@ -474,6 +489,23 @@ QString UpdateCheckerService::versionFor(const QJsonObject& release) const {
 }
 
 /**
+ * @brief 从候选发布数组中选出语义版本最高的有效记录。
+ * @param releases 候选发布数组。
+ * @return 语义版本最高的有效记录，无有效候选时返回空对象。
+ */
+QJsonObject UpdateCheckerService::selectHighestRelease(const QJsonArray& releases) const {
+    QJsonObject selected;  ///< 当前语义版本最高的有效候选。
+    for (const auto& item : releases) {
+        const auto candidate = item.toObject();  ///< 拒绝非目标通道及草稿。
+        if (!validateRelease(candidate, nullptr))
+            continue;
+        if (selected.isEmpty() || isRemoteVersionNewer(versionFor(selected), versionFor(candidate)))
+            selected = candidate;
+    }
+    return selected;
+}
+
+/**
  * @brief 选择历史记录时通过官方标签、制品名称和签名串联所有证据。
  */
 void UpdateCheckerService::applyHistory(const QJsonDocument& document, bool web) {
@@ -485,16 +517,25 @@ void UpdateCheckerService::applyHistory(const QJsonDocument& document, bool web)
     }
     QSet<QString> seen;  ///< 不重复展示同一规范化版本。
     const auto current = currentVersion();  ///< 用于决定风险提示。
-    const auto items = document.array();  ///< 保留正式发布的展示顺序。
+    const auto items = document.array();  ///< 接口或公开页给出的候选全集。
+    QList<QJsonObject> accepted;  ///< 通过通道与元数据校验的唯一版本，待按语义排序。
     for (const auto& item : items) {
         const auto release = item.toObject();  ///< 当前候选记录。
         if (!validateRelease(release, nullptr))
             continue;
-        const auto tag = release["tag_name"].toString();  ///< 官方标签。
         const auto version = versionFor(release);  ///< 版本与通道已校验。
         if (seen.contains(version))
             continue;
         seen.insert(version);
+        accepted.append(release);
+    }
+    // 按语义全序降序取前 5，保证语义最高必入选，不被日期序第 6 位之后挤出。
+    std::sort(accepted.begin(), accepted.end(), [this](const QJsonObject& left, const QJsonObject& right) {
+        return isRemoteVersionNewer(versionFor(right), versionFor(left));  ///< left 更新时排在前面。
+    });
+    for (const auto& release : accepted) {
+        const auto tag = release["tag_name"].toString();  ///< 官方标签。
+        const auto version = versionFor(release);  ///< 版本与通道已校验。
         UpdateCandidate candidate;  ///< 验签前没有安装权限。
         candidate.host = m_host;
         candidate.channel = m_channel;
@@ -607,7 +648,7 @@ void UpdateCheckerService::advanceFloor(QJsonObject& prefs,
 }
 
 /**
- * @brief 完成全批认证后选择可信且没有回退的更新。
+ * @brief 完成全批认证后选择可信且没有回退的更新，并对账已有下载记录。
  */
 void UpdateCheckerService::finishHistory() {
     auto* config = ConfigService::instance();  ///< 通道之间独立保存已接受序列。
@@ -621,15 +662,22 @@ void UpdateCheckerService::finishHistory() {
                            isRemoteVersionNewer(currentVersion(), m_latestVersion);  ///< 不自动跨通道、重装或降级。
     m_automatic = false;
     m_historyStatus = m_recentVersions.isEmpty() ? "empty" : "ready";
-    const auto latest = m_packages.value(m_latestVersion);  ///< 同版本重新发布也需要重新匹配制品。
-    const auto& downloaded = m_download.downloadedAsset();  ///< 保留旧版完整文件，不能阻止新版下载。
-    if (automatic &&
-        (m_download.state() != "complete" || m_download.version() != m_latestVersion ||
-         downloaded.digest != latest.digest || downloaded.url != latest.url || downloaded.size != latest.size))
+    const auto version = m_download.version();  ///< 当前下载记录的目标版本。
+    const auto& downloaded = m_download.downloadedAsset();  ///< 当前下载记录的制品身份。
+    const auto candidate = m_verified.constFind(version);  ///< 本次刷新后的同版本候选。
+    // 版本串相同但 URL、SHA-256 或大小不一致即视为同版本重新发布。
+    const bool stale = candidate != m_verified.constEnd() && !candidate->matchesDownload(version, downloaded);
+    if (stale)
+        m_download.invalidate();
+    const auto latest = m_verified.constFind(m_latestVersion);  ///< 自动下载所需的最新候选。
+    // 最新制品已完整交付时才不需要重新触发自动下载。
+    const bool latestReady = m_download.state() == "complete" && m_download.version() == m_latestVersion &&
+                             latest != m_verified.constEnd() && latest->matchesDownload(m_latestVersion, downloaded);
+    if (automatic && !latestReady)
         downloadVersion(m_latestVersion);
-    else if (m_download.state() == "complete")
+    else if (!stale && m_download.state() == "complete")
         m_download.revalidate();
-    else if (!m_packages.isEmpty())
+    else if (!stale && !m_packages.isEmpty())
         m_download.restore(m_packages);
     emit historyChanged();
 }
@@ -686,10 +734,11 @@ void UpdateCheckerService::checkForUpdates(bool force) {
     const qint64 interval = static_cast<qint64>(config->getUpdateCheckIntervalHours()) * 3600;  ///< 更新检查间隔。
     if (!force && !config->getUpdateAutoCheck())
         return;
-    if (!force && config->getUpdateLastCheckTime() > 0 && now - config->getUpdateLastCheckTime() < interval)
+    if (!force && config->getUpdateLastCheckTime(m_channel) > 0 &&
+        now - config->getUpdateLastCheckTime(m_channel) < interval)
         return;
 
-    config->setUpdateLastCheckTime(now);
+    config->setUpdateLastCheckTime(m_channel, now);
     emit metadataChanged();
     setError(QString());
     setStatus(Status::Checking);
@@ -704,7 +753,7 @@ void UpdateCheckerService::checkForUpdates(bool force) {
 void UpdateCheckerService::dismissUpdate() {
     if (!m_hasUpdate)
         return;
-    ConfigService::instance()->setUpdateRemindedVersion(m_latestVersion);
+    ConfigService::instance()->setUpdateRemindedVersion(m_channel, m_latestVersion);
     m_dismissed = true;
     setStatus(Status::Ignored);
     emit updateStateChanged();
@@ -716,9 +765,9 @@ void UpdateCheckerService::dismissUpdate() {
 void UpdateCheckerService::ignoreUpdate() {
     if (m_latestVersion.isEmpty())
         return;
-    ConfigService::instance()->setUpdateIgnoredVersion(m_latestVersion);
+    ConfigService::instance()->setUpdateIgnoredVersion(m_channel, m_latestVersion);
     dismissUpdate();
-    ConfigService::instance()->setUpdateRemindedVersion(QString());
+    ConfigService::instance()->setUpdateRemindedVersion(m_channel, QString());
 }
 
 /**
@@ -747,7 +796,8 @@ void UpdateCheckerService::setAutoCheckEnabled(bool enabled) {
  * @brief 从 ConfigService 读取并应用最近一次有效 Release 缓存。
  */
 void UpdateCheckerService::loadCachedRelease() {
-    const QJsonObject cached = ConfigService::instance()->getUpdateCachedRelease();  ///< 缓存的发布信息。
+    const QJsonObject cached =
+        ConfigService::instance()->getUpdateCachedRelease(m_channel);  ///< 当前通道缓存的发布信息。
     if (!cached.isEmpty() && validateRelease(cached, nullptr))
         applyRelease(cached, true);
 }
@@ -821,17 +871,17 @@ bool UpdateCheckerService::applyRelease(const QJsonObject& release, bool fromCac
     }
     const QString version = versionFor(release);  ///< 规范化版本号。
     ConfigService* config = ConfigService::instance();  ///< 配置服务实例。
-    const QString ignored = config->getUpdateIgnoredVersion();  ///< 被忽略的版本号。
-    const QString reminded = config->getUpdateRemindedVersion();  ///< 已提醒的版本号。
+    const QString ignored = config->getUpdateIgnoredVersion(m_channel);  ///< 当前通道被忽略的版本号。
+    const QString reminded = config->getUpdateRemindedVersion(m_channel);  ///< 当前通道已提醒的版本号。
     config->beginBatchUpdate();
     if (!fromCache) {
-        config->setUpdateCachedRelease(release);
-        config->setUpdateLastSuccessfulCheckTime(QDateTime::currentSecsSinceEpoch());
+        config->setUpdateCachedRelease(m_channel, release);
+        config->setUpdateLastSuccessfulCheckTime(m_channel, QDateTime::currentSecsSinceEpoch());
     }
     if (!ignored.isEmpty() && isRemoteVersionNewer(ignored, version))
-        config->setUpdateIgnoredVersion(QString());
+        config->setUpdateIgnoredVersion(m_channel, QString());
     if (!reminded.isEmpty() && isRemoteVersionNewer(reminded, version))
-        config->setUpdateRemindedVersion(QString());
+        config->setUpdateRemindedVersion(m_channel, QString());
     config->endBatchUpdate();
 
     applyUpdateInfo(version,
@@ -886,8 +936,10 @@ void UpdateCheckerService::applyUpdateInfo(const QString& version,
                                            const QString& name,
                                            const QString& url,
                                            const QString& asset) {
-    const QString ignoredVersion = ConfigService::instance()->getUpdateIgnoredVersion();  ///< 被忽略的版本号。
-    const QString remindedVersion = ConfigService::instance()->getUpdateRemindedVersion();  ///< 被提醒的版本号。
+    const QString ignoredVersion =
+        ConfigService::instance()->getUpdateIgnoredVersion(m_channel);  ///< 当前通道被忽略的版本号。
+    const QString remindedVersion =
+        ConfigService::instance()->getUpdateRemindedVersion(m_channel);  ///< 当前通道被提醒的版本号。
     const bool oldState = m_hasUpdate;  ///< 旧的更新状态。
     const QString oldVersion = m_latestVersion;  ///< 旧的最新版本号。
     const bool oldDismissed = m_dismissed;  ///< 旧的忽略状态。
