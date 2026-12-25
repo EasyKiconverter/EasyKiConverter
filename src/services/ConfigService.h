@@ -2,6 +2,7 @@
 #define CONFIGSERVICE_H
 
 #include <QJsonObject>
+#include <QJsonValue>
 #include <QMutex>
 #include <QObject>
 #include <QString>
@@ -405,64 +406,134 @@ public:
     void setUpdateCheckIntervalHours(int hours);
 
     /**
-     * @brief 获取上次发起更新检查的时间戳。
+     * @brief 获取上次发起更新检查的时间戳（默认稳定通道，兼容旧全局键）。
      * @return 上次发起更新检查的时间戳。
      */
     qint64 getUpdateLastCheckTime() const;
 
     /**
-     * @brief 保存上次发起更新检查的时间戳。
+     * @brief 获取指定通道上次发起更新检查的时间戳。
+     * @param channel 更新通道名（stable/beta/nightly）。
+     * @return 该通道上次发起更新检查的时间戳；无通道记录时回退旧全局键。
+     */
+    qint64 getUpdateLastCheckTime(const QString& channel) const;
+
+    /**
+     * @brief 保存上次发起更新检查的时间戳（默认稳定通道）。
      * @param timestamp 更新检查时间戳。
      */
     void setUpdateLastCheckTime(qint64 timestamp);
 
     /**
-     * @brief 获取上次成功检查的时间戳。
+     * @brief 保存指定通道上次发起更新检查的时间戳。
+     * @param channel 更新通道名（stable/beta/nightly）。
+     * @param timestamp 更新检查时间戳。
+     */
+    void setUpdateLastCheckTime(const QString& channel, qint64 timestamp);
+
+    /**
+     * @brief 获取上次成功检查的时间戳（默认稳定通道，兼容旧全局键）。
      * @return 上次成功检查的时间戳。
      */
     qint64 getUpdateLastSuccessfulCheckTime() const;
 
     /**
-     * @brief 保存上次成功检查的时间戳。
+     * @brief 获取指定通道上次成功检查的时间戳。
+     * @param channel 更新通道名（stable/beta/nightly）。
+     * @return 该通道上次成功检查的时间戳；无通道记录时回退旧全局键。
+     */
+    qint64 getUpdateLastSuccessfulCheckTime(const QString& channel) const;
+
+    /**
+     * @brief 保存上次成功检查的时间戳（默认稳定通道）。
      * @param timestamp 成功检查时间戳。
      */
     void setUpdateLastSuccessfulCheckTime(qint64 timestamp);
 
     /**
-     * @brief 获取被用户忽略的版本号。
+     * @brief 保存指定通道上次成功检查的时间戳。
+     * @param channel 更新通道名（stable/beta/nightly）。
+     * @param timestamp 成功检查时间戳。
+     */
+    void setUpdateLastSuccessfulCheckTime(const QString& channel, qint64 timestamp);
+
+    /**
+     * @brief 获取被用户忽略的版本号（默认稳定通道，兼容旧全局键）。
      * @return 被用户忽略的版本号。
      */
     QString getUpdateIgnoredVersion() const;
 
     /**
-     * @brief 保存被用户忽略的版本号。
+     * @brief 获取指定通道被用户忽略的版本号。
+     * @param channel 更新通道名（stable/beta/nightly）。
+     * @return 该通道被用户忽略的版本号；无通道记录时回退旧全局键。
+     */
+    QString getUpdateIgnoredVersion(const QString& channel) const;
+
+    /**
+     * @brief 保存被用户忽略的版本号（默认稳定通道）。
      * @param version 被用户忽略的版本号。
      */
     void setUpdateIgnoredVersion(const QString& version);
 
     /**
-     * @brief 获取用户选择稍后提醒的版本号。
+     * @brief 保存指定通道被用户忽略的版本号。
+     * @param channel 更新通道名（stable/beta/nightly）。
+     * @param version 被用户忽略的版本号。
+     */
+    void setUpdateIgnoredVersion(const QString& channel, const QString& version);
+
+    /**
+     * @brief 获取用户选择稍后提醒的版本号（默认稳定通道，兼容旧全局键）。
      * @return 用户选择稍后提醒的版本号。
      */
     QString getUpdateRemindedVersion() const;
 
     /**
-     * @brief 保存用户选择稍后提醒的版本号。
+     * @brief 获取指定通道用户选择稍后提醒的版本号。
+     * @param channel 更新通道名（stable/beta/nightly）。
+     * @return 该通道用户选择稍后提醒的版本号；无通道记录时回退旧全局键。
+     */
+    QString getUpdateRemindedVersion(const QString& channel) const;
+
+    /**
+     * @brief 保存用户选择稍后提醒的版本号（默认稳定通道）。
      * @param version 用户选择稍后提醒的版本号。
      */
     void setUpdateRemindedVersion(const QString& version);
 
     /**
-     * @brief 获取最近一次成功获取的 Release JSON 缓存。
+     * @brief 保存指定通道用户选择稍后提醒的版本号。
+     * @param channel 更新通道名（stable/beta/nightly）。
+     * @param version 用户选择稍后提醒的版本号。
+     */
+    void setUpdateRemindedVersion(const QString& channel, const QString& version);
+
+    /**
+     * @brief 获取最近一次成功获取的 Release JSON 缓存（默认稳定通道，兼容旧全局键）。
      * @return 最近一次成功获取的 Release JSON 缓存。
      */
     QJsonObject getUpdateCachedRelease() const;
 
     /**
-     * @brief 保存最近一次成功获取的 Release JSON 缓存。
+     * @brief 获取指定通道最近一次成功获取的 Release JSON 缓存。
+     * @param channel 更新通道名（stable/beta/nightly）。
+     * @return 该通道的 Release JSON 缓存；无通道记录时回退旧全局键。
+     */
+    QJsonObject getUpdateCachedRelease(const QString& channel) const;
+
+    /**
+     * @brief 保存最近一次成功获取的 Release JSON 缓存（默认稳定通道）。
      * @param release Release JSON 缓存对象。
      */
     void setUpdateCachedRelease(const QJsonObject& release);
+
+    /**
+     * @brief 保存指定通道最近一次成功获取的 Release JSON 缓存。
+     * @param channel 更新通道名（stable/beta/nightly）。
+     * @param release Release JSON 缓存对象。
+     */
+    void setUpdateCachedRelease(const QString& channel, const QJsonObject& release);
 
 signals:
     /**
@@ -525,6 +596,20 @@ private:
      * @return 当前窗口状态映射。
      */
     QVariantMap buildWindowState_locked() const;
+    /**
+     * @brief 在配置锁已持有时读取按通道拆分的更新配置项。
+     * @param baseKey 旧全局配置键名。
+     * @param channel 更新通道名（stable/beta/nightly）。
+     * @return 通道专属值；无通道记录时回退旧全局值。
+     */
+    QJsonValue updateChannelValue_locked(const QString& baseKey, const QString& channel) const;
+    /**
+     * @brief 生成按通道拆分的更新配置键名。
+     * @param baseKey 旧全局配置键名。
+     * @param channel 更新通道名（stable/beta/nightly）。
+     * @return 带通道后缀的配置键名。
+     */
+    static QString updateChannelKey(const QString& baseKey, const QString& channel);
 
 private:
     static ConfigService* s_instance;  ///< 配置服务单例实例。

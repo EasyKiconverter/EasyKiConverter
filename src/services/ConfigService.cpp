@@ -689,6 +689,15 @@ void ConfigService::initializeDefaultConfig() {
     m_config["updateIgnoredVersion"] = QString();
     m_config["updateRemindedVersion"] = QString();
     m_config["updateCachedRelease"] = QJsonObject();
+    // 清除各通道独立记录，保留旧全局键作为旧配置迁移源。
+    for (const QString& channel : {QStringLiteral("stable"), QStringLiteral("beta"), QStringLiteral("nightly")}) {
+        // channel：当前清除的更新通道名。
+        m_config.remove(updateChannelKey(QStringLiteral("updateLastCheckTime"), channel));
+        m_config.remove(updateChannelKey(QStringLiteral("updateLastSuccessfulCheckTime"), channel));
+        m_config.remove(updateChannelKey(QStringLiteral("updateIgnoredVersion"), channel));
+        m_config.remove(updateChannelKey(QStringLiteral("updateRemindedVersion"), channel));
+        m_config.remove(updateChannelKey(QStringLiteral("updateCachedRelease"), channel));
+    }
 }
 
 /**
@@ -722,6 +731,10 @@ QByteArray ConfigService::updateSnapshot() const {
     auto snapshot = m_config;  ///< 保留未被旧版识别的字段，但不复制缓存中的临时链接。
     snapshot.remove("debugMode");
     snapshot.remove("updateCachedRelease");
+    for (const QString& channel : {QStringLiteral("stable"), QStringLiteral("beta"), QStringLiteral("nightly")}) {
+        // channel：当前清理缓存键的更新通道名。
+        snapshot.remove(updateChannelKey(QStringLiteral("updateCachedRelease"), channel));
+    }
     return QJsonDocument(snapshot).toJson();
 }
 
@@ -779,11 +792,43 @@ void ConfigService::setUpdateCheckIntervalHours(int hours) {
 }
 
 /**
+ * @brief 生成按通道拆分的更新配置键名。
+ * @param baseKey 旧全局配置键名。
+ * @param channel 更新通道名（stable/beta/nightly）。
+ * @return 带通道后缀的配置键名。
+ */
+QString ConfigService::updateChannelKey(const QString& baseKey, const QString& channel) {
+    return baseKey + QLatin1Char('-') + channel;
+}
+
+/**
+ * @brief 在配置锁已持有时读取按通道拆分的更新配置项。
+ * @param baseKey 旧全局配置键名。
+ * @param channel 更新通道名（stable/beta/nightly）。
+ * @return 通道专属值；无通道记录时回退旧全局值。
+ */
+QJsonValue ConfigService::updateChannelValue_locked(const QString& baseKey, const QString& channel) const {
+    // key：该更新通道的专属配置键。
+    const QString key = updateChannelKey(baseKey, channel);
+    if (m_config.contains(key))
+        return m_config.value(key);
+    return m_config.value(baseKey);
+}
+
+/**
  * @brief 读取最近一次发起更新检查的时间戳。
  */
 qint64 ConfigService::getUpdateLastCheckTime() const {
+    return getUpdateLastCheckTime(QStringLiteral("stable"));
+}
+
+/**
+ * @brief 读取指定通道最近一次发起更新检查的时间戳。
+ * @param channel 更新通道名（stable/beta/nightly）。
+ */
+qint64 ConfigService::getUpdateLastCheckTime(const QString& channel) const {
     QMutexLocker locker(&m_configMutex);
-    return m_config.value(QStringLiteral("updateLastCheckTime")).toVariant().toLongLong();
+    return updateChannelValue_locked(QStringLiteral("updateLastCheckTime"), channel).toVariant().toLongLong();
 }
 
 /**
@@ -791,8 +836,17 @@ qint64 ConfigService::getUpdateLastCheckTime() const {
  * @param timestamp 检查时间戳
  */
 void ConfigService::setUpdateLastCheckTime(qint64 timestamp) {
+    setUpdateLastCheckTime(QStringLiteral("stable"), timestamp);
+}
+
+/**
+ * @brief 保存指定通道最近一次发起更新检查的时间戳。
+ * @param channel 更新通道名（stable/beta/nightly）。
+ * @param timestamp 检查时间戳
+ */
+void ConfigService::setUpdateLastCheckTime(const QString& channel, qint64 timestamp) {
     QMutexLocker locker(&m_configMutex);
-    m_config[QStringLiteral("updateLastCheckTime")] = timestamp;
+    m_config[updateChannelKey(QStringLiteral("updateLastCheckTime"), channel)] = timestamp;
     emit configChanged();
     locker.unlock();
     saveIfNotBatching();
@@ -802,8 +856,16 @@ void ConfigService::setUpdateLastCheckTime(qint64 timestamp) {
  * @brief 读取最近一次成功检查的时间戳。
  */
 qint64 ConfigService::getUpdateLastSuccessfulCheckTime() const {
+    return getUpdateLastSuccessfulCheckTime(QStringLiteral("stable"));
+}
+
+/**
+ * @brief 读取指定通道最近一次成功检查的时间戳。
+ * @param channel 更新通道名（stable/beta/nightly）。
+ */
+qint64 ConfigService::getUpdateLastSuccessfulCheckTime(const QString& channel) const {
     QMutexLocker locker(&m_configMutex);
-    return m_config.value(QStringLiteral("updateLastSuccessfulCheckTime")).toVariant().toLongLong();
+    return updateChannelValue_locked(QStringLiteral("updateLastSuccessfulCheckTime"), channel).toVariant().toLongLong();
 }
 
 /**
@@ -811,8 +873,17 @@ qint64 ConfigService::getUpdateLastSuccessfulCheckTime() const {
  * @param timestamp 检查时间戳
  */
 void ConfigService::setUpdateLastSuccessfulCheckTime(qint64 timestamp) {
+    setUpdateLastSuccessfulCheckTime(QStringLiteral("stable"), timestamp);
+}
+
+/**
+ * @brief 保存指定通道最近一次成功检查的时间戳。
+ * @param channel 更新通道名（stable/beta/nightly）。
+ * @param timestamp 检查时间戳
+ */
+void ConfigService::setUpdateLastSuccessfulCheckTime(const QString& channel, qint64 timestamp) {
     QMutexLocker locker(&m_configMutex);
-    m_config[QStringLiteral("updateLastSuccessfulCheckTime")] = timestamp;
+    m_config[updateChannelKey(QStringLiteral("updateLastSuccessfulCheckTime"), channel)] = timestamp;
     emit configChanged();
     locker.unlock();
     saveIfNotBatching();
@@ -822,8 +893,16 @@ void ConfigService::setUpdateLastSuccessfulCheckTime(qint64 timestamp) {
  * @brief 读取用户明确忽略的版本号。
  */
 QString ConfigService::getUpdateIgnoredVersion() const {
+    return getUpdateIgnoredVersion(QStringLiteral("stable"));
+}
+
+/**
+ * @brief 读取指定通道用户明确忽略的版本号。
+ * @param channel 更新通道名（stable/beta/nightly）。
+ */
+QString ConfigService::getUpdateIgnoredVersion(const QString& channel) const {
     QMutexLocker locker(&m_configMutex);
-    return m_config.value(QStringLiteral("updateIgnoredVersion")).toString();
+    return updateChannelValue_locked(QStringLiteral("updateIgnoredVersion"), channel).toString();
 }
 
 /**
@@ -831,8 +910,17 @@ QString ConfigService::getUpdateIgnoredVersion() const {
  * @param version 被忽略的版本号
  */
 void ConfigService::setUpdateIgnoredVersion(const QString& version) {
+    setUpdateIgnoredVersion(QStringLiteral("stable"), version);
+}
+
+/**
+ * @brief 保存指定通道用户明确忽略的版本号。
+ * @param channel 更新通道名（stable/beta/nightly）。
+ * @param version 被忽略的版本号
+ */
+void ConfigService::setUpdateIgnoredVersion(const QString& channel, const QString& version) {
     QMutexLocker locker(&m_configMutex);
-    m_config[QStringLiteral("updateIgnoredVersion")] = version;
+    m_config[updateChannelKey(QStringLiteral("updateIgnoredVersion"), channel)] = version;
     emit configChanged();
     locker.unlock();
     saveIfNotBatching();
@@ -842,8 +930,16 @@ void ConfigService::setUpdateIgnoredVersion(const QString& version) {
  * @brief 读取用户选择稍后提醒的版本号。
  */
 QString ConfigService::getUpdateRemindedVersion() const {
+    return getUpdateRemindedVersion(QStringLiteral("stable"));
+}
+
+/**
+ * @brief 读取指定通道用户选择稍后提醒的版本号。
+ * @param channel 更新通道名（stable/beta/nightly）。
+ */
+QString ConfigService::getUpdateRemindedVersion(const QString& channel) const {
     QMutexLocker locker(&m_configMutex);
-    return m_config.value(QStringLiteral("updateRemindedVersion")).toString();
+    return updateChannelValue_locked(QStringLiteral("updateRemindedVersion"), channel).toString();
 }
 
 /**
@@ -851,8 +947,17 @@ QString ConfigService::getUpdateRemindedVersion() const {
  * @param version 稍后提醒的版本号
  */
 void ConfigService::setUpdateRemindedVersion(const QString& version) {
+    setUpdateRemindedVersion(QStringLiteral("stable"), version);
+}
+
+/**
+ * @brief 保存指定通道用户选择稍后提醒的版本号。
+ * @param channel 更新通道名（stable/beta/nightly）。
+ * @param version 稍后提醒的版本号
+ */
+void ConfigService::setUpdateRemindedVersion(const QString& channel, const QString& version) {
     QMutexLocker locker(&m_configMutex);
-    m_config[QStringLiteral("updateRemindedVersion")] = version;
+    m_config[updateChannelKey(QStringLiteral("updateRemindedVersion"), channel)] = version;
     emit configChanged();
     locker.unlock();
     saveIfNotBatching();
@@ -862,8 +967,16 @@ void ConfigService::setUpdateRemindedVersion(const QString& version) {
  * @brief 读取最近一次成功获取的 Release JSON 缓存。
  */
 QJsonObject ConfigService::getUpdateCachedRelease() const {
+    return getUpdateCachedRelease(QStringLiteral("stable"));
+}
+
+/**
+ * @brief 读取指定通道最近一次成功获取的 Release JSON 缓存。
+ * @param channel 更新通道名（stable/beta/nightly）。
+ */
+QJsonObject ConfigService::getUpdateCachedRelease(const QString& channel) const {
     QMutexLocker locker(&m_configMutex);
-    return m_config.value(QStringLiteral("updateCachedRelease")).toObject();
+    return updateChannelValue_locked(QStringLiteral("updateCachedRelease"), channel).toObject();
 }
 
 /**
@@ -871,8 +984,17 @@ QJsonObject ConfigService::getUpdateCachedRelease() const {
  * @param release Release JSON 对象
  */
 void ConfigService::setUpdateCachedRelease(const QJsonObject& release) {
+    setUpdateCachedRelease(QStringLiteral("stable"), release);
+}
+
+/**
+ * @brief 保存指定通道最近一次成功获取的 Release JSON 缓存。
+ * @param channel 更新通道名（stable/beta/nightly）。
+ * @param release Release JSON 对象
+ */
+void ConfigService::setUpdateCachedRelease(const QString& channel, const QJsonObject& release) {
     QMutexLocker locker(&m_configMutex);
-    m_config[QStringLiteral("updateCachedRelease")] = release;
+    m_config[updateChannelKey(QStringLiteral("updateCachedRelease"), channel)] = release;
     emit configChanged();
     locker.unlock();
     saveIfNotBatching();
