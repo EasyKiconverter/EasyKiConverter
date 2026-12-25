@@ -60,6 +60,8 @@ add_library(EasyKiConverterServices STATIC
     CadDataLoader.cpp
     ConfigService.cpp
     UpdateCheckerService.cpp
+    UpdateCatalog.cpp
+    UpdateCatalog.h
     UpdateTransferStorage.cpp
     UpdateTransferStorage.h
     UpdateDownloadService.cpp
@@ -112,6 +114,7 @@ target_include_directories(EasyKiConverterServices
 
 target_link_libraries(EasyKiConverterServices
     PUBLIC
+        EasyKiUpdateTrust
         Qt6::Core
         Qt6::Network
         Qt6::Concurrent

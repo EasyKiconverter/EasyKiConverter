@@ -376,6 +376,16 @@ public:
      */
     bool getUpdateAutoCheck() const;
 
+    /** @brief 读取更新中心偏好，不能提供信任凭据或安装路径。 */
+    QJsonObject updatePreferences() const;
+    /** @brief 导出安装前快照，备份失败时不得继续安装。 */
+    QByteArray updateSnapshot() const;
+    /**
+     * @brief 保存更新通道、调度偏好及已接受的发布序列。
+     * @param preferences 更新偏好。
+     */
+    void setUpdatePreferences(const QJsonObject& preferences);
+
     /**
      * @brief 设置是否启用启动时自动检查更新。
      * @param enabled 是否启用启动时自动检查更新。

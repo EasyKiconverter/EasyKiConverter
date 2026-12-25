@@ -7,6 +7,7 @@
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
+#include <QSaveFile>
 #include <QStandardPaths>
 
 namespace EasyKiConverter {
@@ -134,14 +135,15 @@ bool ConfigService::saveConfig(const QString& path) {
 
     QJsonDocument doc(configToSave);
 
-    QFile file(configPath);
+    QSaveFile file(configPath);  ///< 原子提交，异常退出时保留旧配置。
     if (!file.open(QIODevice::WriteOnly)) {
         qWarning() << "Failed to open config file for writing:" << configPath;
         return false;
     }
 
-    file.write(doc.toJson());
-    file.close();
+    const auto bytes = doc.toJson();  ///< 检查短写及最终替换结果。
+    if (file.write(bytes) != bytes.size() || !file.commit())
+        return false;
 
     qDebug() << "Config saved to:" << configPath;
     return true;
@@ -669,6 +671,14 @@ void ConfigService::initializeDefaultConfig() {
     m_config["cacheDir"] = defaultCacheDir();
     m_config["diskCacheLimitMB"] = DEFAULT_DISK_CACHE_LIMIT_MB;
     m_config["updateAutoCheck"] = false;
+    // 恢复默认通道与调度偏好，保留防回放下限，避免重置设置允许自动降级。
+    const auto previous = m_config.value("updatePreferences").toObject();  ///< 已验证的各通道最高序列。
+    QJsonObject defaults;  ///< 不延续历史下载、安装或通知选择。
+    for (const auto& key : {"sequence-stable", "sequence-beta", "sequence-nightly"}) {
+        if (previous.value(key).toInteger() > 0)
+            defaults.insert(key, previous.value(key));
+    }
+    m_config["updatePreferences"] = defaults;
     m_config["updateCheckIntervalHours"] = 24;
     m_config["updateLastCheckTime"] = 0;
     m_config["updateLastSuccessfulCheckTime"] = 0;
@@ -698,6 +708,38 @@ QString ConfigService::getDefaultConfigPath() const {
 bool ConfigService::getUpdateAutoCheck() const {
     QMutexLocker locker(&m_configMutex);
     return m_config.value(QStringLiteral("updateAutoCheck")).toBool(false);
+}
+
+/**
+ * @brief 在配置锁内复制用于版本恢复的用户数据。
+ */
+QByteArray ConfigService::updateSnapshot() const {
+    QMutexLocker locker(&m_configMutex);  ///< 只复制内存配置，文件写入在安装准备线程执行。
+    auto snapshot = m_config;  ///< 保留未被旧版识别的字段，但不复制缓存中的临时链接。
+    snapshot.remove("debugMode");
+    snapshot.remove("updateCachedRelease");
+    return QJsonDocument(snapshot).toJson();
+}
+
+/**
+ * @brief 读取持久化更新偏好。
+ */
+QJsonObject ConfigService::updatePreferences() const {
+    QMutexLocker locker(&m_configMutex);  ///< 不将内部配置对象的引用传给调用者。
+    return m_config.value("updatePreferences").toObject();
+}
+
+/**
+ * @brief 保存更新策略并在释放锁后通知界面。
+ */
+void ConfigService::setUpdatePreferences(const QJsonObject& preferences) {
+    QMutexLocker locker(&m_configMutex);  ///< 避免通知期间重入锁。
+    if (m_config.value("updatePreferences").toObject() == preferences)
+        return;
+    m_config["updatePreferences"] = preferences;
+    locker.unlock();
+    emit configChanged();
+    saveIfNotBatching();
 }
 
 /**

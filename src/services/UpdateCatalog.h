@@ -1,0 +1,58 @@
+/**
+ * @file UpdateCatalog.h
+ * @brief 发布身份、清单传输与独立授权。仅对本机平台生成受限的候选项。
+ */
+#pragma once
+
+#include "UpdateDownloadService.h"
+
+#include <QJsonArray>
+
+#include <functional>
+
+namespace EasyKiConverter {
+
+/** @brief 系统分发身份来自运行环境，绝不采纳发布记录中的安装命令。 */
+struct UpdateDistribution {
+    QString platform;  ///< 系统。
+    QString architecture;  ///< 二进制架构。
+    QString type;  ///< 分发类型。
+    QString channel;  ///< 当前二进制的通道。
+
+    /** @brief 从系统和受限身份文件中读取分发类型。 */
+    static UpdateDistribution local();
+};
+
+/** @brief 仅服务持有已认证原文；QML 只能选择版本号。 */
+struct UpdateCandidate {
+    UpdateDistribution host;  ///< 发起请求时的安装身份。
+    QString channel;  ///< 目标通道。
+    QString version;  ///< 目标展示版本。
+    QString tag;  ///< 原始发布标签。
+    UpdateAsset asset;  ///< 唯一制品。
+    QByteArray manifest;  ///< 已签名清单原文。
+    QByteArray signature;  ///< 分离签名。
+    qint64 sequence = 0;  ///< 发布序列。
+
+    /** @brief 复核签名和本地防重放下限。 */
+    bool valid(quint64 minimum) const;
+    /** @brief 生成严格限定的仓库下载地址。 */
+    QUrl url(const QString& name) const;
+    /** @brief 匹配资产并要求清单及签名成对发布。 */
+    bool match(const QJsonArray& assets);
+};
+
+/** @brief 顺序下载清单和签名，限制每一跳的域名、超时及字节数。 */
+class UpdateCatalog : public QObject {
+public:
+    /** @brief 默认复用独立的元数据连接，测试可注入模拟传输。 */
+    explicit UpdateCatalog(QNetworkAccessManager* network = nullptr);
+    /** @brief 仅当两个规范文件都存在且通过验证时返回已授权的候选。 */
+    void fetch(UpdateCandidate candidate, std::function<void(UpdateCandidate)> done);
+
+private:
+    /** @brief 下载单项元数据，重定向只允许跳往官方发布资产域名。 */
+    void read(const QUrl& url, int limit, std::function<void(QByteArray)> done, bool redirected = false);
+    QNetworkAccessManager* m_network;  ///< 第一次读取时才创建，避免拖慢首屏。
+};
+}  // namespace EasyKiConverter

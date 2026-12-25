@@ -292,7 +292,9 @@ void AsyncNetworkRequest::startAttempt(int attemptNumber) {
     }
     request.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
     // 禁止不安全的重定向（HTTPS -> HTTP），防止降级攻击
-    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                         m_resourceType == ResourceType::UpdateCheck ? QNetworkRequest::ManualRedirectPolicy
+                                                                     : QNetworkRequest::NoLessSafeRedirectPolicy);
     // Note: We handle gzip manually in processResponse() since Qt doesn't auto-decompress
 
     // Create the reply - use POST if body is provided
