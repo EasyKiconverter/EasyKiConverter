@@ -23,7 +23,7 @@
 | 自动下载更新 | 默认关闭，仅考虑同通道、更新且符合信任要求的候选 |
 | 退出时自动安装 | 默认关闭，需要已校验的合适目标、可用平台策略及安全退出条件。系统仍可能要求授权 |
 
-偏好由 `ConfigService` 保存。检查缓存和本地的分通道序列记录用于减少请求、限制自动回退。缓存、网页和下载目录均不能授予安装信任。
+偏好由 `ConfigService` 保存。检查缓存和本地的分通道序列记录用于减少请求、限制自动回退。缓存、网页和下载目录均不能授予安装信任。正式版和预览版分别记录已验证的最高语义版本及该版本的最高序列。较晚发布的旧分支维护版不会阻止主线新版自动更新。Nightly 独立按序列防回放。
 
 ```mermaid
 flowchart TD
@@ -96,7 +96,7 @@ flowchart TD
 
 1. 限流或断网时稍后重试。摘要不符时重新下载。签名、发布者或目标不符时停止安装并核对来源。任务忙时等待导出或验证结束。授权被拒时检查系统策略。
 2. 在更新中心点击“查看升级日志”。Windows 使用 `%LOCALAPPDATA%\EasyKiConverter\Updates\<安装标识>\update.log`，Linux 使用 `QStandardPaths::GenericDataLocation/easykiconverter-update-<标识>/update.log`。macOS 可查系统控制台的应用和 Sparkle 日志。反馈时附原版本、目标、架构、阶段和错误码，去除个人路径、临时下载链接与凭据。
-3. 若显示恢复未完成，请保留事务记录，检查原程序是否能启动，必要时从官方渠道重装已知可用版本。安装准备阶段在 `QStandardPaths::AppConfigLocation/update-backups/<事务标识>/` 保存 `config.json` 和 `components.json`。先备份当前数据，确认兼容后再人工恢复所需内容。系统安装包不保证自动回滚，配置快照不覆盖所有用户文件。
+3. 若显示恢复未完成，请保留事务记录，检查原程序是否能启动，必要时从官方渠道重装已知可用版本。安装准备阶段在 `QStandardPaths::AppConfigLocation/update-backups/<事务标识>/` 保存 `config.json` 和 `components.json`。先备份当前数据，确认兼容后再人工恢复所需内容。系统安装包不保证自动回滚，配置快照不覆盖所有用户文件。助手与恢复点共用事务 UUID，最后写入的 `transaction.json` 记录源版本、目标版本和两个文件的摘要。清理时保留本次已结束的恢复点及另外两份最近已结束的恢复点。待处理、需要人工恢复、无标记、内容修改过或含额外文件的目录留待人工检查。通知按最近 32 个事务标识与结果组合去重。Linux 写入启动回执后仍要等待助手提交最终状态。
 
 ## 清单与签名
 
@@ -117,12 +117,13 @@ flowchart TD
 ```mermaid
 flowchart TD
     A[Release or Nightly caller] --> B[Resolve tag and commit]
-    B --> C[Build and sign Windows binaries]
+    B --> C[Build Windows packages and sign if enabled]
     B --> D[Package Linux and macOS]
     C --> E[Check artifact matrix]
     D --> E
     E --> F[Generate canonical manifest]
-    F --> G[Sign in protected channel environment]
+    F -->|Manual| K[Verify inventory and publish packages only]
+    F -->|Signed| G[Sign in protected channel environment]
     G --> H[Verify signature and staged assets]
     H --> I[Publish packages and manifest pair]
     G -->|Missing credentials| J[Block publication]
@@ -130,8 +131,9 @@ flowchart TD
 
 1. 维护者在受审的 `config/update-trust.json` 按通道分别登记不同的 32 字节 Ed25519 公钥（64 位小写十六进制），在 `publishers` 登记 Windows 签名证书 SHA-256 指纹。构建时嵌入信任。轮换时先让客户端同时信任新旧公钥，再切换签名。将撤销的公钥指纹加入 `revoked` 并重新分发客户端，旧客户端可能需手动修复。
 2. 为 `update-stable`、`update-beta`、`update-nightly` 设置受保护环境、审批及各自的 `UPDATE_SIGNING_KEY`（32 字节种子的 Base64）。对应 `windows-sign-stable`、`windows-sign-beta`、`windows-sign-nightly` 需 `WINDOWS_SIGNING_PFX`（Base64）和 `WINDOWS_SIGNING_PASSWORD`。严禁将私钥写入仓库、参数或日志。测试密钥不得用于发布。
-3. `release.yml` 和 `nightly-packages.yml` 在构建与 Windows 签名后校验制品，通过 `sign_update_manifest.py` 生成、隔离签名、暂存和复核清单，连同安装包发布。缺少密钥应阻止签名发布。`nightly-release.yml` 的可复用工作流和 `tooling_sha` 仍固定在 `24d9581b`，启用新版流程前须将两者同步到同一经审查且含相关改动的完整提交。启用前运行 `python tools/python/check_nightly_pin.py`，它离线比对两个引用和本地 Git 对象中的发布工具。
-4. macOS 另需为 `SUFeedURL` 配置官方 `releases/latest/download/appcast.xml` 和 `SUPublicEDKey`，启用签名订阅源、包标识校验与解压前验证，关闭框架自主检查和自动安装。发布方还需生成签名订阅源并验证目标 URL、长度与清单相符。通用清单不能代替此步骤。
+3. 构建前按受审信任文件分别判断 Stable、Beta、Nightly。未登记公钥的通道执行普通发布（`manual`），仍校验制品矩阵和摘要、保留审批，不请求签名凭据，也不附加更新清单和签名。已登记公钥的通道执行签名发布（`signed`），必须有可用公钥和 Windows 发布者。凭据缺失、密钥全部撤销、配置异常或验证失败时阻止签名发布。签名失败不得自动转普通发布。
+4. 修改发布工具后，先提交受审工具，再单独将 `nightly-release.yml` 的可复用工作流和 `tooling_sha` 同步到该完整提交。确保仓库历史保留该提交，合并时避免压缩丢失引用。运行 `python tools/python/check_nightly_pin.py`。Workflow Lint 会检出完整历史并校验两个引用及工具文件内容。
+5. macOS 另需为 `SUFeedURL` 配置官方 `releases/latest/download/appcast.xml` 和 `SUPublicEDKey`，启用签名订阅源、包标识校验与解压前验证，关闭框架自主检查和自动安装。发布方还需生成签名订阅源并验证目标 URL、长度与清单相符。通用清单不能代替此步骤。
 
 ## 验收
 

@@ -23,7 +23,7 @@ This branch has no production keys or Windows publishers registered in `config/u
 | Automatically download | Off by default. Only newer trusted candidates from the same channel qualify |
 | Install on exit | Off by default. Requires a verified eligible target, available platform strategy and safe shutdown. OS authorization may still be required |
 
-`ConfigService` persists preferences. Cached checks reduce requests and per-channel sequence records limit automatic downgrades. Cached data, web pages and download folders cannot grant installation trust.
+`ConfigService` persists preferences. Cached checks reduce requests and per-channel sequence records limit automatic downgrades. Cached data, web pages and download folders cannot grant installation trust. Stable and Beta track the highest verified semantic version and the highest sequence for that version. A later maintenance release cannot suppress a newer mainline version. Nightly uses its own monotonically increasing sequence.
 
 ```mermaid
 flowchart TD
@@ -96,7 +96,7 @@ flowchart TD
 
 1. Retry later for rate limiting or network failures. Download again after a digest mismatch. Stop and check the source for signature, publisher or target mismatches. Wait for exports or validation to finish. Review system policy after authorization denial.
 2. Open the upgrade log from Update Center. Windows uses `%LOCALAPPDATA%\EasyKiConverter\Updates\<installation-id>\update.log`. Linux uses `QStandardPaths::GenericDataLocation/easykiconverter-update-<id>/update.log`. On macOS check Console for application and Sparkle messages. Report original and target versions, architecture, phase and error code. Redact personal paths, temporary links and credentials.
-3. If recovery is incomplete, keep transaction records, check whether the original app starts and reinstall a known working version from an official source if needed. Preparation saves `config.json` and `components.json` under `QStandardPaths::AppConfigLocation/update-backups/<transaction-id>/`. Back up current data first and restore selected compatible settings manually. System installers cannot guarantee automatic rollback. Snapshots cover only part of your data.
+3. If recovery is incomplete, keep transaction records, check whether the original app starts and reinstall a known working version from an official source if needed. Preparation saves `config.json` and `components.json` under `QStandardPaths::AppConfigLocation/update-backups/<transaction-id>/`. Back up current data first and restore selected compatible settings manually. System installers cannot guarantee automatic rollback. Snapshots cover only part of your data. The worker and snapshot share a transaction UUID. The final `transaction.json` records source and target versions and both file hashes. Cleanup retains the current terminal snapshot and two other recent terminal snapshots. Pending, unresolved, unmarked, modified or extra files are left for manual inspection. Notifications remember the last 32 transaction and result pairs. Linux waits for the worker’s final record after acknowledging startup.
 
 ## Manifest and signature
 
@@ -117,12 +117,13 @@ flowchart TD
 ```mermaid
 flowchart TD
     A[Release or Nightly caller] --> B[Resolve tag and commit]
-    B --> C[Build and sign Windows binaries]
+    B --> C[Build Windows packages and sign if enabled]
     B --> D[Package Linux and macOS]
     C --> E[Check artifact matrix]
     D --> E
     E --> F[Generate canonical manifest]
-    F --> G[Sign in protected channel environment]
+    F -->|Manual| K[Verify inventory and publish packages only]
+    F -->|Signed| G[Sign in protected channel environment]
     G --> H[Verify signature and staged assets]
     H --> I[Publish packages and manifest pair]
     G -->|Missing credentials| J[Block publication]
@@ -130,8 +131,9 @@ flowchart TD
 
 1. Register distinct 32-byte Ed25519 public keys for each channel in reviewed `config/update-trust.json` as 64 lowercase hexadecimal characters. Register Windows signing certificate SHA-256 fingerprints in `publishers`. Trust is embedded at build time. Ship clients trusting both keys before rotating signatures. Add revoked public key fingerprints to `revoked` and redistribute the client. Older clients may need manual repair.
 2. Protect `update-stable`, `update-beta` and `update-nightly` with approvals and separate `UPDATE_SIGNING_KEY` secrets (Base64 of the 32-byte seed). Corresponding `windows-sign-stable`, `windows-sign-beta` and `windows-sign-nightly` environments need `WINDOWS_SIGNING_PFX` (Base64) and `WINDOWS_SIGNING_PASSWORD`. Keep private keys out of the repository, arguments and logs. Never publish with test keys.
-3. After packaging and Windows signing, `release.yml` and `nightly-packages.yml` check artifacts and use `sign_update_manifest.py` for generation, isolated signing, staging and verification before publishing the pair alongside packages. Missing keys should block signed publication. Both the reusable workflow and `tooling_sha` in `nightly-release.yml` remain pinned to `24d9581b`. Update both to the same reviewed full commit containing these changes before enabling the new flow. Run `python tools/python/check_nightly_pin.py` before rollout to compare both references and the release tools against local Git objects offline.
-4. On macOS configure `SUFeedURL` for the official `releases/latest/download/appcast.xml` and set `SUPublicEDKey`. Require signed feeds, bundle identity checks and verification before extraction. Disable independent framework checks and automatic installation. Publishers must also generate the signed feed and match the target URL and size to the manifest. The common manifest alone cannot provide this.
+3. Before packaging, select the policy independently for Stable, Beta and Nightly from the reviewed trust file. A channel without registered keys uses ordinary publication (`manual`). Verify inventory and checksums, keep approvals and publish without update metadata. Do not request signing credentials. A registered channel requires active keys and a Windows publisher (`signed`). Missing credentials, revoked-only keys, malformed configuration and verification failures block signed publication. Never retry a failed signing job in manual mode.
+4. Pin both the reusable workflow and `tooling_sha` in `nightly-release.yml` to the same reviewed full commit. Keep that commit reachable in repository history. Commit tooling changes first and update both references in a follow-up commit. Run `python tools/python/check_nightly_pin.py` locally. The Workflow Lint job checks both hashes and compares pinned file contents using full history.
+5. On macOS configure `SUFeedURL` for the official `releases/latest/download/appcast.xml` and set `SUPublicEDKey`. Require signed feeds, bundle identity checks and verification before extraction. Disable independent framework checks and automatic installation. Publishers must also generate the signed feed and match the target URL and size to the manifest. The common manifest alone cannot provide this.
 
 ## Acceptance
 
