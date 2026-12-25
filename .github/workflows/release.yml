@@ -29,6 +29,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       prerelease: ${{ steps.target.outputs.prerelease }}
+      signing: ${{ steps.policy.outputs.signing }}
       tag_name: ${{ steps.target.outputs.tag_name }}
       version: ${{ steps.target.outputs.version }}
       target_sha: ${{ steps.target.outputs.target_sha }}
@@ -50,6 +51,12 @@ jobs:
           python3 tools/python/manage_version.py --check
           python3 tools/python/release_policy.py resolve
 
+      - name: Validate channel trust before packaging
+        id: policy
+        env:
+          UPDATE_CHANNEL: ${{ steps.target.outputs.prerelease == 'true' && 'beta' || 'stable' }}
+        run: python3 tools/python/sign_update_manifest.py policy
+
   package-linux:
     name: Package Linux
     needs: resolve-target
@@ -66,7 +73,7 @@ jobs:
     needs: resolve-target
     uses: ./.github/workflows/pack-windows.yml
     with:
-      signing_ref: ${{ needs.resolve-target.outputs.target_sha }}
+      signing_ref: ${{ needs.resolve-target.outputs.signing == 'signed' && needs.resolve-target.outputs.target_sha || '' }}
       tag_name: ${{ needs.resolve-target.outputs.tag_name }}
       target_sha: ${{ needs.resolve-target.outputs.target_sha }}
     permissions:
@@ -120,7 +127,8 @@ jobs:
     needs: [resolve-target, prepare-update]
     if: >-
       !cancelled() && github.repository == 'EasyKiconverter/EasyKiConverter' &&
-      needs.resolve-target.result == 'success' && needs.prepare-update.result == 'success'
+      needs.resolve-target.result == 'success' && needs.prepare-update.result == 'success' &&
+      needs.resolve-target.outputs.signing == 'signed'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -160,7 +168,9 @@ jobs:
       needs.package-linux.result == 'success' && needs.package-windows.result == 'success' &&
       ((needs.resolve-target.outputs.prerelease == 'true' && needs.package-macos.result == 'skipped') ||
        (needs.resolve-target.outputs.prerelease == 'false' && needs.package-macos.result == 'success')) &&
-      needs.prepare-update.result == 'success' && needs.sign-update.result == 'success'
+      github.repository == 'EasyKiconverter/EasyKiConverter' && needs.prepare-update.result == 'success' &&
+      ((needs.resolve-target.outputs.signing == 'signed' && needs.sign-update.result == 'success') ||
+       (needs.resolve-target.outputs.signing == 'manual' && needs.sign-update.result == 'skipped'))
     name: Validate and stage draft release
     needs: [resolve-target, package-linux, package-windows, package-macos, prepare-update, sign-update]
     runs-on: ubuntu-24.04
@@ -323,18 +333,20 @@ jobs:
           } > release_notes.md
 
       - name: Check Ubuntu system Ed25519 provider
+        if: needs.resolve-target.outputs.signing == 'signed'
         run: |
           if ! /usr/bin/python3 -c 'from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey'; then
             sudo apt-get update
             sudo apt-get install -y python3-cryptography
           fi
-      - name: Bind verified update metadata to matching release assets
+      - name: Verify release inventory and attach signed metadata when enabled
         env:
           UPDATE_CHANNEL: ${{ needs.resolve-target.outputs.prerelease == 'true' && 'beta' || 'stable' }}
           UPDATE_VERSION: ${{ needs.resolve-target.outputs.version }}
           UPDATE_TAG: ${{ needs.resolve-target.outputs.tag_name }}
           UPDATE_COMMIT: ${{ needs.resolve-target.outputs.target_sha }}
           UPDATE_SEQUENCE: ${{ needs.prepare-update.outputs.sequence }}
+          UPDATE_UNSIGNED: ${{ needs.prepare-update.outputs.unsigned }}
           UPDATE_PAYLOAD: ${{ needs.sign-update.outputs.payload }}
           UPDATE_SIGNATURE: ${{ needs.sign-update.outputs.signature }}
         run: /usr/bin/python3 tools/python/sign_update_manifest.py stage
@@ -419,18 +431,20 @@ jobs:
           ref: ${{ needs.resolve-target.outputs.target_sha }}
           persist-credentials: false
       - name: Check Ubuntu system Ed25519 provider
+        if: needs.resolve-target.outputs.signing == 'signed'
         run: |
           if ! /usr/bin/python3 -c 'from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey'; then
             sudo apt-get update
             sudo apt-get install -y python3-cryptography
           fi
-      - name: Recheck signed update metadata after approval
+      - name: Recheck release policy and update metadata after approval
         env:
           UPDATE_CHANNEL: ${{ needs.resolve-target.outputs.prerelease == 'true' && 'beta' || 'stable' }}
           UPDATE_VERSION: ${{ needs.resolve-target.outputs.version }}
           UPDATE_TAG: ${{ needs.resolve-target.outputs.tag_name }}
           UPDATE_COMMIT: ${{ needs.resolve-target.outputs.target_sha }}
           UPDATE_SEQUENCE: ${{ needs.prepare-update.outputs.sequence }}
+          UPDATE_UNSIGNED: ${{ needs.prepare-update.outputs.unsigned }}
           UPDATE_PAYLOAD: ${{ needs.sign-update.outputs.payload }}
           UPDATE_SIGNATURE: ${{ needs.sign-update.outputs.signature }}
         run: /usr/bin/python3 tools/python/sign_update_manifest.py validate

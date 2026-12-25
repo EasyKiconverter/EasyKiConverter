@@ -16,6 +16,8 @@ import zipfile
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
+from tests.python.test_nightly_release import FakeGitHub
+from tools.python import release_policy as policy
 from tools.python import check_nightly_pin as pin
 from tools.python import nightly_release as nr
 from tools.python import sign_update_manifest as cli
@@ -69,6 +71,8 @@ def windows_package(target, cpu, kind, override=None):
     pe = b"MZ" + bytes(58) + b"\x40\x00\x00\x00PE\x00\x00" + (
         b"\x64\x86" if cpu == "x86_64" else b"\x64\xaa"
     )
+    if target.channel == "nightly":
+        pe += bytes(360000)  # 通过真实发布事务的最低体积校验，三个入口均为无执行代码夹具。
     files = {
         "distribution.json": json.dumps(marker).encode("utf8"),
         "easykiconverter.exe": pe,
@@ -98,6 +102,8 @@ def fixture(target, root):
         else:
             data = {"installer": b"MZ", "dmg": b"koly" + bytes(508), "rpm": b"\xed\xab\xee\xdb",
                     "deb": b"!<arch>\n", "arch": b"\x28\xb5\x2f\xfd"}[kind]
+        if target.channel == "nightly":
+            data = data.rjust(1024**2, b"\0") if kind == "dmg" else data.ljust(1024**2, b"\0")
         (root / name).write_bytes(data)
         row = hashlib.sha256(data).hexdigest() + "  " + name + "\n"
         (root / (name + ".sha256sum")).write_bytes(row.replace("  ", " *").encode("ascii"))
@@ -356,6 +362,103 @@ class ManifestTests(unittest.TestCase):
         self.assertFalse((self.root / "out").exists())
 
 
+class ReleaseChainTests(unittest.TestCase):
+    """执行真实发布脚本，仅替换测试信任文件、外部 Git 和 GitHub。"""
+
+    def relay(self, target, signed, api=None, run=100, number=1):
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Path(directory)  # 每个模拟运行独立保存制品和作业输出。
+            root = workspace / ("packages" if api else "release_assets")
+            root.mkdir()
+            fixture(target, root)
+            key, public = key_pair()  # 随机凭据永不写入制品目录。
+            trust = workspace / "trust.json"
+            config = {k: [] for k in ("stable", "beta", "nightly", "publishers", "revoked")}
+            if signed:
+                config[target.channel] = [public]
+                config["publishers"] = ["b" * 64]
+            trust.write_bytes(manifest.canonical(config))
+            output = workspace / "output"  # 模拟跨作业传递的单行值。
+            env = dict(UPDATE_VERSION=target.version, UPDATE_CHANNEL=target.channel, UPDATE_COMMIT=target.commit,
+                       UPDATE_TAG=target.tag, GITHUB_RUN_ID=str(run), GITHUB_RUN_NUMBER=str(number),
+                       GITHUB_RUN_ATTEMPT="1", GITHUB_OUTPUT=str(output), RUNNER_TEMP=directory)
+
+            def fields():
+                return dict(row.split("=", 1) for row in output.read_text().splitlines())
+
+            def invoke(mode):
+                with patch.object(sys, "argv", ["sign_update_manifest.py", mode]), \
+                        patch.object(cli, "Path", return_value=root):
+                    cli.main()
+
+            with patch.object(cli, "TRUST", trust), patch.dict(os.environ, env, clear=True):
+                invoke("policy")
+                self.assertEqual(fields()["signing"], "signed" if signed else "manual")
+                if api:
+                    os.environ.update(NIGHTLY_VERSION=target.version, SOURCE_SHA=target.commit,
+                                      GITHUB_REPOSITORY=nr.REPO, GITHUB_REF="refs/heads/master",
+                                      SOURCE_BRANCH="v3.1.16", GITHUB_EVENT_NAME="schedule")
+                    with patch.object(nr, "GitHub", return_value=api):
+                        nr.main("plan")
+                        self.assertEqual(fields()["needed"], "true")
+                        nr.main("verify")
+                    os.environ["EXPECTED"] = fields()["fingerprint"]
+                else:
+                    invoke("generate")
+                os.environ.update(UPDATE_UNSIGNED=fields()["unsigned"], UPDATE_SEQUENCE=fields()["sequence"])
+                if signed:
+                    os.environ["UPDATE_SIGNING_KEY"] = key.decode()
+                    invoke("sign")
+                    os.environ.update(UPDATE_PAYLOAD=fields()["payload"], UPDATE_SIGNATURE=fields()["signature"])
+                    self.assertNotIn(key, output.read_bytes())
+                if api:
+                    with patch.object(nr, "GitHub", return_value=api), \
+                            patch.object(nr.subprocess, "check_output", return_value="3.1.16\n"):
+                        nr.main("publish")
+                    assets = {item["name"] for item in api.item["assets"]}  # 实际模拟上传文件。
+                    self.assertEqual(len(assets), 10 if signed else 8)
+                    self.assertEqual(api.ref, target.commit)
+                    self.assertFalse(api.item["draft"])
+                    self.assertEqual(api.item["make_latest"], "false")
+                    self.assertEqual(set(nr.read_state(api.item)[1]["current"]["files"]), assets)
+                else:
+                    invoke("stage")
+                    invoke("validate")
+                    published = dict(policy.local_assets(root))  # 审批后的发布任务重新查询草稿摘要。
+                    assets = set(published)
+                    self.assertEqual(len(assets), (33 if target == STABLE else 9) + 2 * signed)
+                    os.environ.update(GITHUB_SHA=target.commit, GITHUB_REF="refs/tags/" + target.tag,
+                                      RELEASE_TAG=target.tag, EXPECTED_SHA=target.commit,
+                                      EXPECTED_ASSETS=policy.asset_fingerprint(published.items()))
+                    project = policy.parse(target.version)
+                    draft = dict(tag_name=target.tag, draft=True, assets=[
+                        dict(name=k, digest=v) for k, v in published.items()
+                    ])
+                    replies = [target.commit, target.commit, "origin/" + project.branch, json.dumps([[draft]])]
+                    with patch.object(policy, "current", return_value=project), \
+                            patch.object(policy, "command", side_effect=replies):
+                        policy.main("publish")
+                    self.assertEqual(fields()["latest"], "true" if target == STABLE else "false")
+                    self.assertEqual(fields()["prerelease"], "false" if target == STABLE else "true")
+                expected = {target.filename, target.filename + ".sig"} if signed else set()
+                self.assertEqual({name for name in assets if name.startswith("update-")}, expected)
+
+    def test_stable_and_beta_release(self):
+        for target in (STABLE, BETA):
+            for signed in (False, True):
+                with self.subTest(channel=target.channel, signed=signed):
+                    self.relay(target, signed)
+
+    def test_nightly_retires_previous_signed_metadata(self):
+        api = FakeGitHub(SHA)  # 首次发布启用签名，下一代改为普通包。
+        self.relay(NIGHTLY, True, api)
+        api.head = "b" * 40
+        next_target = manifest.Target("nightly", "3.1.16-dev.20261225.201+git.bbbbbbbbbbbb",
+                                      "nightly", api.head, 10101)
+        self.relay(next_target, False, api, run=101, number=2)
+        self.assertNotIn(NIGHTLY.filename, api.item["body"])
+
+
 class SigningWorkflowTests(unittest.TestCase):
     def test_jobs_and_gates(self):
         workflows = ROOT / ".github/workflows"
@@ -367,6 +470,12 @@ class SigningWorkflowTests(unittest.TestCase):
         self.assertIn("sign_update_manifest.py inspect", preflight)
         for content, marker in ((release, "stage-release"), (nightly, "publish")):
             signer, gated = content.split("\n  sign-update:\n")[1].split(f"\n  {marker}:\n")
+            self.assertIn("sign_update_manifest.py policy", content)
+            self.assertIn("outputs.signing == 'signed'", signer)
+            self.assertIn("outputs.signing == 'manual' && needs.sign-update.result == 'skipped'", gated)
+            self.assertIn("outputs.signing == 'signed' && needs.sign-update.result == 'success'", gated)
+            self.assertIn("UPDATE_UNSIGNED:", gated)
+            self.assertRegex(content, "signing_ref: .*outputs.signing == 'signed' && .* \\|\\| ''")
             self.assertNotIn(": write", signer)
             self.assertNotIn("download-artifact", signer)
             self.assertIn("persist-credentials: false", signer)

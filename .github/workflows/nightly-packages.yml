@@ -25,6 +25,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       needed: ${{ steps.run.outputs.needed }}
+      signing: ${{ steps.policy.outputs.signing }}
     env:
       SOURCE_BRANCH: ${{ needs.version.outputs.branch }}
       SOURCE_SHA: ${{ needs.version.outputs.sha }}
@@ -35,6 +36,10 @@ jobs:
         with:
           ref: ${{ inputs.tooling_sha }}
           persist-credentials: false
+      - id: policy
+        env:
+          UPDATE_CHANNEL: nightly
+        run: python3 tools/python/sign_update_manifest.py policy
       - id: run
         env:
           GH_TOKEN: ${{ github.token }}
@@ -58,7 +63,7 @@ jobs:
     if: needs.plan.outputs.needed == 'true'
     uses: ./.github/workflows/pack-windows.yml
     with:
-      signing_ref: ${{ inputs.tooling_sha }}
+      signing_ref: ${{ needs.plan.outputs.signing == 'signed' && inputs.tooling_sha || '' }}
       nightly_version: ${{ needs.version.outputs.version }}
       tag_name: ''
       target_sha: ${{ needs.version.outputs.sha }}
@@ -107,8 +112,10 @@ jobs:
         run: python3 tools/python/nightly_release.py verify
 
   sign-update:
-    needs: [version, verify]
-    if: github.repository == 'EasyKiconverter/EasyKiConverter' && github.ref == 'refs/heads/master'
+    needs: [version, plan, verify]
+    if: >-
+      github.repository == 'EasyKiconverter/EasyKiConverter' && github.ref == 'refs/heads/master' &&
+      needs.plan.outputs.signing == 'signed'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -140,7 +147,13 @@ jobs:
         run: /usr/bin/python3 tools/python/sign_update_manifest.py sign
 
   publish:
-    needs: [version, verify, sign-update]
+    needs: [version, plan, verify, sign-update]
+    if: >-
+      !cancelled() && github.repository == 'EasyKiconverter/EasyKiConverter' && github.ref == 'refs/heads/master' &&
+      needs.version.result == 'success' && needs.plan.result == 'success' && needs.plan.outputs.needed == 'true' &&
+      needs.verify.result == 'success' &&
+      ((needs.plan.outputs.signing == 'signed' && needs.sign-update.result == 'success') ||
+       (needs.plan.outputs.signing == 'manual' && needs.sign-update.result == 'skipped'))
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -168,6 +181,7 @@ jobs:
           github-token: ${{ github.token }}
           run-id: ${{ github.run_id }}
       - name: Check Ubuntu system Ed25519 provider
+        if: needs.plan.outputs.signing == 'signed'
         run: |
           if ! /usr/bin/python3 -c 'from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey'; then
             sudo apt-get update
@@ -176,6 +190,7 @@ jobs:
       - id: run
         env:
           GH_TOKEN: ${{ github.token }}
+          UPDATE_UNSIGNED: ${{ needs.verify.outputs.unsigned }}
           UPDATE_PAYLOAD: ${{ needs.sign-update.outputs.payload }}
           UPDATE_SIGNATURE: ${{ needs.sign-update.outputs.signature }}
         run: /usr/bin/python3 tools/python/nightly_release.py publish

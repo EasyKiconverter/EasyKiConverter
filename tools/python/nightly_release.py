@@ -400,11 +400,11 @@ def main(mode):
     require(project.branch == build.branch and project.display == source
             and project.nightly(str(version.day), version.serial, build.sha[:12]).display == build.version,
             "发布来源与目标版本不一致")
-    # 在任何远端写入之前复核签名和实测制品，签名元数据沿用原事务的租约及恢复保护。
+    # 在任何远端写入之前复核制品及签名策略。普通发布不附加更新清单。
     manifest.receive(target, env, root)
-    signed = {name: digest for name, digest in local_assets(root) if not name.endswith(".sha256sum")}
-    require(all(signed.get(name) == digest for name, digest in files.items()), "签名交接时制品发生变化")
-    publish(api, build, root, signed, force)
+    final = {name: digest for name, digest in local_assets(root) if not name.endswith(".sha256sum")}
+    require(all(final.get(name) == digest for name, digest in files.items()), "发布交接时制品发生变化")
+    publish(api, build, root, final, force)
 
 
 if __name__ == "__main__":
