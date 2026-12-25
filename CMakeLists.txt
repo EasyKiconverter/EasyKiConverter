@@ -193,6 +193,10 @@ endif()
 
 # 添加源码模块（包含所有子模块的 CMakeLists.txt）
 option(EASYKICONVERTER_BUILD_TESTS "Build tests for EasyKiConverter" OFF)
+if(POLICY CMP0135)
+    cmake_policy(SET CMP0135 NEW)
+endif()
+include(cmake/update_trust.cmake)
 add_subdirectory(src)
 
 # 添加测试模块（可选构建）

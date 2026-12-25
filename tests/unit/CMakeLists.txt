@@ -759,6 +759,8 @@ if(WIN32)
     set_tests_properties(test_windows_install_verification PROPERTIES LABELS "unit;fast")
 endif()
 
+include(update_trust_tests.cmake)
+
 add_executable(test_update_checker_service
     test_update_checker_service.cpp
     ../common/MockNetworkClient.hpp
