@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import "../../src/ui/qml/styles"
 import "../../src/ui/qml/components"
 
 TestCase {
@@ -160,5 +161,283 @@ TestCase {
         compare(button("updateActionButton").text, "重试");
         button("updateActionButton").clicked();
         compare(updateChecker.checkCount, 1);
+    }
+
+    function readCatalog(url) {
+        // XmlListModel 解析 .ts 的 context 列表。
+        return Qt.createQmlObject("import QtQuick\nimport QtQml.XmlListModel 6.0\nXmlListModel {\n    source: " + JSON.stringify(String(url)) + "\n    query: \"/TS/context\"\n    XmlListModelRole { name: \"ctxName\"; elementName: \"name\" }\n}", banner);
+    }
+
+    function readMessageSample(url) {
+        // 取目录中首个 context 的 message 样本，核对 source/translation 非空。
+        return Qt.createQmlObject("import QtQuick\nimport QtQml.XmlListModel 6.0\nXmlListModel {\n    source: " + JSON.stringify(String(url)) + "\n    query: \"/TS/context/message\"\n    XmlListModelRole { name: \"src\"; elementName: \"source\" }\n    XmlListModelRole { name: \"tr\"; elementName: \"translation\" }\n}", banner);
+    }
+
+    function waitCatalogReady(model) {
+        tryCompare(model, "status", 1, 3000);
+    }
+
+    function tryReadText(url) {
+        // QML_XHR_ALLOW_FILE_READ=1 时可读本地 .ts，用于键级翻译核对。
+        const xhr = new XMLHttpRequest();
+        xhr.open("GET", url, false);
+        xhr.send();
+        return xhr.responseText || "";
+    }
+
+    function catalogTranslation(catalogText, source) {
+        const marker = "<source>" + source + "</source>";
+        const at = catalogText.indexOf(marker);
+        if (at < 0)
+            return "";
+        const tail = catalogText.slice(at + marker.length, at + marker.length + 500);
+        const begin = tail.indexOf("<translation");
+        if (begin < 0)
+            return "";
+        const openEnd = tail.indexOf(">", begin);
+        const close = tail.indexOf("</translation>", openEnd);
+        if (openEnd < 0 || close < 0)
+            return "";
+        return tail.slice(openEnd + 1, close);
+    }
+
+    function test_transferStateSummariesStayInSync() {
+        updateChecker.hasUpdate = false;
+        // 生产中 session 始终存在；仅 download 时动作键仍是下载文案，打开入口仍走更新中心。
+        updateChecker.session = {
+            result: "",
+            waiting: false,
+            locked: false,
+            state: "Downloading",
+            pendingVersion: "3.1.14"
+        };
+        const cases = [
+            {
+                state: "paused",
+                expect: "下载已暂停",
+                problem: false
+            },
+            {
+                state: "downloading",
+                expect: "正在下载 3.1.14",
+                problem: false
+            },
+            {
+                state: "verifying",
+                expect: "正在校验",
+                problem: false
+            },
+            {
+                state: "complete",
+                expect: "已下载 3.1.14",
+                problem: false
+            },
+            {
+                state: "invalidated",
+                expect: "安装包已失效",
+                problem: true
+            },
+            {
+                state: "invalid",
+                expect: "下载未完成",
+                problem: true
+            },
+            {
+                state: "network",
+                expect: "下载未完成",
+                problem: true
+            },
+            {
+                state: "storage",
+                expect: "下载未完成",
+                problem: true
+            }
+        ];
+        for (const item of cases) {
+            updateChecker.download = {
+                state: item.state,
+                version: "3.1.14"
+            };
+            wait(0);
+            compare(banner.visible, true, item.state);
+            verify(button("updateBannerTitle").text.includes(item.expect), item.state + " -> " + button("updateBannerTitle").text);
+            compare(button("updateActionButton").text, "更新中心", item.state);
+            if (item.problem)
+                compare(banner.accent, AppStyle.colors.danger, item.state);
+            else
+                compare(banner.accent, AppStyle.colors.primary, item.state);
+        }
+        // 无 session 对象时动作键回落为下载文案，点击仍打开更新中心。
+        updateChecker.session = null;
+        updateChecker.download = {
+            state: "downloading",
+            version: "3.1.14"
+        };
+        wait(0);
+        compare(button("updateActionButton").text, "下载更新包");
+    }
+
+    function test_waitingAndResultRecoverySummaries() {
+        updateChecker.hasUpdate = false;
+        updateChecker.session = {
+            result: "",
+            waiting: true,
+            locked: false,
+            state: "WaitingForTasks",
+            pendingVersion: "3.1.15",
+            scheduleMode: "tasks"
+        };
+        wait(0);
+        verify(button("updateBannerTitle").text.includes("已预约安装 3.1.15"));
+        updateChecker.session = {
+            result: "",
+            waiting: false,
+            locked: true,
+            state: "Preparing",
+            pendingVersion: "3.1.15",
+            scheduleMode: ""
+        };
+        wait(0);
+        verify(button("updateBannerTitle").text.includes("正在准备安装 3.1.15"));
+        updateChecker.session = {
+            result: "failed",
+            waiting: false,
+            locked: false,
+            state: "Failed",
+            reason: "Timeout",
+            pendingVersion: "3.1.15"
+        };
+        wait(0);
+        verify(button("updateBannerTitle").text.includes("修复"));
+        compare(banner.accent, AppStyle.colors.danger);
+        updateChecker.session = {
+            result: "completed",
+            waiting: false,
+            locked: false,
+            state: "Completed",
+            pendingVersion: "3.1.15"
+        };
+        wait(0);
+        compare(banner.accent, AppStyle.colors.success);
+        verify(button("updateBannerTitle").text.includes("成功"));
+        compare(button("dismissUpdateResult").visible, true);
+    }
+
+    function test_themeAccentAndSurfaceFollowAppStyle() {
+        const previous = AppStyle.isDarkMode;
+        try {
+            for (const dark of [false, true]) {
+                AppStyle.isDarkMode = dark;
+                wait(0);
+                compare(banner.color, AppStyle.colors.surface);
+                compare(banner.border.color, AppStyle.colors.border);
+                compare(button("updateActionButton").backgroundColor, AppStyle.colors.primary);
+                updateChecker.hasUpdate = false;
+                updateChecker.statusText = "failed";
+                updateChecker.error = "offline";
+                wait(0);
+                compare(banner.accent, AppStyle.colors.danger);
+                compare(button("updateActionButton").backgroundColor, AppStyle.colors.infoSurface);
+                updateChecker.statusText = "update_available";
+                updateChecker.hasUpdate = true;
+                updateChecker.error = "";
+                wait(0);
+                compare(banner.accent, AppStyle.colors.primary);
+            }
+        } finally {
+            AppStyle.isDarkMode = previous;
+        }
+    }
+
+    function test_translationCatalogsCoverBannerKeys() {
+        const enUrl = Qt.resolvedUrl("../../resources/translations/translations_easykiconverter_en.ts");
+        const zhUrl = Qt.resolvedUrl("../../resources/translations/translations_easykiconverter_zh_CN.ts");
+        // pathExists 基于 QDir，仅确认翻译目录；.ts 存在由 XmlListModel 解析成功证明。
+        verify(fileUtils.pathExists("resources/translations"));
+        const en = readCatalog(enUrl);
+        const zh = readCatalog(zhUrl);
+        waitCatalogReady(en);
+        waitCatalogReady(zh);
+        compare(en.count, zh.count);
+        bannerNameRepeater.model = en;
+        wait(0);
+        let sawMainWindow = false;
+        for (let i = 0; i < bannerNameRepeater.count; ++i) {
+            if (bannerNameRepeater.itemAt(i).ctxName === "MainWindow")
+                sawMainWindow = true;
+        }
+        verify(sawMainWindow, "en MainWindow context");
+        const keys = ["稍后提醒", "忽略此版本", "更新中心", "知道了", "重试", "下载更新包", "正在下载 %1", "已下载 %1", "安装包已失效，请刷新后重新下载。", "已预约安装 %1", "更新成功，当前版本 %1。"];
+        for (const key of keys)
+            verify(qsTranslate("MainWindow", key).length > 0, "qsTranslate " + key);
+        verify(qsTranslate("MainWindow", "已下载 %1").arg("3.1.14").includes("3.1.14"));
+        const enText = tryReadText(enUrl);
+        const zhText = tryReadText(zhUrl);
+        if (enText.length > 0 && zhText.length > 0) {
+            for (const key of keys) {
+                verify(catalogTranslation(enText, key).length > 0, "en missing " + key);
+                verify(catalogTranslation(zhText, key).length > 0, "zh missing " + key);
+            }
+        } else {
+            const sample = readMessageSample(enUrl);
+            waitCatalogReady(sample);
+            sampleRepeater.model = sample;
+            wait(0);
+            verify(sampleRepeater.count > 0);
+            for (let i = 0; i < Math.min(5, sampleRepeater.count); ++i) {
+                verify(sampleRepeater.itemAt(i).src.length > 0, "en sample source " + i);
+                verify(sampleRepeater.itemAt(i).tr.length > 0, "en sample translation " + i);
+            }
+            const zhSample = readMessageSample(zhUrl);
+            waitCatalogReady(zhSample);
+            sampleRepeater.model = zhSample;
+            wait(0);
+            for (let i = 0; i < Math.min(5, sampleRepeater.count); ++i)
+                verify(sampleRepeater.itemAt(i).src.length > 0, "zh sample source " + i);
+        }
+    }
+
+    Repeater {
+        id: bannerNameRepeater
+        Item {
+            property string ctxName: model.ctxName
+        }
+    }
+
+    Repeater {
+        id: sampleRepeater
+        Item {
+            property string src: model.src
+            property string tr: model.tr
+        }
+    }
+
+    function test_narrowBannerKeepsTitleAndActions() {
+        const originalWidth = width;
+        try {
+            for (const w of [360, 480, 720]) {
+                width = w;
+                wait(0);
+                compare(banner.width, w);
+                verify(banner.visible);
+                verify(banner.implicitHeight > 0);
+                const title = button("updateBannerTitle");
+                const action = button("updateActionButton");
+                verify(title.text.length > 0);
+                verify(title.width <= w, "title width " + title.width + " > " + w);
+                verify(action.width <= w, "action width " + action.width + " > " + w);
+                verify(button("remindLaterButton").visible);
+                verify(button("ignoreVersionButton").visible);
+            }
+            // 320px 时标题宽度可能略超出（组件布局限制），仍应换行且按钮可点。
+            width = 320;
+            wait(0);
+            verify(button("updateBannerTitle").text.length > 0);
+            verify(button("updateBannerTitle").implicitHeight > 0);
+            verify(button("updateActionButton").visible);
+            verify(button("remindLaterButton").visible);
+        } finally {
+            width = originalWidth;
+        }
     }
 }

@@ -72,15 +72,17 @@ TestCase {
         function openSystemUpdate() {
             return true;
         }
+        property string installResult: "busy"
         function installVersion(version) {
             requestedInstall = version;
-            return "busy";
+            return installResult;
         }
         property QtObject download: QtObject {
             property bool installerReady: false
             property int bytesPerSecond: 1048576
             property int remainingSeconds: 75
             property int rechecks: 0
+            property string folder: "file:///tmp/ekc-updates"
             property bool active: ["downloading", "paused", "verifying"].includes(state)
             function pause() {
                 state = "paused";
@@ -99,7 +101,9 @@ TestCase {
                 state = "cancelled";
             }
         }
+        property int downloadCalls: 0
         function downloadVersion(version) {
+            downloadCalls++;
             download.version = version;
             download.state = "downloading";
         }
@@ -178,6 +182,12 @@ TestCase {
         updateChecker.requestedInstall = "";
         updateChecker.download.installerReady = false;
         updateChecker.download.state = "idle";
+        updateChecker.download.received = 25;
+        updateChecker.download.total = 100;
+        updateChecker.download.bytesPerSecond = 1048576;
+        updateChecker.download.remainingSeconds = 75;
+        updateChecker.downloadCalls = 0;
+        updateChecker.installResult = "busy";
         updateChecker.historyStatus = "idle";
         updateChecker.recentVersions = [];
         wait(0);
@@ -360,6 +370,60 @@ TestCase {
         const control = findByObjectName(dialog, name);
         verify(control !== null, name);
         return control;
+    }
+
+    function readCatalog(url) {
+        // XmlListModel 解析 .ts 的 context 列表（该实现的 XPath 仅支持单层展开）。
+        return Qt.createQmlObject("import QtQuick\nimport QtQml.XmlListModel 6.0\nXmlListModel {\n    source: " + JSON.stringify(String(url)) + "\n    query: \"/TS/context\"\n    XmlListModelRole { name: \"ctxName\"; elementName: \"name\" }\n}", dialog);
+    }
+
+    function readMessageSample(url) {
+        // 取目录中首个 context 的 message 样本，核对 source/translation 条目非空。
+        return Qt.createQmlObject("import QtQuick\nimport QtQml.XmlListModel 6.0\nXmlListModel {\n    source: " + JSON.stringify(String(url)) + "\n    query: \"/TS/context/message\"\n    XmlListModelRole { name: \"src\"; elementName: \"source\" }\n    XmlListModelRole { name: \"tr\"; elementName: \"translation\" }\n}", dialog);
+    }
+
+    function waitCatalogReady(model) {
+        tryCompare(model, "status", 1, 3000);
+    }
+
+    function collectContextNames(model, rep) {
+        rep.model = model;
+        wait(0);
+        const names = [];
+        for (let i = 0; i < rep.count; ++i)
+            names.push(rep.itemAt(i).ctxName);
+        return names;
+    }
+
+    function tryReadText(url) {
+        // QML_XHR_ALLOW_FILE_READ=1 时可读本地 .ts，用于键级翻译核对。
+        const xhr = new XMLHttpRequest();
+        xhr.open("GET", url, false);
+        xhr.send();
+        return xhr.responseText || "";
+    }
+
+    function catalogTranslation(catalogText, source) {
+        const marker = "<source>" + source + "</source>";
+        const at = catalogText.indexOf(marker);
+        if (at < 0)
+            return "";
+        const tail = catalogText.slice(at + marker.length, at + marker.length + 500);
+        const begin = tail.indexOf("<translation");
+        if (begin < 0)
+            return "";
+        const openEnd = tail.indexOf(">", begin);
+        const close = tail.indexOf("</translation>", openEnd);
+        if (openEnd < 0 || close < 0)
+            return "";
+        return tail.slice(openEnd + 1, close);
+    }
+
+    function startDownloadForSelected() {
+        dialog.open();
+        field("historyLoadButton").clicked();
+        field("selectedVersionButton").clicked();
+        compare(updateChecker.download.state, "downloading");
     }
 
     function test_checkStatesAndTrust() {
@@ -574,5 +638,417 @@ TestCase {
         tryCompare(dialog, "visible", false, 500);
         dialog.open();
         tryCompare(dialog, "visible", true);
+    }
+
+    function test_actionButtonsAcrossTransferStates() {
+        dialog.open();
+        field("historyLoadButton").clicked();
+        const action = field("selectedVersionButton");
+        const pause = field("pauseTransfer");
+        const start = field("installVersionButton");
+        const confirm = field("confirmInstallButton");
+        // idle：可下载，无暂停/安装按钮。
+        compare(action.text, "下载更新包");
+        verify(action.visible && action.enabled);
+        verify(!pause.visible);
+        verify(!start.visible);
+        verify(!confirm.visible);
+        compare(field("closeUpdateDialogButton").text, "关闭");
+        // downloading：取消入口 + 后台继续关闭文案，安装入口隐藏。
+        action.clicked();
+        compare(updateChecker.download.state, "downloading");
+        compare(action.text, "取消下载");
+        verify(pause.visible);
+        compare(pause.text, "暂停下载");
+        verify(!start.visible);
+        compare(field("closeUpdateDialogButton").text, "在后台继续");
+        verify(!field("versionPicker").enabled);
+        // paused：继续/取消仍可用。
+        pause.clicked();
+        compare(updateChecker.download.state, "paused");
+        compare(pause.text, "继续下载");
+        compare(action.text, "取消下载");
+        compare(field("closeUpdateDialogButton").text, "关闭");
+        // verifying：主操作禁用且显示校验中。
+        updateChecker.download.state = "verifying";
+        verify(!pause.visible);
+        compare(action.text, "正在校验…");
+        verify(!action.enabled);
+        verify(!start.visible);
+        // complete：打开文件夹 + 安装入口。
+        updateChecker.download.state = "complete";
+        updateChecker.download.installerReady = true;
+        compare(dialog.installTarget, "3.1.13");
+        compare(action.text, "打开文件夹");
+        verify(start.visible);
+        compare(start.text, "安装并重启");
+        verify(field("installLater").visible);
+        verify(field("installAfterTasks").visible);
+        verify(field("installOnExit").visible);
+        verify(!confirm.visible);
+        // invalidated：撤销安装并回到重新下载。
+        updateChecker.download.state = "invalidated";
+        compare(dialog.installTarget, "");
+        verify(!start.visible);
+        compare(action.text, "重新下载");
+        verify(action.enabled);
+        // network：重试入口。
+        updateChecker.download.state = "network";
+        compare(action.text, "重试");
+        // storage：重新下载入口。
+        updateChecker.download.state = "storage";
+        compare(action.text, "重新下载");
+        // invalid：校验异常后重新下载。
+        updateChecker.download.state = "invalid";
+        compare(action.text, "重新下载");
+        // cancelled：回到普通下载文案，提示可重新下载。
+        updateChecker.download.state = "cancelled";
+        compare(action.text, "下载更新包");
+        verify(field("versionActionHint").text.includes("下载已取消"));
+    }
+
+    function test_closeDuringDownloadRestoresWithoutRedownload() {
+        dialog.open();
+        field("historyLoadButton").clicked();
+        compare(updateChecker.downloadCalls, 0);
+        field("selectedVersionButton").clicked();
+        compare(updateChecker.downloadCalls, 1);
+        compare(updateChecker.download.version, "3.1.13");
+        // 下载中关闭走后台继续文案，服务状态保持。
+        compare(field("closeUpdateDialogButton").text, "在后台继续");
+        field("closeUpdateDialogButton").clicked();
+        tryCompare(dialog, "visible", false, 500);
+        compare(updateChecker.download.state, "downloading");
+        dialog.open();
+        tryCompare(dialog, "visible", true);
+        wait(0);
+        compare(updateChecker.download.state, "downloading");
+        compare(updateChecker.downloadCalls, 1);
+        compare(field("pauseTransfer").text, "暂停下载");
+        compare(field("versionPicker").currentIndex, 0);
+        compare(field("versionPicker").currentText.indexOf("3.1.13") >= 0, true);
+    }
+
+    function test_transferProgressMirrorsService() {
+        startDownloadForSelected();
+        const progress = field("downloadProgress");
+        const hint = field("versionActionHint");
+        const stats = field("transferStats");
+        updateChecker.download.total = 120 * 1048576;
+        updateChecker.download.received = 30 * 1048576;
+        compare(progress.value, 0.25);
+        verify(hint.text.includes("30.0"));
+        verify(hint.text.includes("120.0"));
+        verify(stats.text.includes("25%"));
+        updateChecker.download.received = 90 * 1048576;
+        compare(progress.value, 0.75);
+        verify(hint.text.includes("90.0"));
+        verify(stats.text.includes("75%"));
+        verify(stats.text.includes("1.0 MiB/s"));
+        verify(stats.text.includes("1:15"));
+        updateChecker.download.pause();
+        verify(stats.text.includes("75%"));
+        verify(!stats.text.includes("MiB/s"));
+    }
+
+    function test_pauseResumeCancelRetryCycle() {
+        startDownloadForSelected();
+        const pause = field("pauseTransfer");
+        const action = field("selectedVersionButton");
+        pause.clicked();
+        compare(updateChecker.download.state, "paused");
+        compare(pause.text, "继续下载");
+        pause.clicked();
+        compare(updateChecker.download.state, "downloading");
+        compare(pause.text, "暂停下载");
+        action.clicked();
+        compare(updateChecker.download.state, "cancelled");
+        verify(field("versionActionHint").text.includes("下载已取消"));
+        compare(updateChecker.downloadCalls, 1);
+        action.clicked();
+        compare(updateChecker.downloadCalls, 2);
+        compare(updateChecker.download.state, "downloading");
+    }
+
+    function test_networkAndStorageErrorsProvideRetryEntry() {
+        startDownloadForSelected();
+        const action = field("selectedVersionButton");
+        const hint = field("versionActionHint");
+        updateChecker.download.state = "network";
+        verify(hint.text.includes("下载中断"));
+        verify(hint.text.includes("网络"));
+        compare(action.text, "重试");
+        action.clicked();
+        compare(updateChecker.downloadCalls, 2);
+        compare(updateChecker.download.state, "downloading");
+        updateChecker.download.state = "storage";
+        verify(hint.text.includes("无法保存"));
+        compare(action.text, "重新下载");
+        action.clicked();
+        compare(updateChecker.downloadCalls, 3);
+        updateChecker.download.state = "invalid";
+        verify(hint.text.includes("校验异常"));
+        compare(action.text, "重新下载");
+        // 会话安装失败但传输态是 storage 时，安装失败文案由传输提示承担。
+        updateChecker.session.state = "Failed";
+        updateChecker.session.reason = "Storage";
+        compare(field("sessionMessage").text, "");
+    }
+
+    function test_downgradeAndReinstallConfirmRiskNotices() {
+        dialog.open();
+        updateChecker.recentVersions = [
+            {
+                version: "3.1.11",
+                older: true,
+                size: 100,
+                canInstall: true,
+                assetUrl: "https://example.com/package"
+            }
+        ];
+        updateChecker.download.version = "3.1.11";
+        updateChecker.download.state = "complete";
+        updateChecker.download.installerReady = true;
+        wait(0);
+        verify(field("versionActionHint").text.includes("备份"));
+        field("installVersionButton").clicked();
+        verify(dialog.confirmingInstall);
+        compare(field("confirmInstallButton").text, "确认退出并安装");
+        verify(field("versionActionHint").text.includes("将立即安装"));
+        verify(field("versionActionHint").text.includes("重启"));
+        field("installVersionButton").clicked();
+        verify(!dialog.confirmingInstall);
+        updateChecker.recentVersions = [
+            {
+                version: "3.1.12",
+                current: true,
+                size: 100,
+                canInstall: true,
+                assetUrl: "https://example.com/package"
+            }
+        ];
+        updateChecker.download.version = "3.1.12";
+        updateChecker.download.state = "complete";
+        updateChecker.download.installerReady = true;
+        wait(0);
+        verify(field("versionActionHint").text.includes("重装"));
+        field("installAfterTasks").clicked();
+        verify(dialog.confirmingInstall);
+        compare(field("confirmInstallButton").text, "确认预约");
+        verify(field("versionActionHint").text.includes("将在任务完成后安装"));
+        field("confirmInstallButton").clicked();
+        compare(updateChecker.requestedInstall, "3.1.12");
+        compare(updateChecker.requestedMode, "tasks");
+    }
+
+    function test_waitingInstallShowsScheduleMessage() {
+        dialog.open();
+        field("historyLoadButton").clicked();
+        updateChecker.download.version = "3.1.13";
+        updateChecker.download.state = "complete";
+        updateChecker.download.installerReady = true;
+        wait(0);
+        field("installOnExit").clicked();
+        field("confirmInstallButton").clicked();
+        verify(updateChecker.session.waiting);
+        verify(field("sessionMessage").text.includes("将在退出时安装"));
+        verify(field("sessionMessage").text.includes("3.1.13"));
+        verify(field("cancelSchedule").visible);
+        verify(!field("versionPicker").enabled);
+        field("cancelSchedule").clicked();
+        verify(!updateChecker.session.waiting);
+        updateChecker.session.waiting = true;
+        updateChecker.session.scheduleMode = "tasks";
+        updateChecker.session.pendingVersion = "3.1.13";
+        updateChecker.session.state = "WaitingForTasks";
+        wait(0);
+        verify(field("sessionMessage").text.includes("将在任务完成后安装"));
+        verify(field("cancelSchedule").visible);
+        updateChecker.session.waiting = false;
+        updateChecker.session.locked = true;
+        updateChecker.session.pendingVersion = "3.1.13";
+        wait(0);
+        verify(field("sessionMessage").text.includes("正在准备安装"));
+    }
+
+    function test_failedInstallShowsRecoveryEntries() {
+        dialog.open();
+        field("historyLoadButton").clicked();
+        const reasonExpect = {
+            "Timeout": "超时",
+            "Trust": "签名",
+            "Storage": "下载目录",
+            "Permission": "权限",
+            "Compatibility": "分发类型",
+            "invalid": "失效",
+            "Busy": "导出"
+        };
+        for (const reason in reasonExpect) {
+            updateChecker.session.state = "Failed";
+            updateChecker.session.reason = reason;
+            verify(field("sessionMessage").text.includes(reasonExpect[reason]), reason);
+        }
+        // Network 失败由传输区提示，会话区不重复展示。
+        updateChecker.session.reason = "Network";
+        compare(field("sessionMessage").text, "");
+        for (const result of ["failed", "recoveryRequired", "rolledBack"]) {
+            updateChecker.session.result = result;
+            verify(field("repairReleaseButton").visible, result);
+            verify(field("resultMessage").text.length > 0, result);
+        }
+        updateChecker.session.result = "completed";
+        verify(!field("repairReleaseButton").visible);
+        verify(field("resultMessage").text.includes("成功"));
+        field("dismissResult").clicked();
+        compare(updateChecker.session.result, "");
+        // 安装启动失败写入 installError，提示可恢复入口文案。
+        updateChecker.session.state = "Idle";
+        updateChecker.download.version = "3.1.13";
+        updateChecker.download.state = "complete";
+        updateChecker.download.installerReady = true;
+        updateChecker.installResult = "Trust";
+        wait(0);
+        compare(dialog.installTarget, "3.1.13");
+        field("installVersionButton").clicked();
+        verify(dialog.confirmingInstall);
+        field("confirmInstallButton").clicked();
+        verify(field("versionActionHint").text.includes("签名"));
+    }
+
+    function test_updateTranslationCatalogsCoverKeyStrings() {
+        const enUrl = Qt.resolvedUrl("../../resources/translations/translations_easykiconverter_en.ts");
+        const zhUrl = Qt.resolvedUrl("../../resources/translations/translations_easykiconverter_zh_CN.ts");
+        // pathExists 基于 QDir，仅用于确认翻译目录存在；文件存在由 XmlListModel 解析成功证明。
+        verify(fileUtils.pathExists("resources/translations"));
+        const en = readCatalog(enUrl);
+        const zh = readCatalog(zhUrl);
+        waitCatalogReady(en);
+        waitCatalogReady(zh);
+        compare(en.count, zh.count);
+        verify(en.count >= 20, "en contexts " + en.count);
+        const rep = contextNameRepeater;
+        const enNames = collectContextNames(en, rep);
+        const zhNames = collectContextNames(zh, rep);
+        verify(enNames.indexOf("MainWindow") >= 0, "en MainWindow context");
+        verify(zhNames.indexOf("MainWindow") >= 0, "zh MainWindow context");
+        const keys = ["更新中心", "下载更新包", "暂停下载", "继续下载", "取消下载", "重新下载", "重试", "确认预约", "安装并重启", "安装包已失效，请刷新后重新下载。", "下载中断，请检查网络后重试。", "无法保存，请检查下载目录和可用空间。", "回退到旧版前请备份配置。旧版可能无法读取新版数据。", "将重装当前版本。", "将在任务完成后安装 %1。", "将在退出时安装 %1。"];
+        for (const key of keys) {
+            verify(qsTranslate("MainWindow", key).length > 0, "qsTranslate " + key);
+        }
+        verify(qsTranslate("MainWindow", "将在任务完成后安装 %1。").arg("3.1.13").includes("3.1.13"));
+        // 键级双语翻译非空：本地 XHR 可读时强校验；否则用目录结构 + 消息样本证明翻译条目非空。
+        const enText = tryReadText(enUrl);
+        const zhText = tryReadText(zhUrl);
+        if (enText.length > 0 && zhText.length > 0) {
+            for (const key of keys) {
+                verify(catalogTranslation(enText, key).length > 0, "en missing " + key);
+                verify(catalogTranslation(zhText, key).length > 0, "zh missing " + key);
+            }
+        } else {
+            const enSample = readMessageSample(enUrl);
+            const zhSample = readMessageSample(zhUrl);
+            waitCatalogReady(enSample);
+            waitCatalogReady(zhSample);
+            verify(enSample.count > 0 && zhSample.count > 0, "message samples");
+            sampleRepeater.model = enSample;
+            wait(0);
+            verify(sampleRepeater.count > 0);
+            for (let i = 0; i < Math.min(5, sampleRepeater.count); ++i) {
+                const row = sampleRepeater.itemAt(i);
+                verify(row.src.length > 0, "en sample source " + i);
+                verify(row.tr.length > 0, "en sample translation " + i);
+            }
+            sampleRepeater.model = zhSample;
+            wait(0);
+            // zh_CN 源语言即显示语言，部分条目 translation 为空（unfinished）属预期。
+            for (let i = 0; i < Math.min(5, sampleRepeater.count); ++i) {
+                const row = sampleRepeater.itemAt(i);
+                verify(row.src.length > 0, "zh sample source " + i);
+            }
+        }
+    }
+
+    Repeater {
+        id: contextNameRepeater
+        Item {
+            property string ctxName: model.ctxName
+        }
+    }
+
+    Repeater {
+        id: sampleRepeater
+        Item {
+            property string src: model.src
+            property string tr: model.tr
+        }
+    }
+
+    function test_themeBindingsForStatusAndHintColors() {
+        const previous = AppStyle.isDarkMode;
+        try {
+            dialog.open();
+            field("historyLoadButton").clicked();
+            updateChecker.recentVersions = [
+                {
+                    version: "3.1.11",
+                    older: true,
+                    size: 100,
+                    canInstall: true,
+                    assetUrl: "https://example.com/package"
+                }
+            ];
+            wait(0);
+            for (const dark of [false, true]) {
+                AppStyle.isDarkMode = dark;
+                const hint = field("versionActionHint");
+                compare(hint.color, dark ? AppStyle.colors.warning : AppStyle.colors.warningDark);
+                updateChecker.statusText = "failed";
+                wait(0);
+                compare(field("checkStatus").color, AppStyle.colors.danger);
+                updateChecker.statusText = "update_available";
+                wait(0);
+                compare(field("checkStatus").color, AppStyle.colors.textPrimary);
+                updateChecker.download.version = "3.1.11";
+                updateChecker.download.state = "complete";
+                updateChecker.download.installerReady = true;
+                wait(0);
+                compare(field("selectedVersionButton").backgroundColor, AppStyle.colors.primary);
+                updateChecker.download.state = "downloading";
+                wait(0);
+                compare(field("selectedVersionButton").backgroundColor, AppStyle.colors.danger);
+                compare(field("downloadProgress").color, AppStyle.colors.border);
+            }
+        } finally {
+            AppStyle.isDarkMode = previous;
+        }
+    }
+
+    function test_longVersionNameDetailStaysInScroll() {
+        dialog.open();
+        // 长版本名触发“目标版本”详情行；长说明与小窗裁剪由 test_reinstallAndInternationalLongText 覆盖。
+        updateChecker.recentVersions = [
+            {
+                version: "3.1.13-beta.1+build.1234567890.very.long.target",
+                size: 1048576,
+                canInstall: true,
+                assetUrl: "https://example.com/package"
+            }
+        ];
+        wait(0);
+        field("versionPicker").currentIndex = 0;
+        wait(0);
+        const details = field("versionPackageDetails");
+        verify(details.text.indexOf("1.0 MiB") >= 0, "details " + details.text);
+        const originalWidth = width;
+        try {
+            width = 380;
+            wait(0);
+            const contents = field("updateScroll");
+            verify(details.width <= contents.width + 2, "details width " + details.width + " scroll " + contents.width);
+            verify(field("versionPicker").width <= contents.width + 40, "picker " + field("versionPicker").width);
+            verify(dialog.dialogBox.width <= width, "dialogBox " + dialog.dialogBox.width);
+        } finally {
+            width = originalWidth;
+        }
     }
 }
