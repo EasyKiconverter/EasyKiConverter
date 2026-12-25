@@ -38,6 +38,14 @@ class NightlyPinTest(unittest.TestCase):
             pin.check(ROOT, lambda sha, name: b"old" if name.endswith("sign_update_manifest.py")
                       else local(sha, name))
 
+    def test_ci_verifies_pinned_sources_with_history(self):
+        workflow = (ROOT / ".github/workflows/actionlint.yml").read_text(encoding="utf-8")
+        job = workflow.split("  nightly-pin:", 1)[1].split("  scope-tests:", 1)[0]
+        self.assertIn("fetch-depth: 0", job)
+        self.assertIn("persist-credentials: false", job)
+        self.assertIn("python3 tools/python/check_nightly_pin.py", job)
+        self.assertIn("tools/python/release_policy.py", pin.FILES)
+
     def test_reject_mixed_refs(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / pin.ENTRY

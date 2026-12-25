@@ -2,10 +2,13 @@ name: Workflow Lint
 
 on:
   push:
-    branches: ['v*', 'ci_test']
+    branches: ['master', 'v*', 'ci_test']
     paths:
       - '.github/workflows/*.yml'
       - '.github/workflows/*.yaml'
+      - 'tools/python/*.py'
+      - 'tools/python/sign_windows.ps1'
+      - 'config/update-trust.json'
       - '.github/actions/**'
       - '!.github/actions/**/*.md'
       - '!.github/actions/**/*.mdx'
@@ -18,6 +21,17 @@ permissions:
   contents: read
 
 jobs:
+  nightly-pin:
+    name: Verify Nightly workflow and tooling commit
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Compare both immutable references with the reviewed release sources
+        run: python3 tools/python/check_nightly_pin.py
+
   scope-tests:
     name: 'Test CI change classifier'
     runs-on: ubuntu-24.04

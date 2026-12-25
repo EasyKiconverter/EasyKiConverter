@@ -13,6 +13,7 @@ FILES = (
     ".github/workflows/pack-linux.yml",
     ".github/workflows/pack-macos.yml",
     "tools/python/nightly_release.py",
+    "tools/python/release_policy.py",
     "tools/python/sign_update_manifest.py",
     "tools/python/update_manifest.py",
     "tools/python/update_distribution.py",
