@@ -1,4 +1,4 @@
-"""在临时目录运行真实 Win32 子进程和便携包文件切换，不请求管理员权限。"""
+"""静态校验 Inno Setup 旧版实例检测规则，并在临时目录运行真实 Win32 子进程和便携包文件切换，不请求管理员权限。"""
 
 import hashlib
 import json
@@ -9,6 +9,43 @@ import sys
 import tempfile
 import zipfile
 from pathlib import Path
+
+
+def check_installer_process_guard(repo_root):
+    """解析 resources/windows_setup.iss，断言互斥体与进程名两层检测及中止路径的关键行存在。"""
+    text = (Path(repo_root) / "resources" / "windows_setup.iss").read_text(encoding="utf-8")
+    requirements = {
+        "主程序进程名前缀常量": '#define AppProcessPrefix "easykiconverter"',
+        "主程序进程名后缀常量": '#define AppProcessSuffix ".exe"',
+        "更新助手名常量": '#define UpdateWorkerName "easyki-update-worker"',
+        "更新助手副本名常量": '#define UpdateWorkerCopyPrefix "worker-"',
+        "安装器自身命名标记常量": '#define SetupExeMarker "_setup"',
+        "前缀常量被检测代码引用": "AppProcessPrefix = '{#AppProcessPrefix}'",
+        "后缀常量被检测代码引用": "AppProcessSuffix = '{#AppProcessSuffix}'",
+        "助手名常量被检测代码引用": "UpdateWorkerName = '{#UpdateWorkerName}'",
+        "助手副本常量被检测代码引用": "UpdateWorkerCopyPrefix = '{#UpdateWorkerCopyPrefix}'",
+        "安装器标记常量被检测代码引用": "SetupExeMarker = '{#SetupExeMarker}'",
+        "进程快照入口": "CreateToolhelp32Snapshot@kernel32.dll",
+        "进程快照首项枚举": "Process32FirstW@kernel32.dll",
+        "进程快照后续枚举": "Process32NextW@kernel32.dll",
+        "自身进程识别": "GetCurrentProcessId@kernel32.dll",
+        "自身进程不计入实例": "Entry.th32ProcessID <> SetupProcessId()",
+        "更新助手排除规则": "Pos(UpdateWorkerName, Lower) <> 1",
+        "更新助手副本排除规则": "Pos(UpdateWorkerCopyPrefix, Lower) <> 1",
+        "安装器命名排除规则": "Pos(SetupExeMarker, Lower) = 0",
+        "互斥体检测层保留": r"CheckForMutexes('Global\EasyKiConverter.Running.' + Key)",
+        "进程名检测层调用": "else if not Authorized and AnyAppInstanceProcessRunning() then",
+        "静默安装直接中止": "WizardSilent()",
+        "静默安装中止提示": "请退出后重新运行安装程序",
+        "交互提示使用重试取消": "MB_RETRYCANCEL",
+        "用户拒绝按取消处理": "IDRETRY",
+        "拒绝路径中止提示": "Result := '安装已取消",
+        "拒绝路径释放安装锁": "ReleaseInstallLock();",
+        "关闭应用程序策略保持": "CloseApplications=no",
+    }
+    missing = [label for label, fragment in requirements.items() if fragment not in text]
+    if missing:
+        raise AssertionError("windows_setup.iss 缺少旧版实例检测要素：" + "、".join(missing))
 
 
 def package(version):
@@ -68,4 +105,8 @@ def run(executable, worker):
 
 
 if __name__ == "__main__":
-    run(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve())
+    check_installer_process_guard(Path(__file__).resolve().parents[2])  # 静态校验安装脚本，跨平台可运行
+    if len(sys.argv) == 3:
+        run(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve())
+    elif len(sys.argv) != 1:
+        raise SystemExit("用法: test_windows_lifecycle.py [测试主程序 更新助手]")
