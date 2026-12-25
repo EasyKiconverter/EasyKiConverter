@@ -760,6 +760,7 @@ if(WIN32)
 endif()
 
 include(update_trust_tests.cmake)
+include(download_tests.cmake)
 
 add_executable(test_update_checker_service
     test_update_checker_service.cpp

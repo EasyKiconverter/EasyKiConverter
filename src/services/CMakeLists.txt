@@ -60,6 +60,8 @@ add_library(EasyKiConverterServices STATIC
     CadDataLoader.cpp
     ConfigService.cpp
     UpdateCheckerService.cpp
+    UpdateTransferStorage.cpp
+    UpdateTransferStorage.h
     UpdateDownloadService.cpp
     UpdateDownloadService.h
     MemoryMonitor.cpp

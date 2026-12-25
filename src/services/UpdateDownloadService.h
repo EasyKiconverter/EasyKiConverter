@@ -1,22 +1,30 @@
 /**
  * @file UpdateDownloadService.h
- * @brief 流式保存用户选择的更新包，不执行安装。
+ * @brief 流式接收已匹配的发布制品，将文件操作和复核交给独立线程。
  */
 #pragma once
 
 #include <QCryptographicHash>
+#include <QElapsedTimer>
+#include <QHash>
 #include <QJsonObject>
 #include <QNetworkAccessManager>
-#include <QSaveFile>
-#include <QTemporaryDir>
+#include <QThread>
+#include <QTimer>
 
-#include <memory>
+#include <atomic>
+#include <functional>
 
 namespace EasyKiConverter {
 
-/** @brief 从已经匹配的发布记录中提取下载所需的完整性信息。 */
+class UpdateTransferStorage;
+struct TransferResult;
+
+/**
+ * @brief 已匹配的下载地址、尺寸和原始摘要，不包含授权凭据。
+ */
 struct UpdateAsset {
-    QUrl url;  ///< 当前仓库中已匹配的制品链接。
+    QUrl url;  ///< 首跳的官方资产链接。
     qint64 size{0};  ///< 发布记录声明的字节数。
     QByteArray digest;  ///< 预期的二进制 SHA-256 摘要。
 
@@ -26,10 +34,15 @@ struct UpdateAsset {
      * @param selected 已按分发身份匹配的链接。
      */
     static UpdateAsset fromRelease(const QJsonObject& release, const QString& selected);
+    /**
+     * @brief 复核目标版本、标签和平台文件名的一致性。
+     * @param version 目标版本。
+     */
+    bool validFor(const QString& version) const;
 };
 
 /**
- * @brief 每次只允许一个下载，只有校验通过后才提交文件。
+ * @brief 只接收内部版本服务选择的制品。下载、暂停和复核期间只允许一个活动任务。
  */
 class UpdateDownloadService : public QObject {
     Q_OBJECT
@@ -37,6 +50,9 @@ class UpdateDownloadService : public QObject {
     Q_PROPERTY(QString version READ version NOTIFY changed)
     Q_PROPERTY(qint64 received READ received NOTIFY changed)
     Q_PROPERTY(qint64 total READ total NOTIFY changed)
+    Q_PROPERTY(bool active READ active NOTIFY changed)
+    Q_PROPERTY(qint64 bytesPerSecond READ bytesPerSecond NOTIFY changed)
+    Q_PROPERTY(qint64 remainingSeconds READ remainingSeconds NOTIFY changed)
     Q_PROPERTY(bool installerReady READ installerReady NOTIFY changed)
     Q_PROPERTY(QUrl folder READ folder NOTIFY changed)
 
@@ -53,10 +69,10 @@ public:
     ~UpdateDownloadService() override;
 
     /**
-     * @brief 仅允许已完成校验的安装程序进入安装确认。
+     * @brief 仅表示已校验安装程序的摘要，安装仍需认证发布者。
      */
     bool installerReady() const {
-        return m_state == "complete" && m_asset.url.fileName().endsWith("-installer.exe");
+        return m_state == State::Ready && m_asset.url.fileName().endsWith("-installer.exe");
     }
 
     /**
@@ -67,21 +83,58 @@ public:
     }
 
     /**
-     * @brief 从已匹配的资产启动一次下载，不向界面开放任意地址。
-     * @param version 已选择的版本。
-     * @param asset 制品信息。
+     * @brief 启动下载或恢复同一版本的合法进度。
+     * @param version 目标版本。
+     * @param asset 已匹配的发布制品。
      */
     void start(const QString& version, const UpdateAsset& asset);
+
     /**
-     * @brief 取消活动请求并清理未完成文件。
+     * @brief 异步发现进度，不主动联网。返回是否已经安排查询。
+     * @param available 调用方校验过的候选制品。
+     */
+    bool restore(const QHash<QString, UpdateAsset>& available);
+
+    /**
+     * @brief 异步检查指定版本的本地记录。
+     * @param version 版本号。
+     * @param asset 已匹配制品。
+     */
+    bool restore(const QString& version, const UpdateAsset& asset) {
+        return restore({{version, asset}});
+    }
+
+    /**
+     * @brief 废弃失效记录，绝不删除用户已经接收的文件。
+     */
+    void invalidate();
+    /**
+     * @brief 异步核对文件长度、位置和完整摘要。
+     */
+    Q_INVOKABLE void revalidate();
+    /**
+     * @brief 暂停当前请求并保存进度。
+     */
+    Q_INVOKABLE void pause();
+    /**
+     * @brief 按已核查的强实体标记继续下载。
+     */
+    Q_INVOKABLE void resume();
+    /**
+     * @brief 取消当前任务并清理专属暂存文件。
      */
     Q_INVOKABLE void cancel();
 
     /**
-     * @brief 返回界面使用的下载状态。
+     * @brief 返回界面兼容状态。
      */
-    QString state() const {
-        return m_state;
+    QString state() const;
+
+    /**
+     * @brief 指示是否应阻止重复下载。
+     */
+    bool active() const {
+        return m_state == State::Downloading || m_state == State::Paused || m_state == State::Verifying;
     }
 
     /**
@@ -106,6 +159,20 @@ public:
     }
 
     /**
+     * @brief 返回最近采样的字节速率。
+     */
+    qint64 bytesPerSecond() const {
+        return m_speed;
+    }
+
+    /**
+     * @brief 估算剩余秒数，无法估算时返回负一。
+     */
+    qint64 remainingSeconds() const {
+        return m_speed > 0 ? (total() - m_received + m_speed - 1) / m_speed : -1;
+    }
+
+    /**
      * @brief 仅在下载成功时提供本地目录。
      */
     QUrl folder() const {
@@ -114,37 +181,57 @@ public:
 
 signals:
     /**
-     * @brief 下载状态或累计字节数改变。
+     * @brief 状态、速度或已下载字节数变化。
      */
     void changed();
 
 private:
     /**
-     * @brief 请求官方地址，逐跳核验重定向。
-     * @param url 已核验的目标地址。
+     * @brief 下载子状态，界面通过只读字符串兼容现有绑定。
      */
-    void request(const QUrl& url);
-    /**
-     * @brief 分块写入并同步计算文件摘要。
-     */
-    bool drain();
-    /**
-     * @brief 释放网络和临时文件资源。
-     * @param state 终止状态。
-     */
-    void finish(const QString& state);
+    enum class State { Idle, Downloading, Paused, Verifying, Ready, Invalidated, Cancelled, Network, Storage, Invalid };
 
-    QNetworkAccessManager* m_network;  ///< 首次下载时按需创建。
-    QNetworkReply* m_reply{nullptr};  ///< 当前网络请求。
-    QString m_directory;  ///< 下载根目录。
-    QString m_state{"idle"};  ///< 当前状态。
-    QString m_version;  ///< 目标版本。
-    QUrl m_folder;  ///< 成功提交后的目录。
-    UpdateAsset m_asset;  ///< 本次下载绑定的制品。
-    qint64 m_received{0};  ///< 已写入数据量。
-    int m_redirects{0};  ///< 已跟随的跳转次数。
-    QCryptographicHash m_hash{QCryptographicHash::Sha256};  ///< 增量摘要。
-    std::unique_ptr<QTemporaryDir> m_staging;  ///< 隔离不同次下载，避免覆盖已有文件。
-    std::unique_ptr<QSaveFile> m_file;  ///< 校验成功前不暴露最终文件。
+    /**
+     * @brief 工作线程上的单个串行操作。
+     */
+    using Operation = std::function<TransferResult(UpdateTransferStorage&)>;
+    /**
+     * @brief 主线程上接收存储结果。
+     */
+    using Completion = std::function<void(const TransferResult&)>;
+
+    void dispatch(Operation work, Completion done);
+    void stopRequest();
+    void transition(State next);
+    void request(const QUrl& url);
+    void pump();
+    void retry();
+    void restart();
+    void fail(State state);
+    void verifyLocal(bool force);
+    void prepared(const TransferResult& result, bool discovery);
+    bool acceptHeaders();
+
+    QNetworkAccessManager* m_network;  ///< 未传模拟网络时首次请求创建。
+    QNetworkReply* m_reply{nullptr};  ///< 当前响应。
+    QString m_directory;  ///< 仅内部提供的下载根目录。
+    State m_state{State::Idle};  ///< 当前子状态。
+    QString m_version;  ///< 本次任务目标。
+    QUrl m_folder;  ///< 完整制品所在的本地目录。
+    UpdateAsset m_asset;  ///< 仅在同一任务内有效的制品。
+    qint64 m_received{0};  ///< 已持久化的数据长度。
+    qint64 m_speed{0};  ///< 采样速率。
+    qint64 m_sampleBytes{0};  ///< 上次采样时的文件长度。
+    QElapsedTimer m_sample;  ///< 单调采样时钟。
+    QTimer m_monitor;  ///< 完成后检查文件被移走或变更的情况。
+    QTimer m_backoff;  ///< 网络故障后有限重试。
+    int m_redirects{0};  ///< 本次请求的跳转计数。
+    int m_retries{0};  ///< 任务级故障次数。
+    QByteArray m_etag;  ///< 仅存储强实体标记。
+    bool m_headers{false};  ///< 当前响应头已验证。
+    bool m_busy{false};  ///< 仅允许一块数据排队写入。
+    std::atomic<quint64> m_epoch{0};  ///< 失效任务不能影响新任务。
+    QThread m_ioThread;  ///< 首次下载时启动的专用磁盘线程。
+    UpdateTransferStorage* m_storage{nullptr};  ///< 所有文件操作均在该对象所属线程进行。
 };
 }  // namespace EasyKiConverter
