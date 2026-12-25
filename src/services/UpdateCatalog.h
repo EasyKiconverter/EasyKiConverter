@@ -28,6 +28,7 @@ struct UpdateCandidate {
     UpdateDistribution host;  ///< 发起请求时的安装身份。
     QString channel;  ///< 目标通道。
     QString version;  ///< 目标展示版本。
+    QString transactionId;  ///< 安装准备前生成，与恢复点及最终结果共享。
     QString tag;  ///< 原始发布标签。
     UpdateAsset asset;  ///< 唯一制品。
     QByteArray manifest;  ///< 已签名清单原文。

@@ -73,11 +73,11 @@ bool pack(Envelope& data, const Request& request) {
     data.size = request.size;
     data.minimumSequence = request.minimumSequence;
     data.explicitChoice = request.explicitChoice;
-    return assign(data.package, request.package) && assign(data.current, request.current) &&
-           assign(data.target, request.target) && assign(data.channel, request.channel) &&
-           assign(data.distribution, request.distribution) && assign(data.architecture, request.architecture) &&
-           assign(data.digest, request.digest) && assign(data.manifest, request.manifest) &&
-           assign(data.signature, request.signature);
+    return assign(data.transactionId, request.transactionId) && assign(data.package, request.package) &&
+           assign(data.current, request.current) && assign(data.target, request.target) &&
+           assign(data.channel, request.channel) && assign(data.distribution, request.distribution) &&
+           assign(data.architecture, request.architecture) && assign(data.digest, request.digest) &&
+           assign(data.manifest, request.manifest) && assign(data.signature, request.signature);
 }
 
 /**
@@ -195,23 +195,30 @@ void reportHealthy() {
 /**
  * @brief 读取本程序目录的最近一次事务状态。
  */
-std::string lastResult() {
-    return transactionState(locate(image(GetCurrentProcess()).parent_path()));
+std::string lastResult(std::string* transactionId) {
+    return transactionState(locate(image(GetCurrentProcess()).parent_path()), transactionId);
 }
 
 /**
  * @brief 严格解析事务并区分尚在执行和异常中断的阶段。
  */
-std::string Native::transactionState(const Location& where) {
+std::string Native::transactionState(const Location& where, std::string* transactionId) {
+    if (transactionId)
+        transactionId->clear();
     std::string data;  ///< 有界事务原文。
     if (where.key.empty())
         return {};
     const auto path = where.records / "transaction.txt";  ///< 损坏或不可读取的记录不得误判为成功。
-    if (!readSmall(path, data, 4096))
+    // 助手可能在读取期间写完最终状态并释放互斥锁，不能将刚读到的中间态误判为中断。
+    const bool active = occupied(mutexName(where, L"Transaction"));  ///< 仅作为中间态的存活依据。
+    if (!readTransaction(where, data))
         return GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES ? "" : "recoveryRequired";
     std::istringstream input(data);  ///< 固定格式，不从记录读取命令或可执行路径。
     std::string state, schema;  ///< 事务阶段和格式版本。
-    if (!std::getline(input, state) || !std::getline(input, schema) || schema != "1")
+    if (!std::getline(input, state) || !std::getline(input, schema) || (schema != "1" && schema != "2"))
+        return "recoveryRequired";
+    std::string id;  ///< 旧记录没有事务字段，必须按原来的格式读取。
+    if (schema == "2" && (!std::getline(input, id) || !validTransactionId(id)))
         return "recoveryRequired";
     std::string current, target, type, channel, digest, ticks, reason;  ///< 校验所有字段，不能只信任第一行结果。
     if (!std::getline(input, current) || !std::getline(input, target) || !std::getline(input, type) ||
@@ -225,10 +232,12 @@ std::string Native::transactionState(const Location& where) {
     const auto number = std::from_chars(ticks.data(), ticks.data() + ticks.size(), value);  ///< 拒绝截断或多余数据。
     if (number.ec != std::errc() || number.ptr != ticks.data() + ticks.size() || !value)
         return "recoveryRequired";
+    if (transactionId)
+        *transactionId = schema == "2" ? id : legacyTransactionId(data);
     if (state == "completed" || state == "rolledBack" || state == "failed" || state == "cancelled")
         return state;
     if (state == "preparing" || state == "installing" || state == "restarting") {
-        if (occupied(mutexName(where, L"Transaction")))
+        if (active || occupied(mutexName(where, L"Transaction")))
             return state;
         return state == "preparing" ? "cancelled" : "recoveryRequired";
     }

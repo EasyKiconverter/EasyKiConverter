@@ -73,6 +73,7 @@ enum class Status : DWORD { Pending, Ready, Busy, Invalid, Trust, Storage, Launc
 struct Envelope {
     DWORD schema;  ///< 映射格式版本。
     Status status;  ///< 助手就绪结果。
+    char transactionId[37];  ///< 小写 UUID 及结尾空字符。
     wchar_t package[1024];  ///< 仅允许本地绝对路径。
     char current[128];  ///< 原版本。
     char target[128];  ///< 目标版本。
@@ -109,7 +110,7 @@ public:
     Envelope* const data;  ///< 映射失败时为空。
 };
 
-constexpr DWORD protocol = 1;  ///< 本机协议版本。
+constexpr DWORD protocol = 2;  ///< 本机协议版本。
 constexpr DWORD readyTimeout = 120000;  ///< 允许离线验证和压缩包处理的最大时长。
 constexpr DWORD exitTimeout = 120000;  ///< 业务关闭的最大等待时长。
 
@@ -172,6 +173,10 @@ bool removeOwned(const fs::path& path, const std::string& digest);
  */
 bool readSmall(const fs::path& path, std::string& result, DWORD limit);
 /**
+ * @brief 读取当前事务的单一快照，允许助手原子替换该记录。
+ */
+bool readTransaction(const Location& where, std::string& result);
+/**
  * @brief 在同一目录独占创建临时文件，刷盘后替换事务记录。
  */
 bool atomicWrite(const fs::path& path, const std::string& data);
@@ -204,6 +209,14 @@ Handle exclusive(const std::wstring& name);
  */
 bool otherInstances(const Location& where, DWORD origin);
 /**
+ * @brief 严格限定由客户端生成的无花括号第四版 UUID。
+ */
+bool validTransactionId(const std::string& id);
+/**
+ * @brief 为缺少事务标识的旧版记录生成稳定的通知去重键。
+ */
+std::string legacyTransactionId(std::string record);
+/**
  * @brief 先原子更新当前事务，再将固定诊断字段追加到日志。
  */
 bool saveStage(const Location& where, const Request& request, const std::string& state, const std::string& reason = {});
@@ -222,7 +235,7 @@ bool isPackaged();
 /**
  * @brief 严格解析事务并区分尚在执行和异常中断的阶段。
  */
-std::string transactionState(const Location& where);
+std::string transactionState(const Location& where, std::string* transactionId = nullptr);
 Handle launchPrivate(const fs::path& worker, HANDLE (&objects)[6]);
 /**
  * @brief 区分取消、超时、助手退出和可信就绪响应。

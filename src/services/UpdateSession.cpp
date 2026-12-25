@@ -225,6 +225,7 @@ QString UpdateSession::schedule(const UpdateCandidate& candidate, const QString&
     if (when == "now" && !m_guard())
         return "busy";
     m_pending = candidate;
+    m_pending.transactionId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     m_explicit = explicitChoice;
     m_onExit = when == "exit";
     if (!transition(Phase::WaitingForTasks))

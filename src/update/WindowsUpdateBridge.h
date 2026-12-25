@@ -14,6 +14,7 @@ namespace EasyKiConverter::Install {
  * @brief 已通过应用层检查的目标。助手仍独立执行所有可信性检查。
  */
 struct Request {
+    std::string transactionId;  ///< 与配置快照关联的单次安装标识。
     std::wstring package;  ///< 已下载的绝对路径。
     std::string current;  ///< 当前版本。
     std::string target;  ///< 已确认的目标版本。
@@ -45,8 +46,9 @@ void reportHealthy();
 
 /**
  * @brief 读取本安装目录最近一次事务的状态，不返回敏感路径。
+ * @param transactionId 可选输出，和状态取自同一条事务记录。
  */
-std::string lastResult();
+std::string lastResult(std::string* transactionId = nullptr);
 
 /**
  * @brief 返回当前目录对应的独立日志路径。

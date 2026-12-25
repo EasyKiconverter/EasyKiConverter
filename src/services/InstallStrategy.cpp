@@ -35,6 +35,7 @@ public:
         request.package = QDir::toNativeSeparators(path).toStdWString();
         request.current = QCoreApplication::applicationVersion().toStdString();
         request.target = candidate.version.toStdString();
+        request.transactionId = candidate.transactionId.toStdString();
         request.channel = candidate.channel.toStdString();
         request.distribution = candidate.host.type.toStdString();
         request.architecture = candidate.host.architecture.toStdString();

@@ -214,7 +214,19 @@ void transactions(const fs::path& root) {
     REQUIRE(versionPolicy(request));
     request.explicitChoice = false;
     request.target = "3.1.16";
+    std::string id = "stale";  ///< 所有失败分支必须清空调用方遗留的标识。
+    REQUIRE(transactionState(where, &id).empty() && id.empty());
+    for (const auto invalid : {"",
+                               "../backup",
+                               "00000000-0000-0000-0000-000000000000",
+                               "b54f6de3-87d3-4081-7ea3-f8f2d271b3d9",
+                               "b54f6de3-87d3-4081-aea3-f8f2d271b3dZ"}) {
+        request.transactionId = invalid;
+        REQUIRE(!saveStage(where, request, "preparing"));
+    }
+    request.transactionId = "b54f6de3-87d3-4081-aea3-f8f2d271b3d9";
     REQUIRE(saveStage(where, request, "preparing"));
+    REQUIRE(transactionState(where, &id) == "cancelled" && id == request.transactionId);
     REQUIRE(transactionState(where) == "cancelled");
     {
         auto lock = exclusive(mutexName(where, L"Transaction"));  ///< 模拟仍然运行的安装事务。
@@ -223,10 +235,35 @@ void transactions(const fs::path& root) {
         REQUIRE(transactionState(where) == "installing");
     }
     REQUIRE(transactionState(where) == "recoveryRequired");
+    {
+        auto lock = exclusive(mutexName(where, L"Transaction"));  ///< 事务标识覆盖健康回执前后的同一笔安装。
+        REQUIRE(lock && saveStage(where, request, "restarting"));
+        REQUIRE(transactionState(where, &id) == "restarting" && id == request.transactionId);
+        REQUIRE(saveStage(where, request, "completed"));
+        REQUIRE(transactionState(where, &id) == "completed" && id == request.transactionId);
+    }
+    REQUIRE(transactionState(where, &id) == "completed" && id == request.transactionId);
     for (const auto state : {"cancelled", "failed", "rolledBack", "completed"}) {
         REQUIRE(saveStage(where, request, state, "test"));
         REQUIRE(transactionState(where) == state);
     }
+    REQUIRE(transactionState(where, &id) == "completed" && id == request.transactionId);
+    const auto first = id;  ///< 连续重装相同包时，状态、版本与摘要均可能相同。
+    request.transactionId = "a1cc21d8-6545-43a0-bffa-b15fe8724e60";
+    REQUIRE(saveStage(where, request, "completed", "test"));
+    REQUIRE(transactionState(where, &id) == "completed" && id == request.transactionId && id != first);
+    std::string previousLog;  ///< 模拟追加日志，不更改已落盘的事务记录。
+    REQUIRE(readSmall(where.records / "update.log", previousLog, 4096));
+    REQUIRE(previousLog.find(first) != std::string::npos && previousLog.find(id) != std::string::npos);
+    REQUIRE(atomicWrite(where.records / "update.log", previousLog + "rotated\n"));
+    REQUIRE(transactionState(where, &id) == "completed" && id == request.transactionId);
+    const std::string fields = "3.1.15\n3.1.16\nportable\nstable\n" + request.digest + "\n99\n\n";  ///< 旧版事务字段。
+    REQUIRE(atomicWrite(where.records / "transaction.txt", "completed\n1\n" + fields));
+    REQUIRE(transactionState(where, &id) == "completed" && id.rfind("legacy-", 0) == 0 && id.size() == 71);
+    const auto legacy = id;  ///< 旧事务复读不依赖日志修改时间。
+    REQUIRE(transactionState(where, &id) == "completed" && id == legacy);
+    REQUIRE(atomicWrite(where.records / "transaction.txt", "completed\n2\n../invalid\n" + fields));
+    REQUIRE(transactionState(where, &id) == "recoveryRequired" && id.empty());
     REQUIRE(atomicWrite(where.records / "transaction.txt", "completed\n9\n"));
     REQUIRE(transactionState(where) == "recoveryRequired");
     REQUIRE(atomicWrite(where.records / "transaction.txt", "completed\n1\n"));

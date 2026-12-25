@@ -178,20 +178,29 @@ bool safeParents(const fs::path& path) {
     return true;
 }
 
+namespace {
 /**
- * @brief 只读锁定单链接普通文件，拒绝写入和删除共享。
+ * @brief 校验单链接普通文件。仅事务快照允许助手在读取期间原子替换目录项。
  */
-Handle readLocked(const fs::path& path) {
+Handle openReadOnly(const fs::path& path, DWORD sharing) {
     if (!safeParents(path) || !plain(path, false))
         return Handle();
-    // 安装验证及执行阶段禁止其他进程写入或重命名当前文件。
     Handle file(CreateFileW(
-        path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
+        path.c_str(), GENERIC_READ, sharing, nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
     BY_HANDLE_FILE_INFORMATION info{};  ///< 打开后再查文件属性，拒绝硬链接。
     if (!file || !GetFileInformationByHandle(file.get(), &info) || info.nNumberOfLinks != 1 ||
         info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT))
         return Handle();
     return file;
+}
+
+}  // namespace
+
+/**
+ * @brief 安装验证及执行阶段禁止其他进程写入或重命名当前文件。
+ */
+Handle readLocked(const fs::path& path) {
+    return openReadOnly(path, FILE_SHARE_READ);
 }
 
 /**
@@ -222,8 +231,7 @@ bool removeOwned(const fs::path& path, const std::string& digest) {
 /**
  * @brief 有界读取非空文本，拒绝内部空字节和截断。
  */
-bool readSmall(const fs::path& path, std::string& result, DWORD limit) {
-    const auto file = readLocked(path);  ///< 限制配置和清单的读取范围。
+static bool readBounded(const Handle& file, std::string& result, DWORD limit) {
     LARGE_INTEGER size{};  ///< 文件实际大小。
     if (!file || !GetFileSizeEx(file.get(), &size) || size.QuadPart <= 0 || size.QuadPart > limit)
         return false;
@@ -231,6 +239,21 @@ bool readSmall(const fs::path& path, std::string& result, DWORD limit) {
     DWORD count = 0;  ///< 完整内容长度。
     return ReadFile(file.get(), result.data(), static_cast<DWORD>(result.size()), &count, nullptr) &&
            count == result.size() && result.find('\0') == std::string::npos;
+}
+
+/**
+ * @brief 读取配置和清单时保持文件锁定。
+ */
+bool readSmall(const fs::path& path, std::string& result, DWORD limit) {
+    return readBounded(readLocked(path), result, limit);
+}
+
+/**
+ * @brief 读取当前事务的单一快照，不能阻止健康确认后的最终状态落盘。
+ */
+bool readTransaction(const Location& where, std::string& result) {
+    return readBounded(
+        openReadOnly(where.records / L"transaction.txt", FILE_SHARE_READ | FILE_SHARE_DELETE), result, 4096);
 }
 
 /**
@@ -348,16 +371,43 @@ bool otherInstances(const Location& where, DWORD origin) {
 }
 
 /**
+ * @brief 拒绝非规范 UUID，避免不同目录表示同一笔事务。
+ */
+bool validTransactionId(const std::string& id) {
+    if (id.size() != 36 || id[14] != '4' || std::string_view("89ab").find(id[19]) == std::string_view::npos)
+        return false;
+    for (std::size_t i = 0; i < id.size(); ++i) {
+        const bool separator = i == 8 || i == 13 || i == 18 || i == 23;  ///< 固定的分组位置。
+        if (separator ? id[i] != '-' : std::string_view("0123456789abcdef").find(id[i]) == std::string_view::npos)
+            return false;
+    }
+    return true;
+}
+
+/**
+ * @brief 仅为旧版完整事务生成去重键，不能解释为新版本的备份目录。
+ */
+std::string legacyTransactionId(std::string record) {
+    Sha256 hash;  ///< 复用本机摘要实现，记录已由调用者限长。
+    if (record.empty() || record.size() > 4096 || !hash.add(record.data(), static_cast<ULONG>(record.size())))
+        return {};
+    const auto digest = hash.finish();  ///< 摘要生成失败时不产生可混淆的常量键。
+    return digest.empty() ? "" : "legacy-" + digest;
+}
+
+/**
  * @brief 先原子更新当前事务，再将固定诊断字段追加到日志。
  */
 bool saveStage(const Location& where, const Request& request, const std::string& state, const std::string& reason) {
+    if (!validTransactionId(request.transactionId))
+        return false;
     FILETIME time{};  ///< Windows 文件时间，不含本机隐私信息。
     GetSystemTimeAsFileTime(&time);
     const auto ticks =
         (static_cast<std::uint64_t>(time.dwHighDateTime) << 32) | time.dwLowDateTime;  ///< 100 纳秒计时。
-    const std::string data = state + "\n1\n" + request.current + "\n" + request.target + "\n" + request.distribution +
-                             "\n" + request.channel + "\n" + request.digest + "\n" + std::to_string(ticks) + "\n" +
-                             reason + "\n";  ///< 不写授权地址、口令和签名材料。
+    const std::string data = state + "\n2\n" + request.transactionId + "\n" + request.current + "\n" + request.target +
+                             "\n" + request.distribution + "\n" + request.channel + "\n" + request.digest + "\n" +
+                             std::to_string(ticks) + "\n" + reason + "\n";  ///< 不写授权地址、口令和签名材料。
     if (!makeRecords(where) || !atomicWrite(where.records / L"transaction.txt", data))
         return false;
     const auto path = where.records / L"update.log";  ///< 仅记录固定阶段和诊断代码。
@@ -374,8 +424,8 @@ bool saveStage(const Location& where, const Request& request, const std::string&
     if (!log || !GetFileInformationByHandle(log.get(), &info) || info.nNumberOfLinks != 1 ||
         info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)
         return false;
-    const auto line = std::to_string(ticks) + " " + request.current + " -> " + request.target + " " + state + " " +
-                      reason + "\r\n";  ///< 追加写入可审计记录。
+    const auto line = std::to_string(ticks) + " " + request.transactionId + " " + request.current + " -> " +
+                      request.target + " " + state + " " + reason + "\r\n";  ///< 追加写入可审计记录。
     DWORD count = 0;  ///< 记录写入长度。
     return WriteFile(log.get(), line.data(), static_cast<DWORD>(line.size()), &count, nullptr) &&
            count == line.size() && FlushFileBuffers(log.get());
@@ -454,7 +504,7 @@ bool versionPolicy(const Request& request) {
  */
 bool validateRequest(const Request& request) {
     const fs::path package(request.package);  ///< 不允许由发布清单下发可执行命令。
-    if (isPackaged() || elevated() || !versionPolicy(request) ||
+    if (!validTransactionId(request.transactionId) || isPackaged() || elevated() || !versionPolicy(request) ||
         (request.distribution != "portable" && request.distribution != "installer") || !safeParents(package) ||
         request.current.empty() || request.current.find_first_of("\r\n") != std::string::npos)
         return false;

@@ -38,9 +38,9 @@ bool decode(const Envelope& data, Request& request) {
     request.minimumSequence = data.minimumSequence;
     request.explicitChoice = data.explicitChoice == 1;
     return data.schema == protocol && data.explicitChoice <= 1 && data.status == Status::Pending &&
-           unpackField(data.package, request.package) && unpackField(data.current, request.current) &&
-           unpackField(data.target, request.target) && unpackField(data.channel, request.channel) &&
-           unpackField(data.distribution, request.distribution) &&
+           unpackField(data.transactionId, request.transactionId) && unpackField(data.package, request.package) &&
+           unpackField(data.current, request.current) && unpackField(data.target, request.target) &&
+           unpackField(data.channel, request.channel) && unpackField(data.distribution, request.distribution) &&
            unpackField(data.architecture, request.architecture) && unpackField(data.digest, request.digest) &&
            unpackField(data.manifest, request.manifest) && unpackField(data.signature, request.signature);
 }
