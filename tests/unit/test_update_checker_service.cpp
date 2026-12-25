@@ -166,20 +166,8 @@ QJsonObject release(const QString& tag, bool draft = false, bool prerelease = fa
  * @brief 返回当前测试平台应选择的资产地址。
  */
 QString expectedAssetUrl() {
-#if defined(Q_OS_WIN)
-    // 未打包的测试程序没有可信分发身份。
+    // 所有平台均拒绝通过未验签的外站资产跳转下载。
     return {};
-#elif defined(Q_OS_MACOS)
-    if (QSysInfo::currentCpuArchitecture().contains(QStringLiteral("arm"), Qt::CaseInsensitive))
-        return QStringLiteral("https://example.com/EasyKiConverter-macos-arm64.dmg");
-    return QStringLiteral("https://example.com/EasyKiConverter-macos-intel.dmg");
-#elif defined(Q_OS_LINUX)
-    if (QSysInfo::currentCpuArchitecture().contains(QStringLiteral("arm"), Qt::CaseInsensitive))
-        return QStringLiteral("https://example.com/EasyKiConverter-linux-arm64.AppImage");
-    return QStringLiteral("https://example.com/EasyKiConverter-linux.AppImage");
-#else
-    return QString();
-#endif
 }
 
 }  // namespace
@@ -188,6 +176,9 @@ class TestUpdateCheckerService : public QObject {
     Q_OBJECT
 
 private slots:
+    void releaseChannels();
+    void signedAssetSelection();
+    void lifecycleTransitions();
     void recentStableVersions();
     void verifiedDownload();
     void windowsDistributionSelection();
@@ -379,6 +370,150 @@ void TestUpdateCheckerService::windowsDistributionSelection() {
     duplicate["browser_download_url"] = "https://example.com/portable.zip";
     candidate["assets"] = QJsonArray{duplicate};
     QVERIFY(selectPackage().isEmpty());
+}
+
+/**
+ * @brief 通道切换必须隔离正式版、候选版与夜间事务，不复用其他通道的更新权限。
+ */
+void TestUpdateCheckerService::releaseChannels() {
+    MockNetworkClient network;  ///< 模拟同一仓库中混合发布的不同通道。
+    const QString url =
+        "https://api.github.com/repos/EasyKiconverter/EasyKiConverter/releases?per_page=30";  ///< 列表入口。
+    auto nightly = release("nightly", false, true);  ///< 固定标签对应唯一的已提交记录。
+    const QString version = "3.2.0-dev.20261224.101+git.abcdef012345";  ///< 提交短标识是版本的一部分。
+    const QJsonObject build{{"version", version},
+                            {"sha", "abcdef0123456789abcdef0123456789abcdef01"}};  ///< 按发布脚本构造。
+    QJsonObject transaction{{"current", QJsonObject{{"build", build}}},
+                            {"pending", QJsonValue::Null},
+                            {"retired", QJsonValue::Null}};  ///< 已完成切换。
+    const auto notes = [&]() {
+        return "notes\n<!-- easyki-nightly-v2 " +
+               QString::fromUtf8(QJsonDocument(transaction).toJson(QJsonDocument::Compact)) + " -->";
+    };  ///< 发行说明及隐藏的发布记录。
+    nightly["body"] = notes();
+    const auto items = [&]() {
+        return QJsonDocument(
+                   QJsonArray{
+                       release("v4.0.0"), release("v3.2-rc1", false, true), release("v3.2-rc2", true, true), nightly})
+            .toJson();
+    };  ///< 草稿始终不可见。
+    network.addResponse(url, items());
+    UpdateCheckerService service(network);  ///< 与外网隔离。
+    QCOMPARE(service.channel(), "stable");
+    service.setChannel("unknown");
+    QCOMPARE(service.channel(), "stable");
+    service.setChannel("beta");
+    QTRY_COMPARE(service.historyStatus(), "ready");
+    QCOMPARE(service.recentVersions().size(), 1);
+    QCOMPARE(service.recentVersions().first().toMap()["version"].toString(), "3.2-rc1");
+    QVERIFY(service.recentVersions().first().toMap()["channelChange"].toBool());
+    service.checkForUpdates();
+    QTRY_VERIFY(!service.checking());
+    QCOMPARE(service.latestVersion(), "3.2-rc1");
+    const QString nightlyUrl =
+        "https://api.github.com/repos/EasyKiconverter/EasyKiConverter/releases/tags/nightly";  ///< 固定标签不依赖发布列表分页。
+    network.addResponse(nightlyUrl, QJsonDocument(nightly).toJson());
+    service.setChannel("nightly");
+    QTRY_COMPARE(service.historyStatus(), "ready");
+    QCOMPARE(service.recentVersions().size(), 1);
+    QCOMPARE(service.recentVersions().first().toMap()["version"].toString(), version);
+    QCOMPARE(service.recentVersions().first().toMap()["notes"].toString(), "notes");
+    QVERIFY(service.recentVersions().first().toMap()["assetUrl"].toString().isEmpty());
+    service.downloadVersion(version);
+    QCOMPARE(service.session()->state(), "Idle");
+    QCOMPARE(service.installVersion(version), "invalid");
+    transaction["pending"] = QJsonObject{{"build", build}};
+    nightly["body"] = notes();
+    network.addResponse(nightlyUrl, QJsonDocument(nightly).toJson());
+    service.loadRecentVersions();
+    QTRY_COMPARE(service.historyStatus(), "empty");
+    service.setAutoDownload(true);
+    service.setInstallOnExit(true);
+    UpdateCheckerService restored(network);  ///< 仅偏好可持久化，不能恢复未确认的授权。
+    QCOMPARE(restored.channel(), "nightly");
+    QVERIFY(restored.autoDownload());
+    QVERIFY(restored.installOnExit());
+    QVERIFY(!restored.session()->waiting());
+    QVERIFY(!restored.hasUpdate());
+    auto* config = ConfigService::instance();  ///< 重置通道偏好不能清除防回放下限。
+    auto prefs = config->updatePreferences();  ///< 模拟已认证的发布序列。
+    prefs["sequence-stable"] = 103;
+    config->setUpdatePreferences(prefs);
+    config->resetToDefaults();
+    UpdateCheckerService defaults(network);  ///< 下次启动不应沿用夜间更新策略。
+    QCOMPARE(defaults.channel(), "stable");
+    QVERIFY(!defaults.autoDownload());
+    QVERIFY(!defaults.installOnExit());
+    QCOMPARE(config->updatePreferences()["sequence-stable"].toInteger(), 103);
+}
+
+/**
+ * @brief 文件名、通道、来源和成对的元数据必须同时匹配，匹配本身不构成授权。
+ */
+void TestUpdateCheckerService::signedAssetSelection() {
+    UpdateCandidate candidate;  ///< 不依赖当前测试机的实际分发方式。
+    candidate.host = {"windows", "arm64", "installer", "stable"};
+    candidate.channel = "stable";
+    candidate.version = "3.1.16";
+    candidate.tag = "v3.1.16";
+    const auto asset = [&](QString name, int size) {
+        return QJsonObject{{"name", name},
+                           {"state", "uploaded"},
+                           {"size", size},
+                           {"browser_download_url", QString::fromLatin1(candidate.url(name).toEncoded())}};
+    };  ///< 规范链接。
+    const auto package = asset("EasyKiConverter-3.1.16-windows-arm64-installer.exe", 1024);  ///< 目标安装包。
+    const auto metadata = asset("update-3.1.16.json", 3000);  ///< 版本化清单。
+    const auto signature = asset("update-3.1.16.json.sig", 88);  ///< 定长分离签名。
+    QVERIFY(candidate.match({package, metadata, signature}));
+    QVERIFY(!candidate.valid(0));
+    QVERIFY(!candidate.match({package, metadata}));
+    QVERIFY(!candidate.match({package, metadata, signature, package}));
+    auto invalid = package;  ///< 同名的外部 URL 必须拒绝。
+    invalid["browser_download_url"] = "https://example.org/installer.exe";
+    QVERIFY(!candidate.match({invalid, metadata, signature}));
+    invalid = package;
+    invalid["state"] = "starter";
+    QVERIFY(!candidate.match({invalid, metadata, signature}));
+    candidate.host.architecture = "x86_64";
+    QVERIFY(!candidate.match({package, metadata, signature}));
+    candidate.host = {"windows", "arm64", "portable", "stable"};
+    QVERIFY(!candidate.match({package, metadata, signature}));
+}
+
+/**
+ * @brief 非法跳转不能绕过验证、准备或恢复环节。
+ */
+void TestUpdateCheckerService::lifecycleTransitions() {
+    using P = UpdateSession::Phase;
+    QVERIFY(!UpdateSession::allowed(P::Idle, P::Installing));
+    QVERIFY(!UpdateSession::allowed(P::Downloading, P::Ready));
+    QVERIFY(!UpdateSession::allowed(P::Paused, P::Preparing));
+    QVERIFY(!UpdateSession::allowed(P::Failed, P::Completed));
+    QVERIFY(!UpdateSession::allowed(P::Installing, P::Downloading));
+    QVERIFY(!UpdateSession::allowed(P::Preparing, P::Preparing));
+    QVERIFY(UpdateSession::allowed(P::Downloading, P::Paused));
+    QVERIFY(UpdateSession::allowed(P::Paused, P::Downloading));
+    QVERIFY(UpdateSession::allowed(P::Verifying, P::Invalidated));
+    QVERIFY(UpdateSession::allowed(P::Invalidated, P::Downloading));
+    QVERIFY(UpdateSession::allowed(P::WaitingForTasks, P::Cancelled));
+    QVERIFY(UpdateSession::allowed(P::Restarting, P::Recovering));
+    QVERIFY(UpdateSession::allowed(P::Recovering, P::RolledBack));
+    QVERIFY(UpdateSession::allowed(P::Recovering, P::RecoveryRequired));
+    UpdateDownloadService transfer;  ///< 无网络请求。
+    UpdateSession session(transfer);  ///< 状态按实际生命周期顺序推进。
+    for (auto next : {P::Checking,
+                      P::Available,
+                      P::Downloading,
+                      P::Verifying,
+                      P::Ready,
+                      P::WaitingForTasks,
+                      P::Preparing,
+                      P::Installing,
+                      P::Restarting,
+                      P::Completed})
+        QVERIFY(session.transition(next));
+    QCOMPARE(session.state(), "Completed");
 }
 
 // 初始化测试使用的应用版本和临时配置文件路径。

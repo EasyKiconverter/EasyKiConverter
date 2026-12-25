@@ -1112,8 +1112,10 @@ int main(int argc, char* argv[]) {
     // 在交接安装前同步复查预加载、导出和元件验证，避免界面状态滞后。
     updateCheckerService->setInstallGuard([exportService, exportProgressViewModel, componentListViewModel]() {
         return !exportService->isRunning() && !exportProgressViewModel->isExporting() &&
-               componentListViewModel->validatingCount() == 0;
+               !componentListViewModel->hasPendingUpdateWork();
     });
+    updateCheckerService->session()->setWorkspace(
+        [componentListViewModel]() { return componentListViewModel->getAllComponentIds(); });
     // 导出目标模型。
     EasyKiConverter::ExportTargetModel* exportTargetModel = new EasyKiConverter::ExportTargetModel();
     exportTargetModel->loadPlugins(":/qt/qml/EasyKiconverter_Cpp_Version/src/resources/export_plugins.json");
@@ -1214,6 +1216,10 @@ int main(int argc, char* argv[]) {
             applyTaskbarIcon(isDarkModeForIcon, guardedWindow.data(), "窗口显示后");
         });
     }
+
+    // 只有主窗口成功创建且进入事件循环后才向升级助手报告健康。
+    if (!engine->rootObjects().isEmpty())
+        QTimer::singleShot(1500, updateCheckerService->session(), &EasyKiConverter::UpdateSession::recover);
 
     // 点击关闭按钮时直接退出应用程序
     app.setQuitOnLastWindowClosed(true);

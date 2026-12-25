@@ -2,6 +2,7 @@
 #define UPDATECHECKERSERVICE_H
 
 #include "UpdateDownloadService.h"
+#include "UpdateSession.h"
 #include "core/network/AsyncNetworkRequest.h"
 
 #include <QElapsedTimer>
@@ -26,6 +27,14 @@ class INetworkClient;
  */
 class UpdateCheckerService : public QObject {
     Q_OBJECT
+    Q_PROPERTY(QObject* session READ session CONSTANT)
+    Q_PROPERTY(QString channel READ channel WRITE setChannel NOTIFY preferencesChanged)
+    Q_PROPERTY(bool autoDownload READ autoDownload WRITE setAutoDownload NOTIFY preferencesChanged)
+    Q_PROPERTY(bool installOnExit READ installOnExit WRITE setInstallOnExit NOTIFY preferencesChanged)
+    Q_PROPERTY(QString distribution READ distribution CONSTANT)
+    Q_PROPERTY(QString architecture READ architecture CONSTANT)
+    Q_PROPERTY(bool canAutoInstall READ canAutoInstall NOTIFY preferencesChanged)
+    Q_PROPERTY(bool trustedChannel READ trustedChannel NOTIFY preferencesChanged)
     Q_PROPERTY(QObject* download READ download CONSTANT)
     Q_PROPERTY(QVariantList recentVersions READ recentVersions NOTIFY historyChanged)
     Q_PROPERTY(QString historyStatus READ historyStatus NOTIFY historyChanged)
@@ -240,7 +249,7 @@ public:
      * @param guard 可以安全退出时返回真。
      */
     void setInstallGuard(std::function<bool()> guard) {
-        m_installGuard = std::move(guard);
+        m_session.setGuard(std::move(guard));
     }
 
     /**
@@ -248,6 +257,80 @@ public:
      * @param version 对话框确认的目标版本。
      */
     Q_INVOKABLE QString installVersion(const QString& version);
+    /**
+     * @brief 仅用户确认目标后可设置等待任务或退出时安装。
+     */
+    Q_INVOKABLE QString scheduleInstall(const QString& version, const QString& when);
+    /**
+     * @brief 打开系统托管的更新入口。
+     */
+    Q_INVOKABLE bool openSystemUpdate();
+
+    /**
+     * @brief 连接主窗口退出协调器。
+     */
+    UpdateSession* session() {
+        return &m_session;
+    }
+
+    /**
+     * @brief 当前主动选择的检查通道。
+     */
+    QString channel() const {
+        return m_channel;
+    }
+
+    /**
+     * @brief 通道切换使旧列表无效。
+     */
+    void setChannel(const QString& channel);
+
+    /**
+     * @brief 当前分发类型。
+     */
+    QString distribution() const {
+        return m_host.type;
+    }
+
+    /**
+     * @brief 当前程序的编译架构。
+     */
+    QString architecture() const {
+        return m_host.architecture;
+    }
+
+    /**
+     * @brief 是否已配置独立信任材料。
+     */
+    bool trustedChannel() const;
+    /**
+     * @brief 只有支持的分发策略及独立信任材料同时存在才显示安装选项。
+     */
+    bool canAutoInstall() const;
+
+    /**
+     * @brief 是否允许自动下载更高版本。
+     */
+    bool autoDownload() const {
+        return m_autoDownload;
+    }
+
+    /**
+     * @brief 设置自动下载偏好。
+     */
+    void setAutoDownload(bool enabled);
+
+    /**
+     * @brief 是否为常规升级预约退出安装。
+     */
+    bool installOnExit() const {
+        return m_installOnExit;
+    }
+
+    /**
+     * @brief 设置退出安装偏好。
+     */
+    void setInstallOnExit(bool enabled);
 
     /**
      * @brief 返回可供用户手动选择的版本及其浏览器链接。
@@ -264,6 +347,10 @@ public:
     }
 
 signals:
+    /**
+     * @brief 当前用户更改更新偏好。
+     */
+    void preferencesChanged();
     /**
      * @brief 历史版本列表或请求状态发生变化。
      */
@@ -348,8 +435,23 @@ private:
 
     INetworkClient* m_networkClient{nullptr};  ///< 注入的网络客户端，不由本对象管理其生命周期。
     AsyncNetworkRequest* m_historyRequest{nullptr};  ///< 历史版本请求，与最新版本检查互不覆盖。
-    std::function<bool()> m_installGuard;  ///< 主程序提供的退出条件。
+    void initializeUpdates();
+    void verifyNext();
+    void finishHistory();
+    void persistPreferences();
+    QString versionFor(const QJsonObject& release) const;
+    UpdateDistribution m_host = UpdateDistribution::local();  ///< 本机分发身份。
+    QString m_channel = "stable";  ///< 默认只接受正式发布。
+    bool m_autoDownload = false;  ///< 仅自动下载可信升级。
+    bool m_installOnExit = false;  ///< 只预约可信且非降级目标。
+    bool m_freshTransfer = false;  ///< 仅本次新下载完成时允许触发退出安装预约。
+    bool m_automatic = false;  ///< 自动检查关联的历史查询。
+    UpdateCatalog m_catalog;  ///< 限制信任元数据的网络访问。
+    QList<UpdateCandidate> m_queue;  ///< 待认证目标。
+    QHash<QString, UpdateCandidate> m_verified;  ///< 签名及版本身份。
+
     UpdateDownloadService m_download;  ///< 独立于对话框生命周期的下载任务。
+    UpdateSession m_session{m_download};  ///< 下载及安装协调器。
     QHash<QString, UpdateAsset> m_packages;  ///< 由服务持有的可下载制品，界面仅传版本号。
     QVariantList m_recentVersions;  ///< 最近五个正式发布版本。
     QString m_historyStatus{"idle"};  ///< 历史版本查询状态。

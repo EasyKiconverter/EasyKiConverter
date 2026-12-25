@@ -1,9 +1,13 @@
 #include "UpdateCheckerService.h"
 
 #include "ConfigService.h"
+#include "InstallStrategy.h"
 #include "core/network/INetworkClient.h"
 #include "core/network/NetworkClient.h"
-#include "core/update/WindowsUpdatePackage.h"
+#include "core/update/ManifestTrust.h"
+#ifdef Q_OS_MACOS
+#    include "update/MacInstallStrategy.h"
+#endif
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -139,88 +143,6 @@ bool sameVersion(const QString& saved, const QString& target) {
     return left.valid && right.valid && left.key == right.key;
 }
 
-#if defined(Q_OS_WIN)
-/**
- * @brief 从程序目录读取有大小限制的分发标记，旧版本和开发构建回退到发布页。
- */
-QJsonObject windowsIdentity() {
-    // 标记仅用于选择浏览器下载链接，不能指定可执行命令。
-    QFile file(QCoreApplication::applicationDirPath() + QStringLiteral("/distribution.json"));
-    constexpr qint64 limit = 4096;  ///< 身份文件字节上限。
-    if (!file.open(QIODevice::ReadOnly))
-        return {};
-    const auto bytes = file.read(limit + 1);  ///< 有界读取的身份数据。
-    if (bytes.size() > limit || file.error() != QFileDevice::NoError)
-        return {};
-    return QJsonDocument::fromJson(bytes).object();
-}
-
-/**
- * @brief 根据当前程序架构和版本选择浏览器下载地址。
- * @param release 稳定版发布记录。
- * @param identity 同一批查询共享的本机分发信息。
- */
-QString chooseAsset(const QJsonObject& release, const QJsonObject& identity = windowsIdentity()) {
-    return windowsUpdatePackage(
-        identity, QSysInfo::buildCpuArchitecture(), QCoreApplication::applicationVersion(), release);
-}
-#else
-/**
- * @brief 返回当前平台支持的资产架构名称候选。
- */
-QStringList assetArchitectureTokens() {
-    QStringList preferred;  ///< 首选架构标记列表。
-#    if defined(Q_OS_MACOS)
-    preferred << (QSysInfo::currentCpuArchitecture().contains(QStringLiteral("arm"), Qt::CaseInsensitive)
-                      ? QStringList{QStringLiteral("arm64")}
-                      : QStringList{QStringLiteral("intel"), QStringLiteral("x64")});
-#    elif defined(Q_OS_LINUX)
-    preferred << (QSysInfo::currentCpuArchitecture().contains(QStringLiteral("arm"), Qt::CaseInsensitive)
-                      ? QStringList{QStringLiteral("aarch64"), QStringLiteral("arm64")}
-                      : QStringList{QStringLiteral("x86_64"), QStringLiteral("amd64")});
-#    endif
-    return preferred;
-}
-
-/**
- * @brief 判断资产扩展名是否属于当前平台的可分发格式。
- * @param name 名称。
- */
-bool isPlatformAssetName(const QString& name) {
-#    if defined(Q_OS_MACOS)
-    return name.endsWith(QStringLiteral(".dmg"));
-#    elif defined(Q_OS_LINUX)
-    return name.endsWith(QStringLiteral(".appimage"));
-#    else
-    Q_UNUSED(name);
-    return false;
-#    endif
-}
-
-/**
- * @brief 从 Release 资产中选择当前平台和架构的下载地址。
- * @param release 发布资产列表。
- */
-QString chooseAsset(const QJsonObject& release) {
-    const auto assets = release["assets"].toArray();  ///< 非 Windows 平台发布资产。
-    const QStringList preferred = assetArchitectureTokens();  ///< 首选架构标记列表。
-
-    for (const QJsonValue& value : assets) {
-        const QJsonObject asset = value.toObject();  ///< 发布资产 JSON 对象。
-        const QString name = asset.value(QStringLiteral("name")).toString().toLower();  ///< 名称。
-        const QString url = asset.value(QStringLiteral("browser_download_url")).toString();  ///< URL。
-        if (url.isEmpty() || !isPlatformAssetName(name))
-            continue;
-        for (const QString& token : preferred) {
-            if (name.contains(token))
-                return url;
-        }
-    }
-    return QString();
-}
-
-#endif
-
 }  // namespace
 
 /**
@@ -232,7 +154,7 @@ UpdateCheckerService::UpdateCheckerService(QObject* parent)
      * @param instance 服务实例。
      */
     : QObject(parent), m_networkClient(&NetworkClient::instance()) {
-    loadCachedRelease();
+    initializeUpdates();
 }
 
 /**
@@ -244,7 +166,7 @@ UpdateCheckerService::UpdateCheckerService(INetworkClient& networkClient, QObjec
      * @param networkClient 网络客户端。
      */
     : QObject(parent), m_networkClient(&networkClient) {
-    loadCachedRelease();
+    initializeUpdates();
 }
 
 /**
@@ -318,11 +240,13 @@ qint64 UpdateCheckerService::lastSuccessfulCheckTime() const {
  * @brief 查询最近发布的正式版本，仅提供用户主动打开的浏览器链接。
  */
 void UpdateCheckerService::loadRecentVersions() {
-    if (m_historyRequest || m_download.state() == "downloading")
+    if (m_historyStatus == "loading" || m_download.active() || m_session.locked() || m_session.waiting())
         return;
     m_historyStatus = QStringLiteral("loading");
     m_recentVersions.clear();
     m_packages.clear();
+    m_verified.clear();
+    m_queue.clear();
     requestReleases(true, false);
     emit historyChanged();
 }
@@ -333,12 +257,16 @@ void UpdateCheckerService::loadRecentVersions() {
  * @param fallback 本轮是否已从接口切换到公开页面。
  */
 void UpdateCheckerService::requestReleases(bool history, bool fallback) {
-    const bool web = fallback || (m_limitTimer.isValid() && m_limitTimer.elapsed() < 60000);  ///< 限流冷却期。
+    const bool web = m_channel == "stable" &&
+                     (fallback || (m_limitTimer.isValid() && m_limitTimer.elapsed() < 60000));  ///< 限流冷却期。
     // 固定地址，不接受服务端下发的查询端点。
     const QUrl url(
-        web       ? QStringLiteral("https://github.com/EasyKiconverter/EasyKiConverter/releases")
-        : history ? QStringLiteral("https://api.github.com/repos/EasyKiconverter/EasyKiConverter/releases?per_page=30")
-                  : QString::fromLatin1(RELEASES_URL));
+        web ? QStringLiteral("https://github.com/EasyKiconverter/EasyKiConverter/releases")
+        : m_channel == "nightly"
+            ? QStringLiteral("https://api.github.com/repos/EasyKiconverter/EasyKiConverter/releases/tags/nightly")
+        : (history || m_channel != "stable")
+            ? QStringLiteral("https://api.github.com/repos/EasyKiconverter/EasyKiConverter/releases?per_page=30")
+            : QString::fromLatin1(RELEASES_URL));
     // 使用相同的超时、调度和域名限制。
     const auto policy =
         RetryPolicy::fromProfile(RequestProfiles::updateCheck(), ConfigService::instance()->getWeakNetworkSupport());
@@ -348,7 +276,7 @@ void UpdateCheckerService::requestReleases(bool history, bool fallback) {
         auto*& active = history ? m_historyRequest : m_activeRequest;  ///< 释放本轮请求再处理备用查询。
         active->deleteLater();
         active = nullptr;
-        if (!web && !result.wasCancelled && !result.success && isLimited(result)) {
+        if (m_channel == "stable" && !web && !result.wasCancelled && !result.success && isLimited(result)) {
             m_limitTimer.start();
             m_limitError = result.error.isEmpty() ? QStringLiteral("GitHub API rate limited") : result.error;
             requestReleases(history, true);
@@ -363,11 +291,24 @@ void UpdateCheckerService::requestReleases(bool history, bool fallback) {
                     document = history ? QJsonDocument(releases) : QJsonDocument(releases.first().toObject());
             } else {
                 document = QJsonDocument::fromJson(result.data);
+                if (history && m_channel == "nightly" && document.isObject())
+                    document = QJsonDocument(QJsonArray{document.object()});
             }
         }
         if (history) {
             applyHistory(document, web);
             return;
+        }
+        if (m_channel != "stable" && document.isArray()) {
+            const auto releases = document.array();  ///< 从同一批记录中选择目标通道最高版本。
+            QJsonObject selected;  ///< 不使用稳定版的 latest 入口。
+            for (const auto& item : releases) {
+                const auto candidate = item.toObject();  ///< 拒绝非目标通道及草稿。
+                if (validateRelease(candidate, nullptr) &&
+                    (selected.isEmpty() || isRemoteVersionNewer(versionFor(selected), versionFor(candidate))))
+                    selected = candidate;
+            }
+            document = selected.isEmpty() ? QJsonDocument() : QJsonDocument(selected);
         }
         setChecking(false);
         if (result.wasCancelled) {
@@ -393,130 +334,305 @@ void UpdateCheckerService::requestReleases(bool history, bool fallback) {
                 validateRelease(cached, nullptr))
                 release = cached;
         }
-        applyRelease(release, false);
+        if (applyRelease(release, false) && m_autoDownload && m_hasUpdate && !m_dismissed &&
+            m_historyStatus != "loading" && !m_download.active() && !m_session.locked() && !m_session.waiting()) {
+            m_automatic = true;
+            loadRecentVersions();
+        }
     });
 }
 
 /**
- * @brief 根据最新查询结果更新版本选择列表。
- * @param document 正式发布数组或空文档。
- * @param web 是否来自限流后的公开页面。
+ * @brief 初始化用户偏好，自动安装只适用于可信的常规升级。
+ */
+void UpdateCheckerService::initializeUpdates() {
+    const auto preferences = ConfigService::instance()->updatePreferences();  ///< 未设置时保持原有默认行为。
+    const auto channel = preferences["channel"].toString();  ///< 只允许明确通道。
+    if (channel == "beta" || channel == "nightly")
+        m_channel = channel;
+    m_autoDownload = preferences["autoDownload"].toBool();
+    m_installOnExit = preferences["installOnExit"].toBool();
+    connect(&m_download, &UpdateDownloadService::changed, this, [this]() {
+        if (m_download.state() == "downloading")
+            m_freshTransfer = true;
+        if (m_download.active())
+            return;
+        const bool fresh = m_freshTransfer;  ///< 恢复记录或手动复核不得再次触发已取消预约。
+        m_freshTransfer = false;
+        if (!fresh || m_download.state() != "complete" || !m_installOnExit || !canAutoInstall() ||
+            m_session.waiting() || m_session.locked())
+            return;
+        const auto version = m_download.version();  ///< 不为手动降级、重装或跨通道切换自动授权。
+        const auto candidate = m_verified.value(version);  ///< 需要当前批次存在且完整签名。
+        if (version == m_latestVersion && m_host.channel == m_channel &&
+            isRemoteVersionNewer(currentVersion(), version) &&
+            candidate.sequence >= ConfigService::instance()->updatePreferences()["sequence-" + m_channel].toInteger())
+            m_session.schedule(candidate, "exit", false);
+    });
+    loadCachedRelease();
+}
+
+/**
+ * @brief 仅保存检查与调度偏好。
+ */
+void UpdateCheckerService::persistPreferences() {
+    auto* config = ConfigService::instance();  ///< 保留既有检查间隔及忽略记录。
+    auto prefs = config->updatePreferences();  ///< 不接受任何可执行路径或信任开关。
+    prefs["channel"] = m_channel;
+    prefs["autoDownload"] = m_autoDownload;
+    prefs["installOnExit"] = m_installOnExit;
+    config->setUpdatePreferences(prefs);
+    emit preferencesChanged();
+}
+
+/**
+ * @brief 查询当前通道是否具备编译时信任锚。
+ */
+bool UpdateCheckerService::trustedChannel() const {
+    return UpdateTrust::configured(m_channel.toStdString());
+}
+
+/**
+ * @brief 同时要求系统策略可用和发布凭据齐全。
+ */
+bool UpdateCheckerService::canAutoInstall() const {
+    return trustedChannel() && (m_host.platform != "windows" || UpdateTrust::publisherConfigured()) &&
+           static_cast<bool>(InstallStrategy::create(m_host.type));
+}
+
+/**
+ * @brief 记录自动下载开关。
+ */
+void UpdateCheckerService::setAutoDownload(bool enabled) {
+    m_autoDownload = enabled;
+    persistPreferences();
+}
+
+/**
+ * @brief 撤销退出安装时取消待执行预约。
+ */
+void UpdateCheckerService::setInstallOnExit(bool enabled) {
+    m_installOnExit = enabled;
+    if (!enabled && m_session.waiting())
+        m_session.cancel();
+    persistPreferences();
+}
+
+/**
+ * @brief 清除上一通道的展示与授权，重新查询。
+ */
+void UpdateCheckerService::setChannel(const QString& channel) {
+    if (m_checking || m_historyStatus == "loading" || m_download.active() || m_session.locked() ||
+        m_session.waiting() || channel == m_channel ||
+        (channel != "stable" && channel != "beta" && channel != "nightly"))
+        return;
+    m_channel = channel;
+    m_limitTimer.invalidate();
+    m_automatic = false;
+    m_recentVersions.clear();
+    m_packages.clear();
+    m_verified.clear();
+    m_historyStatus = "idle";
+    m_latestVersion.clear();
+    m_releaseName.clear();
+    m_releaseUrl.clear();
+    m_assetUrl.clear();
+    m_hasUpdate = false;
+    m_dismissed = false;
+    setError({});
+    setStatus(Status::NotChecked);
+    m_session.checked(UpdateSession::Phase::Idle);
+    persistPreferences();
+    emit historyChanged();
+    emit updateStateChanged();
+    loadRecentVersions();
+}
+
+/**
+ * @brief 夜间版仅选择事务中已提交的构建，禁止混入待发布资产。
+ */
+QString UpdateCheckerService::versionFor(const QJsonObject& release) const {
+    if (m_channel != "nightly")
+        return normalizeVersion(release["tag_name"].toString());
+    if (release["tag_name"] != "nightly")
+        return {};
+    const auto body = release["body"].toString().trimmed();  ///< 仅解析官方固定格式。
+    const QString marker = "<!-- easyki-nightly-v2 ";  ///< 标记与发布脚本一致。
+    const auto pos = body.lastIndexOf(marker);  ///< 只允许末尾状态块。
+    if (pos < 0 || !body.endsWith(" -->"))
+        return {};
+    const auto raw = body.mid(pos + marker.size(), body.size() - pos - marker.size() - 4);  ///< 受控状态对象。
+    const auto state = QJsonDocument::fromJson(raw.toUtf8()).object();  ///< 拒绝半完成事务。
+    if (!state["pending"].isNull())
+        return {};
+    const auto build = state["current"].toObject()["build"].toObject();  ///< 必须包含当前提交和完整构建号。
+    const auto sha = build["sha"].toString();  ///< 提交必须与版本尾缀对应。
+    const auto version = normalizeVersion(build["version"].toString());  ///< 时间和序列参与比较。
+    if (sha.size() != 40 || !version.endsWith("+git." + sha.left(12)))
+        return {};
+    return version;
+}
+
+/**
+ * @brief 选择历史记录时通过官方标签、制品名称和签名串联所有证据。
  */
 void UpdateCheckerService::applyHistory(const QJsonDocument& document, bool web) {
-    // 失败和空列表需要提供不同的提示。
     if (!document.isArray()) {
-        m_historyStatus = QStringLiteral("failed");
+        m_historyStatus = "failed";
+        m_automatic = false;
         emit historyChanged();
         return;
     }
-    QSet<QString> seen;  ///< 去除带或不带标签前缀的重复版本。
-    const auto current = currentVersion();  ///< 当前版本，用于区分升级、重装和回退。
-    const auto items = document.array();  ///< 按发布接口返回的顺序展示。
-#if defined(Q_OS_WIN)
-    const auto identity = windowsIdentity();  ///< 每次刷新仅读取一次分发信息。
-#endif
+    QSet<QString> seen;  ///< 不重复展示同一规范化版本。
+    const auto current = currentVersion();  ///< 用于决定风险提示。
+    const auto items = document.array();  ///< 保留正式发布的展示顺序。
     for (const auto& item : items) {
-        const auto release = item.toObject();  ///< 当前候选发布。
-        if (release["draft"].toBool(true) || release["prerelease"].toBool(true) || !validateRelease(release, nullptr))
+        const auto release = item.toObject();  ///< 当前候选记录。
+        if (!validateRelease(release, nullptr))
             continue;
-        const auto tag = release["tag_name"].toString();  ///< 保留标签原文构造官方地址。
-        const auto version = normalizeVersion(tag);  ///< 展示版本。
-        // 禁止从发布记录跳转至其他仓库或域名。
-        const auto page = QStringLiteral("https://github.com/EasyKiconverter/EasyKiConverter/releases/tag/") + tag;
-        if (release["html_url"].toString() != page || seen.contains(version))
+        const auto tag = release["tag_name"].toString();  ///< 官方标签。
+        const auto version = versionFor(release);  ///< 版本与通道已校验。
+        if (seen.contains(version))
             continue;
         seen.insert(version);
-        QString package;  ///< 只有分发类型可确认时才提供直接下载。
-#if defined(Q_OS_WIN)
-        package = chooseAsset(release, identity);
-#endif
-        const auto asset = UpdateAsset::fromRelease(release, package);  ///< 有摘要且大小合理才允许应用内下载。
-        if (asset.size > 0)
-            m_packages.insert(version, asset);
-        // 区分网页回退、缺少安装身份和只能通过浏览器下载的情况。
-        QString reason;  ///< 仅描述下载限制，不参与下载授权。
+        UpdateCandidate candidate;  ///< 验签前没有安装权限。
+        candidate.host = m_host;
+        candidate.channel = m_channel;
+        candidate.tag = tag;
+        candidate.version = version;
+        QString reason;  ///< 不提供未经证实的直接下载按钮。
         if (web)
             reason = "rateLimited";
-#if defined(Q_OS_WIN)
-        else if (identity.isEmpty())
+        else if (m_host.type.isEmpty())
             reason = "identity";
-        else if (package.isEmpty())
-            reason = "unmatched";
-        else if (asset.size <= 0)
-            reason = "metadata";
-#else
-        else
+        else if (m_host.type == "msix")
             reason = "platform";
-#endif
+        else if (!trustedChannel())
+            reason = "trust";
+        else if (!candidate.match(release["assets"].toArray()))
+            reason = "unmatched";
+        else
+            m_queue.append(candidate);
+        const auto notes = release["body"]
+                               .toString()
+                               .section("<!-- easyki-nightly-v2", 0, 0)
+                               .trimmed()
+                               .left(8192);  ///< 仅按纯文本显示。
         m_recentVersions.append(QVariantMap{{"version", version},
                                             {"downloadReason", reason},
+                                            {"notes", notes},
                                             {"published", release["published_at"].toString().left(10)},
-                                            {"fileName", QUrl(package).fileName()},
-                                            {"size", asset.size},
-                                            {"releaseUrl", page},
-                                            {"assetUrl", package},
+                                            {"size", 0},
+                                            {"assetUrl", QString()},
+                                            {"fileName", QString()},
+                                            {"releaseUrl", release["html_url"].toString()},
                                             {"older", isRemoteVersionNewer(version, current)},
-                                            {"current", sameVersion(version, current)}});
+                                            {"current", version == current},
+                                            {"channelChange", m_host.channel != m_channel}});
         if (m_recentVersions.size() == 5)
             break;
     }
-    m_historyStatus = m_recentVersions.isEmpty() ? QStringLiteral("empty") : QStringLiteral("ready");
+    verifyNext();
+}
+
+/**
+ * @brief 串行获取清单，避免重复占用连接。
+ */
+void UpdateCheckerService::verifyNext() {
+    if (m_queue.isEmpty())
+        return finishHistory();
+    const auto target = m_queue.takeFirst();  ///< 串行限制并发量，避免连续刷新放大匿名请求。
+    m_catalog.fetch(target, [this, target](const UpdateCandidate& candidate) {
+        for (auto& value : m_recentVersions) {
+            auto row = value.toMap();  ///< 仅将展示字段传给 QML。
+            if (row["version"].toString() != target.version)
+                continue;
+            if (candidate.sequence > 0) {
+                m_packages.insert(candidate.version, candidate.asset);
+                m_verified.insert(candidate.version, candidate);
+                row["canInstall"] = canAutoInstall();
+                row["size"] = candidate.asset.size;
+                row["fileName"] = candidate.asset.url.fileName();
+                row["assetUrl"] = candidate.asset.url.toString();
+            } else
+                row["downloadReason"] = "trust";
+            value = row;
+            break;
+        }
+        verifyNext();
+    });
+}
+
+/**
+ * @brief 完成全批认证后选择可信且没有回退的更新。
+ */
+void UpdateCheckerService::finishHistory() {
+    auto* config = ConfigService::instance();  ///< 通道之间独立保存已接受序列。
+    auto prefs = config->updatePreferences();  ///< 普通偏好不能替代验签。
+    const auto key = "sequence-" + m_channel;  ///< 自动更新防回放记录。
+    qint64 highest = prefs[key].toInteger();  ///< 旧记录不能覆盖较高序列。
+    for (const auto& item : m_verified)
+        highest = qMax(highest, item.sequence);
+    if (highest > prefs[key].toInteger()) {
+        prefs[key] = highest;
+        config->setUpdatePreferences(prefs);
+    }
+    const bool automatic = m_automatic && m_autoDownload && m_hasUpdate && !m_dismissed &&
+                           m_channel == m_host.channel && m_verified.contains(m_latestVersion) &&
+                           m_verified.value(m_latestVersion).sequence == highest &&
+                           isRemoteVersionNewer(currentVersion(), m_latestVersion);  ///< 不自动跨通道、重装或降级。
+    m_automatic = false;
+    m_historyStatus = m_recentVersions.isEmpty() ? "empty" : "ready";
+    const auto latest = m_packages.value(m_latestVersion);  ///< 同版本重新发布也需要重新匹配制品。
+    const auto& downloaded = m_download.downloadedAsset();  ///< 保留旧版完整文件，不能阻止新版下载。
+    if (automatic &&
+        (m_download.state() != "complete" || m_download.version() != m_latestVersion ||
+         downloaded.digest != latest.digest || downloaded.url != latest.url || downloaded.size != latest.size))
+        downloadVersion(m_latestVersion);
+    else if (m_download.state() == "complete")
+        m_download.revalidate();
+    else if (!m_packages.isEmpty())
+        m_download.restore(m_packages);
     emit historyChanged();
 }
 
 /**
- * @brief 通过内部版本索引启动下载，忽略过期或伪造的界面选择。
- * @param version 已展示的正式版本号。
+ * @brief 重新验证目标仍在有效期内再下载。
  */
 void UpdateCheckerService::downloadVersion(const QString& version) {
-    if (m_packages.contains(version))
+    if (!m_session.locked() && !m_session.waiting() && !m_download.active() && m_verified.contains(version) &&
+        m_verified.value(version).valid(0))
         m_download.start(version, m_packages.value(version));
 }
 
 /**
- * @brief 使用内部下载记录启动独立安装助手，不接受界面提供的外部路径。
- * @param version 用户确认安装的正式版本。
+ * @brief 将当前确认目标交给安装协调器。
  */
 QString UpdateCheckerService::installVersion(const QString& version) {
-    if (!m_download.installerReady() || m_download.version() != version || !m_packages.contains(version))
+    return scheduleInstall(version, "now");
+}
+
+/**
+ * @brief 限制调度请求只能引用当前批次的验证结果。
+ */
+QString UpdateCheckerService::scheduleInstall(const QString& version, const QString& when) {
+    if (!canAutoInstall() || !m_verified.contains(version) || m_historyStatus != "ready")
         return "invalid";
-#if defined(Q_OS_WIN)
-    const auto identity = windowsIdentity();  ///< 确认当前仍为原架构的正式安装版。
-    const auto& asset = m_download.downloadedAsset();  ///< 已完成下载时保存的摘要和地址。
-    const auto expected = m_packages.value(version);  ///< 最新列表中该版本的可信记录。
-    const auto tag = asset.url.path().section('/', -2, -2);  ///< 对应的正式发布标签。
-    const QJsonObject item{{"name", asset.url.fileName()},
-                           {"browser_download_url", asset.url.toString()}};  ///< 复用精确匹配规则。
-    if (asset.url != expected.url || asset.digest != expected.digest || asset.size != expected.size ||
-        chooseAsset({{"tag_name", tag}, {"assets", QJsonArray{item}}}, identity) != asset.url.toString())
-        return "invalid";
-    if (!m_installGuard || !m_installGuard())
-        return "busy";
-    const auto package =
-        QDir(m_download.folder().toLocalFile()).filePath(asset.url.fileName());  ///< 仅使用已校验文件名。
-    const QFileInfo file(package);  ///< 正式交接前拒绝已删除或替换的文件。
-    if (!file.isFile() || file.isSymLink() || file.size() != asset.size)
-        return "invalid";
-    // 从临时目录运行，避免助手锁定自身所在的安装目录。
-    QTemporaryDir staging(QDir::tempPath() + "/EasyKiConverter-install-XXXXXX");
-    const QString worker = "/easyki-update-worker.exe";  ///< 随应用部署的独立助手。
-    const auto executable = staging.path() + worker;  ///< 本次安装独占的助手副本。
-    if (!staging.isValid() || !QFile::copy(QCoreApplication::applicationDirPath() + worker, executable))
-        return "launch";
-    // 仅传递内部路径和目标摘要，不使用命令解释器。
-    const QStringList args{QString::number(QCoreApplication::applicationPid()),
-                           QDir::toNativeSeparators(QCoreApplication::applicationFilePath()),
-                           QDir::toNativeSeparators(package),
-                           QString::fromLatin1(asset.digest.toHex()),
-                           version};
-    if (!QProcess::startDetached(executable, args, staging.path()))
-        return "launch";
-    staging.setAutoRemove(false);
-    m_installGuard = {};
-    QCoreApplication::exit(0);
-    return {};
+    return m_session.schedule(m_verified.value(version), when, true);
+}
+
+/**
+ * @brief 仅委托已识别平台的系统入口。
+ */
+bool UpdateCheckerService::openSystemUpdate() {
+#ifdef Q_OS_MACOS
+    // 系统更新入口不允许把用户选择的历史版变成一次未经确认的自动降级。
+    const auto target = m_verified.value(m_latestVersion);  ///< 需要独立签名和最新通道序列。
+    return m_hasUpdate && m_channel == "stable" && m_host.channel == "stable" &&
+           target.sequence >= ConfigService::instance()->updatePreferences()["sequence-stable"].toInteger() &&
+           openMacUpdate(target, &m_session);
 #else
-    return "invalid";
+    return m_session.mayExit() && InstallStrategy::openSystemUpdate();
 #endif
 }
 
@@ -525,7 +641,7 @@ QString UpdateCheckerService::installVersion(const QString& version) {
  * @param force 是否强制执行。
  */
 void UpdateCheckerService::checkForUpdates(bool force) {
-    if (m_checking)
+    if (m_checking || m_session.locked())
         return;
 
     ConfigService* config = ConfigService::instance();  ///< 配置服务实例。
@@ -595,7 +711,7 @@ void UpdateCheckerService::setAutoCheckEnabled(bool enabled) {
  */
 void UpdateCheckerService::loadCachedRelease() {
     const QJsonObject cached = ConfigService::instance()->getUpdateCachedRelease();  ///< 缓存的发布信息。
-    if (!cached.isEmpty())
+    if (!cached.isEmpty() && validateRelease(cached, nullptr))
         applyRelease(cached, true);
 }
 
@@ -630,15 +746,18 @@ bool UpdateCheckerService::validateRelease(const QJsonObject& release, QString* 
     const QString tag = release.value(QStringLiteral("tag_name")).toString();  ///< 发布标签。
     const QString name = release.value(QStringLiteral("name")).toString();  ///< 名称。
     const QUrl url(release.value(QStringLiteral("html_url")).toString());
-    if (release.value(QStringLiteral("draft")).toBool(false) ||
-        release.value(QStringLiteral("prerelease")).toBool(false)) {
+    if (!release["draft"].isBool() || release["draft"].toBool() || !release["prerelease"].isBool() ||
+        release["prerelease"].toBool() != (m_channel != "stable")) {
         if (reason)
-            *reason = QStringLiteral("Release is not a stable published release");
+            *reason = QStringLiteral("Release does not match the selected channel");
         return false;
     }
-    const auto parsed = parseVersion(tag);  ///< 同时验证标签，避免上游漏标候选版本。
-    if (!parsed.valid || parsed.key[3] != Stable || name.isEmpty() || !url.isValid() ||
-        url.scheme() != QStringLiteral("https")) {
+    const auto parsed = parseVersion(versionFor(release));  ///< 标签格式与通道必须同时匹配。
+    const bool matches = m_channel == "stable" ? parsed.key[3] == Stable
+                         : m_channel == "beta" ? (parsed.key[3] == Candidate || parsed.key[3] == LegacyBeta)
+                                               : parsed.key[3] == Development;
+    if (!parsed.valid || !matches || name.isEmpty() || !url.isValid() ||
+        release["html_url"].toString() != "https://github.com/EasyKiconverter/EasyKiConverter/releases/tag/" + tag) {
         if (reason)
             *reason = QStringLiteral("Incomplete release metadata");
         return false;
@@ -663,7 +782,7 @@ bool UpdateCheckerService::applyRelease(const QJsonObject& release, bool fromCac
         setStatus(Status::Failed);
         return false;
     }
-    const QString version = normalizeVersion(release.value(QStringLiteral("tag_name")).toString());  ///< 规范化版本号。
+    const QString version = versionFor(release);  ///< 规范化版本号。
     ConfigService* config = ConfigService::instance();  ///< 配置服务实例。
     const QString ignored = config->getUpdateIgnoredVersion();  ///< 被忽略的版本号。
     const QString reminded = config->getUpdateRemindedVersion();  ///< 已提醒的版本号。
@@ -681,7 +800,7 @@ bool UpdateCheckerService::applyRelease(const QJsonObject& release, bool fromCac
     applyUpdateInfo(version,
                     release.value(QStringLiteral("name")).toString(),
                     release.value(QStringLiteral("html_url")).toString(),
-                    chooseAsset(release));
+                    QString());
     setError(QString());
     setStatus(m_hasUpdate ? (m_dismissed ? Status::Ignored : Status::UpdateAvailable) : Status::UpToDate);
     emit metadataChanged();
@@ -707,6 +826,15 @@ void UpdateCheckerService::setStatus(Status status) {
     if (m_status == status)
         return;
     m_status = status;
+    using Phase = UpdateSession::Phase;
+    if (status == Status::Checking)
+        m_session.checked(Phase::Checking);
+    else if (status == Status::UpToDate)
+        m_session.checked(Phase::UpToDate);
+    else if (status == Status::UpdateAvailable || status == Status::Ignored)
+        m_session.checked(Phase::Available);
+    else if (status == Status::Failed)
+        m_session.checked(Phase::Failed);
     emit statusChanged();
 }
 
