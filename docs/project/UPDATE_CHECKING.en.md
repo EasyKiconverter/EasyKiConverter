@@ -1,64 +1,148 @@
-# Update Checking
+# Update Center and version switching
 
-## Current behavior
+[简体中文](UPDATE_CHECKING.md) · [Architecture and state machine](../developer/ARCHITECTURE_en.md) · [Version rules](../developer/VERSIONING_en.md)
 
-Two seconds after startup, the application checks for the latest GitHub stable Release only when startup checks are enabled. Startup checks are disabled by default and, when enabled, honor the 24-hour interval. The “Check for updates” action in the version dialog always performs a manual check and bypasses the interval. All requests use the project `NetworkClient` and `RequestProfiles::updateCheck()`.
+## Using Update Center
+
+This branch has no production keys or Windows publishers registered in `config/update-trust.json`. You can check versions and read notes. Download and installation options depend on signatures, distribution and system capabilities. **If only the release page is available, read the reason below the button.** Older releases may lack signatures, have expired or omit your architecture. Development builds may lack a distribution marker. Check the version and publisher on the [official releases page](https://github.com/EasyKiconverter/EasyKiConverter/releases). Stop if you cannot verify the publisher.
+
+1. Open Update Center and check the current version, distribution and architecture. Choose a channel and check for updates. Manual checks bypass the startup interval. Under GitHub rate limiting, Stable can try the public release page with a cooldown of about a minute. Web results support manual selection only.
+2. Select a recent version and inspect the notes, file name and size. The list shows up to five matching releases within the GitHub results. Changing channels leaves the installed app intact.
+3. Download the upgrade, reinstall package or older release. You can close the dialog to continue in the background, pause, resume or cancel. After interruption refresh the same target. Resuming requires a matching transfer record and server validator. Changes may restart the download.
+4. After verification, open the folder, defer installation, install and restart, or schedule installation after tasks finish or on exit. Save your work, close other instances and check the confirmation and system prompts. You can cancel before handoff commits. Restart applies to the application.
+5. After relaunch, check the running version and outcome. Back up settings and work files separately before downgrading. Older versions may be unable to read newer data or use Update Center. Reinstallation, downgrade and channel switching require explicit selection and confirmation. System updaters may reject downgrades.
+
+### Settings and channels
+
+| Option | Behavior |
+| --- | --- |
+| Stable | Default channel for final release tags |
+| Beta | Current publishing uses RC tags with fewer package types |
+| Nightly | Rolling `nightly` tag with a consistent, completed build record in the release body. Typically only the current build is selectable |
+| Check at startup | Off by default. The default interval is 24 hours. Ignoring a version affects notifications |
+| Automatically download | Off by default. Only newer trusted candidates from the same channel qualify |
+| Install on exit | Off by default. Requires a verified eligible target, available platform strategy and safe shutdown. OS authorization may still be required |
+
+`ConfigService` persists preferences. Cached checks reduce requests and per-channel sequence records limit automatic downgrades. Cached data, web pages and download folders cannot grant installation trust.
 
 ```mermaid
-stateDiagram-v2
-    [*] --> NotChecked
-    NotChecked --> Checking: Startup or manual check
-    Checking --> UpdateAvailable: Stable Release is newer
-    Checking --> UpToDate: Version is not newer
-    Checking --> Failed: Network, rate limit, or validation failure
-    Checking --> NotChecked: Request cancelled
-    Failed --> Checking: Retry
-    UpdateAvailable --> Ignored: Ignore or remind later
-    Ignored --> UpdateAvailable: A newer version is found
+flowchart TD
+    A[Select release] --> B{Trusted manifest and matching package?}
+    B -->|No| C[Release page or system updater]
+    B -->|Yes| D{Valid partial file and validator?}
+    D -->|Yes| E[Request byte range]
+    D -->|No| F[Start fresh]
+    E -->|Changed representation| F
+    E --> G[Stream to private staging]
+    F --> G
+    G -->|Pause| D
+    G --> H{Length and SHA-256 match?}
+    H -->|No| I[Discard invalid bytes]
+    H -->|Yes| J[Ready for install checks]
 ```
 
-## Local configuration and cache
+## Platform strategies and worker
 
-Update checking reuses `ConfigService` and does not introduce a separate settings store. The persisted fields are:
+These are implementation paths pending production signing and real platform acceptance. Listing a package in the manifest does not guarantee in-app installation.
 
-- `updateAutoCheck`: whether startup checks are enabled; disabled by default.
-- `updateCheckIntervalHours`: automatic check interval, 24 hours by default and limited to 1–168 hours.
-- `updateLastCheckTime`: the most recent request start time.
-- `updateLastSuccessfulCheckTime`: the most recent successfully validated Release time.
-- `updateCachedRelease`: the most recent valid Release JSON.
-- `updateIgnoredVersion`: the version explicitly ignored by the user.
-- `updateRemindedVersion`: the version postponed by the user.
+| Distribution | Requirements and limits |
+| --- | --- |
+| Windows installer | A publisher-verified worker waits for app exit and invokes Inno Setup in the original directory. UAC may prompt. Repair can require manual installation |
+| Windows portable | Validate ZIP contents and extraction paths, stage a writable copy and swap directories. Attempt to restore the old copy on health failure |
+| Windows MSIX | Use system-managed updates |
+| Linux AppImage | Identify the running image and check writability and filesystem exchange support. Attempt to swap back on health failure |
+| Linux DEB / RPM | Check the package database and use `/usr/bin/pkcon` with PackageKit authorization subject to system policy |
+| Linux Arch or unknown | Use distribution tools or the official release page |
+| macOS | Optional Sparkle 2.11+ supplied through `EASYKI_SPARKLE_FRAMEWORK` after review. Requires a signed appcast, Developer ID, signed app and notarization. Sparkle checks the target independently, may download again and handles relaunch. Qt never directly replaces the app from a DMG. Install manually without this setup |
 
-When the network fails, a valid local Release cache is applied first and the state is then reported as failed. This keeps cached update information available while the version dialog still reports the failed check. The failed state provides an "Open Release" action: it opens the cached Release page when available, otherwise it opens the official `releases/latest` page. Cache and ignore records are cleared when a newer version is found.
+### Successful Windows handoff
 
-“Remind later” hides the current version and remains effective after restart. “Ignore this version” expresses a stronger preference and suppresses the current version until a newer version appears.
+`easyki-update-worker.exe` runs separately. The app checks tasks, starts a verified worker copy and backs up settings once the worker is ready. Private handles carry the handshake. Normal shutdown follows acknowledgement. The worker checks directory use, digests, version and publisher and restarts a fixed executable. On handshake timeout keep the original process running and review the log before retrying.
 
-## Version and Release rules
+```mermaid
+sequenceDiagram
+    participant UI as EasyKiConverter
+    participant W as easyki-update-worker
+    participant OS as Windows
+    participant N as Target app
+    UI->>UI: Check tasks
+    UI->>W: Start verified copy with private handles
+    W->>W: Validate request and package
+    W-->>UI: Ready
+    UI->>UI: Recheck tasks and back up settings
+    UI->>W: Commit
+    W-->>UI: Acknowledge
+    UI->>UI: Close normally
+    W->>OS: Wait for parent exit and check conflicts
+    W->>OS: Install or swap portable directory
+    W->>N: Start fixed executable
+    N-->>W: Report target health
+    W->>W: Record outcome
+```
 
-Version comparison follows the basic SemVer rules and accepts `v3.1.13`, `3.1.13-beta.1`, `3.1.13-rc.1`, and versions with build metadata. Major, minor, and patch components are compared in order. A prerelease is lower than the stable version with the same base version; prerelease identifiers follow numeric and lexical ordering. Build metadata does not affect precedence. Invalid versions fail safely and never report a false update.
+## Recovery and logs
 
-Only published stable Releases are accepted by default. Drafts, prereleases, and responses missing `tag_name`, `name`, a valid HTTPS `html_url`, or `assets` enter the failed state. The version dialog keeps a link to the Release page. When a matching package is available, the banner offers Download Update in the system browser.
+```mermaid
+flowchart TD
+    A[Failure or interruption] --> B{Files changed?}
+    B -->|No| C[Keep original and retry after diagnosis]
+    B -->|Possibly| D{Reversible swap available?}
+    D -->|Yes| E[Attempt rollback]
+    E -->|Confirmed| F[Verify original version and settings]
+    E -->|Failed| G[Inspect log and repair manually]
+    D -->|No or unknown| G
+    G --> H[Check installed version before retry]
+```
 
-When the GitHub API returns 403 or 429, both commands use the public releases page and avoid the limited API for 60 seconds. The latest check requires exactly one stable release explicitly marked Latest. History excludes prereleases and unrecognized headers. The fallback never extracts package URLs or digests from HTML. Version selection opens the release page. Unrecognized responses still report a failure.
+1. Retry later for rate limiting or network failures. Download again after a digest mismatch. Stop and check the source for signature, publisher or target mismatches. Wait for exports or validation to finish. Review system policy after authorization denial.
+2. Open the upgrade log from Update Center. Windows uses `%LOCALAPPDATA%\EasyKiConverter\Updates\<installation-id>\update.log`. Linux uses `QStandardPaths::GenericDataLocation/easykiconverter-update-<id>/update.log`. On macOS check Console for application and Sparkle messages. Report original and target versions, architecture, phase and error code. Redact personal paths, temporary links and credentials.
+3. If recovery is incomplete, keep transaction records, check whether the original app starts and reinstall a known working version from an official source if needed. Preparation saves `config.json` and `components.json` under `QStandardPaths::AppConfigLocation/update-backups/<transaction-id>/`. Back up current data first and restore selected compatible settings manually. System installers cannot guarantee automatic rollback. Snapshots cover only part of your data.
 
-Windows packaging generates `distribution.json` with the application, version, channel, architecture and distribution type. Stable installer and portable builds require one official asset matching the binary architecture and distribution. Missing or mismatched identities, invalid links, MSIX and Nightly builds fall back to the Release page. This file only selects a link and cannot authorize installation or prove authenticity.
+## Manifest and signature
 
-Select **Recent stable versions** to load up to five distinct stable versions from the latest 30 releases. Drafts, prereleases, Nightly and unofficial pages are excluded. Selecting a version does not start a download. Use the download or release page button to upgrade, reinstall or downgrade manually. Back up user data first because older versions may not read newer settings. Selecting a version alone does not install it or change settings.
+`tools/python/update_manifest.py` defines `update-<full-version>.json` and its detached `.json.sig`. Sign the original canonical JSON bytes with sorted keys and no extra whitespace, up to 64 KiB. Encode the 64-byte Ed25519 signature with standard Base64 without a newline.
 
-## User interface
+| Field | Validation |
+| --- | --- |
+| `schemaVersion` / `applicationId` | Integer 1 and `EasyKiConverter` |
+| `channel` / `version` / `tag` / `commit` | `stable`, `beta` or `nightly`, unprefixed version, matching v or V tag or `nightly`, 40 lowercase hexadecimal commit characters |
+| `issuedAt` / `expiresAt` | Unix seconds. Stable, Beta and Nightly expire after 90, 30 and 7 days respectively |
+| `sequence` / `keyId` | Positive sequence generally computed as run ID times 100 plus attempt. Lowercase hexadecimal SHA-256 fingerprint of the raw public key |
+| `assets` | Sorted by `name`. Each item also contains `platform`, `architecture`, `distribution`, `size` (1 byte through 1 GiB) and `sha256`. Unknown fields, duplicates and omissions are rejected |
 
-The update Banner shows checking, update available, and failed states. When an update is available, users can open the Release page, postpone the notification, or ignore the version. Failed checks provide a retry action. The version dialog opened from the title-bar version contains the current version, check status, startup auto-check switch, and manual check button.
+`inventory()` enumerates both x86_64 and arm64. All channels include Windows portable and Linux AppImage. Stable and Nightly add macOS DMG. Stable adds Windows installer, MSIX and Linux DEB, RPM and Arch. Totals are 16, 4 and 6 for Stable, Beta and Nightly. Manifests cannot supply arbitrary URLs or commands.
 
-## Limitations
+## GitHub Actions publishing
 
-Select a version to see the release date, filename and size when available. Back up settings before downgrading. **Download older version** and **Download for reinstall** only save the package. Installation requires a separate confirmation. If only the release page is available, check the explanation below the button. For development builds without a distribution marker or when GitHub limits API requests, select the package on the release page.
+```mermaid
+flowchart TD
+    A[Release or Nightly caller] --> B[Resolve tag and commit]
+    B --> C[Build and sign Windows binaries]
+    B --> D[Package Linux and macOS]
+    C --> E[Check artifact matrix]
+    D --> E
+    E --> F[Generate canonical manifest]
+    F --> G[Sign in protected channel environment]
+    G --> H[Verify signature and staged assets]
+    H --> I[Publish packages and manifest pair]
+    G -->|Missing credentials| J[Block publication]
+```
 
-The version list supports in-app downloads for stable Windows builds when distribution, architecture, filename, official URL, size (up to 1 GiB) and GitHub SHA-256 metadata match. Cancel and restart a download at any time. Closing the dialog leaves the transfer running. After verification, select **Open folder** to view the file in a separate subfolder of Downloads. Missing metadata falls back to manual browser downloads.
+1. Register distinct 32-byte Ed25519 public keys for each channel in reviewed `config/update-trust.json` as 64 lowercase hexadecimal characters. Register Windows signing certificate SHA-256 fingerprints in `publishers`. Trust is embedded at build time. Ship clients trusting both keys before rotating signatures. Add revoked public key fingerprints to `revoked` and redistribute the client. Older clients may need manual repair.
+2. Protect `update-stable`, `update-beta` and `update-nightly` with approvals and separate `UPDATE_SIGNING_KEY` secrets (Base64 of the 32-byte seed). Corresponding `windows-sign-stable`, `windows-sign-beta` and `windows-sign-nightly` environments need `WINDOWS_SIGNING_PFX` (Base64) and `WINDOWS_SIGNING_PASSWORD`. Keep private keys out of the repository, arguments and logs. Never publish with test keys.
+3. After packaging and Windows signing, `release.yml` and `nightly-packages.yml` check artifacts and use `sign_update_manifest.py` for generation, isolated signing, staging and verification before publishing the pair alongside packages. Missing keys should block signed publication. Both the reusable workflow and `tooling_sha` in `nightly-release.yml` remain pinned to `24d9581b`. Update both to the same reviewed full commit containing these changes before enabling the new flow. Run `python tools/python/check_nightly_pin.py` before rollout to compare both references and the release tools against local Git objects offline.
+4. On macOS configure `SUFeedURL` for the official `releases/latest/download/appcast.xml` and set `SUPublicEDKey`. Require signed feeds, bundle identity checks and verification before extraction. Disable independent framework checks and automatic installation. Publishers must also generate the signed feed and match the target URL and size to the manifest. The common manifest alone cannot provide this.
 
-SHA-256 checks the file against the release record. It does not independently verify the publisher. Check the publisher in the Windows prompt and cancel if unsure. Partial downloads cannot be resumed.
+## Acceptance
 
-## Switching versions with the Windows installer
+Prepare the environment at repository root following the [testing guide](../developer/TESTING_GUIDE_en.md). On Windows use `.venv\Scripts\python.exe` and set `$env:QT_QPA_PLATFORM='offscreen'` in PowerShell before running ctest separately.
 
-After download verification, select **Install and restart**, check the target version, save your work and back up settings. **Confirm exit and install** checks for active preload, export and component validation tasks. Retry when these finish. Portable packages and browser downloads still require manual installation.
+```sh
+.venv/bin/python -m unittest discover -s tests/python -p 'test_*.py'
+.venv/bin/python tools/python/build_project.py --test
+QT_QPA_PLATFORM=offscreen ctest --test-dir build -R 'update|manifest|install|qml' --output-on-failure --no-tests=error
+```
 
-The helper waits for the app to exit, verifies the package digest again and requests Windows approval to run Inno Setup in the original directory. It restarts the app only after setup succeeds and the installed executable matches the target version. It does not reboot Windows. If approval is cancelled, installation fails or the version differs, check the installed files and downloaded package. Reinstall manually if necessary. There is no automatic rollback or settings recovery. Older versions without the updater may require a manual upgrade.
+Automated checks should cover mock networking, altered or expired signatures, channel isolation, resume, busy tasks, cancellation, restart results and recovery. Review actual CTest entries and skips. Use isolated test keys and temporary directories.
+
+For manual acceptance use trusted packages in restorable environments on each architecture. Exercise upgrade, reinstall, downgrade, channel switching, denied authorization, busy files, interruption and failed health checks. Record original and target versions, installation path, signing status, running version after restart, retained settings and logs. Mock workers, static review and successful builds cannot establish real installation success.

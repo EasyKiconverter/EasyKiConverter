@@ -25,6 +25,7 @@ These documents help other developers (or your future self) understand the proje
 - [Build Guide](developer/BUILD_en.md) - Build from source
 - [Contributing Guide](developer/CONTRIBUTING_en.md) - How to contribute code
 - [Architecture](developer/ARCHITECTURE_en.md) - Project architecture design
+- [Update Center and version switching](project/UPDATE_CHECKING.en.md)
 - [Xpedition Export](developer/XPEDITION_EXPORT_en.md) - Xpedition ASCII symbol and footprint export scope, limitations, and verification
 - [CADSTAR Export](developer/CADSTAR_EXPORT_en.md) - CADSTAR ASCII symbol, footprint, Pad, and Part export scope, limitations, and verification
 - [LibrePCB Export](developer/LIBREPCB_EXPORT_en.md) - LibrePCB 2.1.1 native library directory export progress, limitations, and validation boundary
