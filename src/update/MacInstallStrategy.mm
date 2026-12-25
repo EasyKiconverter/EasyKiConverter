@@ -45,21 +45,21 @@ std::atomic_bool verifiedHost{false};  ///< 后台完成代码身份检查前始
 - (BOOL)updater:(SPUUpdater*)updater
     shouldPostponeRelaunchForUpdate:(SUAppcastItem*)item
                  untilInvokingBlock:(void (^)(void))handler {
-    if (session && session->mayExit())
+    // 会话已销毁或任务已完成时不再推迟，保证 handler 一定会被处理，避免更新重启被永久挂起。
+    if (!session || session->mayExit())
         return NO;
-    if (session) {
-        // 任务完成前由框架保留安装会话，不强制退出应用。
-        auto* poll = new QTimer(session.data());  ///< 定期检查用户任务是否完成。
-        void (^resume)(void) = [handler copy];  ///< 保留框架的一次性重启回调。
-        QTimer::connect(poll, &QTimer::timeout, session.data(), [self, poll, resume] {
-            if (self->session && self->session->mayExit()) {
-                poll->stop();
-                poll->deleteLater();
-                resume();
-            }
-        });
-        poll->start(1000);
-    }
+    // 任务完成前由框架保留安装会话，不强制退出应用。
+    // 定时器不挂在会话对象下，否则会话销毁会连同回调一起消失，同样导致重启被永久推迟。
+    auto* poll = new QTimer;  ///< 定期检查用户任务是否完成。
+    void (^resume)(void) = [handler copy];  ///< 保留框架的一次性重启回调。
+    QTimer::connect(poll, &QTimer::timeout, [self, poll, resume] {
+        if (!self->session || self->session->mayExit()) {  ///< 会话已销毁视为没有待保护的任务。
+            poll->stop();
+            poll->deleteLater();
+            resume();
+        }
+    });
+    poll->start(1000);
     return YES;
 }
 
