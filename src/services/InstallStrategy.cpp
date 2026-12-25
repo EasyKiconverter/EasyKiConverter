@@ -7,6 +7,7 @@
 #include <QCoreApplication>
 #include <QDesktopServices>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QThread>
 #ifdef Q_OS_WIN
 #    include "update/WindowsUpdateBridge.h"
@@ -82,17 +83,27 @@ std::shared_ptr<InstallStrategy> InstallStrategy::create(const QString& type) {
     return {};
 }
 
-QPair<QString, QString> InstallStrategy::recover() {
+std::tuple<QString, QString, QString> InstallStrategy::recover() {
 #ifdef Q_OS_WIN
     Install::reportHealthy();
     Install::cleanupWorkers();
-    auto status = Install::lastResult();  ///< 等待助手持久化健康确认，禁止阻塞界面线程。
-    if (status == "restarting") {
-        QThread::sleep(3);
-        status = Install::lastResult();
-        Install::cleanupWorkers();
+    std::string transactionId;  ///< 状态及标识必须取自同一份原子快照。
+    auto status = Install::lastResult(&transactionId);  ///< 等待助手持久化健康确认，禁止阻塞界面线程。
+    const auto expected = transactionId;  ///< 不消费后来启动的事务。
+    QElapsedTimer deadline;  ///< 仅在工作线程有界等待。
+    deadline.start();
+    while (status == "restarting" && deadline.elapsed() < 5000) {
+        QThread::msleep(100);
+        status = Install::lastResult(&transactionId);
+        if (transactionId != expected)
+            return {};
     }
-    return {QString::fromStdString(status), QString::fromStdWString(Install::logPath())};
+    if (status == "restarting")
+        status = "recoveryRequired";
+    Install::cleanupWorkers();
+    return {QString::fromStdString(status),
+            QString::fromStdWString(Install::logPath()),
+            QString::fromStdString(transactionId)};
 #elif defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
     return recoverLinux();
 #elif defined(Q_OS_MACOS)

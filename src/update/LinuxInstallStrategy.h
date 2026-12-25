@@ -6,7 +6,28 @@
 
 #include "services/InstallStrategy.h"
 
+#include <tuple>
+
 namespace EasyKiConverter {
+
+namespace LinuxUpdate {
+
+using RecoveryResult = std::tuple<QString, QString, QString>;  ///< 最终状态、日志位置及事务标识。
+
+/**
+ * @brief 在后台写入启动回执，并等候助手提交同一事务的最终结果。
+ * @param root 当前安装位置对应的私有记录目录。
+ * @param type 当前分发类型。
+ * @param current 当前程序版本。
+ * @param nonce 重启时收到的随机令牌。
+ * @param timeoutMs 等候助手的最长毫秒数。
+ */
+RecoveryResult recoverTransaction(const QString& root,
+                                  const QString& type,
+                                  const QString& current,
+                                  const QString& nonce,
+                                  int timeoutMs);
+}  // namespace LinuxUpdate
 
 /**
  * @brief 在 GUI 和 CLI 启动前登记当前安装，安装程序独占期间拒绝启动。
@@ -27,7 +48,7 @@ QString linuxDistribution();
 /**
  * @brief 主窗口成功启动后确认健康状态，读取上次安装结果。
  */
-QPair<QString, QString> recoverLinux();
+LinuxUpdate::RecoveryResult recoverLinux();
 
 /**
  * @brief 使用桌面环境的应用商店查看系统更新。

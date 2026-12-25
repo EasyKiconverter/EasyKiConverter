@@ -7,6 +7,7 @@
 #include "UpdateCatalog.h"
 
 #include <memory>
+#include <tuple>
 
 namespace EasyKiConverter {
 
@@ -27,7 +28,7 @@ public:
     /** @brief 按本机受支持的分发类型创建策略。 */
     static std::shared_ptr<InstallStrategy> create(const QString& type);
     /** @brief 健康确认、受限清理和未完成事务检查。 */
-    static QPair<QString, QString> recover();
+    static std::tuple<QString, QString, QString> recover();
     /** @brief 打开由系统管理的更新入口。 */
     static bool openSystemUpdate();
 };

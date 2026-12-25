@@ -5,7 +5,10 @@
 #include "update/LinuxInstallStrategy.h"
 #include "update/LinuxUpdateFiles.h"
 
+#include <QJsonDocument>
+#include <QSaveFile>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <QtTest>
 
 using namespace EasyKiConverter;
@@ -43,11 +46,93 @@ QByteArray contents(const QString& path) {
         return {};
     return file.readAll();
 }
+
+/**
+ * @brief 模拟助手在收到健康回执后原子提交最终阶段。
+ */
+bool saveTransaction(const QString& root, const QJsonObject& state) {
+    QSaveFile file(root + "/transaction.json");  ///< 与实际事务相同的提交方式。
+    const auto bytes = QJsonDocument(state).toJson();  ///< 临时目录中的测试记录。
+    return file.open(QIODevice::WriteOnly) && file.setPermissions(QFile::ReadOwner | QFile::WriteOwner) &&
+           file.write(bytes) == bytes.size() && file.commit();
+}
+
+/**
+ * @brief 同一版本的两次安装使用不同的事务标识和一次性启动令牌。
+ */
+QJsonObject restarting() {
+    return {{"schema", 1},
+            {"transactionId", QUuid::createUuid().toString(QUuid::WithoutBraces)},
+            {"nonce", QUuid::createUuid().toString(QUuid::WithoutBraces)},
+            {"type", "appimage"},
+            {"target", "3.1.16"},
+            {"stage", "restarting"}};
+}
 }  // namespace
 
 class TestLinuxUpdate final : public QObject {
     Q_OBJECT
 private slots:
+
+    /**
+     * @brief 主窗口可用只代表健康回执，清理备份失败时必须展示助手最终的恢复提示。
+     */
+    void waitForFinalRecord() {
+        for (const auto stage : {"completed", "recoveryRequired", "failed", "rolledBack"}) {
+            QTemporaryDir temp;  ///< 每次安装均使用独立目录。
+            QVERIFY(temp.isValid());
+            auto state = restarting();  ///< 先发布等待启动的阶段。
+            const auto nonce = state["nonce"].toString();  ///< 由助手传给新程序的令牌。
+            QVERIFY(saveTransaction(temp.path(), state));
+            bool saved = false;  ///< 防止错误地把等待超时当作故障模拟成功。
+            QObject scope;  ///< 未执行的回调在退出当前用例时释放。
+            QTimer::singleShot(0, &scope, [&]() {
+                const auto health =
+                    QJsonDocument::fromJson(contents(temp.filePath("healthy.json"))).object();  ///< 读取回执。
+                QCOMPARE(health["nonce"].toString(), nonce);
+                QCOMPARE(health["target"].toString(), "3.1.16");
+                state["stage"] = stage;
+                saved = saveTransaction(temp.path(), state);
+            });
+            const auto result =
+                recoverTransaction(temp.path(), "appimage", "3.1.16", nonce, 2000);  ///< 由目录变化唤醒。
+            QVERIFY(saved);
+            QCOMPARE(std::get<0>(result), QString::fromLatin1(stage));
+            QCOMPARE(std::get<2>(result), state["transactionId"].toString());
+        }
+    }
+
+    /**
+     * @brief 超时、令牌错误、其他事务或不兼容的版本不得产生成功提示。
+     */
+    void rejectUnconfirmedHealth() {
+        QTemporaryDir temp;  ///< 没有真实安装或用户数据。
+        QVERIFY(temp.isValid());
+        auto state = restarting();  ///< 尚未完成的目标。
+        const auto id = state["transactionId"].toString();  ///< 本次安装标识。
+        const auto nonce = state["nonce"].toString();  ///< 本次启动令牌。
+        QVERIFY(saveTransaction(temp.path(), state));
+        QCOMPARE(std::get<0>(recoverTransaction(temp.path(), "appimage", "3.1.16", id, 1)), "recoveryRequired");
+        QCOMPARE(std::get<0>(recoverTransaction(temp.path(), "appimage", "3.1.15", nonce, 1)), "recoveryRequired");
+        QVERIFY(!QFileInfo::exists(temp.filePath("healthy.json")));
+        QCOMPARE(std::get<0>(recoverTransaction(temp.path(), "appimage", "3.1.16", nonce, 1)), "recoveryRequired");
+        QVERIFY(QFileInfo::exists(temp.filePath("healthy.json")));
+        QObject scope;  ///< 模拟同版本的下一次更新替换记录。
+        QTimer::singleShot(0, &scope, [&]() {
+            state["transactionId"] = QUuid::createUuid().toString(QUuid::WithoutBraces);
+            state["stage"] = "completed";
+            QVERIFY(saveTransaction(temp.path(), state));
+        });
+        const auto result = recoverTransaction(temp.path(), "appimage", "3.1.16", nonce, 2000);  ///< 不接管新事务结果。
+        QVERIFY(state["transactionId"].toString() != id);
+        QCOMPARE(std::get<0>(result), "recoveryRequired");
+        QCOMPARE(std::get<2>(result), id);
+        state.remove("transactionId");
+        QVERIFY(saveTransaction(temp.path(), state));
+        const auto legacy = recoverTransaction(temp.path(), "appimage", "3.1.16", {}, 1);  ///< 兼容原有健康记录。
+        QCOMPARE(std::get<0>(legacy), "completed");
+        QCOMPARE(std::get<2>(legacy), nonce);
+    }
 
     /**
      * @brief 同一镜像允许并行使用，助手继承独占锁直到安装结束，另一安装互不影响。

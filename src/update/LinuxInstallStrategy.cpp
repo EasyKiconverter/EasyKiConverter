@@ -42,6 +42,14 @@ constexpr int MaxRequest = 96 * 1024;  ///< 限制清单和额外字段的总长
 Descriptor instance;  ///< 普通进程全生命周期持有，只有升级助手显式继承。
 
 /**
+ * @brief 健康令牌和备份事务标识均要求规范的非空 UUID。
+ */
+bool validId(const QString& value) {
+    const auto id = QUuid::fromString(value);  ///< 不接受路径、花括号或多余字符。
+    return !id.isNull() && id.toString(QUuid::WithoutBraces) == value;
+}
+
+/**
  * @brief 不将旧 AppImage 的库搜索路径传给系统工具或目标版本。
  */
 QProcessEnvironment cleanEnvironment() {
@@ -197,7 +205,8 @@ public:
     }
 
     QString prepare(const UpdateCandidate& item, const QString& path, quint64 minimum, bool explicitChoice) override {
-        if (m_cancelled || linuxDistribution() != item.host.type || !item.valid(minimum))
+        if (m_cancelled || !validId(item.transactionId) || linuxDistribution() != item.host.type ||
+            !item.valid(minimum))
             return "trust";
         if (instance.value < 0)
             return "permission";
@@ -223,6 +232,7 @@ public:
         remote.value = -1;
         // 不传递安装目录和执行命令，助手按本地布局再次识别。
         const QJsonObject request{{"channel", item.channel},
+                                  {"transactionId", item.transactionId},
                                   {"instance", instance.value},
                                   {"version", item.version},
                                   {"tag", item.tag},
@@ -299,7 +309,8 @@ int initiator(int socket) {
  */
 bool authorize(const QJsonObject& request, UpdateCandidate& item) {
     item.host = UpdateDistribution::local();
-    if (item.host.type.isEmpty())
+    item.transactionId = request["transactionId"].toString();
+    if (item.host.type.isEmpty() || !validId(item.transactionId))
         return false;
     item.channel = request["channel"].toString();
     item.version = request["version"].toString();
@@ -454,29 +465,70 @@ bool openLinuxUpdate() {
 /**
  * @brief 在主窗口成功启动后确认当前事务的版本及随机标记。
  */
-QPair<QString, QString> recoverLinux() {
+LinuxUpdate::RecoveryResult recoverLinux() {
     const auto type = linuxDistribution();  ///< 当前安装策略。
     if (type.isEmpty())
         return {};
     const auto root =
         records(type == "appimage" ? qEnvironmentVariable("APPIMAGE") : QString::fromLatin1(Wrapper));  ///< 固定位置。
-    if (root.isEmpty())
+    return LinuxUpdate::recoverTransaction(
+        root, type, QCoreApplication::applicationVersion(), qEnvironmentVariable(HealthKey), 15000);
+}
+
+/**
+ * @brief 健康标记只证明窗口已启动，必须等到助手完成备份清理并提交最终状态。
+ */
+LinuxUpdate::RecoveryResult LinuxUpdate::recoverTransaction(const QString& root,
+                                                            const QString& type,
+                                                            const QString& current,
+                                                            const QString& nonce,
+                                                            int timeoutMs) {
+    if (!privatePath(root, true))
         return {};
-    const auto state = readState(root + "/transaction.json");  ///< 异常时只报告，不执行持久化记录中的路径。
+    const auto path = root + "/transaction.json";  ///< 固定记录位置，不能通过记录指定命令。
+    const auto state = readState(path);  ///< 首次读取固定当前事务身份。
     if (state.isEmpty())
         return {};
     const auto log = root + "/update.log";  ///< 只允许打开本程序写入的常规文件。
     const auto logPath = privatePath(log, false) ? log : QString();  ///< 拒绝被替换成符号链接的日志。
-    const auto stage = state["stage"].toString();  ///< 事务阶段。
-    const auto nonce = qEnvironmentVariable(HealthKey);  ///< 本次启动令牌不能更改签名或平台验证行为。
-    const auto current = QCoreApplication::applicationVersion();  ///< 版本来自编译时元数据。
-    if (stage == "restarting" && !nonce.isEmpty() && state["nonce"] == nonce && state["target"] == current &&
-        state["type"] == type && writeState(root + "/healthy.json", {{"nonce", nonce}, {"target", current}}))
-        return {"completed", logPath};
+    const auto token = state["nonce"].toString();  ///< 旧版事务只有启动令牌。
+    const auto id = state.contains("transactionId") ? state["transactionId"].toString() : token;  ///< 不混用两代记录。
+    if (!validId(id) || !validId(token) || state["schema"].toInt() != 1)
+        return {"recoveryRequired", logPath, QString()};
+    auto stage = state["stage"].toString();  ///< 只有助手提交的终态可以显示成功。
+    if (stage == "restarting" && token == nonce && state["target"] == current && state["type"] == type) {
+        QEventLoop loop;  ///< 仅运行在恢复工作线程，不阻塞界面。
+        QFileSystemWatcher watcher;  ///< 原子替换会改变文件标识，因此监听目录。
+        const auto refresh = [&]() {
+            const auto latest = readState(path);  ///< 不能把后续事务或不完整记录的结果返回给当前会话。
+            if (latest["schema"] != state["schema"] || latest["nonce"] != state["nonce"] ||
+                latest["transactionId"] != state["transactionId"] || latest["type"] != state["type"] ||
+                latest["target"] != state["target"])
+                stage = "recoveryRequired";
+            else
+                stage = latest["stage"].toString();
+        };
+        QObject::connect(&watcher, &QFileSystemWatcher::directoryChanged, &loop, [&]() {
+            refresh();
+            if (stage != "restarting")
+                loop.quit();
+        });
+        // 先监听再写回执，无法注册监听时仍在超时后复核助手结果。
+        watcher.addPath(root);
+        refresh();
+        if (stage == "restarting" && writeState(root + "/healthy.json", {{"nonce", nonce}, {"target", current}})) {
+            refresh();
+            if (stage == "restarting" && timeoutMs > 0) {
+                QTimer::singleShot(timeoutMs, &loop, &QEventLoop::quit);
+                loop.exec();
+                refresh();
+            }
+        }
+    }
     if (stage == "completed" || stage == "cancelled" || stage == "failed" || stage == "rolledBack")
-        return {stage, logPath};
+        return {stage, logPath, id};
     // 同一用户自行启动另一实例不能制造健康确认；中断后由用户检查安装目录及备份。
-    return {"recoveryRequired", logPath};
+    return {"recoveryRequired", logPath, id};
 }
 
 /**
@@ -540,6 +592,7 @@ int runLinuxUpdateWorker(const QString& arg) {
     }
     const auto nonce = QUuid::createUuid().toString(QUuid::WithoutBraces);  ///< 关联健康确认，不用于放宽信任检查。
     QJsonObject state{{"schema", 1},
+                      {"transactionId", item.transactionId},
                       {"nonce", nonce},
                       {"from", current},
                       {"target", item.version},

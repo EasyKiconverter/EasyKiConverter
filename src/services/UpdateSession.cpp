@@ -166,20 +166,15 @@ void UpdateSession::reflectDownload() {
  */
 void UpdateSession::recover() {
     const bool started = transition(Phase::Recovering);  ///< 用户可能已经开始一次检查。
-    auto* watcher = new QFutureWatcher<QPair<QString, QString>>(this);  ///< 日志及文件检查留在后台。
+    auto* watcher = new QFutureWatcher<std::tuple<QString, QString, QString>>(this);  ///< 日志及文件检查留在后台。
     connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, started]() {
-        const auto outcome = watcher->result();  ///< 已验证的状态及日志位置。
+        const auto [status, log, id] = watcher->result();  ///< 来自同一事务快照。
         watcher->deleteLater();
-        m_log = outcome.second;
-        const QString key = "lastResult";  ///< 相同事务结果只提示一次。
-        const auto fingerprint =
-            outcome.first + ":" +
-            QString::number(QFileInfo(m_log).lastModified().toSecsSinceEpoch());  ///< 日志更新时间区分不同事务。
+        m_log = log;
         auto* config = ConfigService::instance();  ///< 记录已提示结果。
-        auto options = config->updatePreferences();  ///< 只保存提示标识。
-        if (!outcome.first.isEmpty() && options[key].toString() != fingerprint) {
-            m_result = outcome.first;
-            options[key] = fingerprint;
+        auto options = config->updatePreferences();  ///< 不存储完整日志或路径。
+        if (UpdateBackup::remember(options, id, status)) {
+            m_result = status;
             config->setUpdatePreferences(options);
         }
         if (started && m_phase == Phase::Recovering) {
@@ -200,7 +195,11 @@ void UpdateSession::recover() {
         }
         emit changed();
     });
-    watcher->setFuture(QtConcurrent::run(&InstallStrategy::recover));
+    watcher->setFuture(QtConcurrent::run([]() {
+        auto outcome = InstallStrategy::recover();  ///< 先完成健康握手，再处理历史恢复点。
+        UpdateBackup::finish(backupRoot(), std::get<2>(outcome), std::get<0>(outcome));
+        return outcome;
+    }));
 }
 
 /**
