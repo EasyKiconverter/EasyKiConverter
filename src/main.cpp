@@ -13,6 +13,9 @@
 #include "services/UpdateCheckerService.h"
 #include "services/export/ExportProgress.h"
 #include "services/export/ParallelExportService.h"
+#ifdef Q_OS_WIN
+#    include "update/WindowsUpdateBridge.h"
+#endif
 #include "services/export/TempFileManager.h"
 #include "ui/viewmodels/ComponentListViewModel.h"
 #include "ui/viewmodels/ExportProgressViewModel.h"
@@ -527,6 +530,11 @@ bool applyTaskbarIcon(bool darkMode, QWindow* window = nullptr, const char* cont
  * @param argv 命令行参数数组。
  */
 int main(int argc, char* argv[]) {
+#ifdef Q_OS_WIN
+    // 所有进程先登记安装目录，避免安装期间启动旧的 GUI、CLI 或日志工作进程。
+    if (!EasyKiConverter::Install::enterApplication())
+        return 1;
+#endif
     if (argc == 3 && QByteArray(argv[1]) == QByteArrayLiteral("--internal-console-writer") &&
         (QByteArray(argv[2]) == QByteArrayLiteral("stdout") || QByteArray(argv[2]) == QByteArrayLiteral("stderr")))
         return EasyKiConverter::runConsoleLogWorker(QByteArray(argv[2]) == QByteArrayLiteral("stderr"));

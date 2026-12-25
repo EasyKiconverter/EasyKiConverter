@@ -57,6 +57,11 @@ inline bool matchesVersion(const std::wstring& path, const std::wstring& target)
         !VerQueryValueW(data.data(), L"\\", reinterpret_cast<void**>(&info), &length) ||
         length < sizeof(VS_FIXEDFILEINFO) || info->dwSignature != VS_FFI_SIGNATURE)
         return false;
+    wchar_t* display = nullptr;  ///< 正式版、候选版和夜间构建都使用完整展示版本。
+    if (VerQueryValueW(
+            data.data(), L"\\StringFileInfo\\040904b0\\ProductVersion", reinterpret_cast<void**>(&display), &length) &&
+        display && length > 1)
+        return std::wstring(display, length - 1) == target;
     return std::to_wstring(HIWORD(info->dwFileVersionMS)) + L"." + std::to_wstring(LOWORD(info->dwFileVersionMS)) +
                L"." + std::to_wstring(HIWORD(info->dwFileVersionLS)) ==
            target;

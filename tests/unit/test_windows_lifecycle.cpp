@@ -1,0 +1,353 @@
+/**
+ * @file test_windows_lifecycle.cpp
+ * @brief 在一次性目录验证多进程实例锁、私有握手、健康检查、事务和便携文件恢复。
+ */
+#include "update/WindowsPortable.h"
+
+#include <cstdio>
+#include <stdexcept>
+#include <string>
+
+using namespace EasyKiConverter::Install;
+using namespace EasyKiConverter::Install::Native;
+
+namespace {
+#define REQUIRE(expression)                                                                                     \
+    do {                                                                                                        \
+        if (!(expression))                                                                                      \
+            throw std::runtime_error(std::string(#expression) + " at " + std::to_string(__LINE__) + " win32 " + \
+                                     std::to_string(GetLastError()));                                           \
+    } while (false)
+
+enum class Child : DWORD { Wait, Accept, Error, NoAnswer, Exit, Register, Reject };
+
+/**
+ * @brief 测试子进程仅模拟交接事件，不能调用安装逻辑。
+ */
+int participant(char** args) {
+    HANDLE objects[6]{};  ///< 与生产助手相同的显式继承白名单。
+    for (int index = 0; index < 6; ++index)
+        objects[index] = reinterpret_cast<HANDLE>(std::stoull(args[index + 1]));
+    View shared(objects[0]);  ///< 由父进程传递的无名称映射。
+    REQUIRE(shared.data && GetProcessId(objects[4]));
+    const Child mode = static_cast<Child>(shared.data->schema);  ///< 测试分支不编译到生产二进制。
+    if (mode == Child::Exit)
+        return 0;
+    if (mode == Child::NoAnswer) {
+        REQUIRE(WaitForSingleObject(objects[3], 10000) == WAIT_OBJECT_0);
+        return 0;
+    }
+    bool accepted = true;  ///< 真实运行登记需要对应安装目录未被锁定。
+    if (mode == Child::Register || mode == Child::Reject)
+        accepted = enterApplication();
+    shared.data->status = !accepted ? Status::Busy : mode == Child::Error ? Status::Invalid : Status::Ready;
+    REQUIRE(SetEvent(objects[1]));
+    const HANDLE decision[]{objects[3], objects[2]};  ///< 显式提交或取消。
+    const auto event = WaitForMultipleObjects(2, decision, FALSE, 10000);  ///< 子进程不无限等待。
+    if (event == WAIT_OBJECT_0 + 1) {
+        REQUIRE(mode == Child::Accept && SetEvent(objects[5]));
+        REQUIRE(WaitForSingleObject(objects[3], 10000) == WAIT_OBJECT_0);
+    } else
+        REQUIRE(event == WAIT_OBJECT_0);
+    return 0;
+}
+
+/**
+ * @brief 私有协议测试对象，析构时不终止其他用户进程。
+ */
+struct Peer {
+    SECURITY_ATTRIBUTES security{sizeof(SECURITY_ATTRIBUTES), nullptr, FALSE};  ///< 允许定向继承。
+    Handle mapping{CreateFileMappingW(INVALID_HANDLE_VALUE,
+                                      &security,
+                                      PAGE_READWRITE,
+                                      0,
+                                      sizeof(Envelope),
+                                      nullptr)};  ///< 一次性映射。
+    Handle ready{CreateEventW(&security, TRUE, FALSE, nullptr)};  ///< 就绪通知。
+    Handle commit{CreateEventW(&security, TRUE, FALSE, nullptr)};  ///< 请求交接。
+    Handle stop{CreateEventW(&security, TRUE, FALSE, nullptr)};  ///< 取消并结束测试子进程。
+    Handle parent{
+        OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, GetCurrentProcessId())};  ///< 父进程身份。
+    Handle ack{CreateEventW(&security, TRUE, FALSE, nullptr)};  ///< 接受交接。
+    Handle child;  ///< 独立子进程。
+    View data{mapping.get()};  ///< 共享就绪结果。
+
+    /**
+     * @brief 通过生产使用的继承白名单启动隔离测试进程。
+     */
+    void launch(const fs::path& file, Child mode) {
+        REQUIRE(data.data);
+        data.data->schema = static_cast<DWORD>(mode);
+        HANDLE objects[]{
+            mapping.get(), ready.get(), commit.get(), stop.get(), parent.get(), ack.get()};  ///< 只传递这六个句柄。
+        child = launchPrivate(file, objects);
+        for (auto object : objects) {
+            DWORD flags = 0;  ///< 原始句柄不能被无关进程继承。
+            REQUIRE(GetHandleInformation(object, &flags) && !(flags & HANDLE_FLAG_INHERIT));
+        }
+    }
+
+    /**
+     * @brief 在测试时限内读取助手响应，避免轮询等待。
+     */
+    std::string wait(DWORD timeout = 10000) const {
+        return awaitReady(*data.data, stop.get(), ready.get(), child.get(), timeout);
+    }
+
+    ~Peer() {
+        SetEvent(stop.get());
+        if (child)
+            WaitForSingleObject(child.get(), 10000);
+    }
+};
+
+/**
+ * @brief 同目录多开允许，升级时拒绝新增实例，不阻止不同安装副本。
+ */
+void instances(const fs::path& root) {
+    const auto self = image(GetCurrentProcess());  ///< 当前模拟主程序。
+    const auto other = root / "other" / "easykiconverter.exe";  ///< 另一安装目录。
+    const auto where = locate(self.parent_path());  ///< 真实实例键。
+    REQUIRE(enterApplication() && inspectInstances());
+    {
+        Peer peer;  ///< 普通同目录现有实例。
+        peer.launch(self, Child::Register);
+        REQUIRE(peer.wait().empty());
+        REQUIRE(!inspectInstances());
+    }
+    REQUIRE(inspectInstances());
+    {
+        Peer isolated;  ///< 独立安装的多开不互斥。
+        isolated.launch(other, Child::Register);
+        REQUIRE(isolated.wait().empty() && inspectInstances());
+        for (const auto lock : {L"Updating", L"Installing"}) {
+            auto gate = exclusive(mutexName(where, lock));  ///< 交接和安装器的两道写入锁。
+            REQUIRE(gate);
+            Peer blocked;  ///< 不能在更换文件期间启动同目录的旧软件。
+            blocked.launch(self, Child::Reject);
+            REQUIRE(blocked.wait() == "busy");
+            Peer free;  ///< 其他目录保持可启动。
+            free.launch(other, Child::Register);
+            REQUIRE(free.wait().empty());
+        }
+        auto transaction = exclusive(mutexName(where, L"Transaction"));  ///< 只允许一个安装事务。
+        REQUIRE(transaction && !exclusive(mutexName(where, L"Transaction")) && !inspectInstances());
+    }
+    REQUIRE(inspectInstances());
+    std::puts("PASS instances: concurrent, independent directories, writer gates, transaction");
+}
+
+/**
+ * @brief 覆盖无响应、异常退出、拒绝请求、明确提交、取消及真实助手不信任空请求。
+ */
+void handshake(const fs::path& root) {
+    const auto self = image(GetCurrentProcess());  ///< 启动同一测试程序作为对端。
+    for (const auto mode : {Child::Accept, Child::Error, Child::NoAnswer, Child::Exit, Child::Wait}) {
+        Peer peer;  ///< 每一轮重新分配私有映射和事件。
+        peer.launch(self, mode);
+        REQUIRE(peer.child);
+        if (mode == Child::Accept) {
+            REQUIRE(peer.wait().empty());
+            REQUIRE(SetEvent(peer.commit.get()));
+            REQUIRE(WaitForSingleObject(peer.ack.get(), 10000) == WAIT_OBJECT_0);
+        } else if (mode == Child::Error)
+            REQUIRE(peer.wait() == "invalid");
+        else if (mode == Child::NoAnswer)
+            REQUIRE(peer.wait(15) == "timeout");
+        else if (mode == Child::Exit)
+            REQUIRE(peer.wait() == "launch");
+        else {
+            REQUIRE(SetEvent(peer.stop.get()));
+            REQUIRE(peer.wait() == "cancelled");
+        }
+    }
+    Peer missing;  ///< 程序不存在。
+    missing.launch(root / "missing.exe", Child::Wait);
+    REQUIRE(!missing.child);
+    Peer real;  ///< 实际助手必须在父进程退出前明确拒绝缺失签名和内容的请求。
+    real.launch(root / "worker.exe", Child::Accept);
+    REQUIRE(real.wait() == "trust");
+    REQUIRE(WaitForSingleObject(real.child.get(), 10000) == WAIT_OBJECT_0);
+    Handoff cancelled;  ///< 已取消的准备绝不能提交。
+    cancelled.cancel();
+    REQUIRE(cancelled.prepare({}) == "cancelled" && !cancelled.commit());
+    Handoff untrusted;  ///< 生产信任条件不做任何替换。
+    REQUIRE(untrusted.prepare({}) == "trust" && !untrusted.commit());
+    std::puts("PASS IPC: ready/ack, timeout, cancellation, missing worker, early exit, unsigned rejection");
+}
+
+/**
+ * @brief 测试真实新进程进入健康状态及提前退出。
+ */
+void health(const fs::path& root) {
+    const auto good = locate(root / "healthy");  ///< 健康进程等待测试释放。
+    const auto bad = locate(root / "crash");  ///< 模拟启动失败。
+    Handle stop(CreateEventW(nullptr, TRUE, FALSE, mutexName(good, L"StopTest").c_str()));  ///< 受控结束子进程。
+    REQUIRE(stop);
+    bool exited = false;  ///< 返回时子进程是否已经退出。
+    REQUIRE(startAndWait(good, exited, 10000) && !exited);
+    REQUIRE(SetEvent(stop.get()));
+    REQUIRE(!startAndWait(bad, exited, 10000) && exited);
+    std::puts("PASS health: live process, early exit");
+}
+
+/**
+ * @brief 仅检查测试目录中的原子事务文件，不访问真实配置或日志。
+ */
+void transactions(const fs::path& root) {
+    auto where = locate(root / "portable");  ///< 事务键对应隔离目录。
+    where.records = root / "EasyKiConverter" / "Updates" / where.key;
+    Request request;  ///< 事务模拟器不携带可执行目标。
+    request.current = "3.1.15";
+    request.target = "3.1.16";
+    request.channel = "stable";
+    request.distribution = "portable";
+    request.digest = std::string(64, 'a');
+    REQUIRE(!versionPolicy(request));
+    request.minimumSequence = 10;
+    REQUIRE(versionPolicy(request));
+    request.target = "3.1.15";
+    REQUIRE(!versionPolicy(request));
+    request.target = "3.1.9";
+    REQUIRE(!versionPolicy(request));
+    request.explicitChoice = true;
+    REQUIRE(versionPolicy(request));
+    request.explicitChoice = false;
+    request.target = "3.1.16";
+    REQUIRE(saveStage(where, request, "preparing"));
+    REQUIRE(transactionState(where) == "cancelled");
+    {
+        auto lock = exclusive(mutexName(where, L"Transaction"));  ///< 模拟仍然运行的安装事务。
+        REQUIRE(lock && transactionState(where) == "preparing");
+        REQUIRE(saveStage(where, request, "installing"));
+        REQUIRE(transactionState(where) == "installing");
+    }
+    REQUIRE(transactionState(where) == "recoveryRequired");
+    for (const auto state : {"cancelled", "failed", "rolledBack", "completed"}) {
+        REQUIRE(saveStage(where, request, state, "test"));
+        REQUIRE(transactionState(where) == state);
+    }
+    REQUIRE(atomicWrite(where.records / "transaction.txt", "completed\n9\n"));
+    REQUIRE(transactionState(where) == "recoveryRequired");
+    REQUIRE(atomicWrite(where.records / "transaction.txt", "completed\n1\n"));
+    REQUIRE(transactionState(where) == "recoveryRequired");
+    request.current = "3.1.16-dev.20261224.101+git.123456abcdef";
+    request.target = "3.1.16-dev.20261224.102+git.678901abcdef";
+    request.channel = "nightly";
+    REQUIRE(versionPolicy(request));
+    request.channel = "stable";
+    REQUIRE(!versionPolicy(request));
+    request.current = "3.2-rc1";
+    request.target = "3.2-rc2";
+    request.channel = "beta";
+    REQUIRE(versionPolicy(request));
+    std::string log;  ///< 仅记录固定的版本与状态。
+    REQUIRE(readSmall(where.records / "update.log", log, 4096) && log.find("3.1.15 -> 3.1.16") != std::string::npos);
+    std::puts("PASS transaction: interruption, cancellation, failure, rollback, completion, malformed record");
+}
+
+/**
+ * @brief 核实临时主程序版本以及配置、历史和导出内容均符合预期。
+ */
+void unchanged(const fs::path& path, const std::string& version) {
+    std::string value;  ///< 原版本值及额外文件内容。
+    REQUIRE(readSmall(path / "easykiconverter.exe", value, 64) && value == version);
+    for (const auto name : {"config.json", "history.json", "exports/chip.kicad_sym"})
+        REQUIRE(readSmall(path / name, value, 64) && value == "user");
+}
+
+/**
+ * @brief 用真实压缩包执行原位重装、升级、指定降级、失败回滚和受控清理。
+ */
+void packages(const fs::path& root) {
+    const auto path = root / "portable";  ///< 临时安装目录。
+    unchanged(path, "3.1.15");
+    for (const auto bad : {L"",
+                           L"../escape",
+                           L"file:ads",
+                           L"file ",
+                           L"a//b",
+                           L"COM1.exe",
+                           L"NUL",
+                           L"q/.",
+                           L"C:/file",
+                           L"\\\\server\\share",
+                           L"path/aux.foo"})
+        REQUIRE(!safeRelative(bad));
+    for (const auto name : {"escape.zip", "alias.zip", "modified.zip", "link.zip"}) {
+        auto zip = readLocked(root / name);  ///< 含不合法项的归档必须拒绝。
+        Portable portable(path);  ///< 初始化失败不影响原版。
+        REQUIRE(zip && !portable.prepare(zip.get()));
+        unchanged(path, "3.1.15");
+    }
+    auto next = readLocked(root / "next.zip");  ///< 测试升级包。
+    auto previous = readLocked(root / "old.zip");  ///< 测试回退包。
+    REQUIRE(next && previous);
+    {
+        Portable conflict(path);  ///< 暂存文件被修改时禁止激活。
+        REQUIRE(conflict.prepare(next.get()));
+        REQUIRE(atomicWrite(conflict.stage() / "distribution.json", "user-edited"));
+        REQUIRE(!conflict.activate());
+        unchanged(path, "3.1.15");
+    }
+    {
+        Portable restore(path);  ///< 启动失败时可恢复备份。
+        REQUIRE(restore.prepare(next.get()) && restore.activate());
+        unchanged(path, "3.1.16");
+        REQUIRE(restore.rollback());
+        unchanged(path, "3.1.15");
+    }
+    for (const auto archive : {next.get(), next.get(), previous.get(), next.get()}) {
+        Portable swap(path);  ///< 连续切换不会错误接管新旧版本中的用户文件。
+        REQUIRE(swap.prepare(archive) && swap.activate());
+        swap.complete();
+        unchanged(path, archive == next.get() ? "3.1.16" : "3.1.15");
+    }
+    Inventory inventory;  ///< 验证依据限于受管条目。
+    REQUIRE(loadInventory(path, inventory));
+    REQUIRE(atomicWrite(path / "distribution.json", "modified-after-install"));
+    REQUIRE(CreateHardLinkW((root / "hard-link").c_str(), (path / "easyki-log-worker.exe").c_str(), nullptr));
+    auto held = readLocked(path / "easyki-update-worker.exe");  ///< 被占用文件不能删除。
+    REQUIRE(held);
+    cleanupInventory(path, inventory);
+    REQUIRE(!plain(path / "easykiconverter.exe", false));
+    REQUIRE(plain(path / "distribution.json", false) && plain(path / "easyki-log-worker.exe", false));
+    REQUIRE(plain(path / "easyki-update-worker.exe", false) && plain(path / "config.json", false));
+    std::puts(
+        "PASS portable: malformed ZIPs, staged tampering, activate, rollback, reinstall, downgrade, repeat, preserve "
+        "extras, scoped cleanup");
+}
+}  // namespace
+
+/**
+ * @brief 仅由 Python 临时目录驱动；测试对端不执行安装器或用户程序。
+ */
+int main(int argc, char** argv) {
+    try {
+        if (argc == 7)
+            return participant(argv);
+        if (argc == 1) {
+            const auto where =
+                locate(image(GetCurrentProcess()).parent_path());  ///< 健康模拟器按自身映像区分成功与失败。
+            if (where.directory.filename() != "healthy" || !enterApplication())
+                return 2;
+            Handle release(
+                OpenEventW(SYNCHRONIZE, FALSE, mutexName(where, L"StopTest").c_str()));  ///< 等待父进程完成验证。
+            REQUIRE(release);
+            reportHealthy();
+            return WaitForSingleObject(release.get(), 10000) == WAIT_OBJECT_0 ? 0 : 3;
+        }
+        REQUIRE(argc == 2 && std::string(argv[1]) == "suite");
+        const auto root = fs::current_path();  ///< 由测试夹具创建的一次性工作区。
+        REQUIRE(image(GetCurrentProcess()).parent_path() == root / "instance" && plain(root / "worker.exe", false));
+        instances(root);
+        handshake(root);
+        health(root);
+        transactions(root);
+        packages(root);
+        return 0;
+    } catch (const std::exception& e) {
+        std::fprintf(stderr, "%s\n", e.what());
+        return 1;
+    }
+}
