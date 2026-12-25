@@ -9,6 +9,10 @@ on:
         type: string
   workflow_call:
     inputs:
+      signing_ref:
+        description: '已核准的签名工具完整提交，仅正式发布及受保护的 Nightly 传入'
+        type: string
+        default: ''
       preflight:
         description: '在只读发布 PR 中验收完整安装包'
         type: boolean
@@ -253,6 +257,7 @@ jobs:
           $requiredFiles = @(
             "easykiconverter.exe",
             "easyki-log-worker.exe",
+            "easyki-update-worker.exe",
             "Qt6Core.dll",
             "Qt6Gui.dll",
             "Qt6Qml.dll",
@@ -299,7 +304,7 @@ jobs:
           Expand-Archive -LiteralPath $archive -DestinationPath $unpacked
           python tools/python/update_distribution.py "$unpacked" "$env:VERSION" "${{ matrix.config.file_arch }}" portable --check
           if ($LASTEXITCODE -ne 0) { throw "Portable ZIP contains invalid distribution metadata" }
-          foreach ($relativePath in @('easykiconverter.exe', 'easyki-log-worker.exe', 'Qt6Core.dll', 'Qt6Quick.dll', 'Qt6Qml.dll', 'platforms\qwindows.dll')) {
+          foreach ($relativePath in @('easykiconverter.exe', 'easyki-log-worker.exe', 'easyki-update-worker.exe', 'EasyKiConverter.files', 'Qt6Core.dll', 'Qt6Quick.dll', 'Qt6Qml.dll', 'platforms\qwindows.dll')) {
             if (-not (Test-Path -LiteralPath (Join-Path $unpacked $relativePath) -PathType Leaf)) {
               throw "Portable ZIP is missing $relativePath"
             }
@@ -365,7 +370,7 @@ jobs:
           
           python tools/python/update_distribution.py "$stagingDir" "$env:VERSION" "${{ matrix.config.file_arch }}" installer
           if ($LASTEXITCODE -ne 0) { throw "Failed to identify installer package" }
-          & "$env:INNO_SETUP_PATH" "/DMyAppVersion=${{ env.VERSION }}" "/DSourceDir=$stagingDir" "/DAppIconPath=$iconPath" "/DLicensePath=$licensePath" "/O$outputDir" "$issFile"
+          & "$env:INNO_SETUP_PATH" "/DTargetArch=${{ matrix.config.file_arch }}" "/DMyAppVersion=${{ env.VERSION }}" "/DSourceDir=$stagingDir" "/DAppIconPath=$iconPath" "/DLicensePath=$licensePath" "/O$outputDir" "$issFile"
 
           if ($LASTEXITCODE -ne 0) {
             Write-Error "Inno Setup Compiler failed with exit code: $LASTEXITCODE"
@@ -378,6 +383,30 @@ jobs:
           Rename-Item -Path $setupExe.FullName -NewName $newContentName
 
           Write-Host "Installer created at: $outputDir\$newContentName"
+
+      - name: Transfer unsigned portable files for isolated signing
+        if: inputs.signing_ref != '' && matrix.type == 'portable'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-sign-input-${{ env.VERSION }}-${{ matrix.config.file_arch }}-portable
+          retention-days: 2
+          if-no-files-found: error
+          overwrite: true
+          include-hidden-files: true
+          path: |
+            build/Package/portable/
+            !build/Package/portable/${{ env.PRODUCT }}-${{ env.VERSION }}-windows-${{ matrix.config.file_arch }}-portable.zip
+
+      - name: Transfer unsigned installer payload before MSIX staging
+        if: inputs.signing_ref != '' && matrix.type == 'installer'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-sign-input-${{ env.VERSION }}-${{ matrix.config.file_arch }}-installer
+          retention-days: 2
+          if-no-files-found: error
+          overwrite: true
+          include-hidden-files: true
+          path: build/Staging/
 
       - name: 'SHA256Sum of Windows portable'
         if: matrix.type == 'portable'
@@ -511,7 +540,7 @@ jobs:
           Write-Host "Generated SHA256: $hashString"
 
       - name: 'Artifact Upload (portable)'
-        if: matrix.type == 'portable'
+        if: matrix.type == 'portable' && inputs.signing_ref == ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ inputs.artifact_prefix }}EasyKiConverter-${{ env.VERSION }}-windows-${{ matrix.config.file_arch }}-portable
@@ -523,7 +552,7 @@ jobs:
           overwrite: true
 
       - name: 'Artifact Upload (installer)'
-        if: matrix.type == 'installer'
+        if: matrix.type == 'installer' && inputs.signing_ref == ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ inputs.artifact_prefix }}EasyKiConverter-${{ env.VERSION }}-windows-${{ matrix.config.file_arch }}-installer
@@ -544,3 +573,96 @@ jobs:
             ${{ github.workspace }}/build/Package/msix/${{ env.PRODUCT }}-${{ env.VERSION }}-windows-${{ matrix.config.file_arch }}.msix.sha256sum
           overwrite: true
           if-no-files-found: error
+
+  sign-windows:
+    name: Authenticode (${{ matrix.cpu }} ${{ matrix.kind }})
+    needs: windows-pack
+    if: >-
+      inputs.signing_ref != '' && !inputs.preflight &&
+      github.repository == 'EasyKiconverter/EasyKiConverter' &&
+      ((github.ref_type == 'tag' && inputs.tag_name == github.ref_name && inputs.signing_ref == github.sha &&
+        (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) ||
+       (github.ref == 'refs/heads/master' && inputs.nightly_version != '' &&
+        (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')))
+    runs-on: windows-2022
+    environment: ${{ inputs.nightly_version != '' && 'windows-sign-nightly' || contains(inputs.tag_name, '-') && 'windows-sign-beta' || 'windows-sign-stable' }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        cpu: [x86_64, arm64]
+        kind: ${{ fromJSON((inputs.nightly_version == '' && !contains(inputs.tag_name, '-')) && '["portable","installer"]' || '["portable"]') }}
+    env:
+      UPDATE_CPU: ${{ matrix.cpu }}
+      UPDATE_KIND: ${{ matrix.kind }}
+      UPDATE_REF: ${{ inputs.signing_ref }}
+      UPDATE_TAG: ${{ inputs.tag_name }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.signing_ref }}
+          persist-credentials: false
+      - name: Verify signing source and derive package name
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:UPDATE_REF -cnotmatch '^[0-9a-f]{40}$' -or (git rev-parse HEAD) -cne $env:UPDATE_REF) { throw 'Invalid tooling SHA' }
+          $version = if ($env:NIGHTLY_VERSION) { $env:NIGHTLY_VERSION } else { $env:UPDATE_TAG.Substring(1) }
+          if ($version -cnotmatch '^[0-9][0-9a-z.+-]{1,127}$') { throw 'Invalid release version' }
+          "VERSION=$version" >> $env:GITHUB_ENV
+          "PAYLOAD=$env:RUNNER_TEMP\windows-input" >> $env:GITHUB_ENV
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: windows-sign-input-${{ env.VERSION }}-${{ matrix.cpu }}-${{ matrix.kind }}
+          path: ${{ runner.temp }}/windows-input
+      - name: Inspect inputs without executing any downloaded file
+        shell: pwsh
+        run: |
+          python tools/python/update_distribution.py "$env:PAYLOAD" "$env:VERSION" "$env:UPDATE_CPU" "$env:UPDATE_KIND" --check --check-pe
+          if ($LASTEXITCODE -ne 0) { throw 'Untrusted payload' }
+          if ((Get-Item -LiteralPath "$env:PAYLOAD\easykiconverter.exe").VersionInfo.ProductVersion -cne $env:VERSION) { throw 'Wrong EXE version' }
+      - name: Sign trusted application filenames
+        shell: pwsh
+        env:
+          WINDOWS_SIGNING_PFX: ${{ secrets.WINDOWS_SIGNING_PFX }}
+          WINDOWS_SIGNING_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PASSWORD }}
+        run: ./tools/python/sign_windows.ps1 -Stage payload
+      - name: Package signed payload with trusted build tools
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python tools/python/update_distribution.py "$env:PAYLOAD" "$env:VERSION" "$env:UPDATE_CPU" "$env:UPDATE_KIND" --check-pe
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot write updated inventory' }
+          $out = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP\signed"
+          $name = "$env:PRODUCT-$env:VERSION-windows-$env:UPDATE_CPU-$env:UPDATE_KIND"
+          if ($env:UPDATE_KIND -eq 'portable') {
+            $file = Join-Path $out.FullName "$name.zip"
+            Compress-Archive -Path "$env:PAYLOAD\*" -DestinationPath $file
+          } else {
+            $file = Join-Path $out.FullName "$name.exe"
+            $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+            if (!(Test-Path -LiteralPath $iscc)) { throw 'Trusted runner requires Inno Setup 6' }
+            & $iscc "/DTargetArch=$env:UPDATE_CPU" "/DMyAppVersion=$env:VERSION" "/DSourceDir=$env:PAYLOAD" "/DAppIconPath=$PWD\resources\icons\app_icon.ico" "/DLicensePath=$PWD\LICENSE" "/O$out" "/F$name" "$PWD\resources\windows_setup.iss"
+            if ($LASTEXITCODE -ne 0) { throw 'Inno Setup failed' }
+          }
+          "SIGNED_FILE=$file" >> $env:GITHUB_ENV
+      - name: Sign the final installer
+        if: matrix.kind == 'installer'
+        shell: pwsh
+        env:
+          WINDOWS_SIGNING_PFX: ${{ secrets.WINDOWS_SIGNING_PFX }}
+          WINDOWS_SIGNING_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PASSWORD }}
+        run: ./tools/python/sign_windows.ps1 -Stage installer
+      - name: Hash final signed package
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $env:SIGNED_FILE).Hash.ToLowerInvariant()
+          "$hash  $([IO.Path]::GetFileName($env:SIGNED_FILE))" | Set-Content "$env:SIGNED_FILE.sha256sum" -Encoding ascii
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ${{ inputs.artifact_prefix }}EasyKiConverter-${{ env.VERSION }}-windows-${{ matrix.cpu }}-${{ matrix.kind }}
+          retention-days: ${{ inputs.artifact_retention_days || 0 }}
+          if-no-files-found: error
+          overwrite: true
+          path: ${{ runner.temp }}/signed/*

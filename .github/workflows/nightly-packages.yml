@@ -58,6 +58,7 @@ jobs:
     if: needs.plan.outputs.needed == 'true'
     uses: ./.github/workflows/pack-windows.yml
     with:
+      signing_ref: ${{ inputs.tooling_sha }}
       nightly_version: ${{ needs.version.outputs.version }}
       tag_name: ''
       target_sha: ${{ needs.version.outputs.sha }}
@@ -81,6 +82,8 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       fingerprint: ${{ steps.run.outputs.fingerprint }}
+      unsigned: ${{ steps.run.outputs.unsigned }}
+      sequence: ${{ steps.run.outputs.sequence }}
     env:
       SOURCE_BRANCH: ${{ needs.version.outputs.branch }}
       SOURCE_SHA: ${{ needs.version.outputs.sha }}
@@ -103,8 +106,41 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 tools/python/nightly_release.py verify
 
-  publish:
+  sign-update:
     needs: [version, verify]
+    if: github.repository == 'EasyKiconverter/EasyKiConverter' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    environment: update-nightly
+    outputs:
+      payload: ${{ steps.signed.outputs.payload }}
+      signature: ${{ steps.signed.outputs.signature }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.tooling_sha }}
+      - name: Check Ubuntu system Ed25519 provider
+        run: |
+          if ! /usr/bin/python3 -c 'from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey'; then
+            sudo apt-get update
+            sudo apt-get install -y python3-cryptography
+          fi
+      - name: Sign and verify canonical update manifest
+        id: signed
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          UPDATE_CHANNEL: nightly
+          UPDATE_VERSION: ${{ needs.version.outputs.version }}
+          UPDATE_TAG: nightly
+          UPDATE_COMMIT: ${{ needs.version.outputs.sha }}
+          UPDATE_UNSIGNED: ${{ needs.verify.outputs.unsigned }}
+          UPDATE_SEQUENCE: ${{ needs.verify.outputs.sequence }}
+        run: /usr/bin/python3 tools/python/sign_update_manifest.py sign
+
+  publish:
+    needs: [version, verify, sign-update]
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -131,7 +167,15 @@ jobs:
           merge-multiple: true
           github-token: ${{ github.token }}
           run-id: ${{ github.run_id }}
+      - name: Check Ubuntu system Ed25519 provider
+        run: |
+          if ! /usr/bin/python3 -c 'from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey'; then
+            sudo apt-get update
+            sudo apt-get install -y python3-cryptography
+          fi
       - id: run
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 tools/python/nightly_release.py publish
+          UPDATE_PAYLOAD: ${{ needs.sign-update.outputs.payload }}
+          UPDATE_SIGNATURE: ${{ needs.sign-update.outputs.signature }}
+        run: /usr/bin/python3 tools/python/nightly_release.py publish

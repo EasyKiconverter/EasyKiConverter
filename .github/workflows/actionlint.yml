@@ -30,6 +30,9 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Install updater test provider
+        run: python3 -m pip install "cryptography>=45"
+
       - name: Run classifier tests
         run: python3 -m unittest discover -s tests/python -p 'test_*.py'
 

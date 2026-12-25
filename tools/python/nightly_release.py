@@ -13,8 +13,12 @@ from urllib.parse import quote
 
 if __package__:
     from .release_policy import asset_fingerprint, local_assets, outputs, parse
+    from . import sign_update_manifest as manifest
+    from .update_manifest import Target
 else:
     from release_policy import asset_fingerprint, local_assets, outputs, parse
+    import sign_update_manifest as manifest
+    from update_manifest import Target
 
 REPO = "EasyKiconverter/EasyKiConverter"  # 唯一允许写入的仓库。
 URL = "https://github.com/" + REPO  # 用户下载页面根地址。
@@ -192,7 +196,10 @@ def read_state(release):
     for item in state.values():  # 逐批限制资产路径，禁止选择任意文件。
         if item:
             build = Build(**item["build"])  # 恢复时重新校验身份。
-            require(set(item["files"]) == set(build.packages() + [build.info, build.sums]), "记录清单无效")
+            # 保留旧八件套的恢复能力；签名清单与签名必须成对出现且属于同一代。
+            base = set(build.packages() + [build.info, build.sums])
+            name = f"update-{build.version}.json"
+            require(set(item["files"]) in (base, base | {name, name + ".sig"}), "记录清单无效")
             require(seen.isdisjoint(item["files"]), "发布批次重名")
             seen.update(item["files"])
             asset_fingerprint(item["files"].items())
@@ -295,7 +302,7 @@ def publish(api, build, root, files, force=False):
                 api.api("releases/assets/" + str(assets[name]["id"]), method="DELETE")
         require(not set(group["files"]).intersection(refresh()), "回收未完成")
 
-    # 先持久化草稿作为所有权凭据。取消后只有经验证的本工作流草稿能恢复建标。
+    # 首次先按租约建标，已有草稿仅在所有权核实后才允许修复。
     if not release:
         if api.tag() is None:
             api.move(None, state["pending"]["build"]["sha"])  # 先建标签再建草稿，防止 tag_name 被 GitHub 替换为 untagged-*
@@ -381,7 +388,9 @@ def main(mode):
     root = Path(env["RUNNER_TEMP"]) / "packages"  # 与可信脚本分开的下载目录。
     files = prepare(build, root)  # 发布前重新计算校验和。
     fingerprint = asset_fingerprint(files.items())  # 绑定两次校验。
+    target = Target("nightly", build.version, "nightly", build.sha, build.run * 100 + build.attempt)
     if mode == "verify":
+        manifest.send(manifest.generate(target, root, int(time.time())), target)
         outputs(fingerprint=fingerprint)
         return
     require(mode == "publish" and fingerprint == env["EXPECTED"], "只读校验与发布输入不一致")
@@ -391,7 +400,11 @@ def main(mode):
     require(project.branch == build.branch and project.display == source
             and project.nightly(str(version.day), version.serial, build.sha[:12]).display == build.version,
             "发布来源与目标版本不一致")
-    publish(api, build, root, files, force)
+    # 在任何远端写入之前复核签名和实测制品，签名元数据沿用原事务的租约及恢复保护。
+    manifest.receive(target, env, root)
+    signed = {name: digest for name, digest in local_assets(root) if not name.endswith(".sha256sum")}
+    require(all(signed.get(name) == digest for name, digest in files.items()), "签名交接时制品发生变化")
+    publish(api, build, root, signed, force)
 
 
 if __name__ == "__main__":

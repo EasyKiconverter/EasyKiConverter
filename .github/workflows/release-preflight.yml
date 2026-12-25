@@ -84,3 +84,10 @@ jobs:
         with:
           version: ${{ needs.candidate.outputs.version }}
           prerelease: 'false'
+      - name: Verify update package identities without credentials
+        env:
+          UPDATE_VERSION: ${{ needs.candidate.outputs.version }}
+          UPDATE_COMMIT: ${{ github.sha }}
+          UPDATE_TAG: v${{ needs.candidate.outputs.version }}
+          UPDATE_CHANNEL: stable
+        run: python3 tools/python/sign_update_manifest.py inspect

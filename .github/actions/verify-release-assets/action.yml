@@ -24,7 +24,8 @@ runs:
         while IFS= read -r -d '' file; do
           artifact_path="${file#artifact_downloads/}"
           artifact_name="${artifact_path%%/*}"
-          [[ "$artifact_name" == built-appdir-* ]] && continue
+          # 隔离签名作业输入不进入 Release，只接受签名后的完整包和原有 MSIX。
+          [[ "$artifact_name" == built-appdir-* || "$artifact_name" == windows-sign-input-* ]] && continue
           filename="$(basename "$file")"
           if [[ -n "${seen[$filename]+x}" ]]; then
             echo "Artifact filename collision: $filename"
