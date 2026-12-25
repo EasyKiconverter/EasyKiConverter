@@ -96,9 +96,16 @@ bool validInstallation(const fs::path& directory, const Request& request, bool o
 }
 
 /**
- * @brief 授权 Inno Setup 原位覆盖，区分取消和已进入安装的失败。
+ * @brief 授权 Inno Setup 原位覆盖，区分取消、未启动和安装器退出码。
+ * @param where 已核实的安装位置。
+ * @param request 已验证的交接请求。
+ * @param exitCode 输出安装器进程退出码，无法取得时保持非零值。
+ * @return 安装操作是否已真正进入可能改写文件的阶段。
  */
-Outcome installInPlace(const Location& where, const Request& request) {
+Outcome installInPlace(const Location& where,  ///< 已核实的安装位置。
+                       const Request& request,  ///< 已验证的交接请求。
+                       int& exitCode) {  ///< 输出安装器进程退出码。
+    exitCode = 1;  ///< 未取得安装器退出码前一律按失败处理，禁止把未知当作成功。
     const auto token = randomId();  ///< 一次性安装交接标记，避免固定开关跳过目录闸门。
     if (token.empty())
         return Outcome::NotStarted;
@@ -121,8 +128,11 @@ Outcome installInPlace(const Location& where, const Request& request) {
     Handle process(setup.hProcess);  ///< 无法获取安装器执行结果时禁止启动不明状态的程序。
     DWORD code = 1;  ///< 仅零值表示无需系统重启的成功。
     if (!process || WaitForSingleObject(process.get(), INFINITE) != WAIT_OBJECT_0 ||
-        !GetExitCodeProcess(process.get(), &code) || code != 0)
+        !GetExitCodeProcess(process.get(), &code) || code != 0) {
+        exitCode = static_cast<int>(code);  ///< 保留真实非零退出码；未知时保持失败缺省值。
         return Outcome::Modified;
+    }
+    exitCode = 0;  ///< 安装器报告成功。
     return Outcome::Succeeded;
 }
 
@@ -155,6 +165,11 @@ bool recoverOriginal(const Location& where,
 
 /**
  * @brief 统筹安装、重启、健康检查及可安全执行的便携版回滚。
+ * @param where 已核实的安装位置。
+ * @param request 已验证的交接请求。
+ * @param gate 阻止同目录新增实例的运行标记。
+ * @param portable 便携版改名安装状态，安装器分发传空。
+ * @return 升级完成并健康确认返回 true。
  */
 bool execute(const Location& where, const Request& request, Handle& gate, Portable* portable) {
     if (!directoryIdle(where)) {
@@ -165,10 +180,15 @@ bool execute(const Location& where, const Request& request, Handle& gate, Portab
         recoverOriginal(where, request, gate, "failed", "preflight");
         return false;
     }
+    std::string before;  ///< 安装前的安装目录摘要基线，仅安装器路径需要。
+    if (!portable && !directorySummary(where.directory.native(), before))
+        before.clear();  ///< 未取得基线时禁止把未知状态当作未改动。
+    int exitCode = 1;  ///< 安装器进程退出码，成功安装后由 installInPlace 置零。
+    // 安装器和便携版共享后续验证流程：便携版走改名切换，安装器走原位覆盖。
     const auto result = portable ? (portable->activate()          ? Outcome::Succeeded
                                     : portable->originalPresent() ? Outcome::NotStarted
                                                                   : Outcome::Modified)
-                                 : installInPlace(where, request);  ///< 安装器和便携版共享后续验证流程。
+                                 : installInPlace(where, request, exitCode);
     if (result == Outcome::Cancelled || result == Outcome::NotStarted) {
         if (!recoverOriginal(where,
                              request,
@@ -177,6 +197,20 @@ bool execute(const Location& where, const Request& request, Handle& gate, Portab
                              result == Outcome::Cancelled ? "uac" : "launch"))
             saveStage(where, request, "recoveryRequired", "original");
         return false;
+    }
+    if (!portable) {
+        std::string after;  ///< 安装器退出后的安装目录摘要，与基线比对判断是否改动。
+        if (result == Outcome::Modified && !directorySummary(where.directory.native(), after))
+            after.clear();  ///< 摘要失败按无法证明未改动处理。
+        // 安装器早退未改动目录时自动恢复并重启原版；已改动或无法证明完整时保持人工恢复。
+        dispatchInstallerExit(
+            exitCode,
+            before,
+            after,
+            [&] { return recoverOriginal(where, request, gate, "failed", "early"); },
+            [&] { saveStage(where, request, "recoveryRequired", "install"); });
+        if (result != Outcome::Succeeded)
+            return false;
     }
     bool exited = true;  ///< 仍在运行的目标版本不能被替换或强制终止。
     bool valid =
@@ -193,7 +227,9 @@ bool execute(const Location& where, const Request& request, Handle& gate, Portab
         gate = exclusive(mutexName(where, L"Updating"));
     }
     // 安装程序可能已改变注册表及文件，此时只允许经过验证的便携版备份恢复。
-    if (portable && gate && exited && directoryIdle(where) && portable->rollback() &&
+    // 内存态回滚失败（改名对被中断）时再按磁盘残留还原，两者都不成立才要求人工恢复。
+    if (portable && gate && exited && directoryIdle(where) &&
+        (portable->rollback() || recoverPortableSwap(where.directory)) &&
         recoverOriginal(where, request, gate, "rolledBack", valid ? "health" : "version"))
         return false;
     saveStage(where,
@@ -233,8 +269,10 @@ struct Session {
             return answer(Status::Trust);
         const auto where = locate(app.parent_path());  ///< 每个安装目录独立协调。
         const auto worker = image(GetCurrentProcess());  ///< 助手位置必须在当前用户的受控事务目录。
-        if (where.key.empty() || worker.parent_path() != where.records || !verifyPublisher(worker.native()) ||
-            !validInstallation(where.directory, request, true))
+        if (where.key.empty() || worker.parent_path() != where.records || !verifyPublisher(worker.native()))
+            return answer(Status::Trust);
+        recoverPortableSwap(where.directory);  ///< 先修复上次进程中断留下的切换残留，再校验原版。
+        if (!validInstallation(where.directory, request, true))
             return answer(Status::Trust);
         auto transaction = exclusive(mutexName(where, L"Transaction"));  ///< 直到启动健康检查完成才允许下一次升级。
         auto gate = exclusive(mutexName(where, L"Updating"));  ///< 在其他实例复查前阻止本目录新增进程。
