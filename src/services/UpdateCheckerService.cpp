@@ -366,7 +366,7 @@ void UpdateCheckerService::initializeUpdates() {
         const auto candidate = m_verified.value(version);  ///< 需要当前批次存在且完整签名。
         if (version == m_latestVersion && m_host.channel == m_channel &&
             isRemoteVersionNewer(currentVersion(), version) &&
-            candidate.sequence >= ConfigService::instance()->updatePreferences()["sequence-" + m_channel].toInteger())
+            candidate.meetsFloor(ConfigService::instance()->updatePreferences()))
             m_session.schedule(candidate, "exit", false);
     });
     loadCachedRelease();
@@ -564,22 +564,60 @@ void UpdateCheckerService::verifyNext() {
 }
 
 /**
+ * @brief 防止自动任务被旧维护分支的新发布序号替换。
+ */
+bool UpdateCandidate::meetsFloor(const QJsonObject& prefs) const {
+    const auto floor = prefs["sequence-" + channel].toInteger();  ///< 同一目标不能接受旧签名。
+    return sequence > 0 && sequence >= floor &&
+           (channel == "nightly" || (!version.isEmpty() && prefs["floorVersion-" + channel].toString() == version));
+}
+
+/**
+ * @brief 正式和预览通道以最高语义版本为准，同一版本再比较序列。夜间版使用流水线序列。
+ */
+void UpdateCheckerService::advanceFloor(QJsonObject& prefs,
+                                        const QString& channel,
+                                        const QHash<QString, UpdateCandidate>& verified) {
+    const auto key = "sequence-" + channel;  ///< 通道独立的防回放记录。
+    const auto versionKey = "floorVersion-" + channel;  ///< 标明序列所属版本。
+    const auto previous = prefs[key].toInteger();  ///< 旧版只记录序列。
+    auto highest = previous;  ///< 在相同版本内单调增长。
+    auto version = prefs[versionKey].toString();  ///< 只比较已验证的目标版本。
+    bool bound = !version.isEmpty() || previous == 0;  ///< 旧记录需有同批签名证明达到原下限。
+    for (const auto& item : verified) {
+        if (item.channel != channel || item.sequence <= 0 || normalizeVersion(item.version).isEmpty())
+            continue;
+        if (channel == "nightly") {
+            highest = qMax(highest, item.sequence);
+            continue;
+        }
+        bound = bound || item.sequence == previous;
+        if (version.isEmpty() || isRemoteVersionNewer(version, item.version)) {
+            version = item.version;
+            highest = item.sequence;
+        } else if (version == item.version)
+            highest = qMax(highest, item.sequence);
+    }
+    if (channel == "nightly" && highest > previous)
+        prefs[key] = highest;
+    else if (channel != "nightly" && (bound || highest >= previous) && !version.isEmpty()) {
+        prefs[versionKey] = version;
+        prefs[key] = highest;
+    }
+}
+
+/**
  * @brief 完成全批认证后选择可信且没有回退的更新。
  */
 void UpdateCheckerService::finishHistory() {
     auto* config = ConfigService::instance();  ///< 通道之间独立保存已接受序列。
     auto prefs = config->updatePreferences();  ///< 普通偏好不能替代验签。
-    const auto key = "sequence-" + m_channel;  ///< 自动更新防回放记录。
-    qint64 highest = prefs[key].toInteger();  ///< 旧记录不能覆盖较高序列。
-    for (const auto& item : m_verified)
-        highest = qMax(highest, item.sequence);
-    if (highest > prefs[key].toInteger()) {
-        prefs[key] = highest;
+    advanceFloor(prefs, m_channel, m_verified);
+    if (prefs != config->updatePreferences())
         config->setUpdatePreferences(prefs);
-    }
     const bool automatic = m_automatic && m_autoDownload && m_hasUpdate && !m_dismissed &&
                            m_channel == m_host.channel && m_verified.contains(m_latestVersion) &&
-                           m_verified.value(m_latestVersion).sequence == highest &&
+                           m_verified.value(m_latestVersion).meetsFloor(prefs) &&
                            isRemoteVersionNewer(currentVersion(), m_latestVersion);  ///< 不自动跨通道、重装或降级。
     m_automatic = false;
     m_historyStatus = m_recentVersions.isEmpty() ? "empty" : "ready";
@@ -629,8 +667,7 @@ bool UpdateCheckerService::openSystemUpdate() {
     // 系统更新入口不允许把用户选择的历史版变成一次未经确认的自动降级。
     const auto target = m_verified.value(m_latestVersion);  ///< 需要独立签名和最新通道序列。
     return m_hasUpdate && m_channel == "stable" && m_host.channel == "stable" &&
-           target.sequence >= ConfigService::instance()->updatePreferences()["sequence-stable"].toInteger() &&
-           openMacUpdate(target, &m_session);
+           target.meetsFloor(ConfigService::instance()->updatePreferences()) && openMacUpdate(target, &m_session);
 #else
     return m_session.mayExit() && InstallStrategy::openSystemUpdate();
 #endif

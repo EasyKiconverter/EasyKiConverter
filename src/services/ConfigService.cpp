@@ -678,6 +678,10 @@ void ConfigService::initializeDefaultConfig() {
         if (previous.value(key).toInteger() > 0)
             defaults.insert(key, previous.value(key));
     }
+    for (const auto& key : {"floorVersion-stable", "floorVersion-beta"}) {
+        if (previous.value(key).isString())
+            defaults.insert(key, previous.value(key));
+    }
     m_config["updatePreferences"] = defaults;
     m_config["updateCheckIntervalHours"] = 24;
     m_config["updateLastCheckTime"] = 0;

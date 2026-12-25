@@ -34,6 +34,8 @@ struct UpdateCandidate {
     QByteArray signature;  ///< 分离签名。
     qint64 sequence = 0;  ///< 发布序列。
 
+    /** @brief 自动更新必须匹配本通道已认证的版本与发布序列下限。 */
+    bool meetsFloor(const QJsonObject& prefs) const;
     /** @brief 复核签名和本地防重放下限。 */
     bool valid(quint64 minimum) const;
     /** @brief 生成严格限定的仓库下载地址。 */

@@ -232,6 +232,13 @@ public:
     Q_INVOKABLE void loadRecentVersions();
 
     /**
+     * @brief 只从已验证批次推进版本和序列下限，兼容旧的无版本记录。
+     */
+    static void advanceFloor(QJsonObject& prefs,
+                             const QString& channel,
+                             const QHash<QString, UpdateCandidate>& verified);
+
+    /**
      * @brief 提供下载状态和取消入口。
      */
     QObject* download() {

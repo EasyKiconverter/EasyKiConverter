@@ -178,6 +178,8 @@ class TestUpdateCheckerService : public QObject {
 private slots:
     void releaseChannels();
     void signedAssetSelection();
+    /** @brief 维护版本晚发布也不能使主线更新失效。 */
+    void maintenanceReleaseFloor();
     void lifecycleTransitions();
     void recentStableVersions();
     void verifiedDownload();
@@ -438,6 +440,7 @@ void TestUpdateCheckerService::releaseChannels() {
     auto* config = ConfigService::instance();  ///< 重置通道偏好不能清除防回放下限。
     auto prefs = config->updatePreferences();  ///< 模拟已认证的发布序列。
     prefs["sequence-stable"] = 103;
+    prefs["floorVersion-stable"] = "3.2.0";
     config->setUpdatePreferences(prefs);
     config->resetToDefaults();
     UpdateCheckerService defaults(network);  ///< 下次启动不应沿用夜间更新策略。
@@ -445,6 +448,39 @@ void TestUpdateCheckerService::releaseChannels() {
     QVERIFY(!defaults.autoDownload());
     QVERIFY(!defaults.installOnExit());
     QCOMPARE(config->updatePreferences()["sequence-stable"].toInteger(), 103);
+    QCOMPARE(config->updatePreferences()["floorVersion-stable"].toString(), "3.2.0");
+}
+
+/**
+ * @brief 模拟同批次不同分支的签名候选，检查跨版本、同版本和旧配置迁移。
+ */
+void TestUpdateCheckerService::maintenanceReleaseFloor() {
+    QJsonObject prefs;  ///< 隔离各通道的升级记录。
+    UpdateCandidate mainline;  ///< 先发布的较高版本。
+    mainline.channel = "stable";
+    mainline.version = "3.2.0";
+    mainline.sequence = 100;
+    auto maintenance = mainline;  ///< 后发布的维护分支。
+    maintenance.version = "3.1.17";
+    maintenance.sequence = 110;
+    prefs["sequence-stable"] = 110;
+    UpdateCheckerService::advanceFloor(prefs, "stable", {{mainline.version, mainline}});
+    QVERIFY(!mainline.meetsFloor(prefs));
+    UpdateCheckerService::advanceFloor(
+        prefs, "stable", {{mainline.version, mainline}, {maintenance.version, maintenance}});
+    QVERIFY(mainline.meetsFloor(prefs));
+    QVERIFY(!maintenance.meetsFloor(prefs));
+    maintenance.sequence = 120;
+    UpdateCheckerService::advanceFloor(prefs, "stable", {{maintenance.version, maintenance}});
+    QVERIFY(mainline.meetsFloor(prefs));
+    --mainline.sequence;
+    QVERIFY(!mainline.meetsFloor(prefs));
+    mainline.version = "3.3.0";
+    UpdateCheckerService::advanceFloor(prefs, "stable", {{mainline.version, mainline}});
+    QVERIFY(mainline.meetsFloor(prefs));
+    mainline.channel = "nightly";
+    prefs["sequence-nightly"] = 200;
+    QVERIFY(!mainline.meetsFloor(prefs));
 }
 
 /**

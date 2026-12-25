@@ -284,6 +284,11 @@ void UpdateSession::prepare() {
     const auto file =
         QDir(m_download.folder().toLocalFile()).filePath(m_pending.asset.url.fileName());  ///< 已认证的文件名。
     const auto prefs = ConfigService::instance()->updatePreferences();  ///< 自动安装不得倒退。
+    if (!m_explicit && !m_pending.meetsFloor(prefs)) {
+        m_strategy.reset();
+        transition(Phase::Failed, Error::Trust);
+        return;
+    }
     const quint64 minimum =
         m_explicit ? 0 : prefs["sequence-" + m_pending.channel].toInteger();  ///< 仅用户明确选择的版本允许回退。
     auto* watcher = new QFutureWatcher<QString>(this);  ///< 后台握手的完成通知。
