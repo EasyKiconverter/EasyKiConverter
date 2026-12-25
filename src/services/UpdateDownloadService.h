@@ -8,7 +8,6 @@
 #include <QElapsedTimer>
 #include <QHash>
 #include <QJsonObject>
-#include <QNetworkAccessManager>
 #include <QThread>
 #include <QTimer>
 
@@ -17,6 +16,8 @@
 
 namespace EasyKiConverter {
 
+class INetworkClient;
+class NetworkStream;
 class UpdateTransferStorage;
 struct TransferResult;
 
@@ -39,6 +40,14 @@ struct UpdateAsset {
      * @param version 目标版本。
      */
     bool validFor(const QString& version) const;
+
+    /**
+     * @brief 统一的制品身份比较，必须地址、SHA-256 摘要和大小全部一致。
+     * @param other 另一制品身份。
+     */
+    bool sameArtifact(const UpdateAsset& other) const {
+        return url == other.url && digest == other.digest && size == other.size;
+    }
 };
 
 /**
@@ -58,13 +67,13 @@ class UpdateDownloadService : public QObject {
 
 public:
     /**
-     * @brief 创建下载服务，测试可传入模拟网络和临时目录。
+     * @brief 创建下载服务，测试可注入模拟网络客户端和临时目录。
      * @param parent 所属对象。
-     * @param network 外部网络管理器，生命周期须覆盖本服务。
+     * @param network 受控网络客户端，为空时使用 NetworkClient 单例。
      * @param directory 下载根目录，留空使用系统下载目录。
      */
     explicit UpdateDownloadService(QObject* parent = nullptr,
-                                   QNetworkAccessManager* network = nullptr,
+                                   INetworkClient* network = nullptr,
                                    const QString& directory = {});
     ~UpdateDownloadService() override;
 
@@ -200,6 +209,12 @@ private:
      */
     using Completion = std::function<void(const TransferResult&)>;
 
+    /**
+     * @brief 返回实际使用的受控网络客户端。
+     * @return 注入的客户端或 NetworkClient 单例。
+     */
+    INetworkClient& client() const;
+
     void dispatch(Operation work, Completion done);
     void stopRequest();
     void transition(State next);
@@ -212,8 +227,8 @@ private:
     void prepared(const TransferResult& result, bool discovery);
     bool acceptHeaders();
 
-    QNetworkAccessManager* m_network;  ///< 未传模拟网络时首次请求创建。
-    QNetworkReply* m_reply{nullptr};  ///< 当前响应。
+    INetworkClient* m_network;  ///< 注入的网络客户端，为空时使用单例。
+    NetworkStream* m_stream{nullptr};  ///< 当前流式响应。
     QString m_directory;  ///< 仅内部提供的下载根目录。
     State m_state{State::Idle};  ///< 当前子状态。
     QString m_version;  ///< 本次任务目标。

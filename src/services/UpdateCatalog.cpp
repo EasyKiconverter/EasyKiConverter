@@ -4,14 +4,14 @@
  */
 #include "UpdateCatalog.h"
 
+#include "core/network/INetworkClient.h"
+#include "core/network/NetworkClient.h"
 #include "core/update/ManifestTrust.h"
 
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
-#include <QNetworkAccessManager>
-#include <QNetworkReply>
 #include <QSet>
 #include <QSysInfo>
 #ifdef Q_OS_WIN
@@ -104,6 +104,22 @@ bool UpdateCandidate::match(const QJsonArray& assets) {
 }
 
 /**
+ * @brief 统一比较目标版本、更新通道、架构、分发类型与制品地址、SHA-256 和大小。
+ * @param version 目标展示版本。
+ * @param asset 待核对的本地制品身份。
+ */
+bool UpdateCandidate::matchesDownload(const QString& version, const UpdateAsset& asset) const {
+    const auto name =
+        QString::fromStdString(UpdateTrust::packageName(channel.toStdString(),
+                                                        version.toStdString(),
+                                                        host.platform.toStdString(),
+                                                        host.architecture.toStdString(),
+                                                        host.type.toStdString()));  ///< 文件名绑定通道与分发身份。
+    return version == this->version && !name.isEmpty() && asset.url == url(name) && asset.validFor(version) &&
+           asset.sameArtifact(this->asset);
+}
+
+/**
  * @brief 确认下载地址与签名覆盖的目标一致。
  */
 bool UpdateCandidate::valid(quint64 minimum) const {
@@ -121,7 +137,7 @@ bool UpdateCandidate::valid(quint64 minimum) const {
                                minimum);
 }
 
-UpdateCatalog::UpdateCatalog(QNetworkAccessManager* network) : m_network(network) {}
+UpdateCatalog::UpdateCatalog(INetworkClient* network) : m_network(network) {}
 
 /**
  * @brief 从同一发布记录获取分离签名及原文。
@@ -152,35 +168,29 @@ void UpdateCatalog::fetch(UpdateCandidate candidate, std::function<void(UpdateCa
  * @brief 限定元数据的网络请求和响应大小。
  */
 void UpdateCatalog::read(const QUrl& url, int limit, std::function<void(QByteArray)> done, bool redirected) {
-    if (!m_network)
-        m_network = new QNetworkAccessManager(this);
     if (url.scheme() != "https" || url.host() != (redirected ? "release-assets.githubusercontent.com" : "github.com") ||
         !url.userInfo().isEmpty() || url.port(-1) != -1 || url.hasFragment() ||
         (!redirected &&
          (!url.path().startsWith("/EasyKiconverter/EasyKiConverter/releases/download/") || url.hasQuery())))
         return done({});
-    QNetworkRequest request(url);  ///< 不转发认证头，绝不自动跟随跳转。
-    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
-    request.setAttribute(QNetworkRequest::CookieLoadControlAttribute, QNetworkRequest::Manual);
-    request.setAttribute(QNetworkRequest::CookieSaveControlAttribute, QNetworkRequest::Manual);
-    request.setTransferTimeout(15000);
-    auto* reply = m_network->get(request);  ///< 接收缓存只需要容纳最大长度及一个溢出字节。
-    reply->setReadBufferSize(limit + 1);
-    connect(reply, &QNetworkReply::readyRead, reply, [reply, limit]() {
-        if (reply->bytesAvailable() > limit)
-            reply->abort();
-    });
-    connect(reply, &QNetworkReply::finished, this, [this, reply, limit, done, redirected]() {
-        reply->deleteLater();
-        if (reply->error() != QNetworkReply::NoError)
-            return done({});
-        const int status =
-            reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();  ///< 只允许一次受控跳转。
-        if (!redirected && (status == 302 || status == 307))
-            return read(reply->attribute(QNetworkRequest::RedirectionTargetAttribute).toUrl(), limit, done, true);
-        if (status != 200 || reply->bytesAvailable() > limit)
-            return done({});
-        done(reply->read(limit + 1));
-    });
+    INetworkClient& client = m_network ? *m_network : NetworkClient::instance();  ///< 受控网络出口。
+    RetryPolicy policy;  ///< 元数据请求使用清单资源的超时与重试。
+    policy.maxRetries = 2;
+    policy.baseTimeoutMs = 15000;
+    auto* request = client.getAsync(url, ResourceType::UpdateManifest, policy);  ///< 有界异步 GET。
+    QObject::connect(
+        request,
+        &AsyncNetworkRequest::finished,
+        this,
+        [this, request, limit, done, redirected](const NetworkResult& result) {
+            request->deleteLater();
+            const int status = result.statusCode;  ///< 只允许一次受控跳转。
+            if (!redirected && (status == 302 || status == 307) && result.redirectUrl.isValid())
+                return read(result.redirectUrl, limit, done, true);
+            if (!result.success || status != 200 || result.data.size() > limit)
+                return done({});
+            done(result.data);
+        },
+        Qt::QueuedConnection);
 }
 }  // namespace EasyKiConverter

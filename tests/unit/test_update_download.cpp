@@ -2,6 +2,7 @@
  * @file test_update_download.cpp
  * @brief 通过隔离下载目录和可控的 HTTP 响应验证下载恢复与文件安全。
  */
+#include "../common/MockNetworkClient.hpp"
 #include "services/UpdateDownloadService.h"
 
 #include <QDirIterator>
@@ -14,6 +15,7 @@
 #include <filesystem>
 
 using namespace EasyKiConverter;
+using EasyKiConverter::Test::MockNetworkClient;
 
 namespace {
 const QByteArray Payload("abcdefghij");  ///< 固定的完整制品字节。
@@ -108,20 +110,37 @@ private:
 };
 
 /**
- * @brief 完全替代真实网络管理器，保留请求以检查续传头。
+ * @brief 完全替代真实网络客户端，保留请求以检查续传头。
  */
-class Network final : public QNetworkAccessManager {
+class Network final : public MockNetworkClient {
 public:
     QList<Response> scripts;  ///< 按请求顺序消费的响应。
     QList<QNetworkRequest> requests;  ///< 实际发出的请求。
-protected:
-    /**
-     * @brief 未预期的额外请求直接返回失败。
-     */
-    QNetworkReply* createRequest(Operation, const QNetworkRequest& request, QIODevice*) override {
-        requests.append(request);
-        return new Reply(request, scripts.isEmpty() ? Response{404, {}} : scripts.takeFirst(), this);
+
+    Network() {
+        m_transport.owner = this;
+        setStreamTransport(&m_transport);
     }
+
+private:
+    /**
+     * @brief 捕获请求并返回脚本化回复的模拟传输层。
+     */
+    class Transport final : public QNetworkAccessManager {
+    public:
+        Network* owner{nullptr};  ///< 所属测试网络，用于记录请求和脚本。
+
+    protected:
+        /**
+         * @brief 未预期的额外请求直接返回失败。
+         */
+        QNetworkReply* createRequest(Operation, const QNetworkRequest& request, QIODevice*) override {
+            owner->requests.append(request);
+            return new Reply(request, owner->scripts.isEmpty() ? Response{404, {}} : owner->scripts.takeFirst(), this);
+        }
+    };
+
+    Transport m_transport;  ///< 提供模拟回复的传输管理器。
 };
 
 /**
@@ -178,7 +197,11 @@ private slots:
     void expiredCleanup();
     void refuseConcurrentWriter();
     void ignoreForeignRecords();
+    void rereleaseKeepsDeliveredFiles();
+    void invalidatePausedRecord();
     void protectLinks();
+    void usesClientStream();
+    void offlineBlocksDownload();
 };
 
 /**
@@ -538,7 +561,7 @@ void TestUpdateDownload::refuseConcurrentWriter() {
 }
 
 /**
- * @brief 同版本不同摘要只可使用当前发布记录，不从旧记录恢复。
+ * @brief 同版本不同摘要视为重新发布：旧断点记录标记失效并清理，不从旧记录恢复。
  */
 void TestUpdateDownload::ignoreForeignRecords() {
     QTemporaryDir root;  ///< 下载目录。
@@ -549,14 +572,70 @@ void TestUpdateDownload::ignoreForeignRecords() {
         service.start(Version, package());
         QTRY_COMPARE(service.received(), 4);
     }
+    const auto stale = partial(root.path());  ///< 原始构建留下的暂存文件。
+    QVERIFY(!stale.isEmpty());
     auto other = package();  ///< 不同构建具有独立摘要。
     other.digest = QCryptographicHash::hash("0123456789", QCryptographicHash::Sha256);
     UpdateDownloadService service(nullptr, &network, root.path());  ///< 新构建。
     QVERIFY(service.restore(Version, other));
-    QTRY_COMPARE(service.state(), "idle");
+    QTRY_COMPARE(service.state(), "invalidated");
+    QVERIFY(!QFileInfo::exists(stale));
     service.start(Version, other);
     QTRY_COMPARE(service.state(), "complete");
     QVERIFY(!network.requests.last().hasRawHeader("Range"));
+    QCOMPARE(delivered(service), "0123456789");
+}
+
+/**
+ * @brief 同版本重新发布后旧记录失效，但用户已接收的完整文件必须保留。
+ */
+void TestUpdateDownload::rereleaseKeepsDeliveredFiles() {
+    QTemporaryDir root;  ///< 下载目录。
+    Network network;  ///< 多次完整响应对应多个构建。
+    network.scripts = {Response{}, Response{200, "0123456789"}, Response{}};
+    QString deliveredPath;  ///< 先发布构建的交付文件路径。
+    {
+        UpdateDownloadService service(nullptr, &network, root.path());  ///< 完成先发布构建。
+        service.start(Version, package());
+        QTRY_COMPARE(service.state(), "complete");
+        deliveredPath = QDir(service.folder().toLocalFile()).filePath(package().url.fileName());
+        QVERIFY(QFileInfo::exists(deliveredPath));
+    }
+    auto rebuilt = package();  ///< 重新发布的同版本构建。
+    rebuilt.digest = QCryptographicHash::hash("0123456789", QCryptographicHash::Sha256);
+    UpdateDownloadService service(nullptr, &network, root.path());  ///< 新构建发现旧完整记录。
+    QVERIFY(service.restore(Version, rebuilt));
+    QTRY_COMPARE(service.state(), "invalidated");
+    QVERIFY(QFileInfo::exists(deliveredPath));
+    service.start(Version, rebuilt);
+    QTRY_COMPARE(service.state(), "complete");
+    QCOMPARE(delivered(service), "0123456789");
+    QVERIFY(QFileInfo::exists(deliveredPath));
+    service.start(Version, package());  ///< 完整状态下收到同版本新制品必须能直接重新下载。
+    QTRY_COMPARE(service.state(), "complete");
+    QCOMPARE(delivered(service), Payload);
+    QVERIFY(QFileInfo::exists(deliveredPath));
+}
+
+/**
+ * @brief 暂停中的旧构建断点也必须能标记失效，并允许新构建立即重新下载。
+ */
+void TestUpdateDownload::invalidatePausedRecord() {
+    QTemporaryDir root;  ///< 隔离断点。
+    Network network;  ///< 旧构建保持首块，新构建返回完整响应。
+    network.scripts = {first(), Response{200, "0123456789"}};
+    UpdateDownloadService service(nullptr, &network, root.path());  ///< 受测对象。
+    service.start(Version, package());
+    QTRY_COMPARE(service.received(), 4);
+    service.pause();
+    QCOMPARE(service.state(), "paused");
+    service.invalidate();  ///< 暂停中的失效记录同样必须标记失效。
+    QCOMPARE(service.state(), "invalidated");
+    QTRY_VERIFY(QDir(root.path()).isEmpty());
+    auto rebuilt = package();  ///< 重新发布的同版本构建。
+    rebuilt.digest = QCryptographicHash::hash("0123456789", QCryptographicHash::Sha256);
+    service.start(Version, rebuilt);
+    QTRY_COMPARE(service.state(), "complete");
     QCOMPARE(delivered(service), "0123456789");
 }
 
@@ -586,6 +665,34 @@ void TestUpdateDownload::protectLinks() {
     QVERIFY(input.open(QIODevice::ReadOnly));
     QCOMPARE(input.readAll(), Payload.left(4));
     QVERIFY(QFileInfo::exists(path.filePath()));
+}
+
+/**
+ * @brief 下载必须经受控流式入口发起，不得自建网络管理器。
+ */
+void TestUpdateDownload::usesClientStream() {
+    QTemporaryDir root;  ///< 临时下载目录。
+    Network network;  ///< 受控模拟客户端。
+    network.scripts = {Response{}};
+    UpdateDownloadService service(nullptr, &network, root.path());  ///< 受测对象。
+    service.start(Version, package());
+    QTRY_COMPARE(service.state(), "complete");
+    QCOMPARE(network.streamOpenCount(), 1);
+    QCOMPARE(network.requests.size(), 1);
+}
+
+/**
+ * @brief 离线开关必须对下载流量生效，不发起真实连接。
+ */
+void TestUpdateDownload::offlineBlocksDownload() {
+    QTemporaryDir root;  ///< 临时下载目录。
+    Network network;  ///< 受控模拟客户端。
+    network.setOffline(true);
+    UpdateDownloadService service(nullptr, &network, root.path());  ///< 受测对象。
+    service.start(Version, package());
+    QTRY_COMPARE(service.state(), "network");
+    QVERIFY(network.requests.isEmpty());
+    QCOMPARE(network.streamOpenCount(), 1);
 }
 
 QTEST_GUILESS_MAIN(TestUpdateDownload)

@@ -5,6 +5,8 @@
 #include "UpdateDownloadService.h"
 
 #include "UpdateTransferStorage.h"
+#include "core/network/NetworkClient.h"
+#include "core/network/NetworkStream.h"
 
 #include <QJsonArray>
 #include <QNetworkReply>
@@ -96,7 +98,7 @@ UpdateAsset UpdateAsset::fromRelease(const QJsonObject& release, const QString& 
     return result;
 }
 
-UpdateDownloadService::UpdateDownloadService(QObject* parent, QNetworkAccessManager* network, const QString& directory)
+UpdateDownloadService::UpdateDownloadService(QObject* parent, INetworkClient* network, const QString& directory)
     : QObject(parent), m_network(network), m_directory(directory) {
     m_monitor.setInterval(3000);
     connect(&m_monitor, &QTimer::timeout, this, [this]() {
@@ -184,17 +186,22 @@ void UpdateDownloadService::dispatch(Operation work, Completion done) {
 }
 
 /**
+ * @brief 返回实际使用的受控网络客户端。
+ * @return 注入的客户端或 NetworkClient 单例。
+ */
+INetworkClient& UpdateDownloadService::client() const {
+    return m_network ? *m_network : NetworkClient::instance();
+}
+
+/**
  * @brief 断开当前网络信号，防止中止时再次发出失败回调。
  */
 void UpdateDownloadService::stopRequest() {
     m_backoff.stop();
-    if (!m_reply)
+    if (!m_stream)
         return;
-    m_reply->disconnect(this);
-    if (!m_reply->isFinished())
-        m_reply->abort();
-    m_reply->deleteLater();
-    m_reply = nullptr;
+    m_stream->releaseTo(this);
+    m_stream = nullptr;
 }
 
 /**
@@ -334,10 +341,11 @@ void UpdateDownloadService::cancel() {
 }
 
 /**
- * @brief 安装前发现损坏或文件缺失，撤销可用状态。
+ * @brief 废弃不再匹配或已损坏的下载记录，撤销可用状态。
  */
 void UpdateDownloadService::invalidate() {
-    if (m_state != State::Ready && m_state != State::Verifying)
+    // 暂停和网络故障残留的旧记录同样必须能标记失效，运行中的任务不在此处打断。
+    if (m_state != State::Ready && m_state != State::Verifying && m_state != State::Paused && m_state != State::Network)
         return;
     ++m_epoch;
     stopRequest();
@@ -383,27 +391,21 @@ void UpdateDownloadService::verifyLocal(bool force) {
  * @brief 手动核对重定向，沿用系统代理和证书策略，不共享业务认证或写入缓存。
  */
 void UpdateDownloadService::request(const QUrl& url) {
-    if (!m_network)
-        m_network = new QNetworkAccessManager(this);
-    QNetworkRequest requestData(url);  ///< 首跳和重定向均禁用自动凭证和压缩。
-    requestData.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
-    requestData.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
-    requestData.setAttribute(QNetworkRequest::CacheSaveControlAttribute, false);
-    requestData.setAttribute(QNetworkRequest::CookieLoadControlAttribute, QNetworkRequest::Manual);
-    requestData.setAttribute(QNetworkRequest::CookieSaveControlAttribute, QNetworkRequest::Manual);
-    requestData.setAttribute(QNetworkRequest::AuthenticationReuseAttribute, QNetworkRequest::Manual);
-    requestData.setTransferTimeout(30000);
-    requestData.setRawHeader("Accept-Encoding", "identity");
+    QVector<StreamHeader> headers;  ///< 首跳和重定向均禁用自动凭证和压缩。
+    headers.append({QByteArrayLiteral("Accept-Encoding"), QByteArrayLiteral("identity")});
     if (m_received > 0) {
-        requestData.setRawHeader("Range", "bytes=" + QByteArray::number(m_received) + "-");
-        requestData.setRawHeader("If-Range", m_etag);
+        headers.append({QByteArrayLiteral("Range"), "bytes=" + QByteArray::number(m_received) + "-"});
+        headers.append({QByteArrayLiteral("If-Range"), m_etag});
     }
+    RetryPolicy policy;  ///< 传输超时由请求配置给出，续传重试由本服务负责。
+    policy.maxRetries = 0;
+    policy.baseTimeoutMs = 30000;
     m_headers = false;
-    m_reply = m_network->get(requestData);
-    m_reply->setReadBufferSize(BufferSize);
-    connect(m_reply, &QNetworkReply::readyRead, this, &UpdateDownloadService::pump);
-    connect(m_reply, &QNetworkReply::finished, this, &UpdateDownloadService::pump);
-    if (m_reply->isFinished())
+    m_stream = client().openStream(url, headers, ResourceType::UpdateAsset, policy);
+    m_stream->setReadBufferSize(BufferSize);
+    connect(m_stream, &NetworkStream::readyRead, this, &UpdateDownloadService::pump);
+    connect(m_stream, &NetworkStream::finished, this, &UpdateDownloadService::pump);
+    if (m_stream->isFinished())
         QTimer::singleShot(0, this, &UpdateDownloadService::pump);
 }
 
@@ -459,10 +461,9 @@ void UpdateDownloadService::fail(State state) {
  * @brief 只接收完整响应或与强实体标记、字节范围精确匹配的续传响应。
  */
 bool UpdateDownloadService::acceptHeaders() {
-    const int status = m_reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();  ///< HTTP 状态码。
+    const int status = m_stream->statusCode();  ///< HTTP 状态码。
     if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
-        const auto next =
-            m_reply->attribute(QNetworkRequest::RedirectionTargetAttribute).toUrl();  ///< 仅在内存中保留。
+        const auto next = m_stream->redirectTarget();  ///< 仅在内存中保留。
         if (++m_redirects > 3 || !next.isValid() || next.scheme() != "https" || next.port(443) != 443 ||
             !next.userInfo().isEmpty() || next.host() != "release-assets.githubusercontent.com" || next.hasFragment()) {
             fail(State::Invalid);
@@ -477,14 +478,14 @@ bool UpdateDownloadService::acceptHeaders() {
         return false;
     }
     if (status != 200 && status != 206) {
-        if (transient(status, m_reply->error()))
+        if (transient(status, m_stream->networkError()))
             retry();
         else
             fail(status >= 300 && status < 400 ? State::Invalid : State::Network);
         return false;
     }
-    const QByteArray encoding = m_reply->rawHeader("Content-Encoding").toLower();  ///< 文件字节必须与签名一致。
-    const QByteArray length = m_reply->rawHeader("Content-Length");  ///< 不接受声明的越界长度。
+    const QByteArray encoding = m_stream->rawHeader("Content-Encoding").toLower();  ///< 文件字节必须与签名一致。
+    const QByteArray length = m_stream->rawHeader("Content-Length");  ///< 不接受声明的越界长度。
     if ((!encoding.isEmpty() && encoding != "identity") ||
         (!length.isEmpty() && length != QByteArray::number(m_asset.size - m_received))) {
         if (m_received)
@@ -493,17 +494,17 @@ bool UpdateDownloadService::acceptHeaders() {
             fail(State::Invalid);
         return false;
     }
-    const QByteArray tag = m_reply->rawHeader("ETag");  ///< 最终资产响应中的标记。
+    const QByteArray tag = m_stream->rawHeader("ETag");  ///< 最终资产响应中的标记。
     if (m_received) {
         // 必须精确覆盖上次断点到文件末尾；不接受多段、重叠或缺失的字节区间。
         const QByteArray range = "bytes " + QByteArray::number(m_received) + "-" +
                                  QByteArray::number(m_asset.size - 1) + "/" + QByteArray::number(m_asset.size);
-        if (status != 206 || tag != m_etag || m_etag.isEmpty() || m_reply->rawHeader("Content-Range") != range) {
+        if (status != 206 || tag != m_etag || m_etag.isEmpty() || m_stream->rawHeader("Content-Range") != range) {
             restart();
             return false;
         }
     } else {
-        if (status != 200 || m_reply->hasRawHeader("Content-Range")) {
+        if (status != 200 || m_stream->hasRawHeader("Content-Range")) {
             fail(State::Invalid);
             return false;
         }
@@ -517,12 +518,12 @@ bool UpdateDownloadService::acceptHeaders() {
  * @brief 最多一块待写数据；磁盘写入完成后再读取下一块，避免事件队列堆积数据。
  */
 void UpdateDownloadService::pump() {
-    if (!m_reply || m_busy || m_state != State::Downloading)
+    if (!m_stream || m_busy || m_state != State::Downloading)
         return;
     if (!m_headers && !acceptHeaders())
         return;
-    if (m_reply->bytesAvailable() > 0) {
-        const QByteArray block = m_reply->read(BufferSize);  ///< 限制单次读取量。
+    if (m_stream->bytesAvailable() > 0) {
+        const QByteArray block = m_stream->read(BufferSize);  ///< 限制单次读取量。
         if (block.isEmpty() || block.size() > m_asset.size - m_received)
             return fail(State::Invalid);
         dispatch([block, tag = m_etag](UpdateTransferStorage& worker) { return worker.append(block, tag); },
@@ -541,10 +542,10 @@ void UpdateDownloadService::pump() {
                  });
         return;
     }
-    if (!m_reply->isFinished())
+    if (!m_stream->isFinished())
         return;
-    if (m_reply->error() != QNetworkReply::NoError) {
-        if (transient(0, m_reply->error()))
+    if (m_stream->networkError() != QNetworkReply::NoError) {
+        if (transient(0, m_stream->networkError()))
             return retry();
         return fail(State::Network);
     }

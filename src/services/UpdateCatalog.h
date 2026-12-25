@@ -43,19 +43,25 @@ struct UpdateCandidate {
     QUrl url(const QString& name) const;
     /** @brief 匹配资产并要求清单及签名成对发布。 */
     bool match(const QJsonArray& assets);
+    /**
+     * @brief 统一判定本地下载是否仍对应目标版本的唯一制品。
+     * @param version 目标展示版本。
+     * @param asset 待核对的本地制品身份。
+     */
+    bool matchesDownload(const QString& version, const UpdateAsset& asset) const;
 };
 
 /** @brief 顺序下载清单和签名，限制每一跳的域名、超时及字节数。 */
 class UpdateCatalog : public QObject {
 public:
-    /** @brief 默认复用独立的元数据连接，测试可注入模拟传输。 */
-    explicit UpdateCatalog(QNetworkAccessManager* network = nullptr);
+    /** @brief 默认复用受控网络客户端，测试可注入模拟客户端。 */
+    explicit UpdateCatalog(INetworkClient* network = nullptr);
     /** @brief 仅当两个规范文件都存在且通过验证时返回已授权的候选。 */
     void fetch(UpdateCandidate candidate, std::function<void(UpdateCandidate)> done);
 
 private:
     /** @brief 下载单项元数据，重定向只允许跳往官方发布资产域名。 */
     void read(const QUrl& url, int limit, std::function<void(QByteArray)> done, bool redirected = false);
-    QNetworkAccessManager* m_network;  ///< 第一次读取时才创建，避免拖慢首屏。
+    INetworkClient* m_network;  ///< 注入的网络客户端，为空时使用 NetworkClient 单例。
 };
 }  // namespace EasyKiConverter

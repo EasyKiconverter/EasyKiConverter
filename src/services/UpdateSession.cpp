@@ -224,10 +224,9 @@ void UpdateSession::acknowledge() {
 QString UpdateSession::schedule(const UpdateCandidate& candidate, const QString& when, bool explicitChoice) {
     if (!m_guard || waiting() || locked() || m_download.active())
         return "busy";
-    if (m_download.state() != "complete" || candidate.version != m_download.version() ||
-        candidate.signature.isEmpty() || candidate.asset.digest != m_download.downloadedAsset().digest ||
-        candidate.asset.url != m_download.downloadedAsset().url ||
-        candidate.asset.size != m_download.downloadedAsset().size)
+    // 统一复核目标版本、分发身份和制品三要素，拒绝同版本重新发布后的旧下载。
+    if (m_download.state() != "complete" || candidate.signature.isEmpty() ||
+        !candidate.matchesDownload(m_download.version(), m_download.downloadedAsset()))
         return "invalid";
     if (when != "now" && when != "exit" && when != "tasks")
         return "invalid";

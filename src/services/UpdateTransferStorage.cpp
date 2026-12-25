@@ -111,8 +111,10 @@ QJsonObject recordIn(const QString& folder) {
  * @param asset 来自调用方的发布制品。
  */
 bool sameAsset(const QJsonObject& record, const UpdateAsset& asset) {
-    return record["url"].toString() == asset.url.toString(QUrl::FullyEncoded) &&
-           record["size"].toInteger() == asset.size &&
+    const UpdateAsset saved{QUrl(record["url"].toString(), QUrl::StrictMode),
+                            record["size"].toInteger(),
+                            QByteArray::fromHex(record["sha256"].toString().toLatin1())};  ///< 记录保存的制品身份。
+    return saved.sameArtifact(asset) && record["url"].toString() == asset.url.toString(QUrl::FullyEncoded) &&
            record["sha256"].toString() == QString::fromLatin1(asset.digest.toHex());
 }
 }  // namespace
@@ -218,7 +220,7 @@ bool UpdateTransferStorage::checkpoint(bool committed) {
  * @brief 仅清理记录证明归属的暂存文件，完整文件和用户另存内容一律保留。
  */
 TransferResult UpdateTransferStorage::release(const UpdateAsset& requested) {
-    if (m_asset.url != requested.url || m_asset.digest != requested.digest || m_asset.size != requested.size)
+    if (!m_asset.sameArtifact(requested))
         return result(Code::Unchanged);
     return discard();
 }
@@ -385,6 +387,9 @@ TransferResult UpdateTransferStorage::prepare(const QHash<QString, UpdateAsset>&
     QString complete;  ///< 没有可恢复断点时优先返回最近的完整文件。
     qint64 lastPending = 0;  ///< 最近一次暂存时间。
     qint64 lastComplete = 0;  ///< 最近一次完成时间。
+    QString stale;  ///< 同版本重新发布后失效的最近记录目录。
+    QString staleVersion;  ///< 失效记录对应的目标版本。
+    UpdateAsset staleAsset;  ///< 失效记录保存的旧制品身份。
     if (!fresh) {
         const QStringList filters{"EasyKiConverter-??????"};  ///< 不递归遍历下载目录。
         QDirIterator entries(m_root, filters, QDir::Dirs | QDir::NoSymLinks);  ///< 仅列出候选子目录。
@@ -417,8 +422,32 @@ TransferResult UpdateTransferStorage::prepare(const QHash<QString, UpdateAsset>&
                 }
                 continue;
             }
-            if (!available.contains(version) || !sameAsset(record, available.value(version)))
+            if (!available.contains(version))
                 continue;
+            if (!sameAsset(record, available.value(version))) {
+                // 同版本制品已重新发布：废弃失效记录，绝不删除用户已接收的文件。
+                const UpdateAsset old{
+                    QUrl(record["url"].toString(), QUrl::StrictMode),
+                    record["size"].toInteger(),
+                    QByteArray::fromHex(record["sha256"].toString().toLatin1())};  ///< 记录中的旧制品。
+                stale = path;
+                staleVersion = version;
+                staleAsset = old;
+                if (old.validFor(version) && sameAsset(record, old)) {
+                    m_asset = old;
+                    m_version = version;
+                    m_directory = path;
+                    if (lock()) {
+                        // 另一进程可能刚好在此期间更新断点。
+                        if (recordIn(path) == record)
+                            discard();
+                        else
+                            close();
+                    }
+                    m_directory.clear();
+                }
+                continue;
+            }
             if (record["complete"].toBool()) {
                 if (stamp > lastComplete) {
                     complete = path;
@@ -456,7 +485,12 @@ TransferResult UpdateTransferStorage::prepare(const QHash<QString, UpdateAsset>&
         if (discovery || restored.code != Code::Invalidated)
             return restored;
     } else if (discovery) {
-        return result(Code::Missing);
+        if (stale.isEmpty())
+            return result(Code::Missing);
+        // 发现失效记录时按失效交付，界面可据此提示重新下载。
+        m_version = staleVersion;
+        m_asset = staleAsset;
+        return result(Code::Invalidated);
     }
     m_version = available.constBegin().key();
     m_asset = available.constBegin().value();

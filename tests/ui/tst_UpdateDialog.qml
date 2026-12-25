@@ -337,6 +337,25 @@ TestCase {
         verify(!dialog.confirmingInstall);
     }
 
+    function test_rereleasedArtifactRevokesInstallTarget() {
+        dialog.open();
+        findByObjectName(dialog, "historyLoadButton").clicked();
+        const action = field("selectedVersionButton");
+        updateChecker.download.version = "3.1.13";
+        updateChecker.download.state = "complete";
+        updateChecker.download.installerReady = true;
+        compare(dialog.installTarget, "3.1.13");
+        field("installVersionButton").clicked();
+        verify(dialog.confirmingInstall);
+        // 同版本制品重新发布后下载失效，安装授权与确认必须自动清空。
+        updateChecker.download.state = "invalidated";
+        compare(dialog.installTarget, "");
+        verify(!dialog.confirmingInstall);
+        compare(action.text, "重新下载");
+        action.clicked();
+        compare(updateChecker.download.state, "downloading");
+    }
+
     function field(name) {
         const control = findByObjectName(dialog, name);
         verify(control !== null, name);
