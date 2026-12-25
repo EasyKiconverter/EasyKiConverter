@@ -118,6 +118,50 @@ class ManifestTests(unittest.TestCase):
         self.config = {k: [] for k in ("stable", "beta", "nightly", "publishers", "revoked")}
         self.config["stable"].append(self.pub)
 
+    def test_channel_activation_is_explicit_and_fail_closed(self):
+        empty = dict(self.config, stable=[])  # 尚未登记过任何通道。
+        signed = dict(self.config, publishers=["b" * 64])  # 正式版已启用，其他通道独立。
+        for channel in manifest.LIFETIME:
+            self.assertEqual(manifest.signing_policy(empty, channel), "manual")
+        self.assertEqual(manifest.signing_policy(signed, "stable"), "signed")
+        self.assertEqual(manifest.signing_policy(signed, "beta"), "manual")
+        self.assertEqual(manifest.signing_policy(signed, "nightly"), "manual")
+        revoked = hashlib.sha256(bytes.fromhex(self.pub)).hexdigest()  # 撤销后不得静默降级。
+        for config in (self.config, dict(empty, publishers=["b" * 64]), dict(signed, revoked=[revoked]),
+                       dict(signed, revoked=["b" * 64]), dict(signed, stable=["0" * 64]),
+                       dict(signed, publishers=["0" * 64]), dict(signed, nightly=[self.pub]), {}):
+            with self.assertRaises(ValueError):
+                manifest.signing_policy(config, "stable")
+        trust = self.root / "duplicate.json"  # 不得用重复字段覆盖非空公钥列表。
+        trust.write_text('{"stable":["x"],"stable":[]}', encoding="utf-8")
+        with patch.object(cli, "TRUST", trust), self.assertRaises(ValueError):
+            cli.read_trust()
+
+    def test_manual_inventory_must_survive_staging_without_signatures(self):
+        fixture(BETA, self.root)
+        unsigned = cli.generate(BETA, self.root, int(cli.time.time()))  # 只读任务的原始验收记录。
+        env = {"UPDATE_UNSIGNED": base64.b64encode(unsigned).decode()}
+        with patch.object(cli, "read_trust", return_value=dict(self.config, stable=[])):
+            cli.receive(BETA, env, self.root)
+            self.assertFalse(list(self.root.glob("update-*")))
+            for field in ("UPDATE_SIGNATURE", "UPDATE_PAYLOAD"):
+                with self.assertRaises(ValueError):
+                    cli.receive(BETA, dict(env, **{field: "unexpected"}), self.root)
+            # 即使攻击者同时替换包及两种校验文件，也不能越过只读验收。
+            asset = next(self.root.glob("*.AppImage"))
+            data = asset.read_bytes()
+            asset.write_bytes(data + b"x")
+            before = hashlib.sha256(data).hexdigest().encode()
+            after = hashlib.sha256(data + b"x").hexdigest().encode()
+            for file in (self.root / (asset.name + ".sha256sum"), self.root / "SHA256SUMS"):
+                file.write_bytes(file.read_bytes().replace(before, after))
+            self.assertTrue(collect(self.root, BETA))
+            with self.assertRaisesRegex(ValueError, "只读验收"):
+                cli.receive(BETA, env, self.root)
+        active = dict(self.config, stable=[], beta=[self.pub], publishers=["b" * 64])
+        with patch.object(cli, "read_trust", return_value=active), self.assertRaisesRegex(ValueError, "缺少签名"):
+            cli.receive(BETA, env, self.root)
+
     def test_full_matrices_and_signatures(self):
         for target, count in ((STABLE, 16), (BETA, 4), (NIGHTLY, 6)):
             with self.subTest(channel=target.channel):
@@ -240,7 +284,7 @@ class ManifestTests(unittest.TestCase):
         root.mkdir()
         fixture(STABLE, root)
         trust = self.root / "trust.json"
-        trust.write_bytes(manifest.canonical(self.config))
+        trust.write_bytes(manifest.canonical(dict(self.config, publishers=["b" * 64])))
         output = self.root / "output"
         env = {"UPDATE_VERSION": STABLE.version, "UPDATE_CHANNEL": STABLE.channel,
                "UPDATE_COMMIT": SHA, "UPDATE_TAG": STABLE.tag, "GITHUB_RUN_ID": "100",

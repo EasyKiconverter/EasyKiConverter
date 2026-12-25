@@ -59,7 +59,8 @@ def trust_keys(config):
     keys = {}  # 每个通道各自的活动公钥。
     seen = set()  # 即使密钥已撤销，也不应跨通道重复登记。
     for values in config.values():
-        require(type(values) is list and all(type(v) is str and HEX.fullmatch(v) for v in values)
+        require(type(values) is list and len(values) <= 256
+                and all(type(v) is str and HEX.fullmatch(v) and int(v, 16) for v in values)
                 and len(values) == len(set(values)), "信任配置格式错误")
     for channel in LIFETIME:
         keys[channel] = {}
@@ -71,6 +72,18 @@ def trust_keys(config):
             if identifier not in config["revoked"]:
                 keys[channel][identifier] = key
     return keys
+
+
+def signing_policy(config, channel):
+    """未登记的通道允许普通发布，不能把配置损坏或全部撤销解释为未启用。"""
+    require(channel in LIFETIME, "未知发布通道")
+    keys = trust_keys(config)  # 全部公钥按照与客户端一致的规则完成格式及隔离校验。
+    publishers = set(config["publishers"]) - set(config["revoked"])  # 发布者由已启用通道共享。
+    if not config[channel]:
+        require(not config["publishers"] or any(keys.values()), "只有发布者，没有任何可用通道密钥")
+        return "manual"
+    require(keys[channel] and publishers, "已配置通道缺少可用公钥或 Windows 发布者")
+    return "signed"
 
 
 def inventory(channel, version):
