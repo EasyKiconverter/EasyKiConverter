@@ -200,6 +200,8 @@ include(cmake/update_trust.cmake)
 add_subdirectory(src)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     include(cmake/linux_updater.cmake)
+elseif(APPLE)
+    include(cmake/macos_updater.cmake)
 endif()
 
 # 添加测试模块（可选构建）
@@ -278,6 +280,14 @@ qt_add_executable(appEasyKiconverter_Cpp_Version
 )
 
 # 添加 Windows 资源文件
+if(APPLE AND EASYKI_SPARKLE_FRAMEWORK)
+    # 部署后由 macOS 打包环节对整个应用包执行 Developer ID 签名和公证。
+    add_custom_command(TARGET appEasyKiconverter_Cpp_Version POST_BUILD
+        COMMAND /usr/bin/ditto "${EASYKI_SPARKLE_FRAMEWORK}"
+            "$<TARGET_BUNDLE_DIR:appEasyKiconverter_Cpp_Version>/Contents/Frameworks/Sparkle.framework" VERBATIM)
+    set_property(TARGET appEasyKiconverter_Cpp_Version APPEND PROPERTY BUILD_RPATH "@executable_path/../Frameworks")
+endif()
+
 if(WIN32)
     target_sources(appEasyKiconverter_Cpp_Version PRIVATE ${CMAKE_BINARY_DIR}/windows_meta.rc)
 endif()
