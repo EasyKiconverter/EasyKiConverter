@@ -752,6 +752,8 @@ add_test(NAME test_validation_state_manager COMMAND test_validation_state_manage
 
 if(WIN32)
     include(windows_updater.cmake)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    include(linux_update_tests.cmake)
 endif()
 
 include(update_trust_tests.cmake)

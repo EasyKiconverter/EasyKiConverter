@@ -15,6 +15,8 @@
 #include "services/export/ParallelExportService.h"
 #ifdef Q_OS_WIN
 #    include "update/WindowsUpdateBridge.h"
+#elif defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+#    include "update/LinuxInstallStrategy.h"
 #endif
 #include "services/export/TempFileManager.h"
 #include "ui/viewmodels/ComponentListViewModel.h"
@@ -534,6 +536,12 @@ int main(int argc, char* argv[]) {
     // 所有进程先登记安装目录，避免安装期间启动旧的 GUI、CLI 或日志工作进程。
     if (!EasyKiConverter::Install::enterApplication())
         return 1;
+#elif defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+    if (argc == 3 && QByteArray(argv[1]) == QByteArrayLiteral("--internal-linux-update-worker")) {
+        QCoreApplication workerApp(argc, argv);  ///< 独立的系统安装任务，不创建窗口。
+        setApplicationIdentity(workerApp);
+        return EasyKiConverter::runLinuxUpdateWorker(QString::fromLocal8Bit(argv[2]));
+    }
 #endif
     if (argc == 3 && QByteArray(argv[1]) == QByteArrayLiteral("--internal-console-writer") &&
         (QByteArray(argv[2]) == QByteArrayLiteral("stdout") || QByteArray(argv[2]) == QByteArrayLiteral("stderr")))
@@ -542,6 +550,10 @@ int main(int argc, char* argv[]) {
         QCoreApplication workerApp(argc, argv);  ///< 内部日志子进程的 Qt 应用对象。
         return EasyKiConverter::runFileLogWorker();
     }
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+    if (!EasyKiConverter::enterLinuxApplication())
+        return 1;
+#endif
     // 设置 stdout 为无缓冲模式，确保日志颜色正常显示
     setvbuf(stdout, nullptr, _IONBF, 0);
     setvbuf(stderr, nullptr, _IONBF, 0);

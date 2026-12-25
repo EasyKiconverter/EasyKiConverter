@@ -198,6 +198,9 @@ if(POLICY CMP0135)
 endif()
 include(cmake/update_trust.cmake)
 add_subdirectory(src)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    include(cmake/linux_updater.cmake)
+endif()
 
 # 添加测试模块（可选构建）
 if(EASYKICONVERTER_BUILD_TESTS)
