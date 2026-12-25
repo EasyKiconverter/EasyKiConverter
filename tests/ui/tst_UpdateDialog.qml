@@ -918,8 +918,7 @@ TestCase {
     function test_updateTranslationCatalogsCoverKeyStrings() {
         const enUrl = Qt.resolvedUrl("../../resources/translations/translations_easykiconverter_en.ts");
         const zhUrl = Qt.resolvedUrl("../../resources/translations/translations_easykiconverter_zh_CN.ts");
-        // pathExists 基于 QDir，仅用于确认翻译目录存在；文件存在由 XmlListModel 解析成功证明。
-        verify(fileUtils.pathExists("resources/translations"));
+        // 文件存在由 XmlListModel 解析就绪证明；避免 CWD 相对断言导致测试工作目录依赖。
         const en = readCatalog(enUrl);
         const zh = readCatalog(zhUrl);
         waitCatalogReady(en);
