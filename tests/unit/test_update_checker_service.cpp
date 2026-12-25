@@ -2,6 +2,7 @@
 #include "../common/TestPaths.hpp"
 #include "core/update/WindowsUpdatePackage.h"
 #include "services/ConfigService.h"
+#include "services/UpdateBackup.h"
 #include "services/UpdateCheckerService.h"
 
 #include <QCoreApplication>
@@ -12,6 +13,7 @@
 #include <QSysInfo>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QUuid>
 #include <QtTest>
 
 #include <cstring>
@@ -180,6 +182,8 @@ private slots:
     void signedAssetSelection();
     /** @brief 维护版本晚发布也不能使主线更新失效。 */
     void maintenanceReleaseFloor();
+    void transactionBackups();
+    void resultIdentity();
     void lifecycleTransitions();
     void recentStableVersions();
     void verifiedDownload();
@@ -449,6 +453,59 @@ void TestUpdateCheckerService::releaseChannels() {
     QVERIFY(!defaults.installOnExit());
     QCOMPARE(config->updatePreferences()["sequence-stable"].toInteger(), 103);
     QCOMPARE(config->updatePreferences()["floorVersion-stable"].toString(), "3.2.0");
+}
+
+/**
+ * @brief 终态快照有界保留，未完成、额外文件及用户修改过的目录不清理。
+ */
+void TestUpdateCheckerService::transactionBackups() {
+    QTemporaryDir root;  ///< 每次测试专用的备份根目录。
+    QVERIFY(root.isValid());
+    QStringList ids;  ///< 只检查本次生成的 UUID。
+    QVERIFY(!UpdateBackup::create(root.path(), "../escape", "1", "2", "{}", "[]"));
+    for (int i = 0; i < 9; ++i) {
+        const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);  ///< 每次安装有独立身份。
+        ids.append(id);
+        QVERIFY(UpdateBackup::create(root.path(), id, "3.1.15", "3.1.16", "{}", "[]"));
+        QVERIFY(!UpdateBackup::create(root.path(), id, "1", "2", "modified", "[]"));
+        QFile marker(root.filePath(id + "/transaction.json"));  ///< 记录版本及助手使用的标识。
+        QVERIFY(marker.open(QIODevice::ReadOnly));
+        const auto record = QJsonDocument::fromJson(marker.readAll()).object();  ///< 先验证提交标志。
+        marker.close();
+        QCOMPARE(record["id"].toString(), id);
+        QCOMPARE(record["target"].toString(), "3.1.16");
+        if (i == 0)
+            continue;
+        if (i == 1)
+            UpdateBackup::finish(root.path(), id, "recoveryRequired");
+        else {
+            UpdateBackup::finish(root.path(), id, "completed");
+            if (i == 2 || i == 3) {
+                QFile user(root.filePath(id + (i == 2 ? "/notes" : "/config.json")));  ///< 保护用户附加或修改的内容。
+                QVERIFY(user.open(QIODevice::WriteOnly));
+                QCOMPARE(user.write("user"), 4);
+            }
+        }
+    }
+    for (int i = 0; i < 4; ++i)
+        QVERIFY(QFileInfo::exists(root.filePath(ids[i] + "/config.json")));
+    QCOMPARE(QDir(root.path()).entryList(QDir::Dirs | QDir::NoDotAndDotDot).size(), 7);
+    QVERIFY(QFileInfo::exists(root.filePath(ids.last() + "/transaction.json")));
+}
+
+/**
+ * @brief 日志时间相同的不同事务各提示一次，同一事务的状态变化可再次提示。
+ */
+void TestUpdateCheckerService::resultIdentity() {
+    QJsonObject prefs;  ///< 模拟启动时持久化偏好。
+    QVERIFY(!UpdateBackup::remember(prefs, "one", "restarting"));
+    QVERIFY(UpdateBackup::remember(prefs, "one", "recoveryRequired"));
+    QVERIFY(UpdateBackup::remember(prefs, "one", "completed"));
+    QVERIFY(UpdateBackup::remember(prefs, "two", "completed"));
+    QVERIFY(!UpdateBackup::remember(prefs, "one", "completed"));
+    QVERIFY(!UpdateBackup::remember(prefs, "two", "completed"));
+    QVERIFY(!UpdateBackup::remember(prefs, "", "completed"));
+    QVERIFY(UpdateBackup::remember(prefs, "", "recoveryRequired"));
 }
 
 /**

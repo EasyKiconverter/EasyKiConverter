@@ -6,6 +6,7 @@
 
 #include "ConfigService.h"
 #include "InstallStrategy.h"
+#include "UpdateBackup.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -16,12 +17,21 @@
 #include <QFutureWatcher>
 #include <QJsonDocument>
 #include <QMetaEnum>
-#include <QSaveFile>
 #include <QStandardPaths>
 #include <QUuid>
 #include <QtConcurrent/QtConcurrentRun>
 
 namespace EasyKiConverter {
+namespace {
+/**
+ * @brief 配置目录不可用时绝不退回当前工作目录。
+ */
+QString backupRoot() {
+    const auto root = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);  ///< 独立于安装目录。
+    return root.isEmpty() ? QString() : QDir(root).filePath("update-backups");
+}
+}  // namespace
+
 UpdateSession::UpdateSession(UpdateDownloadService& download) : m_download(download) {
     connect(&download, &UpdateDownloadService::changed, this, &UpdateSession::reflectDownload);
     m_poll.setInterval(750);
@@ -362,25 +372,21 @@ void UpdateSession::commitPrepared() {
         transition(Phase::Installing);
         emit exitApproved();
     });
-    watcher->setFuture(QtConcurrent::run([strategy, snapshot, components]() {
-        const auto root =
-            QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);  ///< 独立于程序替换目录。
-        const auto dir =
-            root + "/update-backups/" + QUuid::createUuid().toString(QUuid::WithoutBraces);  ///< 不覆盖已有恢复点。
-        if (root.isEmpty() || !QDir().mkpath(dir))
-            return Error::Storage;
-        // 不使用普通截断写入，拒绝写入不完整的恢复点。
-        const auto save = [&](const QString& name, const QByteArray& bytes) {
-            QSaveFile file(dir + "/" + name);  ///< 保存权限限制为当前用户。
-            return file.open(QIODevice::WriteOnly) &&
-                   file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner) &&
-                   file.write(bytes) == bytes.size() && file.commit();
-        };
-        if (!save("config.json", snapshot) ||
-            !save("components.json", QJsonDocument(QJsonArray::fromStringList(components)).toJson()))
-            return Error::Storage;
-        return strategy->commit() ? Error::None : Error::Launch;
-    }));
+    watcher->setFuture(
+        QtConcurrent::run([strategy, snapshot, components, id = m_pending.transactionId, target = m_pending.version]() {
+            const auto root = backupRoot();  ///< 使用助手收到的同一个事务标识。
+            if (!UpdateBackup::create(root,
+                                      id,
+                                      QCoreApplication::applicationVersion(),
+                                      target,
+                                      snapshot,
+                                      QJsonDocument(QJsonArray::fromStringList(components)).toJson()))
+                return Error::Storage;
+            if (strategy->commit())
+                return Error::None;
+            UpdateBackup::finish(root, id, "cancelled");
+            return Error::Launch;
+        }));
 }
 
 }  // namespace EasyKiConverter

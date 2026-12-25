@@ -64,6 +64,8 @@ add_library(EasyKiConverterServices STATIC
     InstallStrategy.h
     UpdateCatalog.cpp
     UpdateCatalog.h
+    UpdateBackup.cpp
+    UpdateBackup.h
     UpdateSession.cpp
     UpdateSession.h
     UpdateTransferStorage.cpp
