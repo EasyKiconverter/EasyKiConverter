@@ -55,6 +55,13 @@ bool loadInventory(const fs::path& path, Inventory& files);
 void cleanupInventory(const fs::path& path, const Inventory& files);
 
 /**
+ * @brief 进程中断后恢复便携切换残留：主目录缺失时还原自校验通过的旧版备份。
+ * @param root 便携主程序所在目录。
+ * @return 主目录最终可用时返回真；无法确认归属的残留一律保留。
+ */
+bool recoverPortableSwap(const fs::path& root);
+
+/**
  * @brief 便携安装状态。只能在同一文件系统内改名切换。
  */
 class Portable {

@@ -294,11 +294,76 @@ void unchanged(const fs::path& path, const std::string& version) {
 }
 
 /**
+ * @brief 生成自校验通过的受管文件清单，用于模拟交付目录。
+ * @param path 含必需文件的安装目录。
+ */
+void writeInventory(const fs::path& path) {
+    std::string manifest;  ///< 摘要清单正文，逐行由摘要和相对路径组成。
+    for (const auto* name :
+         {L"easykiconverter.exe", L"easyki-update-worker.exe", L"easyki-log-worker.exe", L"distribution.json"}) {
+        auto file = readLocked(path / name);  ///< 按真实文件内容计算摘要。
+        REQUIRE(file);
+        const auto digest = fileDigest(file.get());  ///< 与生产清单一致的 SHA-256。
+        REQUIRE(!digest.empty());
+        std::string relative;  ///< 清单中的 ASCII 相对路径。
+        for (const wchar_t* c = name; *c; ++c)
+            relative += static_cast<char>(*c);
+        manifest += digest + "  " + relative + "\n";
+    }
+    REQUIRE(atomicWrite(path / "EasyKiConverter.files", manifest));
+}
+
+/**
+ * @brief 模拟两次改名之间进程中断的残留，验证自动还原、残留回收和安全失败。
+ * @param path 临时安装目录。
+ */
+void swapRecovery(const fs::path& path) {
+    std::string manifest;  ///< 原始清单内容，破坏场景后必须恢复。
+    REQUIRE(readSmall(path / "EasyKiConverter.files", manifest, 8 << 20));
+    // 场景一：断电发生在两次改名之间，主目录消失，只剩备份和半成品暂存。
+    const auto backup = fs::path(path.native() + L".easyki-1-2.old");  ///< 第一次改名后的备份残留。
+    const auto stage = fs::path(path.native() + L".easyki-1-2.new");  ///< 尚未接管的暂存残留。
+    REQUIRE(MoveFileExW(path.c_str(), backup.c_str(), MOVEFILE_WRITE_THROUGH));
+    REQUIRE(CreateDirectoryW(stage.c_str(), nullptr));
+    REQUIRE(atomicWrite(stage / "partial.bin", "incomplete"));  ///< 无有效清单的半成品。
+    REQUIRE(recoverPortableSwap(path));
+    REQUIRE(plain(path, true));  ///< 主目录已由备份还原。
+    unchanged(path, "3.1.15");
+    REQUIRE(!plain(backup, true));  ///< 备份被接管还原。
+    REQUIRE(plain(stage, true));  ///< 无法确认归属的半成品保留。
+    REQUIRE(DeleteFileW((stage / "partial.bin").c_str()) && RemoveDirectoryW(stage.c_str()));
+    // 场景二：主目录完好时只回收自校验通过的残留，不符合命名约定的目录不触碰。
+    const auto stale = fs::path(path.native() + L".easyki-3-4.old");  ///< 模拟遗留的旧版备份。
+    REQUIRE(CreateDirectoryW(stale.c_str(), nullptr));
+    for (const auto* name :
+         {L"easykiconverter.exe", L"easyki-update-worker.exe", L"easyki-log-worker.exe", L"distribution.json"})
+        REQUIRE(atomicWrite(stale / name, "stale"));
+    writeInventory(stale);
+    const auto user = fs::path(path.native() + L".easyki-user.old");  ///< 不符合命名约定的目录。
+    REQUIRE(CreateDirectoryW(user.c_str(), nullptr));
+    REQUIRE(recoverPortableSwap(path));
+    REQUIRE(plain(path, true) && !plain(stale, true));  ///< 已验证残留被回收。
+    REQUIRE(plain(user, true));  ///< 非约定命名保持不动。
+    REQUIRE(RemoveDirectoryW(user.c_str()));
+    // 场景三：备份清单损坏时拒绝还原，也不删除任何残留。
+    const auto broken = fs::path(path.native() + L".easyki-5-6.old");  ///< 模拟损坏的备份残留。
+    REQUIRE(MoveFileExW(path.c_str(), broken.c_str(), MOVEFILE_WRITE_THROUGH));
+    REQUIRE(atomicWrite(broken / "EasyKiConverter.files", "corrupt"));
+    REQUIRE(!recoverPortableSwap(path));
+    REQUIRE(!plain(path, true) && plain(broken, true));  ///< 安全失败：不还原也不误删。
+    REQUIRE(MoveFileExW(broken.c_str(), path.c_str(), MOVEFILE_WRITE_THROUGH));
+    REQUIRE(atomicWrite(path / "EasyKiConverter.files", manifest));  ///< 恢复原始清单供后续用例使用。
+    unchanged(path, "3.1.15");
+    std::puts("PASS portable: swap crash recovery, scoped debris cleanup, corrupted backup kept");
+}
+
+/**
  * @brief 用真实压缩包执行原位重装、升级、指定降级、失败回滚和受控清理。
  */
 void packages(const fs::path& root) {
     const auto path = root / "portable";  ///< 临时安装目录。
     unchanged(path, "3.1.15");
+    swapRecovery(path);
     for (const auto bad : {L"",
                            L"../escape",
                            L"file:ads",

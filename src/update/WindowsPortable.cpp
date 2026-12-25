@@ -278,6 +278,78 @@ bool unpack(HANDLE package, const fs::path& path, Inventory& files) {
     return false;
 }
 
+namespace {
+/**
+ * @brief 判断单个字符是否为十进制数字。
+ * @param c 待检查字符。
+ */
+bool isDigit(wchar_t c) {
+    return c >= L'0' && c <= L'9';
+}
+
+/**
+ * @brief 识别 Portable 构造命名的 .easyki-<进程>-<滴答>.old/.new 残留目录名。
+ * @param name 目录项文件名。
+ * @param prefix 主目录文件名加固定中缀。
+ * @param backup 输出该残留是否为旧版备份。
+ */
+bool swapLeftover(const std::wstring& name, const std::wstring& prefix, bool& backup) {
+    if (name.size() <= prefix.size() || name.compare(0, prefix.size(), prefix) != 0)
+        return false;
+    const auto stamp = name.substr(prefix.size());  ///< 进程号、滴答计数与后缀部分。
+    const auto split = stamp.find(L'-');  ///< 进程号与滴答计数的分隔符。
+    std::wstring::size_type dot = std::wstring::npos;  ///< 后缀点号位置。
+    if (split != std::wstring::npos) {
+        const std::wstring::size_type after = split;  ///< 从分隔符之后开始查找点号。
+        dot = stamp.find(L'.', after);
+    }
+    // 空的进程号或滴答段同样拒绝，避免把用户目录误认成残留。
+    if (split == std::wstring::npos || dot == std::wstring::npos || split == 0 || dot == split + 1 ||
+        !std::all_of(stamp.begin(), stamp.begin() + split, isDigit) ||
+        !std::all_of(stamp.begin() + split + 1, stamp.begin() + dot, isDigit))
+        return false;
+    const auto suffix = stamp.substr(dot);  ///< 仅接受固定两种后缀。
+    backup = suffix == L".old";
+    return backup || suffix == L".new";
+}
+}  // namespace
+
+/**
+ * @brief 进程中断后恢复便携切换残留：主目录缺失时还原自校验通过的旧版备份。
+ * @param root 便携主程序所在目录。
+ * @return 主目录最终可用时返回真；无法确认归属的残留一律保留。
+ */
+bool recoverPortableSwap(const fs::path& root) {
+    if (!safeParents(root) || !plain(root.parent_path(), true))
+        return false;
+    const auto prefix = root.filename().native() + L".easyki-";  ///< 与 Portable 构造的命名一致。
+    std::error_code error;  ///< 遍历失败时不基于半成品状态做决定。
+    fs::directory_iterator entry(root.parent_path(), error);
+    std::vector<fs::path> leftovers;  ///< 名称符合约定的残留候选。
+    for (fs::directory_iterator end; !error && entry != end; entry.increment(error)) {
+        bool backup = false;  ///< 仅用于后缀分类。
+        if (swapLeftover(entry->path().filename().native(), prefix, backup) && plain(entry->path(), true))
+            leftovers.push_back(entry->path());
+    }
+    std::sort(leftovers.begin(), leftovers.end());  ///< 恢复顺序确定，结果可复现。
+    if (!plain(root, true)) {
+        // 主目录缺失时只还原自校验通过的旧版备份，不采纳未经健康确认的新版暂存。
+        for (const auto& leftover : leftovers) {
+            const auto name = leftover.filename().native();  ///< 仅旧版备份可作为还原来源。
+            Inventory files;  ///< 备份必须仍与自身清单完全一致。
+            if (name.size() >= 4 && name.compare(name.size() - 4, 4, L".old") == 0 && loadInventory(leftover, files) &&
+                change(leftover, root))
+                break;
+        }
+    }
+    for (const auto& leftover : leftovers) {
+        Inventory files;  ///< 只回收清单自校验通过的残留目录，其余一律保留。
+        if (plain(leftover, true) && loadInventory(leftover, files))
+            cleanupInventory(leftover, files);
+    }
+    return plain(root, true);
+}
+
 Portable::Portable(const fs::path& directory) : m_root(directory) {
     const auto suffix = L".easyki-" + std::to_wstring(GetCurrentProcessId()) + L"-" +
                         std::to_wstring(GetTickCount64());  ///< 不复用中断的上次目录。
