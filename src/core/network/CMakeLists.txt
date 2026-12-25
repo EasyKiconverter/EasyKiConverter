@@ -3,6 +3,7 @@
 add_library(EasyKiConverterNetwork STATIC
     AsyncNetworkRequest.cpp
     NetworkClient.cpp
+    NetworkStream.cpp
 )
 
 target_include_directories(EasyKiConverterNetwork

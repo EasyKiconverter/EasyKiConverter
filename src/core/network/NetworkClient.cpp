@@ -15,6 +15,7 @@
 #include <QStringList>
 #include <QTimer>
 
+#include <atomic>
 #include <limits>
 #include <memory>
 
@@ -215,6 +216,155 @@ AsyncNetworkRequest* NetworkClient::postAsync(const QUrl& url,
     return enqueueAsyncRequest(url, body, resourceType, policy);
 }
 
+namespace {
+/**
+ * @brief 返回调用线程专属的受控网络管理器。
+ * @return 当前线程的 QNetworkAccessManager。
+ */
+QNetworkAccessManager* streamNetworkManager() {
+    static thread_local QNetworkAccessManager* manager = nullptr;  ///< 线程本地网络管理器。
+    if (!manager) {
+        manager = new QNetworkAccessManager();  ///< 每线程一个管理器，随线程结束由 OS 回收。
+    }
+    return manager;
+}
+
+/**
+ * @brief 更新流量仅允许官方仓库与发布资产域名。
+ * @param url 请求地址。
+ * @param resourceType 资源类型。
+ * @param errorMessage 失败原因输出。
+ * @return 主机名在受控集合内时返回 true。
+ */
+bool isAllowedUpdateHost(const QUrl& url, ResourceType resourceType, QString* errorMessage) {
+    if (resourceType != ResourceType::UpdateAsset && resourceType != ResourceType::UpdateManifest) {
+        return true;
+    }
+    const QString host = url.host();  ///< 请求主机名。
+    if (host == QStringLiteral("github.com") || host == QStringLiteral("api.github.com") ||
+        host == QStringLiteral("release-assets.githubusercontent.com")) {
+        return true;
+    }
+    if (errorMessage) {
+        *errorMessage = QStringLiteral("URL host '%1' is not allowed for update traffic").arg(host);
+    }
+    return false;
+}
+}  // namespace
+
+/**
+ * @brief 打开受控流式 GET 通道。
+ * @param url 请求地址。
+ * @param headers 附加请求头。
+ * @param resourceType 资源类型。
+ * @param policy 重试与超时策略。
+ * @return 受管流对象，调用方负责释放。
+ */
+NetworkStream* NetworkClient::openStream(const QUrl& url,
+                                         const QVector<StreamHeader>& headers,
+                                         ResourceType resourceType,
+                                         const RetryPolicy& policy) {
+    const int timeoutMs = policy.baseTimeoutMs > 0 ? policy.baseTimeoutMs : 30000;  ///< 传输超时。
+    if (m_offline.load()) {
+        NetworkResult result;  ///< 离线模式下的请求结果。
+        populateDiagnostic(result.diagnostic, url, resourceType);
+        result.error = QStringLiteral("Network disabled by offline mode");
+        result.diagnostic.errorType = NetworkErrorType::Offline;
+        result.diagnostic.errorMessage = result.error;
+        updateStatsForEnqueuedRequest(resourceType);
+        updateStatsForCompletedRequest(resourceType, result);
+        return NetworkStream::createFailed(result.error);
+    }
+    {
+        QString errorMsg;  ///< URL 白名单校验错误。
+        if (!UrlUtils::isAllowedUrl(url, resourceType, &errorMsg) ||
+            !isAllowedUpdateHost(url, resourceType, &errorMsg)) {
+            qWarning() << "NetworkClient: URL rejected by whitelist (stream):" << errorMsg;
+            NetworkResult result;  ///< URL 被拒绝时返回的失败结果。
+            populateDiagnostic(result.diagnostic, url, resourceType);
+            result.success = false;
+            result.error = errorMsg;
+            result.diagnostic.errorType = NetworkErrorType::Other;
+            result.diagnostic.errorMessage = errorMsg;
+            updateStatsForEnqueuedRequest(resourceType);
+            updateStatsForCompletedRequest(resourceType, result);
+            return NetworkStream::createFailed(errorMsg);
+        }
+    }
+
+    auto* stream = NetworkStream::createPending(url, headers, timeoutMs);  ///< 待调度的流式请求。
+    return enqueuePendingStream(stream, resourceType);
+}
+
+/**
+ * @brief 将待启动流加入调度队列并登记存活列表。
+ * @param stream 待调度的流式请求。
+ * @param resourceType 资源类型。
+ * @return 入队后的流对象。
+ */
+NetworkStream* NetworkClient::enqueuePendingStream(NetworkStream* stream, ResourceType resourceType) {
+    const RequestProfile profile = RequestProfiles::fromType(resourceType);  ///< 当前资源的调度配置。
+    {
+        QMutexLocker locker(&m_asyncQueueMutex);
+        PendingStreamRequest pending;  ///< 待调度流式请求记录。
+        pending.stream = stream;
+        pending.resourceType = resourceType;
+        pending.priority = profile.priority;
+        pending.sequence = m_asyncSequence++;
+        pending.enqueuedAtMs = QDateTime::currentMSecsSinceEpoch();
+        m_pendingStreams.append(pending);
+        m_liveStreams.append(stream);
+        updateStatsForEnqueuedRequest(resourceType);
+    }
+
+    scheduleAsyncPump();
+    return stream;
+}
+
+/**
+ * @brief 使用调用线程的受控管理器发起流式请求。
+ * @param stream 待启动的流式请求。
+ * @param resourceType 资源类型。
+ */
+void NetworkClient::startStream(NetworkStream* stream, ResourceType resourceType) {
+    if (!stream) {
+        onAsyncRequestFinished(resourceType);
+        return;
+    }
+    auto completed = std::make_shared<std::atomic<bool>>(false);  ///< 保证完成统计只记一次。
+    auto finishStats = [this, stream, resourceType, completed](bool aborted) {
+        if (completed->exchange(true)) {
+            return;
+        }
+        NetworkResult result;  ///< 流结束时的统计结果。
+        if (!aborted && stream) {
+            result.statusCode = stream->statusCode();
+            result.success =
+                stream->networkError() == QNetworkReply::NoError && result.statusCode >= 200 && result.statusCode < 300;
+            result.wasCancelled = stream->networkError() == QNetworkReply::OperationCanceledError;
+        } else {
+            result.wasCancelled = aborted;
+        }
+        updateStatsForCompletedRequest(resourceType, result);
+        {
+            QMutexLocker locker(&m_asyncQueueMutex);
+            m_liveStreams.removeAll(stream);
+        }
+        onAsyncRequestFinished(resourceType);
+    };
+    QObject::connect(
+        stream, &NetworkStream::finished, this, [finishStats]() { finishStats(false); }, Qt::QueuedConnection);
+    QObject::connect(stream, &QObject::destroyed, this, [finishStats]() { finishStats(true); });
+    QMetaObject::invokeMethod(
+        stream,
+        [stream]() {
+            if (stream) {
+                stream->start(streamNetworkManager());
+            }
+        },
+        Qt::QueuedConnection);
+}
+
 /**
  * @brief 填充网络请求诊断中的 URL、主机和资源类型。
  * @param diag 待填充的诊断对象。
@@ -244,7 +394,8 @@ NetworkResult NetworkClient::executeRequest(const QUrl& url,
     // （QWaitCondition::wait() 不处理事件循环，queued 完成信号无法到达）
     {
         QString errorMsg;  // URL 白名单校验错误。
-        if (!UrlUtils::isAllowedUrl(url, resourceType, &errorMsg)) {
+        if (!UrlUtils::isAllowedUrl(url, resourceType, &errorMsg) ||
+            !isAllowedUpdateHost(url, resourceType, &errorMsg)) {
             qWarning() << "NetworkClient: URL rejected by whitelist (sync):" << errorMsg;
             NetworkResult result;  // URL 被拒绝时返回的失败结果。
             populateDiagnostic(result.diagnostic, url, resourceType);
@@ -314,7 +465,8 @@ AsyncNetworkRequest* NetworkClient::enqueueAsyncRequest(const QUrl& url,
     // URL 白名单校验：拒绝非预期的 scheme 或 host
     {
         QString errorMsg;  // URL 白名单校验错误。
-        if (!UrlUtils::isAllowedUrl(url, resourceType, &errorMsg)) {
+        if (!UrlUtils::isAllowedUrl(url, resourceType, &errorMsg) ||
+            !isAllowedUpdateHost(url, resourceType, &errorMsg)) {
             qWarning() << "NetworkClient: URL rejected by whitelist:" << errorMsg;
             // 返回已完成的失败 request，避免调用方需处理 nullptr
             NetworkResult failResult;  // URL 被拒绝时返回的失败请求结果。
@@ -391,19 +543,28 @@ void NetworkClient::scheduleAsyncPump() {
 void NetworkClient::pumpAsyncQueue() {
     while (true) {
         QPointer<AsyncNetworkRequest> requestToStart;  // 本轮选中的异步请求。
+        QPointer<NetworkStream> streamToStart;  // 本轮选中的流式请求。
         ResourceType resourceType = ResourceType::Unknown;  // 本轮请求的资源类型。
 
         {
             QMutexLocker locker(&m_asyncQueueMutex);
-            int bestIndex = -1;  // 当前可启动请求在队列中的索引。
+            int bestIndex = -1;  // 当前可启动异步请求在队列中的索引。
             int bestPriority = std::numeric_limits<int>::max();  // 当前候选请求的最低优先级值。
             quint64 bestSequence = std::numeric_limits<quint64>::max();  // 当前候选请求的最早入队序号。
+            bool bestIsStream = false;  // 当前候选是否为流式请求。
 
             for (int i = m_pendingAsyncRequests.size() - 1; i >= 0; --i) {
                 const PendingAsyncRequest& pending =  // 反向清理阶段的待调度请求记录。
                     m_pendingAsyncRequests.at(i);
                 if (!pending.request || pending.request->isFinished()) {
                     m_pendingAsyncRequests.removeAt(i);
+                }
+            }
+            for (int i = m_pendingStreams.size() - 1; i >= 0; --i) {
+                const PendingStreamRequest& pending =  // 反向清理阶段的待调度流记录。
+                    m_pendingStreams.at(i);
+                if (!pending.stream || pending.stream->isFinished()) {
+                    m_pendingStreams.removeAt(i);
                 }
             }
 
@@ -426,6 +587,30 @@ void NetworkClient::pumpAsyncQueue() {
                     bestIndex = i;
                     bestPriority = pending.priority;
                     bestSequence = pending.sequence;
+                    bestIsStream = false;
+                }
+            }
+
+            for (int i = 0; i < m_pendingStreams.size(); ++i) {
+                const PendingStreamRequest& pending =  // 当前优先级选择阶段的待调度流记录。
+                    m_pendingStreams.at(i);
+                if (!pending.stream || pending.stream->isFinished()) {
+                    continue;
+                }
+
+                const RequestProfile profile = RequestProfiles::fromType(pending.resourceType);  // 候选流调度配置。
+                const int activeCount =  // 候选流资源类型当前活动数量。
+                    m_activeAsyncRequestsByType.value(static_cast<int>(pending.resourceType), 0);
+                if (activeCount >= profile.maxConcurrent) {
+                    continue;
+                }
+
+                if (pending.priority < bestPriority ||
+                    (pending.priority == bestPriority && pending.sequence < bestSequence)) {
+                    bestIndex = i;
+                    bestPriority = pending.priority;
+                    bestSequence = pending.sequence;
+                    bestIsStream = true;
                 }
             }
 
@@ -434,19 +619,33 @@ void NetworkClient::pumpAsyncQueue() {
                 break;
             }
 
-            PendingAsyncRequest pending = m_pendingAsyncRequests.takeAt(bestIndex);  // 取出的待调度请求记录。
-            requestToStart = pending.request;
-            resourceType = pending.resourceType;
+            qint64 enqueuedAtMs = 0;  // 本轮请求的入队时间戳。
+            if (bestIsStream) {
+                PendingStreamRequest pending = m_pendingStreams.takeAt(bestIndex);  // 取出的待调度流记录。
+                streamToStart = pending.stream;
+                resourceType = pending.resourceType;
+                enqueuedAtMs = pending.enqueuedAtMs;
+            } else {
+                PendingAsyncRequest pending = m_pendingAsyncRequests.takeAt(bestIndex);  // 取出的待调度请求记录。
+                requestToStart = pending.request;
+                resourceType = pending.resourceType;
+                enqueuedAtMs = pending.enqueuedAtMs;
+            }
             m_activeAsyncRequestsByType[static_cast<int>(resourceType)] =
                 m_activeAsyncRequestsByType.value(static_cast<int>(resourceType), 0) + 1;
             const qint64 queueDelayMs =  // 请求从入队到启动前的等待时长。
-                qMax<qint64>(0, QDateTime::currentMSecsSinceEpoch() - pending.enqueuedAtMs);
+                qMax<qint64>(0, QDateTime::currentMSecsSinceEpoch() - enqueuedAtMs);
             updateStatsForDequeuedRequest(resourceType, queueDelayMs);
             updateStatsForStartedRequest(resourceType);
         }
 
-        if (!requestToStart) {
+        if (!requestToStart && !streamToStart) {
             onAsyncRequestFinished(resourceType);
+            continue;
+        }
+
+        if (streamToStart) {
+            startStream(streamToStart, resourceType);
             continue;
         }
 

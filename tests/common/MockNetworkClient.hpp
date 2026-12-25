@@ -3,6 +3,7 @@
 
 #include "core/network/AsyncNetworkRequest.h"
 #include "core/network/INetworkClient.h"
+#include "core/network/NetworkStream.h"
 
 #include <QHash>
 #include <QJsonDocument>
@@ -33,6 +34,30 @@ public:
     }
 
     /**
+     * @brief 设置流式请求使用的模拟传输管理器。
+     * @param manager 接管流式请求的模拟网络管理器，生命周期由测试管理。
+     */
+    void setStreamTransport(QNetworkAccessManager* manager) {
+        m_streamTransport = manager;
+    }
+
+    /**
+     * @brief 模拟离线开关，为真时所有请求立即失败。
+     * @param offline 是否处于离线状态。
+     */
+    void setOffline(bool offline) {
+        m_offline = offline;
+    }
+
+    /**
+     * @brief 返回 openStream 被调用的次数。
+     * @return 流式请求开启次数。
+     */
+    int streamOpenCount() const {
+        return m_streamOpenCount;
+    }
+
+    /**
      * @brief 注册一个可按 URL 查询的 JSON 响应。
      */
     void addJsonResponse(const QString& url, const QJsonObject& object, int statusCode = 200) {
@@ -46,12 +71,30 @@ public:
 
     /**
      * @brief 注册一个可按 URL 查询的原始响应。
+     * @param url 模拟请求地址。
+     * @param data 响应正文。
+     * @param statusCode 响应状态码。
      */
     void addResponse(const QString& url, const QByteArray& data, int statusCode = 200) {
         NetworkResult result;
         result.success = true;
         result.statusCode = statusCode;
         result.data = data;
+        result.diagnostic.url = url;
+        m_getResponses.insert(url, result);
+    }
+
+    /**
+     * @brief 注册手动重定向响应。
+     * @param url 被请求的地址。
+     * @param redirect 跳转目标。
+     * @param statusCode 响应状态码，默认 302。
+     */
+    void addRedirectResponse(const QString& url, const QUrl& redirect, int statusCode = 302) {
+        NetworkResult result;  ///< 本次跳转响应结果。
+        result.success = true;
+        result.statusCode = statusCode;
+        result.redirectUrl = redirect;
         result.diagnostic.url = url;
         m_getResponses.insert(url, result);
     }
@@ -108,6 +151,16 @@ public:
     NetworkResult get(const QUrl& url, ResourceType resourceType, const RetryPolicy& policy = {}) override {
         Q_UNUSED(policy);
         m_lastUrl = url.toString();
+        if (m_offline) {
+            NetworkResult offlineResult;  ///< 离线模式下的失败结果。
+            offlineResult.success = false;
+            offlineResult.error = QStringLiteral("Network disabled by offline mode");
+            offlineResult.diagnostic.url = m_lastUrl;
+            offlineResult.diagnostic.host = url.host();
+            offlineResult.diagnostic.resourceType = resourceType;
+            offlineResult.diagnostic.errorType = NetworkErrorType::Offline;
+            return offlineResult;
+        }
         NetworkResult result = m_getResponses.value(m_lastUrl);
         result.diagnostic.url = m_lastUrl;
         result.diagnostic.host = url.host();
@@ -130,6 +183,14 @@ public:
         Q_UNUSED(body);
         Q_UNUSED(policy);
         m_lastUrl = url.toString();
+        if (m_offline) {
+            NetworkResult offlineResult;  ///< 离线模式下的失败结果。
+            offlineResult.success = false;
+            offlineResult.error = QStringLiteral("Network disabled by offline mode");
+            offlineResult.diagnostic.url = m_lastUrl;
+            offlineResult.diagnostic.errorType = NetworkErrorType::Offline;
+            return offlineResult;
+        }
         NetworkResult result = m_postResponses.value(m_lastUrl);
         result.diagnostic.url = m_lastUrl;
         result.diagnostic.host = url.host();
@@ -207,6 +268,42 @@ public:
     }
 
     /**
+     * @brief 打开受控流式 GET 通道。
+     * @param url 请求地址。
+     * @param headers 附加请求头。
+     * @param resourceType 资源类型。
+     * @param policy 重试与超时策略。
+     * @return 受管流对象；离线或未注入传输时返回失败流。
+     */
+    NetworkStream* openStream(const QUrl& url,
+                              const QVector<StreamHeader>& headers,
+                              ResourceType resourceType,
+                              const RetryPolicy& policy = {}) override {
+        Q_UNUSED(resourceType);
+        ++m_streamOpenCount;
+        m_lastUrl = url.toString();
+        if (m_offline) {
+            return NetworkStream::createFailed(QStringLiteral("Network disabled by offline mode"));
+        }
+        if (!m_streamTransport) {
+            return NetworkStream::createFailed(QStringLiteral("Mock stream transport missing"));
+        }
+        QNetworkRequest request(url);  ///< 与生产路径一致的受控请求属性。
+        request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+        request.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
+        request.setAttribute(QNetworkRequest::CacheSaveControlAttribute, false);
+        request.setAttribute(QNetworkRequest::CookieLoadControlAttribute, QNetworkRequest::Manual);
+        request.setAttribute(QNetworkRequest::CookieSaveControlAttribute, QNetworkRequest::Manual);
+        request.setAttribute(QNetworkRequest::AuthenticationReuseAttribute, QNetworkRequest::Manual);
+        request.setTransferTimeout(policy.baseTimeoutMs > 0 ? policy.baseTimeoutMs : 30000);
+        for (const StreamHeader& header : headers) {
+            request.setRawHeader(header.name, header.value);
+        }
+        QNetworkReply* reply = m_streamTransport->get(request);  ///< 模拟传输层返回的回复。
+        return NetworkStream::wrap(reply);
+    }
+
+    /**
      * @brief 模拟客户端不收集运行时统计。
      */
     NetworkRuntimeStats runtimeStats() const override {
@@ -219,9 +316,12 @@ public:
 
 private:
     QNetworkAccessManager m_networkManager;  ///< 为挂起请求提供事件循环所属的网络管理器。
+    QNetworkAccessManager* m_streamTransport{nullptr};  ///< 流式请求使用的模拟传输管理器。
     QHash<QString, NetworkResult> m_getResponses;  ///< 按 URL 保存的模拟 GET 响应。
     QHash<QString, NetworkResult> m_postResponses;  ///< 按 URL 保存的模拟 POST 响应。
     QString m_lastUrl;  ///< 最近一次访问的 URL。
+    bool m_offline{false};  ///< 是否模拟离线模式。
+    int m_streamOpenCount{0};  ///< openStream 累计调用次数。
 };
 
 }  // namespace EasyKiConverter::Test
