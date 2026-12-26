@@ -38,6 +38,10 @@ def generate(source, destination):
     lines.extend(['    {"", "", ""}};', "constexpr const char* publishers[] = {"])
     lines.extend(f'    "{item}",' for item in config["publishers"] if item not in config["revoked"])
     lines.append('    ""};')
+    # 仅全新未配置的通道允许手动保存。撤销清单非空时保守禁止降级。
+    lines.append("constexpr const char* manualChannels[] = {")
+    lines.extend(f'    "{name}",' for name in channels if not config[name] and not config["revoked"])
+    lines.append('    ""};')
     content = ("\n".join(lines) + "\n").encode()
     if not destination.exists() or destination.read_bytes() != content:
         destination.write_bytes(content)

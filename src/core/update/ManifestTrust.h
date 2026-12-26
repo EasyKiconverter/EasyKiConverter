@@ -47,6 +47,12 @@ bool trustedPublisher(const std::string& lowercaseHex);
  */
 bool configured(const std::string& channel);
 
+/**
+ * @brief 仅允许未启用签名的已知通道由用户主动保存文件。
+ * @param channel 通道标识。
+ */
+bool allowsManualDownload(const std::string& channel);
+
 /** @brief 是否存在未撤销的 Authenticode 发布者证书。 */
 bool publisherConfigured();
 

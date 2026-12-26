@@ -248,6 +248,7 @@ void UpdateCheckerService::loadRecentVersions() {
     m_historyStatus = QStringLiteral("loading");
     m_recentVersions.clear();
     m_packages.clear();
+    m_manualPackages.clear();
     m_verified.clear();
     m_queue.clear();
     requestReleases(true, false);
@@ -467,6 +468,7 @@ void UpdateCheckerService::setChannel(const QString& channel) {
     m_automatic = false;
     m_recentVersions.clear();
     m_packages.clear();
+    m_manualPackages.clear();
     m_verified.clear();
     m_historyStatus = "idle";
     m_latestVersion.clear();
@@ -573,9 +575,15 @@ void UpdateCheckerService::applyHistory(const QJsonDocument& document, bool web)
             reason = "identity";
         else if (m_host.type == "msix")
             reason = "platform";
-        else if (!trustedChannel())
-            reason = "trust";
-        else if (!candidate.match(release["assets"].toArray()))
+        else if (!trustedChannel()) {
+            if (UpdateTrust::allowsManualDownload(m_channel.toStdString()))
+                candidate.asset = candidate.manualAsset(release);
+            if (candidate.asset.validFor(version)) {
+                m_manualPackages.insert(version, candidate.asset);
+                reason = "downloadOnly";
+            } else
+                reason = "trust";
+        } else if (!candidate.match(release["assets"].toArray()))
             reason = "unmatched";
         else
             m_queue.append(candidate);
@@ -584,17 +592,19 @@ void UpdateCheckerService::applyHistory(const QJsonDocument& document, bool web)
                                .section("<!-- easyki-nightly-v2", 0, 0)
                                .trimmed()
                                .left(8192);  ///< 仅按纯文本显示。
-        m_recentVersions.append(QVariantMap{{"version", version},
-                                            {"downloadReason", reason},
-                                            {"notes", notes},
-                                            {"published", release["published_at"].toString().left(10)},
-                                            {"size", 0},
-                                            {"assetUrl", QString()},
-                                            {"fileName", QString()},
-                                            {"releaseUrl", release["html_url"].toString()},
-                                            {"older", isRemoteVersionNewer(version, current)},
-                                            {"current", version == current},
-                                            {"channelChange", m_host.channel != m_channel}});
+        m_recentVersions.append(
+            QVariantMap{{"version", version},
+                        {"downloadReason", reason},
+                        {"notes", notes},
+                        {"published", release["published_at"].toString().left(10)},
+                        {"downloadOnly", reason == "downloadOnly"},
+                        {"size", reason == "downloadOnly" ? candidate.asset.size : 0},
+                        {"assetUrl", QString()},
+                        {"fileName", reason == "downloadOnly" ? candidate.asset.url.fileName() : QString()},
+                        {"releaseUrl", release["html_url"].toString()},
+                        {"older", isRemoteVersionNewer(version, current)},
+                        {"current", version == current},
+                        {"channelChange", m_host.channel != m_channel}});
         if (m_recentVersions.size() == 5)
             break;
     }
@@ -691,7 +701,9 @@ void UpdateCheckerService::finishHistory() {
     const auto& downloaded = m_download.downloadedAsset();  ///< 当前下载记录的制品身份。
     const auto candidate = m_verified.constFind(version);  ///< 本次刷新后的同版本候选。
     // 版本串相同但 URL、SHA-256 或大小不一致即视为同版本重新发布。
-    const bool stale = candidate != m_verified.constEnd() && !candidate->matchesDownload(version, downloaded);
+    const bool stale =
+        (candidate != m_verified.constEnd() && !candidate->matchesDownload(version, downloaded)) ||
+        (m_manualPackages.contains(version) && !m_manualPackages.value(version).sameArtifact(downloaded));
     if (stale)
         m_download.invalidate();
     const auto latest = m_verified.constFind(m_latestVersion);  ///< 自动下载所需的最新候选。
@@ -705,6 +717,16 @@ void UpdateCheckerService::finishHistory() {
     else if (!stale && !m_packages.isEmpty())
         m_download.restore(m_packages);
     emit historyChanged();
+}
+
+/**
+ * @brief 普通发布只能手动保存，既不接受外部 URL 也不进入已验签候选列表。
+ */
+void UpdateCheckerService::downloadOnly(const QString& version) {
+    if (m_historyStatus == "ready" && !m_checking && !m_session.locked() && !m_session.waiting() &&
+        !m_download.active() && UpdateTrust::allowsManualDownload(m_channel.toStdString()) &&
+        m_manualPackages.contains(version) && m_manualPackages.value(version).validFor(version))
+        m_download.start(version, m_manualPackages.value(version));
 }
 
 /**

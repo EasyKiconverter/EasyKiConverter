@@ -145,6 +145,14 @@ bool configured(const std::string& channel) {
 }
 
 /**
+ * @brief 撤销或验证失败不能成为启用普通下载的理由。
+ */
+bool allowsManualDownload(const std::string& channel) {
+    return !channel.empty() &&
+           std::find(std::begin(manualChannels), std::end(manualChannels), channel) != std::end(manualChannels);
+}
+
+/**
  * @brief 检测是否已配置发布证书。
  */
 bool publisherConfigured() {

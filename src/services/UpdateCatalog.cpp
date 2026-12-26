@@ -71,6 +71,34 @@ QUrl UpdateCandidate::url(const QString& name) const {
 }
 
 /**
+ * @brief 无签名包只接受 GitHub 提供的完整摘要和固定仓库地址，禁止退回损坏的签名发布。
+ */
+UpdateAsset UpdateCandidate::manualAsset(const QJsonObject& release) const {
+    if (host.type.isEmpty() || host.type == "msix" || release["tag_name"].toString() != tag ||
+        release["draft"] != false || !release["assets"].isArray())
+        return {};
+    const auto name =
+        QString::fromStdString(UpdateTrust::packageName(channel.toStdString(),
+                                                        version.toStdString(),
+                                                        host.platform.toStdString(),
+                                                        host.architecture.toStdString(),
+                                                        host.type.toStdString()));  ///< 与发布工具共享的文件名约束。
+    if (name.isEmpty())
+        return {};
+    const auto metadata = "update-" + version + ".json";  ///< 即使缺少另一半也禁止普通下载。
+    const auto assets = release["assets"].toArray();  ///< 只允许上传完成的制品。
+    for (const auto& entry : assets) {
+        const auto item = entry.toObject();  ///< 禁止将未完成的发布作为候选。
+        const auto file = item["name"].toString();  ///< 要求明确文件名。
+        if (file == metadata || file == metadata + ".sig" || (file == name && item["state"] != "uploaded"))
+            return {};
+    }
+    const auto result =
+        UpdateAsset::fromRelease(release, url(name).toString(QUrl::FullyEncoded));  ///< 拒绝重复或错误地址。
+    return result.validFor(version) ? result : UpdateAsset{};
+}
+
+/**
  * @brief 拒绝同名或缺少任一认证资源的制品。
  */
 bool UpdateCandidate::match(const QJsonArray& assets) {

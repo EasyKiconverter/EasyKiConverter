@@ -930,6 +930,26 @@ void TestUpdateCheckerService::signedAssetSelection() {
     const auto package = asset("EasyKiConverter-3.1.16-windows-arm64-installer.exe", 1024);  ///< 目标安装包。
     const auto metadata = asset("update-3.1.16.json", 3000);  ///< 版本化清单。
     const auto signature = asset("update-3.1.16.json.sig", 88);  ///< 定长分离签名。
+    auto manual = package;  ///< 普通发布只允许精确的 GitHub 摘要，不产生安装授权。
+    manual["digest"] = "sha256:" + QString(64, 'b');
+    const auto only = [&](const QJsonArray& assets) {
+        return candidate.manualAsset({{"tag_name", candidate.tag}, {"draft", false}, {"assets", assets}});
+    };  ///< 不访问外网。
+    QVERIFY(only({manual}).validFor(candidate.version));
+    QVERIFY(!candidate.valid(0));
+    QVERIFY(!only({package}).validFor(candidate.version));
+    QVERIFY(!only({manual, manual}).validFor(candidate.version));
+    QVERIFY(!only({manual, metadata}).validFor(candidate.version));
+    QVERIFY(!only({manual, signature}).validFor(candidate.version));
+    auto foreign = manual;  ///< 其他仓库或错误架构不得下载。
+    foreign["browser_download_url"] = "https://example.org/file";
+    QVERIFY(!only({foreign}).validFor(candidate.version));
+    foreign = manual;
+    foreign["state"] = "starter";
+    QVERIFY(!only({foreign}).validFor(candidate.version));
+    candidate.host.architecture = "x86_64";
+    QVERIFY(!only({manual}).validFor(candidate.version));
+    candidate.host.architecture = "arm64";
     QVERIFY(candidate.match({package, metadata, signature}));
     QVERIFY(!candidate.valid(0));
     QVERIFY(!candidate.match({package, metadata}));

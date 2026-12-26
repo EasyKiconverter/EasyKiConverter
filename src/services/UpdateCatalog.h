@@ -44,6 +44,11 @@ struct UpdateCandidate {
     /** @brief 匹配资产并要求清单及签名成对发布。 */
     bool match(const QJsonArray& assets);
     /**
+     * @brief 提取普通发布中仅允许用户主动下载的唯一制品，不赋予安装权限。
+     * @param release 来自官方接口的当前发布记录。
+     */
+    UpdateAsset manualAsset(const QJsonObject& release) const;
+    /**
      * @brief 统一判定本地下载是否仍对应目标版本的唯一制品。
      * @param version 目标展示版本。
      * @param asset 待核对的本地制品身份。

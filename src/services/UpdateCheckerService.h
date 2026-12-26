@@ -251,6 +251,11 @@ public:
      * @param version 选择的版本号。
      */
     Q_INVOKABLE void downloadVersion(const QString& version);
+    /**
+     * @brief 用户主动下载普通制品，禁止复用到自动下载和安装调度。
+     * @param version 用户选定的发布版本。
+     */
+    Q_INVOKABLE void downloadOnly(const QString& version);
 
     /**
      * @brief 注册主窗口的任务状态检查，未注册时禁止安装。
@@ -471,6 +476,7 @@ private:
     bool m_automatic = false;  ///< 自动检查关联的历史查询。
     UpdateCatalog m_catalog;  ///< 限制信任元数据的网络访问。
     QList<UpdateCandidate> m_queue;  ///< 待认证目标。
+    QHash<QString, UpdateAsset> m_manualPackages;  ///< 独立于已认证候选的仅下载列表。
     QHash<QString, UpdateCandidate> m_verified;  ///< 签名及版本身份。
 
     UpdateDownloadService m_download;  ///< 独立于对话框生命周期的下载任务。

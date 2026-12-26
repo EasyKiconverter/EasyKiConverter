@@ -24,6 +24,9 @@ private slots:
      */
     void matrix() {
         QVERIFY(!configured("unknown"));
+        QVERIFY(!allowsManualDownload("unknown"));
+        QVERIFY(!allowsManualDownload("stable"));
+        QVERIFY(!allowsManualDownload("nightly"));
         QVERIFY(trustedPublisher(std::string(64, 'a')));
         QVERIFY(!trustedPublisher(""));
         for (int index = 1; index <= 4; ++index) {
