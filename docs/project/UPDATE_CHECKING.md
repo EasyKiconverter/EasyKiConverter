@@ -97,6 +97,7 @@ flowchart TD
 1. 限流或断网时稍后重试。摘要不符时重新下载。签名、发布者或目标不符时停止安装并核对来源。任务忙时等待导出或验证结束。授权被拒时检查系统策略。
 2. 在更新中心点击“查看升级日志”。Windows 使用 `%LOCALAPPDATA%\EasyKiConverter\Updates\<安装标识>\update.log`，Linux 使用 `QStandardPaths::GenericDataLocation/easykiconverter-update-<标识>/update.log`。macOS 可查系统控制台的应用和 Sparkle 日志。反馈时附原版本、目标、架构、阶段和错误码，去除个人路径、临时下载链接与凭据。
 3. 若显示恢复未完成，请保留事务记录，检查原程序是否能启动，必要时从官方渠道重装已知可用版本。安装准备阶段在 `QStandardPaths::AppConfigLocation/update-backups/<事务标识>/` 保存 `config.json` 和 `components.json`。先备份当前数据，确认兼容后再人工恢复所需内容。系统安装包不保证自动回滚，配置快照不覆盖所有用户文件。助手与恢复点共用事务 UUID，最后写入的 `transaction.json` 记录源版本、目标版本和两个文件的摘要。清理时保留本次已结束的恢复点及另外两份最近已结束的恢复点。待处理、需要人工恢复、无标记、内容修改过或含额外文件的目录留待人工检查。通知按最近 32 个事务标识与结果组合去重。Linux 写入启动回执后仍要等待助手提交最终状态。
+4. Windows 便携版主目录完全缺失时，常规升级入口不可用。助手需要运行中的主程序通过私有句柄交接，直接双击助手无法恢复。请保留同级的 `<目录名>.easyki-<事务标识>.old` 和 `.new` 目录，以及记录目录中的 `portable.swap`、`transaction.txt` 和日志。不要混合覆盖目录或执行未经核验的备份程序。将已验证的官方便携包解压到另一个空目录，确认兼容后仅恢复个人数据。
 
 ## 清单与签名
 
