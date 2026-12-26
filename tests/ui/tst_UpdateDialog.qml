@@ -101,6 +101,12 @@ TestCase {
                 state = "cancelled";
             }
         }
+        property int manualCalls: 0
+        function downloadOnly(version) {
+            manualCalls++;
+            download.version = version;
+            download.state = "downloading";
+        }
         property int downloadCalls: 0
         function downloadVersion(version) {
             downloadCalls++;
@@ -186,6 +192,7 @@ TestCase {
         updateChecker.download.total = 100;
         updateChecker.download.bytesPerSecond = 1048576;
         updateChecker.download.remainingSeconds = 75;
+        updateChecker.manualCalls = 0;
         updateChecker.downloadCalls = 0;
         updateChecker.installResult = "busy";
         updateChecker.historyStatus = "idle";
@@ -620,6 +627,72 @@ TestCase {
         verify(action !== null);
         action.clicked();
         compare(updateChecker.checkCount, 1);
+    }
+
+    function test_unsignedPackageOnlyDownloadsAfterClick() {
+        updateChecker.trustedChannel = false;
+        updateChecker.historyStatus = "ready";
+        updateChecker.recentVersions = [
+            {
+                version: "3.1.13",
+                size: 100,
+                downloadOnly: true,
+                downloadReason: "downloadOnly",
+                canInstall: true
+            }
+        ];
+        dialog.openCenter();
+        compare(updateChecker.downloadCalls, 0);
+        const action = field("selectedVersionButton");
+        compare(action.text, "下载更新包");
+        verify(field("versionActionHint").text.includes("未验证发布者"));
+        action.clicked();
+        compare(updateChecker.manualCalls, 1);
+        compare(updateChecker.downloadCalls, 0);
+        updateChecker.download.installerReady = true;
+        updateChecker.download.state = "complete";
+        compare(action.text, "打开文件夹");
+        verify(!field("installVersionButton").visible);
+        verify(!field("installOnExit").visible);
+        verify(!field("dialogDownloadUpdateButton").visible);
+        compare(updateChecker.requestedInstall, "");
+    }
+
+    function test_centerDownloadsAndConfirmsInsideApp() {
+        dialog.openCenter();
+        tryCompare(dialog, "visible", true);
+        const action = field("dialogDownloadUpdateButton");
+        verify(action.visible);
+        verify(!field("dialogViewReleaseButton").visible);
+        compare(updateChecker.downloadCalls, 0);
+        action.clicked();
+        compare(updateChecker.downloadCalls, 1);
+        compare(updateChecker.download.version, updateChecker.latestVersion);
+        verify(!action.visible);
+        updateChecker.download.installerReady = true;
+        updateChecker.download.state = "complete";
+        tryCompare(action, "visible", true);
+        action.clicked();
+        compare(updateChecker.requestedInstall, "");
+        verify(field("confirmInstallButton").visible);
+        field("confirmInstallButton").clicked();
+        compare(updateChecker.requestedInstall, updateChecker.latestVersion);
+    }
+
+    function test_manualCheckRefreshesInstallableTargets() {
+        dialog.open();
+        compare(updateChecker.recentVersions.length, 0);
+        field("dialogUpdateActionButton").clicked();
+        compare(updateChecker.recentVersions.length, 3);
+        const picker = field("versionPicker");
+        picker.currentIndex = 2;
+        verify(!field("dialogDownloadUpdateButton").visible);
+        dialog.openCenter();
+        compare(picker.currentIndex, 2);
+        picker.currentIndex = 0;
+        updateChecker.trustedChannel = false;
+        verify(!field("dialogDownloadUpdateButton").visible);
+        compare(updateChecker.downloadCalls, 0);
     }
 
     function test_failedCheckProvidesReleasePageAction() {

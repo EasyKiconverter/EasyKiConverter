@@ -309,7 +309,7 @@ Item {
             windowController: Window.window ? Window.window.windowController : null
             networkStatsController: window.exportProgressController
             appVersion: window.updateChecker ? window.updateChecker.currentVersion : ""
-            onVersionClicked: updateDialog.open()
+            onVersionClicked: updateDialog.openCenter()
         }
 
         UpdateDialog {
@@ -389,12 +389,7 @@ Item {
                         UpdateBanner {
                             Layout.fillWidth: true
                             updateChecker: window.updateChecker
-                            onOpenCenter: {
-                                if (!updateDialog.visible)
-                                    updateDialog.open();
-                                if (window.updateChecker.historyStatus === "idle")
-                                    window.updateChecker.loadRecentVersions();
-                            }
+                            onOpenCenter: updateDialog.openCenter()
                         }
 
                         // ==================== 元器件添加方式 ====================

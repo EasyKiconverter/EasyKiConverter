@@ -1740,6 +1740,10 @@
         <translation>退出时自动安装</translation>
     </message>
     <message>
+        <source>仅校验文件大小和 SHA-256，未验证发布者。下载后请手动核对，不会自动安装。</source>
+        <translation>仅校验文件大小和 SHA-256，未验证发布者。下载后请手动核对，不会自动安装。</translation>
+    </message>
+    <message>
         <source>当前通道未配置可信签名，仅支持手动下载。</source>
         <translation>当前通道未配置可信签名，仅支持手动下载。</translation>
     </message>

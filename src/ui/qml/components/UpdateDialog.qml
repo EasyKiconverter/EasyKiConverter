@@ -33,6 +33,16 @@ SliderDialogBase {
     dialogBox.width: Math.min(580, Math.max(0, width - AppStyle.spacing.xxl))
     title: qsTranslate("MainWindow", "更新中心")
     message: ""
+    // 标题栏和更新通知共用入口，返回已有下载时不清空版本选择。
+    function openCenter() {
+        if (!visible)
+            open();
+        if (updateChecker && !busy && historyStatus === "idle" && versions.length === 0) {
+            if (!updateChecker.checking && !updateChecker.latestVersion)
+                updateChecker.checkForUpdates();
+            updateChecker.loadRecentVersions();
+        }
+    }
     function verifiedLatest() {
         const rows = updateChecker.recentVersions;
         for (let i = 0; i < rows.length; ++i) {
@@ -182,8 +192,22 @@ SliderDialogBase {
         readonly property var item: versionPicker.selected
         readonly property bool sameTarget: !!item && !!root.transfer && item.version === root.transferVersion
         readonly property bool complete: sameTarget && root.transfer.state === "complete"
-        readonly property bool downloadable: !!item && root.trusted && !!item.assetUrl && item.size > 0 && !!root.transfer
-        readonly property bool canInstall: complete && downloadable && item.canInstall === true && !root.managed && (root.updateChecker.distribution !== "installer" || root.transfer.installerReady)
+        readonly property bool downloadOnly: !!item && item.downloadOnly === true && !root.trusted && !root.managed
+        readonly property bool downloadable: !!item && (downloadOnly || (root.trusted && !!item.assetUrl)) && item.size > 0 && !!root.transfer
+        readonly property bool canInstall: complete && root.trusted && !downloadOnly && downloadable && item.canInstall === true && !root.managed && (root.updateChecker.distribution !== "installer" || root.transfer.installerReady)
+        function revealProgress() {
+            const top = actionHint.mapToItem(body, 0, 0).y - AppStyle.spacing.sm;
+            contentY = Math.max(0, Math.min(top, contentHeight - height));
+        }
+        function downloadSelected() {
+            if (!downloadable || !root.selectable)
+                return;
+            root.resetInstall();
+            if (downloadOnly)
+                root.updateChecker.downloadOnly(item.version);
+            else
+                root.updateChecker.downloadVersion(item.version);
+        }
         Binding {
             target: root
             property: "installTarget"
@@ -293,14 +317,37 @@ SliderDialogBase {
                     primary: !versionPicker.visible
                     enabled: root.selectable
                     text: root.updateChecker && root.updateChecker.statusText === "failed" ? qsTranslate("MainWindow", "重试") : qsTranslate("MainWindow", "检查更新")
-                    onClicked: root.updateChecker.checkForUpdates()
+                    onClicked: {
+                        if (!root.selectable)
+                            return;
+                        // 两个查询共享同一请求，即使关闭自动下载也需要校验手动更新目标。
+                        root.updateChecker.checkForUpdates();
+                        root.updateChecker.loadRecentVersions();
+                    }
                 }
             }
             Actions {
                 visible: !!root.updateChecker && (root.updateChecker.hasUpdate || root.updateChecker.statusText === "failed" || root.systemEntry)
                 Action {
+                    objectName: "dialogDownloadUpdateButton"
+                    visible: !!root.updateChecker && root.updateChecker.hasUpdate && root.updateChecker.statusText !== "failed" && scroll.downloadable && scroll.item.version === root.updateChecker.latestVersion && !scroll.item.older && !scroll.item.current && !root.managed && !root.systemEntry && !root.busy && !root.confirmingInstall && (!scroll.complete || scroll.canInstall)
+                    enabled: root.selectable
+                    primary: true
+                    text: scroll.canInstall ? qsTranslate("MainWindow", "安装并重启") : qsTranslate("MainWindow", "下载更新包")
+                    onClicked: {
+                        if (!visible || !enabled)
+                            return;
+                        if (scroll.canInstall)
+                            root.ask("now");
+                        else
+                            scroll.downloadSelected();
+                        // 顶部快捷入口操作后显示进度或二次确认，不让用户在小窗口中寻找下一步。
+                        Qt.callLater(scroll.revealProgress);
+                    }
+                }
+                Action {
                     objectName: "dialogViewReleaseButton"
-                    visible: !!root.updateChecker && root.updateChecker.hasUpdate && root.updateChecker.statusText !== "failed"
+                    visible: !!root.updateChecker && root.updateChecker.hasUpdate && root.updateChecker.statusText !== "failed" && !scroll.downloadable && !root.verifiedLatest() && !root.busy
                     text: qsTranslate("MainWindow", "打开 Release 页面")
                     onClicked: Qt.openUrlExternally(root.updateChecker.releaseUrl)
                 }
@@ -404,6 +451,7 @@ SliderDialogBase {
                 }
             }
             Detail {
+                id: actionHint
                 objectName: "versionActionHint"
                 visible: text.length > 0
                 color: {
@@ -455,6 +503,9 @@ SliderDialogBase {
                     }
                     if (!notice) {
                         switch (scroll.item.downloadReason) {
+                        case "downloadOnly":
+                            notice = qsTranslate("MainWindow", "仅校验文件大小和 SHA-256，未验证发布者。下载后请手动核对，不会自动安装。");
+                            break;
                         case "trust":
                             notice = qsTranslate("MainWindow", "缺少可信签名或验证未通过，无法自动安装。请从发布页手动下载并核对发布者。");
                             break;
@@ -537,7 +588,7 @@ SliderDialogBase {
                             return qsTranslate("MainWindow", "取消下载");
                         if (scroll.complete)
                             return qsTranslate("MainWindow", "打开文件夹");
-                        if (!scroll.item || !scroll.item.assetUrl || !root.trusted)
+                        if (!scroll.downloadOnly && (!scroll.item || !scroll.item.assetUrl || !root.trusted))
                             return qsTranslate("MainWindow", "发布页");
                         if (!scroll.downloadable)
                             return qsTranslate("MainWindow", "浏览器下载");
@@ -560,8 +611,7 @@ SliderDialogBase {
                             root.transfer.revalidate();
                             Qt.openUrlExternally(root.transfer.folder);
                         } else if (scroll.downloadable) {
-                            root.resetInstall();
-                            root.updateChecker.downloadVersion(scroll.item.version);
+                            scroll.downloadSelected();
                         } else
                             Qt.openUrlExternally(root.trusted && scroll.item.assetUrl || scroll.item.releaseUrl);
                     }
@@ -569,7 +619,7 @@ SliderDialogBase {
                 Action {
                     id: external
                     objectName: "manualReleaseButton"
-                    visible: !!scroll.item && !!scroll.item.assetUrl && !root.busy && !root.confirmingInstall
+                    visible: !!scroll.item && (!!scroll.item.assetUrl || (scroll.downloadOnly && !!scroll.item.releaseUrl)) && !root.busy && !root.confirmingInstall
                     text: qsTranslate("MainWindow", "发布页")
                     onClicked: Qt.openUrlExternally(scroll.item.releaseUrl)
                 }
