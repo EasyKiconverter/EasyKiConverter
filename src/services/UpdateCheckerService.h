@@ -394,6 +394,14 @@ private:
      */
     void requestReleases(bool history, bool fallback, bool latestFallback = false);
     /**
+     * @brief 消费发布查询结果并驱动各流水线的重试与展示更新，支持共享在途请求。
+     * @param history 是否为历史列表流水线。
+     * @param web 本次是否来自限流后的公开页面。
+     * @param latestFallback 本次是否为 /releases/latest 单条端点。
+     * @param result 网络结果。
+     */
+    void finishReleases(bool history, bool web, bool latestFallback, const NetworkResult& result);
+    /**
      * @brief 从候选发布数组中选出语义版本最高的有效记录。
      * @param releases 候选发布数组。
      * @return 语义版本最高的有效记录，无有效候选时返回空对象。

@@ -1541,6 +1541,8 @@ void TestUpdateCheckerService::channelSwitchRefreshesLatestAndDeduplicates() {
     service.setChannel(QStringLiteral("beta"));
     QTRY_VERIFY(!service.checking());
     QTRY_COMPARE(service.historyStatus(), QStringLiteral("ready"));
+    // 首次切换通道：历史与最新查询共享同一次列表请求，不得重复出网。
+    QCOMPARE(network.getRequests, 1);
     // 切换后必须主动刷新最新版本，而不是只加载历史列表。
     QCOMPARE(service.latestVersion(), QStringLiteral("3.2-rc1"));
     QVERIFY(service.hasUpdate());

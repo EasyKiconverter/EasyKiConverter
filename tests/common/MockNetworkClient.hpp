@@ -204,7 +204,7 @@ public:
         // 使用延迟完成避免信号在连接建立前发出
         // createFinished 会同步发出 finished 信号，
         // 如果不延迟，EasyedaApi 还没 connect 就收不到信号了
-        auto* request = new AsyncNetworkRequest(QUrl(), nullptr, resourceType, RetryPolicy(), QByteArray(), nullptr);
+        auto* request = new AsyncNetworkRequest(url, nullptr, resourceType, RetryPolicy(), QByteArray(), nullptr);
         request->completeWithResultDelayed(get(url, resourceType, RetryPolicy()), 0);
         return request;
     }

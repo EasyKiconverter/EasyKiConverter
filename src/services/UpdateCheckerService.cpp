@@ -275,82 +275,105 @@ void UpdateCheckerService::requestReleases(bool history, bool fallback, bool lat
     const auto policy =
         RetryPolicy::fromProfile(RequestProfiles::updateCheck(), ConfigService::instance()->getWeakNetworkSupport());
     auto*& pending = history ? m_historyRequest : m_activeRequest;  ///< 两个查询各自维护请求。
+    auto*& sibling = history ? m_activeRequest : m_historyRequest;  ///< 另一条流水线的在途查询。
+    // 相同接口的在途查询共享同一次响应，避免通道切换时历史与最新查询重复出网。
+    if (sibling && sibling->url() == url) {
+        connect(sibling,
+                &AsyncNetworkRequest::finished,
+                this,
+                [this, history, web, latestFallback](const NetworkResult& result) {
+                    finishReleases(history, web, latestFallback, result);
+                });
+        pending = sibling;
+        return;
+    }
     pending = m_networkClient->getAsync(url, ResourceType::UpdateCheck, policy);
-    connect(
-        pending,
-        &AsyncNetworkRequest::finished,
-        this,
-        [this, history, web, latestFallback](const NetworkResult& result) {
-            auto*& active = history ? m_historyRequest : m_activeRequest;  ///< 释放本轮请求再处理备用查询。
-            active->deleteLater();
-            active = nullptr;
-            if (m_channel == "stable" && !web && !result.wasCancelled && !result.success && isLimited(result)) {
-                m_limitTimer.start();
-                m_limitError = result.error.isEmpty() ? QStringLiteral("GitHub API rate limited") : result.error;
-                requestReleases(history, true);
-                return;
-            }
-            // 列表接口失败且未限流时，稳定通道自动检查回退 /releases/latest 单条数据源。
-            if (!history && m_channel == "stable" && !web && !latestFallback && !result.wasCancelled &&
-                !result.success) {
-                requestReleases(false, false, true);
-                return;
-            }
+    connect(pending,
+            &AsyncNetworkRequest::finished,
+            this,
+            [this, history, web, latestFallback](const NetworkResult& result) {
+                finishReleases(history, web, latestFallback, result);
+            });
+}
 
-            QJsonDocument document;  ///< 统一两种数据源，异常页面不作为空列表或最新版本。
-            if (result.success) {
-                if (web) {
-                    bool sawLatest = false;  ///< 页面是否出现官方 Latest 徽标，仅作结构可信证明。
-                    const auto releases = publicReleases(result.data, &sawLatest);  ///< 只用可信仓库的发布标题。
-                    // 自动检查仍要求官方 Latest 徽标证明页面结构，再在全部候选中取语义最高。
-                    if (!releases.isEmpty() && (history || sawLatest))
-                        document = QJsonDocument(releases);
-                } else {
-                    document = QJsonDocument::fromJson(result.data);
-                    if (history && m_channel == "nightly" && document.isObject())
-                        document = QJsonDocument(QJsonArray{document.object()});
-                }
-            }
-            if (history) {
-                applyHistory(document, web);
-                return;
-            }
-            if (document.isArray()) {
-                const auto selected = selectHighestRelease(document.array());  ///< 从同一批记录中选择目标通道最高版本。
-                document = selected.isEmpty() ? QJsonDocument() : QJsonDocument(selected);
-            }
-            setChecking(false);
-            if (result.wasCancelled) {
-                m_rateLimited = false;
-                setError(QStringLiteral("Update check was cancelled"));
-                setStatus(Status::NotChecked);
-                return;
-            }
-            if (!document.isObject()) {
-                loadCachedRelease();
-                m_rateLimited = web;
-                setError(web                      ? m_limitError
-                         : result.error.isEmpty() ? QStringLiteral("Invalid release response")
-                                                  : result.error);
-                setStatus(Status::Failed);
-                return;
-            }
-            // 回退成功即恢复正常状态；限流事实由 m_limitError 与历史行的 rateLimited 原因保留。
-            m_rateLimited = false;
-            auto release = document.object();  ///< 同一版本的缓存可能含有网页未提供的完整资产。
-            if (web) {
-                const auto cached =
-                    ConfigService::instance()->getUpdateCachedRelease(m_channel);  ///< 同通道同标签的已校验缓存。
-                if (cached["tag_name"] == release["tag_name"] && cached["html_url"] == release["html_url"] &&
-                    validateRelease(cached, nullptr))
-                    release = cached;
-            }
-            if (applyRelease(release, false) && m_autoDownload && m_hasUpdate && !m_dismissed &&
-                m_historyStatus != "loading" && !m_download.active() && !m_session.locked() && !m_session.waiting()) {
-                m_automatic = true;
-                loadRecentVersions();
-            }
-        });
+/**
+ * @brief 消费发布查询结果并驱动各流水线的重试与展示更新，支持共享在途请求。
+ * @param history 是否为历史列表流水线。
+ * @param web 本次是否来自限流后的公开页面。
+ * @param latestFallback 本次是否为 /releases/latest 单条端点。
+ * @param result 网络结果。
+ */
+void UpdateCheckerService::finishReleases(bool history, bool web, bool latestFallback, const NetworkResult& result) {
+    auto*& active = history ? m_historyRequest : m_activeRequest;  ///< 释放本轮请求再处理备用查询。
+    if (active) {
+        active->deleteLater();
+        active = nullptr;
+    }
+    if (m_channel == "stable" && !web && !result.wasCancelled && !result.success && isLimited(result)) {
+        m_limitTimer.start();
+        m_limitError = result.error.isEmpty() ? QStringLiteral("GitHub API rate limited") : result.error;
+        requestReleases(history, true);
+        return;
+    }
+    // 列表接口失败且未限流时，稳定通道自动检查回退 /releases/latest 单条数据源。
+    if (!history && m_channel == "stable" && !web && !latestFallback && !result.wasCancelled && !result.success) {
+        requestReleases(false, false, true);
+        return;
+    }
+
+    QJsonDocument document;  ///< 统一两种数据源，异常页面不作为空列表或最新版本。
+    if (result.success) {
+        if (web) {
+            bool sawLatest = false;  ///< 页面是否出现官方 Latest 徽标，仅作结构可信证明。
+            const auto releases = publicReleases(result.data, &sawLatest);  ///< 只用可信仓库的发布标题。
+            // 自动检查仍要求官方 Latest 徽标证明页面结构，再在全部候选中取语义最高。
+            if (!releases.isEmpty() && (history || sawLatest))
+                document = QJsonDocument(releases);
+        } else {
+            document = QJsonDocument::fromJson(result.data);
+            if (history && m_channel == "nightly" && document.isObject())
+                document = QJsonDocument(QJsonArray{document.object()});
+        }
+    }
+    if (history) {
+        applyHistory(document, web);
+        return;
+    }
+    if (document.isArray()) {
+        const auto selected = selectHighestRelease(document.array());  ///< 从同一批记录中选择目标通道最高版本。
+        document = selected.isEmpty() ? QJsonDocument() : QJsonDocument(selected);
+    }
+    setChecking(false);
+    if (result.wasCancelled) {
+        m_rateLimited = false;
+        setError(QStringLiteral("Update check was cancelled"));
+        setStatus(Status::NotChecked);
+        return;
+    }
+    if (!document.isObject()) {
+        loadCachedRelease();
+        m_rateLimited = web;
+        setError(web                      ? m_limitError
+                 : result.error.isEmpty() ? QStringLiteral("Invalid release response")
+                                          : result.error);
+        setStatus(Status::Failed);
+        return;
+    }
+    // 回退成功即恢复正常状态；限流事实由 m_limitError 与历史行的 rateLimited 原因保留。
+    m_rateLimited = false;
+    auto release = document.object();  ///< 同一版本的缓存可能含有网页未提供的完整资产。
+    if (web) {
+        const auto cached =
+            ConfigService::instance()->getUpdateCachedRelease(m_channel);  ///< 同通道同标签的已校验缓存。
+        if (cached["tag_name"] == release["tag_name"] && cached["html_url"] == release["html_url"] &&
+            validateRelease(cached, nullptr))
+            release = cached;
+    }
+    if (applyRelease(release, false) && m_autoDownload && m_hasUpdate && !m_dismissed && m_historyStatus != "loading" &&
+        !m_download.active() && !m_session.locked() && !m_session.waiting()) {
+        m_automatic = true;
+        loadRecentVersions();
+    }
 }
 
 /**
