@@ -125,12 +125,14 @@ inline bool directorySummary(const std::wstring& root, std::string& summary) {
         if (!ok)
             break;
         const wchar_t stop = L'\0';  ///< 路径终止符，文件名本身不含空字符。
+        // BCrypt 接口未把输入声明为 const，按 API 约定去除 const 后传入只读缓冲。
         ok = ok &&
              BCryptHashData(hash,
-                            reinterpret_cast<const unsigned char*>(entry.first.data()),
+                            const_cast<unsigned char*>(reinterpret_cast<const unsigned char*>(entry.first.data())),
                             static_cast<ULONG>(entry.first.size() * sizeof(wchar_t)),
                             0) >= 0 &&
-             BCryptHashData(hash, reinterpret_cast<const unsigned char*>(&stop), sizeof(stop), 0) >= 0;
+             BCryptHashData(
+                 hash, const_cast<unsigned char*>(reinterpret_cast<const unsigned char*>(&stop)), sizeof(stop), 0) >= 0;
         HANDLE file = CreateFileW(  ///< 只读打开待摘要文件。
             entry.second.c_str(),
             GENERIC_READ,
@@ -143,8 +145,7 @@ inline bool directorySummary(const std::wstring& root, std::string& summary) {
         std::uint64_t consumed = 0;  ///< 已读取字节数，用于核对文件长度。
         DWORD count = 0;  ///< 本轮读取字节数。
         ok = ok && file != INVALID_HANDLE_VALUE && GetFileSizeEx(file, &length) &&
-             BCryptHashData(
-                 hash, reinterpret_cast<const unsigned char*>(&length.QuadPart), sizeof(length.QuadPart), 0) >= 0;
+             BCryptHashData(hash, reinterpret_cast<unsigned char*>(&length.QuadPart), sizeof(length.QuadPart), 0) >= 0;
         while (ok) {
             count = 0;  ///< 每轮清零，读取失败不得累加未定义值。
             if (!ReadFile(file, buffer, sizeof(buffer), &count, nullptr) || !count)
