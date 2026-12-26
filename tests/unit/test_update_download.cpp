@@ -192,6 +192,12 @@ private slots:
     void cancelPreservesUserFiles();
     void rejectRedirect();
     void rejectStorage();
+#ifdef Q_OS_UNIX
+    void rejectLinkedDownloadParent();
+#endif
+#ifdef Q_OS_MACOS
+    void macSystemDownloadAlias();
+#endif
     void rejectTamperedPrefix();
     void boundedStreaming();
     void expiredCleanup();
@@ -446,6 +452,45 @@ void TestUpdateDownload::rejectRedirect() {
     QCOMPARE(network.requests.size(), 4);
     QVERIFY(QDir(root.path()).isEmpty());
 }
+
+#ifdef Q_OS_UNIX
+/**
+ * @brief 下载前拒绝用户目录链接，不能在链接目标创建任何子目录。
+ */
+void TestUpdateDownload::rejectLinkedDownloadParent() {
+    QTemporaryDir root;  ///< 与真实下载目录隔离。
+    QVERIFY(root.isValid());
+    const auto outside = root.filePath("outside");  ///< 链接指向的外部目录。
+    const auto alias = root.filePath("var");  ///< 同名用户链接不能冒充系统别名。
+    QVERIFY(QDir().mkdir(outside));
+    QVERIFY(QFile::link(outside, alias));
+    Network network;  ///< 检查失败不得发出网络请求。
+    UpdateDownloadService service(nullptr, &network, alias + "/new");
+    service.start(Version, package());
+    QTRY_COMPARE(service.state(), "storage");
+    QVERIFY(network.requests.isEmpty());
+    QVERIFY(QDir(outside).isEmpty());
+}
+#endif
+
+#ifdef Q_OS_MACOS
+/**
+ * @brief 系统临时目录别名应允许下载，最终文件必须位于对应的真实目录。
+ */
+void TestUpdateDownload::macSystemDownloadAlias() {
+    QTemporaryDir root("/tmp/easyki-download-XXXXXX");  ///< 显式覆盖系统别名，不依赖运行器的 TMPDIR。
+    QVERIFY(root.isValid());
+    const auto alias = "/tmp/" + QFileInfo(root.path()).fileName();  ///< 恢复 Qt 可能已解析的前缀。
+    Network network;  ///< 提供完整的模拟响应。
+    network.scripts = {Response{}};
+    UpdateDownloadService service(nullptr, &network, alias + "/nested");
+    service.start(Version, package());
+    QTRY_COMPARE(service.state(), "complete");
+    QCOMPARE(delivered(service), Payload);
+    QCOMPARE(QFileInfo(service.folder().toLocalFile()).absolutePath(),
+             QFileInfo(alias + "/nested").canonicalFilePath());
+}
+#endif
 
 /**
  * @brief 不可用目录必须在请求发出前报告存储错误。

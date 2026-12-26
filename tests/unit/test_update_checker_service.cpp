@@ -283,6 +283,12 @@ private slots:
     void corruptTransactionRecordsUntouched();
     /** @brief 配置备份创建失败安全拒绝且不残留半成品目录。 */
     void backupCreateFailuresAreSafelyRejected();
+#ifdef Q_OS_UNIX
+    void backupRejectsLinkedParent();
+#endif
+#ifdef Q_OS_MACOS
+    void macSystemBackupAlias();
+#endif
     /** @brief 事务结果变化后重新提示，同一结果不重复提示。 */
     void rememberRepromptsOnResultChanges();
     /** @brief 备份提交失败只进入 Failed，主程序不退出且可继续。 */
@@ -796,6 +802,43 @@ void TestUpdateCheckerService::corruptTransactionRecordsUntouched() {
     QVERIFY(UpdateBackup::remember(prefs, "", "recoveryRequired"));
     QVERIFY(UpdateBackup::remember(prefs, "", "recoveryRequired"));
 }
+
+#ifdef Q_OS_UNIX
+/**
+ * @brief 用户链接既不能引导备份写入，也不能授权修改已有事务。
+ */
+void TestUpdateCheckerService::backupRejectsLinkedParent() {
+    QTemporaryDir root;  ///< 仅操作临时目录。
+    QVERIFY(root.isValid());
+    const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);  ///< 隔离事务。
+    const auto outside = root.filePath("outside");  ///< 需要保护的真实目录。
+    const auto alias = root.filePath("tmp");  ///< 非根路径下的同名链接。
+    QVERIFY(UpdateBackup::create(outside, id, "1", "2", "{}", "[]"));
+    QVERIFY(QFile::link(outside, alias));
+    QVERIFY(!UpdateBackup::create(alias + "/new", id, "1", "2", "{}", "[]"));
+    QVERIFY(!QFileInfo::exists(outside + "/new"));
+    UpdateBackup::finish(alias, id, "completed");
+    QCOMPARE(backupStatus(outside, id), "prepared");
+}
+#endif
+
+#ifdef Q_OS_MACOS
+/**
+ * @brief 两种系统路径拼写必须访问同一恢复点，且不能利用上级跳转绕过检查。
+ */
+void TestUpdateCheckerService::macSystemBackupAlias() {
+    QTemporaryDir root("/tmp/easyki-backup-XXXXXX");  ///< 显式使用系统临时别名。
+    QVERIFY(root.isValid());
+    const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);  ///< 本轮恢复点。
+    const auto alias = "/tmp/" + QFileInfo(root.path()).fileName();  ///< 确保使用别名传参。
+    const auto real = QFileInfo(root.path()).canonicalFilePath();  ///< 对应的真实目录。
+    QVERIFY(!UpdateBackup::create(alias + "/../" + QFileInfo(root.path()).fileName(), id, "1", "2", "{}", "[]"));
+    QVERIFY(UpdateBackup::create(alias, id, "1", "2", "{}", "[]"));
+    QCOMPARE(backupStatus(real, id), "prepared");
+    UpdateBackup::finish(alias, id, "completed");
+    QCOMPARE(backupStatus(real, id), "completed");
+}
+#endif
 
 /**
  * @brief 配置备份创建失败安全拒绝，且不残留半成品目录。
