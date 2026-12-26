@@ -3,11 +3,50 @@
 param(
     [Parameter(Mandatory)]
     [ValidateSet('payload', 'installer')]
-    [string] $Stage
+    [string] $Stage,
+    [string] $SignedDirectory
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+$trust = Get-Content -Raw -Encoding utf8 -LiteralPath "$PSScriptRoot\..\..\config\update-trust.json" | ConvertFrom-Json
+$names = @('easykiconverter.exe', 'easyki-log-worker.exe', 'easyki-update-worker.exe')
+if ($SignedDirectory) {
+    # 仅取回本项目的固定入口，禁止签名服务的返回包替换 DLL、配置或其他文件。
+    if ($Stage -eq 'installer') {
+        $names = @([IO.Path]::GetFileName($env:SIGNED_FILE))
+    }
+    $folder = Get-Item -LiteralPath $SignedDirectory -Force
+    if (!$folder.PSIsContainer -or ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Invalid signed directory' }
+    $items = @(Get-ChildItem -LiteralPath $SignedDirectory -Force)
+    if ($items.Count -ne $names.Count) { throw 'Unexpected signed file count' }
+    foreach ($entry in $items) {
+        if ($entry.Name -cnotin $names -or $entry.PSIsContainer -or ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw 'Unexpected signed artifact'
+        }
+        $version = $entry.VersionInfo
+        # Inno Setup 的版本资源以空格补齐固定宽度，仅去除字段尾部的填充。
+        if ($version.ProductName.TrimEnd(' ') -cne 'EasyKiConverter' -or $version.ProductVersion.TrimEnd(' ') -cne $env:VERSION -or
+            ($Stage -eq 'payload' -and $version.OriginalFilename -cne $entry.Name)) { throw 'Wrong signed product' }
+        $verified = Get-AuthenticodeSignature -LiteralPath $entry.FullName
+        if ($verified.Status -ne 'Valid' -or !$verified.SignerCertificate -or !$verified.TimeStamperCertificate) {
+            throw 'Invalid or untimestamped signature'
+        }
+        $pin = $verified.SignerCertificate.GetCertHashString('SHA256').ToLowerInvariant()
+        if ($pin -cnotin $trust.publishers -or $pin -cin $trust.revoked) { throw 'Unexpected signer' }
+    }
+    foreach ($name in $names) {
+        $destination = if ($Stage -eq 'installer') { $env:SIGNED_FILE } else { Join-Path $env:PAYLOAD $name }
+        $target = Get-Item -LiteralPath $destination -Force
+        if ($target.PSIsContainer -or ($target.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Invalid destination' }
+        $source = Join-Path $SignedDirectory $name
+        Copy-Item -LiteralPath $source -Destination $destination -Force
+        if ((Get-FileHash -LiteralPath $source).Hash -cne (Get-FileHash -LiteralPath $destination).Hash) {
+            throw 'Signed copy mismatch'
+        }
+    }
+    return
+}
 $certificate = $null
 try {
     # 从当前步骤环境直接加载，不将 PFX、密码或私钥写入构建目录或参数。
@@ -25,7 +64,6 @@ try {
         $env:WINDOWS_SIGNING_PFX = $null
     }
     # 工具和公钥来自同一可信提交，不能由待签名的制品指定。
-    $trust = Get-Content -Raw -Encoding utf8 -LiteralPath "$PSScriptRoot\..\..\config\update-trust.json" | ConvertFrom-Json
     $pin = $certificate.GetCertHashString('SHA256').ToLowerInvariant()
     if (!$certificate.HasPrivateKey -or $pin -cnotin $trust.publishers -or $pin -cin $trust.revoked) {
         throw 'Untrusted code signing certificate'
@@ -34,7 +72,7 @@ try {
     $paths = if ($Stage -eq 'installer') {
         $env:SIGNED_FILE
     } else {
-        foreach ($exe in 'easykiconverter.exe', 'easyki-log-worker.exe', 'easyki-update-worker.exe') {
+        foreach ($exe in $names) {
             Join-Path $env:PAYLOAD $exe
         }
     }

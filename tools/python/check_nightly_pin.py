@@ -21,6 +21,8 @@ FILES = (
     "tools/python/versioning.py",
     "tools/python/sign_windows.ps1",
     "config/update-trust.json",
+    "config/windows-signing.json",
+    "tools/python/windows_signing.py",
 )
 
 

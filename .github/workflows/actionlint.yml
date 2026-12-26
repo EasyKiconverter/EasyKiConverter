@@ -9,6 +9,7 @@ on:
       - 'tools/python/*.py'
       - 'tools/python/sign_windows.ps1'
       - 'config/update-trust.json'
+      - 'config/windows-signing.json'
       - '.github/actions/**'
       - '!.github/actions/**/*.md'
       - '!.github/actions/**/*.mdx'

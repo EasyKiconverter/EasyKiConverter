@@ -587,6 +587,7 @@ jobs:
     runs-on: windows-2022
     environment: ${{ inputs.nightly_version != '' && 'windows-sign-nightly' || contains(inputs.tag_name, '-') && 'windows-sign-beta' || 'windows-sign-stable' }}
     permissions:
+      actions: read
       contents: read
     strategy:
       fail-fast: false
@@ -603,10 +604,18 @@ jobs:
         with:
           ref: ${{ inputs.signing_ref }}
           persist-credentials: false
+      - name: Resolve reviewed Windows signing provider
+        id: provider
+        env:
+          UPDATE_CHANNEL: ${{ inputs.nightly_version != '' && 'nightly' || contains(inputs.tag_name, '-') && 'beta' || 'stable' }}
+        run: python tools/python/windows_signing.py
       - name: Verify signing source and derive package name
+        env:
+          SIGNING_PROVIDER: ${{ steps.provider.outputs.provider }}
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          if ($env:SIGNING_PROVIDER -cnotin @('pfx', 'signpath')) { throw 'Missing signing provider' }
           if ($env:UPDATE_REF -cnotmatch '^[0-9a-f]{40}$' -or (git rev-parse HEAD) -cne $env:UPDATE_REF) { throw 'Invalid tooling SHA' }
           $version = if ($env:NIGHTLY_VERSION) { $env:NIGHTLY_VERSION } else { $env:UPDATE_TAG.Substring(1) }
           if ($version -cnotmatch '^[0-9][0-9a-z.+-]{1,127}$') { throw 'Invalid release version' }
@@ -622,7 +631,37 @@ jobs:
           python tools/python/update_distribution.py "$env:PAYLOAD" "$env:VERSION" "$env:UPDATE_CPU" "$env:UPDATE_KIND" --check --check-pe
           if ($LASTEXITCODE -ne 0) { throw 'Untrusted payload' }
           if ((Get-Item -LiteralPath "$env:PAYLOAD\easykiconverter.exe").VersionInfo.ProductVersion -cne $env:VERSION) { throw 'Wrong EXE version' }
+      - name: Upload first-party payload for SignPath
+        id: unsigned-payload
+        if: steps.provider.outputs.provider == 'signpath'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: signpath-payload-${{ matrix.cpu }}-${{ matrix.kind }}-${{ github.run_attempt }}
+          if-no-files-found: error
+          retention-days: 1
+          path: |
+            ${{ runner.temp }}/windows-input/easykiconverter.exe
+            ${{ runner.temp }}/windows-input/easyki-log-worker.exe
+            ${{ runner.temp }}/windows-input/easyki-update-worker.exe
+      - name: Request approved SignPath payload signature
+        if: steps.provider.outputs.provider == 'signpath'
+        uses: SignPath/github-action-submit-signing-request@c92b958760219087e01f8d67a1669ed57afe2627 # v2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: easyki-payload
+          github-artifact-id: ${{ steps.unsigned-payload.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: ${{ runner.temp }}/signpath-payload
+      - name: Check returned payload before packaging or hashing
+        if: steps.provider.outputs.provider == 'signpath'
+        shell: pwsh
+        run: ./tools/python/sign_windows.ps1 -Stage payload -SignedDirectory "$env:RUNNER_TEMP\signpath-payload"
       - name: Sign trusted application filenames
+        if: steps.provider.outputs.provider == 'pfx'
         shell: pwsh
         env:
           WINDOWS_SIGNING_PFX: ${{ secrets.WINDOWS_SIGNING_PFX }}
@@ -647,8 +686,34 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'Inno Setup failed' }
           }
           "SIGNED_FILE=$file" >> $env:GITHUB_ENV
+      - name: Upload first-party installer for SignPath
+        id: unsigned-installer
+        if: matrix.kind == 'installer' && steps.provider.outputs.provider == 'signpath'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: signpath-installer-${{ matrix.cpu }}-${{ matrix.kind }}-${{ github.run_attempt }}
+          if-no-files-found: error
+          retention-days: 1
+          path: ${{ env.SIGNED_FILE }}
+      - name: Request approved SignPath installer signature
+        if: matrix.kind == 'installer' && steps.provider.outputs.provider == 'signpath'
+        uses: SignPath/github-action-submit-signing-request@c92b958760219087e01f8d67a1669ed57afe2627 # v2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: easyki-installer
+          github-artifact-id: ${{ steps.unsigned-installer.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: ${{ runner.temp }}/signpath-installer
+      - name: Check returned installer before packaging or hashing
+        if: matrix.kind == 'installer' && steps.provider.outputs.provider == 'signpath'
+        shell: pwsh
+        run: ./tools/python/sign_windows.ps1 -Stage installer -SignedDirectory "$env:RUNNER_TEMP\signpath-installer"
       - name: Sign the final installer
-        if: matrix.kind == 'installer'
+        if: matrix.kind == 'installer' && steps.provider.outputs.provider == 'pfx'
         shell: pwsh
         env:
           WINDOWS_SIGNING_PFX: ${{ secrets.WINDOWS_SIGNING_PFX }}
