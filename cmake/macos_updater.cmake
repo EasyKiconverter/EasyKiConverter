@@ -1,5 +1,4 @@
 # Sparkle 仅接入带签名订阅源的发行构建；普通本地构建不自动下载框架。
-enable_language(OBJCXX)
 target_sources(EasyKiConverterServices PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/../src/update/MacInstallStrategy.mm"
     "${CMAKE_CURRENT_LIST_DIR}/../src/update/MacInstallStrategy.h")
