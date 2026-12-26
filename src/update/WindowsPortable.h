@@ -6,6 +6,7 @@
 
 #include "WindowsNative.h"
 
+#include <functional>
 #include <map>
 
 namespace EasyKiConverter::Install::Native {
@@ -55,18 +56,44 @@ bool loadInventory(const fs::path& path, Inventory& files);
 void cleanupInventory(const fs::path& path, const Inventory& files);
 
 /**
- * @brief 进程中断后恢复便携切换残留：主目录缺失时还原自校验通过的旧版备份。
- * @param root 便携主程序所在目录。
- * @return 主目录最终可用时返回真；无法确认归属的残留一律保留。
+ * @brief 助手独占事务和目录更新权，复查其他实例后才可执行恢复。
  */
-bool recoverPortableSwap(const fs::path& root);
+struct UpdateLocks {
+    Handle transaction;  ///< 健康确认期间继续保持事务独占。
+    Handle gate;  ///< 仅在重启前释放，清理和回滚前重新取得。
+    UpdateLocks(const Location& where, DWORD parent);
+
+    explicit operator bool() const {
+        return transaction && gate;
+    }
+};
+
+/**
+ * @brief 仅处理上一笔便携事务有记录的目录，安装器不读取便携记录。
+ * @param where 受控安装位置与事务目录。
+ * @param distribution 已签名请求中的分发类型。
+ * @param locks 当前助手持有的两道独占标记。
+ * @param verify 校验预期安装版本、分发身份及发布者。
+ */
+bool recoverPortableSwap(const Location& where,
+                         const std::string& distribution,
+                         const UpdateLocks& locks,
+                         const std::function<bool(const fs::path&)>& verify);
 
 /**
  * @brief 便携安装状态。只能在同一文件系统内改名切换。
  */
 class Portable {
 public:
-    explicit Portable(const fs::path& directory);
+    Portable(const Location& where, const std::string& id, const UpdateLocks& locks);
+    Portable(const Portable&) = delete;
+    Portable& operator=(const Portable&) = delete;
+
+    /** @brief 由事务标识唯一确定的旧版位置。 */
+    const fs::path& backup() const {
+        return m_backup;
+    }
+
     ~Portable();
     /**
      * @brief 校验并展开归档，原程序仍在运行。
@@ -96,10 +123,14 @@ public:
      * @brief 原目录仍存在且未被替换。
      */
     bool originalPresent() const {
-        return !m_moved;
+        Inventory current;  ///< 不能仅凭改名尚未发生就认定原目录仍然完整。
+        return !m_moved && !m_before.empty() && loadInventory(m_root, current) && current == m_before;
     }
 
 private:
+    const UpdateLocks& m_locks;  ///< 非持锁阶段不改动暂存或备份。
+    std::string m_id;  ///< 经过校验的事务标识。
+    fs::path m_record;  ///< 不从日志读取任意文件路径。
     fs::path m_root;  ///< 主程序所在目录。
     fs::path m_stage;  ///< 同级暂存路径。
     fs::path m_backup;  ///< 原程序备份。

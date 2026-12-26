@@ -217,6 +217,11 @@ bool validTransactionId(const std::string& id);
  */
 std::string legacyTransactionId(std::string record);
 /**
+ * @brief 仅记录历史恢复失败，禁止覆盖待复核的事务状态。
+ */
+bool logSwapFailure(const Location& where, const Request& request);
+
+/**
  * @brief 先原子更新当前事务，再将固定诊断字段追加到日志。
  */
 bool saveStage(const Location& where, const Request& request, const std::string& state, const std::string& reason = {});

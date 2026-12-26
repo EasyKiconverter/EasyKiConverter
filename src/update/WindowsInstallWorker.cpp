@@ -177,12 +177,16 @@ bool execute(const Location& where, const Request& request, Handle& gate, Portab
         return false;
     }
     if (!validateRequest(request) || !saveStage(where, request, "installing")) {
-        recoverOriginal(where, request, gate, "failed", "preflight");
+        // 准备完成后受管文件仍可能变化，前置检查失败也必须验证完整原版。
+        if ((portable && !portable->originalPresent()) || !recoverOriginal(where, request, gate, "failed", "preflight"))
+            saveStage(where, request, "recoveryRequired", "preflight location=install-directory");
         return false;
     }
     std::string before;  ///< 安装前的安装目录摘要基线，仅安装器路径需要。
-    if (!portable && !directorySummary(where.directory.native(), before))
-        before.clear();  ///< 未取得基线时禁止把未知状态当作未改动。
+    if (!portable && !directorySummary(where.directory.native(), before)) {
+        saveStage(where, request, "recoveryRequired", "summary");
+        return false;
+    }
     int exitCode = 1;  ///< 安装器进程退出码，成功安装后由 installInPlace 置零。
     // 安装器和便携版共享后续验证流程：便携版走改名切换，安装器走原位覆盖。
     const auto result = portable ? (portable->activate()          ? Outcome::Succeeded
@@ -220,18 +224,32 @@ bool execute(const Location& where, const Request& request, Handle& gate, Portab
         if (startAndWait(where, exited)) {
             if (!saveStage(where, request, "completed"))
                 return false;
-            if (portable)
-                portable->complete();
+            if (portable) {
+                gate = exclusive(mutexName(where, L"Updating"));
+                if (gate)
+                    portable->complete();
+            }
             return true;
         }
         gate = exclusive(mutexName(where, L"Updating"));
     }
     // 安装程序可能已改变注册表及文件，此时只允许经过验证的便携版备份恢复。
-    // 内存态回滚失败（改名对被中断）时再按磁盘残留还原，两者都不成立才要求人工恢复。
-    if (portable && gate && exited && directoryIdle(where) &&
-        (portable->rollback() || recoverPortableSwap(where.directory)) &&
-        recoverOriginal(where, request, gate, "rolledBack", valid ? "health" : "version"))
+    // 当前事务失败时绝不转入历史清理。日志位置相对安装目录，标识来自已核实的请求。
+    if (portable) {
+        const auto backup = "../" + utf8(portable->backup().filename().native());  ///< 相对安装目录记录完整备份名称。
+        if (!gate || !exited || !directoryIdle(where)) {
+            saveStage(where, request, "recoveryRequired", "busy backup=" + backup);
+        } else if (!portable->rollback()) {
+            saveStage(
+                where,
+                request,
+                "recoveryRequired",
+                plain(portable->backup(), true) ? "rollback backup=" + backup : "verify location=install-directory");
+        } else if (!recoverOriginal(where, request, gate, "rolledBack", valid ? "health" : "version")) {
+            saveStage(where, request, "recoveryRequired", "original location=install-directory");
+        }
         return false;
+    }
     saveStage(where,
               request,
               "recoveryRequired",
@@ -271,11 +289,17 @@ struct Session {
         const auto worker = image(GetCurrentProcess());  ///< 助手位置必须在当前用户的受控事务目录。
         if (where.key.empty() || worker.parent_path() != where.records || !verifyPublisher(worker.native()))
             return answer(Status::Trust);
-        auto transaction = exclusive(mutexName(where, L"Transaction"));  ///< 直到启动健康检查完成才允许下一次升级。
-        auto gate = exclusive(mutexName(where, L"Updating"));  ///< 在其他实例复查前阻止本目录新增进程。
-        if (!transaction || !gate || otherInstances(where, pid) || occupied(mutexName(where, L"Installing")))
+        UpdateLocks locks(where, pid);  ///< 两道锁和实例检查通过后才允许触碰切换记录。
+        if (!locks)
             return answer(Status::Busy);
-        recoverPortableSwap(where.directory);  ///< 持锁后修复上次进程中断的切换残留，避免并发助手互相干扰。
+        auto& gate = locks.gate;  ///< 健康确认时仅临时释放目录入口。
+        if (request.distribution == "portable" &&
+            !recoverPortableSwap(where, request.distribution, locks, [&](const fs::path& path) {
+                return validInstallation(path, request, true);
+            })) {
+            logSwapFailure(where, request);
+            return answer(Status::Storage);
+        }
         if (!validInstallation(where.directory, request, true))
             return answer(Status::Trust);
         const fs::path package(request.package);  ///< 整个安装过程保持文件和上级目录可读不可替换。
@@ -293,7 +317,7 @@ struct Session {
             return answer(Status::Invalid);
         std::unique_ptr<Portable> portable;  ///< 失败时仅清理本次展开且摘要匹配的文件。
         if (request.distribution == "portable") {
-            portable = std::make_unique<Portable>(where.directory);
+            portable = std::make_unique<Portable>(where, request.transactionId, locks);
             if (!portable->prepare(file.get()))
                 return answer(Status::Storage);
             if (!validInstallation(portable->stage(), request, false))

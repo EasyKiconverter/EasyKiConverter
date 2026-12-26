@@ -396,9 +396,14 @@ std::string legacyTransactionId(std::string record) {
 }
 
 /**
- * @brief 先原子更新当前事务，再将固定诊断字段追加到日志。
+ * @brief 按需持久化事务，并追加固定诊断字段。
+ * @param persist 只有已接管事务的助手才能更新状态文件。
  */
-bool saveStage(const Location& where, const Request& request, const std::string& state, const std::string& reason) {
+static bool writeStage(const Location& where,
+                       const Request& request,
+                       const std::string& state,
+                       const std::string& reason,
+                       bool persist) {
     if (!validTransactionId(request.transactionId))
         return false;
     FILETIME time{};  ///< Windows 文件时间，不含本机隐私信息。
@@ -408,7 +413,7 @@ bool saveStage(const Location& where, const Request& request, const std::string&
     const std::string data = state + "\n2\n" + request.transactionId + "\n" + request.current + "\n" + request.target +
                              "\n" + request.distribution + "\n" + request.channel + "\n" + request.digest + "\n" +
                              std::to_string(ticks) + "\n" + reason + "\n";  ///< 不写授权地址、口令和签名材料。
-    if (!makeRecords(where) || !atomicWrite(where.records / L"transaction.txt", data))
+    if (!makeRecords(where) || (persist && !atomicWrite(where.records / L"transaction.txt", data)))
         return false;
     const auto path = where.records / L"update.log";  ///< 仅记录固定阶段和诊断代码。
     if (!safeParents(path))
@@ -429,6 +434,20 @@ bool saveStage(const Location& where, const Request& request, const std::string&
     DWORD count = 0;  ///< 记录写入长度。
     return WriteFile(log.get(), line.data(), static_cast<DWORD>(line.size()), &count, nullptr) &&
            count == line.size() && FlushFileBuffers(log.get());
+}
+
+/**
+ * @brief 写入本次安装的事务记录与诊断日志。
+ */
+bool saveStage(const Location& where, const Request& request, const std::string& state, const std::string& reason) {
+    return writeStage(where, request, state, reason, true);
+}
+
+/**
+ * @brief 新请求尚未接管目录，只追加失败原因，保留上一笔健康确认供解锁后重试。
+ */
+bool logSwapFailure(const Location& where, const Request& request) {
+    return writeStage(where, request, "recoveryRequired", "previous-swap location=portable.swap", false);
 }
 
 /**

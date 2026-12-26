@@ -210,7 +210,8 @@ bool safeRelative(const std::wstring& name) {
 bool loadInventory(const fs::path& path, Inventory& files) {
     const auto list = path / inventoryName;  ///< 由打包工具生成，禁止把目录遍历结果当作所有权证明。
     std::string raw;  ///< 限制清单长度。
-    if (!readSmall(list, raw, 8 << 20))
+    const auto handle = readLocked(list);  ///< 解析和计算清单摘要期间禁止替换同名文件。
+    if (!handle || !readSmall(list, raw, 8 << 20))
         return false;
     Inventory actual;  ///< 成功后再替换原始数据。
     std::istringstream stream(raw);  ///< 每行由摘要和标准相对路径组成。
@@ -224,10 +225,10 @@ bool loadInventory(const fs::path& path, Inventory& files) {
         if (!safeRelative(relative) || !actual.emplace(relative, hash).second || !equalsDigest(path / relative, hash))
             return false;
     }
-    const auto handle = readLocked(list);  ///< 清理时还需验证清单本身。
-    if (!handle || !actual.emplace(inventoryName, fileDigest(handle.get())).second ||
-        !actual.count(L"easykiconverter.exe") || !actual.count(L"easyki-update-worker.exe") ||
-        !actual.count(L"easyki-log-worker.exe") || !actual.count(L"distribution.json"))
+    const auto digest = fileDigest(handle.get());  ///< 拒绝不完整的清单摘要。
+    if (digest.size() != 64 || !actual.emplace(inventoryName, digest).second || !actual.count(L"easykiconverter.exe") ||
+        !actual.count(L"easyki-update-worker.exe") || !actual.count(L"easyki-log-worker.exe") ||
+        !actual.count(L"distribution.json"))
         return false;
     files = std::move(actual);
     return true;
@@ -280,88 +281,103 @@ bool unpack(HANDLE package, const fs::path& path, Inventory& files) {
 
 namespace {
 /**
- * @brief 判断单个字符是否为十进制数字。
- * @param c 待检查字符。
+ * @brief 只从本机根目录和已验证的事务标识构造同级目录。
  */
-bool isDigit(wchar_t c) {
-    return c >= L'0' && c <= L'9';
+fs::path swapPath(const fs::path& root, const std::string& id, const wchar_t* suffix) {
+    return root.native() + L".easyki-" + wide(id) + suffix;
 }
 
 /**
- * @brief 识别 Portable 构造命名的 .easyki-<进程>-<滴答>.old/.new 残留目录名。
- * @param name 目录项文件名。
- * @param prefix 主目录文件名加固定中缀。
- * @param backup 输出该残留是否为旧版备份。
+ * @brief 只有路径确实不存在才允许尝试还原，拒绝占用、权限错误和重解析点。
  */
-bool swapLeftover(const std::wstring& name, const std::wstring& prefix, bool& backup) {
-    if (name.size() <= prefix.size() || name.compare(0, prefix.size(), prefix) != 0)
-        return false;
-    const auto stamp = name.substr(prefix.size());  ///< 进程号、滴答计数与后缀部分。
-    const auto split = stamp.find(L'-');  ///< 进程号与滴答计数的分隔符。
-    std::wstring::size_type dot = std::wstring::npos;  ///< 后缀点号位置。
-    if (split != std::wstring::npos) {
-        const std::wstring::size_type after = split;  ///< 从分隔符之后开始查找点号。
-        dot = stamp.find(L'.', after);
-    }
-    // 空的进程号或滴答段同样拒绝，避免把用户目录误认成残留。
-    if (split == std::wstring::npos || dot == std::wstring::npos || split == 0 || dot == split + 1 ||
-        !std::all_of(stamp.begin(), stamp.begin() + split, isDigit) ||
-        !std::all_of(stamp.begin() + split + 1, stamp.begin() + dot, isDigit))
-        return false;
-    const auto suffix = stamp.substr(dot);  ///< 仅接受固定两种后缀。
-    backup = suffix == L".old";
-    return backup || suffix == L".new";
+bool missing(const fs::path& path) {
+    return GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES && GetLastError() == ERROR_FILE_NOT_FOUND;
+}
+
+/**
+ * @brief 同时校验文件清单本身和全部受管文件。
+ */
+bool matches(const fs::path& path, const std::string& expected, Inventory& files) {
+    return loadInventory(path, files) && expected.size() == 64 && files.at(inventoryName) == expected;
 }
 }  // namespace
 
-/**
- * @brief 进程中断后恢复便携切换残留：主目录缺失时还原自校验通过的旧版备份。
- * @param root 便携主程序所在目录。
- * @return 主目录最终可用时返回真；无法确认归属的残留一律保留。
- */
-bool recoverPortableSwap(const fs::path& root) {
-    if (!safeParents(root) || !plain(root.parent_path(), true))
-        return false;
-    const auto prefix = root.filename().native() + L".easyki-";  ///< 与 Portable 构造的命名一致。
-    std::error_code error;  ///< 遍历失败时不基于半成品状态做决定。
-    fs::directory_iterator entry(root.parent_path(), error);
-    std::vector<fs::path> leftovers;  ///< 名称符合约定的残留候选。
-    for (fs::directory_iterator end; !error && entry != end; entry.increment(error)) {
-        bool backup = false;  ///< 仅用于后缀分类。
-        if (swapLeftover(entry->path().filename().native(), prefix, backup) && plain(entry->path(), true))
-            leftovers.push_back(entry->path());
+UpdateLocks::UpdateLocks(const Location& where, DWORD parent)
+    : transaction(exclusive(mutexName(where, L"Transaction"))) {
+    if (!transaction)
+        return;
+    gate = exclusive(mutexName(where, L"Updating"));
+    if (!gate || otherInstances(where, parent) || occupied(mutexName(where, L"Installing"))) {
+        gate.reset();
+        transaction.reset();
     }
-    std::sort(leftovers.begin(), leftovers.end());  ///< 恢复顺序确定，结果可复现。
-    if (!plain(root, true)) {
-        // 主目录缺失时只还原自校验通过的旧版备份，不采纳未经健康确认的新版暂存。
-        for (const auto& leftover : leftovers) {
-            const auto name = leftover.filename().native();  ///< 仅旧版备份可作为还原来源。
-            Inventory files;  ///< 备份必须仍与自身清单完全一致。
-            if (name.size() >= 4 && name.compare(name.size() - 4, 4, L".old") == 0 && loadInventory(leftover, files) &&
-                change(leftover, root))
-                break;
-        }
-        // 还原失败时备份可能是唯一副本，此时不得进入清理循环，防止误删后无法恢复。
-        if (!plain(root, true))
-            return false;
-    }
-    for (const auto& leftover : leftovers) {
-        Inventory files;  ///< 只回收清单自校验通过的残留目录，其余一律保留。
-        if (plain(leftover, true) && loadInventory(leftover, files))
-            cleanupInventory(leftover, files);
-    }
-    return plain(root, true);
 }
 
-Portable::Portable(const fs::path& directory) : m_root(directory) {
-    const auto suffix = L".easyki-" + std::to_wstring(GetCurrentProcessId()) + L"-" +
-                        std::to_wstring(GetTickCount64());  ///< 不复用中断的上次目录。
-    m_stage = directory.native() + suffix + L".new";
-    m_backup = directory.native() + suffix + L".old";
+/**
+ * @brief 只恢复有明确记录的上一笔事务，不按文件名遍历猜测备份的归属。
+ */
+bool recoverPortableSwap(const Location& where,
+                         const std::string& distribution,
+                         const UpdateLocks& locks,
+                         const std::function<bool(const fs::path&)>& verify) {
+    if (!locks)
+        return false;
+    if (distribution != "portable")
+        return distribution == "installer";
+    const auto& root = where.directory;  ///< 原应用所在的固定位置。
+    const auto record = where.records / "portable.swap";  ///< 只允许由同目录事务写入。
+    if (!safeParents(root) || !safeParents(record))
+        return false;
+    Inventory current;  ///< 确保普通目录并核对文件内容。
+    if (missing(record))
+        return loadInventory(root, current) && verify(root);
+    std::string raw, id, before, after;  ///< 记录只含标识和两份清单的摘要。
+    if (!readSmall(record, raw, 256))
+        return false;
+    std::istringstream input(raw);  ///< 不接受路径、额外字段或截断记录。
+    if (!std::getline(input, id) || !std::getline(input, before) || !std::getline(input, after) ||
+        !validTransactionId(id) || before.size() != 64 || after.size() != 64 ||
+        (before + after).find_first_not_of("0123456789abcdef") != std::string::npos || raw.back() != '\n' ||
+        input.peek() != std::char_traits<char>::eof())
+        return false;
+    std::string recorded;  ///< 交叉核对持久事务，孤立或被替换的切换记录不能授权改动。
+    const auto state = transactionState(where, &recorded);  ///< 仅允许匹配的历史事务参与恢复。
+    if (recorded != id || id.empty())
+        return false;
+    const auto backup = swapPath(root, id, L".old");  ///< 仅对应记录中的旧版本。
+    const auto stage = swapPath(root, id, L".new");  ///< 与备份来自同一事务。
+    Inventory oldFiles, newFiles;  ///< 未能完整验证时不执行清理。
+    if (missing(root)) {
+        if (!matches(backup, before, oldFiles) || !verify(backup) || !change(backup, root))
+            return false;
+    }
+    if (!loadInventory(root, current) || !verify(root))
+        return false;
+    const bool hasBackup = !missing(backup);  ///< 没有备份也不能把未确认的新版视作恢复成功。
+    if (hasBackup || current.at(inventoryName) != before) {
+        if (state != "completed" || current.at(inventoryName) != after)
+            return false;
+        if (hasBackup) {
+            if (!matches(backup, before, oldFiles))
+                return false;
+            cleanupInventory(backup, oldFiles);
+        }
+    }
+    if (!missing(stage) && matches(stage, after, newFiles))
+        cleanupInventory(stage, newFiles);
+    return DeleteFileW(record.c_str()) != FALSE;
+}
+
+Portable::Portable(const Location& where, const std::string& id, const UpdateLocks& locks)
+    : m_locks(locks), m_id(id), m_record(where.records / "portable.swap"), m_root(where.directory) {
+    if (validTransactionId(id)) {
+        m_stage = swapPath(m_root, id, L".new");
+        m_backup = swapPath(m_root, id, L".old");
+    }
 }
 
 Portable::~Portable() {
-    if (!m_active && !m_after.empty())
+    if (m_locks && !m_active && !m_moved && !m_after.empty())
         cleanupInventory(m_stage, m_after);
 }
 
@@ -369,8 +385,8 @@ Portable::~Portable() {
  * @brief 验证原安装清单并将目标归档解压到同级目录。
  */
 bool Portable::prepare(HANDLE archive) {
-    return safeParents(m_root) && plain(m_root, true) && loadInventory(m_root, m_before) &&
-           unpack(archive, m_stage, m_after);
+    return m_locks && !m_stage.empty() && missing(m_backup) && missing(m_record) && safeParents(m_root) &&
+           plain(m_root, true) && loadInventory(m_root, m_before) && unpack(archive, m_stage, m_after);
 }
 
 /**
@@ -378,13 +394,15 @@ bool Portable::prepare(HANDLE archive) {
  */
 bool Portable::activate() {
     Inventory current, staged;  ///< 主程序退出以后复查交付文件并迁移用户内容。
-    if (m_moved || m_active || !loadInventory(m_root, current) || current != m_before ||
-        !loadInventory(m_stage, staged) || staged != m_after || !exactStage(m_stage, m_after) ||
-        !preserveExtras(m_root, m_stage, m_before, m_after) || !change(m_root, m_backup))
+    if (!m_locks || m_before.empty() || m_after.empty() || m_moved || m_active || !loadInventory(m_root, current) ||
+        current != m_before || !loadInventory(m_stage, staged) || staged != m_after || !exactStage(m_stage, m_after) ||
+        !preserveExtras(m_root, m_stage, m_before, m_after) || !missing(m_record) ||
+        !atomicWrite(m_record, m_id + "\n" + m_before.at(inventoryName) + "\n" + m_after.at(inventoryName) + "\n") ||
+        !change(m_root, m_backup))
         return false;
     m_moved = true;
     if (!change(m_stage, m_root)) {
-        m_moved = !change(m_backup, m_root);
+        m_moved = !rollback();
         return false;
     }
     m_active = true;
@@ -395,15 +413,33 @@ bool Portable::activate() {
  * @brief 确认旧版备份仍完整后才允许恢复原目录。
  */
 bool Portable::rollback() {
-    Inventory backup;  ///< 禁止恢复不再可信的备份。
-    if (!m_moved || !m_active || !loadInventory(m_backup, backup) || backup != m_before || !change(m_root, m_stage))
+    Inventory backup, restored;  ///< 只允许恢复本次切换前记录的完整文件集合。
+    if (!m_locks || !m_moved || !loadInventory(m_backup, backup) || backup != m_before)
         return false;
-    if (!change(m_backup, m_root)) {
-        change(m_stage, m_root);
-        return false;
+    if (!missing(m_root)) {
+        Inventory active;  ///< 未知目录和普通文件都不能被移走。
+        if (!m_active || !loadInventory(m_root, active) || active != m_after || !change(m_root, m_stage))
+            return false;
     }
+    // 短暂文件占用可在同一事务内重试。始终优先保留唯一的旧版备份。
+    for (int attempt = 0; !change(m_backup, m_root); ++attempt) {
+        if (attempt >= 3 || !missing(m_root)) {
+            Inventory staged;  ///< 仅放回本次挪出的完整新版，不能把它报告为恢复成功。
+            if (m_active && missing(m_root) && loadInventory(m_stage, staged) && staged == m_after)
+                change(m_stage, m_root);
+            return false;
+        }
+        Sleep(100);
+    }
+    if (!loadInventory(m_root, restored) || restored != m_before)
+        return false;
+    DeleteFileW(m_record.c_str());
     m_moved = false;
     m_active = false;
+    Inventory discarded;  ///< 恢复后不清理损坏、被替换或无法确认的暂存目录。
+    if (loadInventory(m_stage, discarded) && discarded == m_after)
+        cleanupInventory(m_stage, m_after);
+    m_after.clear();
     return true;
 }
 
@@ -411,7 +447,11 @@ bool Portable::rollback() {
  * @brief 新版本健康检查完成后仅删除受管备份。
  */
 void Portable::complete() {
-    if (m_active && m_moved)
+    Inventory current, saved;  ///< 仅在新版本已健康且双方未被修改时回收备份。
+    if (m_locks && m_active && m_moved && loadInventory(m_root, current) && current == m_after &&
+        loadInventory(m_backup, saved) && saved == m_before) {
         cleanupInventory(m_backup, m_before);
+        DeleteFileW(m_record.c_str());
+    }
 }
 }  // namespace EasyKiConverter::Install::Native
