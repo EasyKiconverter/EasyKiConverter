@@ -37,8 +37,8 @@ bool directorySummaryTests() {
     wchar_t root[MAX_PATH]{};  ///< 本测试独占的临时目录。
     if (!GetTempPathW(MAX_PATH, temp) || !GetTempFileNameW(temp, L"ekc", 0, root))
         return false;
-    DeleteFileW(root);  ///< 占位文件让位给同名目录。
-    if (!CreateDirectoryW(root, nullptr))
+    // 只在占位文件成功移除后创建本次测试的独占目录。
+    if (!DeleteFileW(root) || !CreateDirectoryW(root, nullptr))
         return false;
     const std::wstring base = root;  ///< 临时目录根路径。
     const std::wstring first = base + L"\\a.txt";  ///< 根目录测试文件。
@@ -48,23 +48,38 @@ bool directorySummaryTests() {
     ok = ok && writeFile(first.c_str(), "alpha") && writeFile(second.c_str(), "beta");
     std::string initial;  ///< 初始目录摘要。
     std::string repeat;  ///< 同一目录重复计算的摘要。
-    ok = ok && directorySummary(base, initial) && directorySummary(base, repeat) && initial == repeat;
-    ok = ok && writeFile(first.c_str(), "alpha2");  ///< 同名文件内容变化。
+    ok = ok && directorySummary(base, initial) && initial.size() == 64 && directorySummary(base, repeat) &&
+         initial == repeat;
+    ok = ok && writeFile(first.c_str(), "alphb");  ///< 同名且等长的内容变化也必须可见。
     std::string changed;  ///< 内容被修改后的摘要。
     ok = ok && directorySummary(base, changed) && changed != initial;
     const std::wstring third = base + L"\\c.txt";  ///< 根目录新增文件路径。
     ok = ok && writeFile(third.c_str(), "gamma");
     std::string added;  ///< 新增文件后的摘要。
     ok = ok && directorySummary(base, added) && added != changed;
+    const std::wstring moved = sub + L"\\renamed.txt";  ///< 仅更改名称，文件内容保持不变。
+    std::string renamed;  ///< 目录摘要必须包含相对路径。
+    ok = ok && MoveFileW(second.c_str(), moved.c_str()) && directorySummary(base, renamed) && renamed != added;
+    ok = ok && MoveFileW(moved.c_str(), second.c_str()) && directorySummary(base, repeat) && repeat == added;
+    // 独占文件模拟摘要中途读取失败，必须清除上一次成功取得的摘要。
+    HANDLE locked =
+        CreateFileW(second.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    ok = ok && locked != INVALID_HANDLE_VALUE && !directorySummary(base, repeat) && repeat.empty();
+    if (locked != INVALID_HANDLE_VALUE)
+        ok = CloseHandle(locked) && ok;
+    ok = ok && directorySummary(base, repeat) && repeat == added;
     ok = ok && DeleteFileW(second.c_str());
     std::string removed;  ///< 删除文件后的摘要。
     ok = ok && directorySummary(base, removed) && removed != added;
     std::string missing;  ///< 不存在目录的摘要输出必须保持为空。
     ok = ok && !directorySummary(base + L"\\none", missing) && missing.empty();
-    DeleteFileW(first.c_str());  ///< 清理测试文件。
+    // 前面任何断言短路时，子目录可能仍有改名前或改名后的文件。
+    DeleteFileW(first.c_str());
+    DeleteFileW(second.c_str());
+    DeleteFileW(moved.c_str());
     DeleteFileW(third.c_str());
-    RemoveDirectoryW(sub.c_str());
-    RemoveDirectoryW(root.c_str());
+    ok = RemoveDirectoryW(sub.c_str()) && ok;
+    ok = RemoveDirectoryW(root) && ok;
     return ok;
 }
 
@@ -99,7 +114,11 @@ bool dispatchTests() {
     ok = ok && recovered == 2 && manual == 2;
     // 未取得安装前基线：无法证明未改动，保持人工恢复。
     dispatchInstallerExit(1, "", "same", succeed, manualPath);
-    return ok && recovered == 2 && manual == 3;
+    ok = ok && recovered == 2 && manual == 3;
+    // 安装后无法读取目录时，即使有有效基线也不能启动原版。
+    dispatchInstallerExit(1, "before", "", succeed, manualPath);
+    dispatchInstallerExit(1, "", "", succeed, manualPath);
+    return ok && recovered == 2 && manual == 5;
 }
 
 /**
@@ -127,7 +146,7 @@ int main() {
         CloseHandle(file);
     }
     ok = ok && !matchesVersion(path, L"1.2.3");
-    DeleteFileW(path);
+    ok = DeleteFileW(path) && ok;
     wchar_t executable[MAX_PATH]{};  ///< 使用与主程序相同的版本资源。
     ok = ok && GetModuleFileNameW(nullptr, executable, MAX_PATH) && matchesVersion(executable, EXPECTED_VERSION) &&
          !matchesVersion(executable, L"invalid");
