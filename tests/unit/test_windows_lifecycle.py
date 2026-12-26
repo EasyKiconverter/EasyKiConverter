@@ -98,6 +98,13 @@ def run(executable, worker):
         link.external_attr = (stat.S_IFLNK | 0o777) << 16
         write_zip(root / "link.zip", {**next_files, link: b"../outside"})
         subprocess.run([str(app / "easykiconverter.exe"), "suite"], cwd=root, check=True, timeout=85)
+        if (root / "portable/keep.txt").read_bytes() != b"user-backup":
+            raise AssertionError("回滚或后续升级丢失用户添加的备份文件")
+        for suffix in ("13-14", "15-16"):
+            history = root / f"portable.easyki-{suffix}.old"
+            for name, expected in package("3.1.15").items():
+                if (history / name).read_bytes() != expected:
+                    raise AssertionError("未关联事务的历史备份被修改")
         if (root / "escaped").exists():
             raise AssertionError("解压路径越界")
         if (root / "portable/exports/chip.kicad_sym").read_bytes() != b"user":

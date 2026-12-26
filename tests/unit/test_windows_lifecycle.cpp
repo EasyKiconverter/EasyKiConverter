@@ -19,7 +19,7 @@ namespace {
                                      std::to_string(GetLastError()));                                           \
     } while (false)
 
-enum class Child : DWORD { Wait, Accept, Error, NoAnswer, Exit, Register, Reject };
+enum class Child : DWORD { Wait, Accept, Error, NoAnswer, Exit, Register, Reject, Compete };
 
 /**
  * @brief 测试子进程仅模拟交接事件，不能调用安装逻辑。
@@ -40,6 +40,12 @@ int participant(char** args) {
     bool accepted = true;  ///< 真实运行登记需要对应安装目录未被锁定。
     if (mode == Child::Register || mode == Child::Reject)
         accepted = enterApplication();
+    if (mode == Child::Compete) {
+        const auto where = locate(image(GetCurrentProcess()).parent_path().parent_path() /
+                                  "portable");  ///< 另一个助手争用相同的安装位置。
+        UpdateLocks locks(where, GetProcessId(objects[4]));  ///< 首个助手持有事务时必须失败。
+        accepted = static_cast<bool>(locks);
+    }
     shared.data->status = !accepted ? Status::Busy : mode == Child::Error ? Status::Invalid : Status::Ready;
     REQUIRE(SetEvent(objects[1]));
     const HANDLE decision[]{objects[3], objects[2]};  ///< 显式提交或取消。
@@ -114,6 +120,8 @@ void instances(const fs::path& root) {
         peer.launch(self, Child::Register);
         REQUIRE(peer.wait().empty());
         REQUIRE(!inspectInstances());
+        UpdateLocks denied(where, GetCurrentProcessId());  ///< 同目录第二个实例阻止恢复。
+        REQUIRE(!denied);
     }
     REQUIRE(inspectInstances());
     {
@@ -319,23 +327,50 @@ void writeInventory(const fs::path& path) {
  * @brief 模拟两次改名之间进程中断的残留，验证自动还原、残留回收和安全失败。
  * @param path 临时安装目录。
  */
-void swapRecovery(const fs::path& path) {
+void swapRecovery(const Location& where, const UpdateLocks& locks, const std::string& id) {
+    const auto& path = where.directory;  ///< 固定的测试目录。
+    const auto record = where.records / "portable.swap";  ///< 独立的中断事务记录。
+    const auto verify = [](const fs::path& dir) {
+        std::string version;  ///< 文本夹具只模拟指定版本，生产由发布者和 PE 身份判定。
+        return readSmall(dir / "easykiconverter.exe", version, 64) && version == "3.1.15";
+    };
+    const auto recover = [&] { return recoverPortableSwap(where, "portable", locks, verify); };  ///< 执行生产恢复分支。
+    const auto journal = [&](const fs::path& old, const fs::path& next) {
+        Inventory before, after;  ///< 显式记录对应两份清单的摘要。
+        REQUIRE(loadInventory(old, before) && loadInventory(next, after));
+        REQUIRE(atomicWrite(
+            record,
+            id + "\n" + before.at(L"EasyKiConverter.files") + "\n" + after.at(L"EasyKiConverter.files") + "\n"));
+    };
     std::string manifest;  ///< 原始清单内容，破坏场景后必须恢复。
     REQUIRE(readSmall(path / "EasyKiConverter.files", manifest, 8 << 20));
     // 场景一：断电发生在两次改名之间，主目录消失，只剩备份和半成品暂存。
-    const auto backup = fs::path(path.native() + L".easyki-1-2.old");  ///< 第一次改名后的备份残留。
-    const auto stage = fs::path(path.native() + L".easyki-1-2.new");  ///< 尚未接管的暂存残留。
+    Request completed;  ///< 只有已健康完成的对应事务能清理这份旧版。
+    completed.current = "3.1.14";
+    completed.target = "3.1.15";
+    completed.channel = "stable";
+    completed.distribution = "portable";
+    completed.digest = std::string(64, 'a');
+    completed.transactionId = id;
+    journal(path, path);
+    const auto backup = fs::path(path.native() + L".easyki-" + wide(id) + L".old");  ///< 第一次改名后的备份残留。
+    const auto stage = fs::path(path.native() + L".easyki-" + wide(id) + L".new");  ///< 尚未接管的暂存残留。
     REQUIRE(MoveFileExW(path.c_str(), backup.c_str(), MOVEFILE_WRITE_THROUGH));
     REQUIRE(CreateDirectoryW(stage.c_str(), nullptr));
     REQUIRE(atomicWrite(stage / "partial.bin", "incomplete"));  ///< 无有效清单的半成品。
-    REQUIRE(recoverPortableSwap(path));
+    REQUIRE(recoverPortableSwap(where, "installer", locks, verify));
+    REQUIRE(!plain(path, true) && plain(backup, true) && plain(record, false));
+    REQUIRE(!recover());  ///< 缺少匹配的事务证据，禁止接管归属不明的目录。
+    REQUIRE(!plain(path, true) && plain(backup, true) && plain(record, false));
+    REQUIRE(saveStage(where, completed, "installing"));
+    REQUIRE(recover());
     REQUIRE(plain(path, true));  ///< 主目录已由备份还原。
     unchanged(path, "3.1.15");
     REQUIRE(!plain(backup, true));  ///< 备份被接管还原。
     REQUIRE(plain(stage, true));  ///< 无法确认归属的半成品保留。
     REQUIRE(DeleteFileW((stage / "partial.bin").c_str()) && RemoveDirectoryW(stage.c_str()));
     // 场景二：主目录完好时只回收自校验通过的残留，不符合命名约定的目录不触碰。
-    const auto stale = fs::path(path.native() + L".easyki-3-4.old");  ///< 模拟遗留的旧版备份。
+    const auto stale = backup;  ///< 模拟遗留的旧版备份。
     REQUIRE(CreateDirectoryW(stale.c_str(), nullptr));
     for (const auto* name :
          {L"easykiconverter.exe", L"easyki-update-worker.exe", L"easyki-log-worker.exe", L"distribution.json"})
@@ -343,27 +378,53 @@ void swapRecovery(const fs::path& path) {
     writeInventory(stale);
     const auto user = fs::path(path.native() + L".easyki-user.old");  ///< 不符合命名约定的目录。
     REQUIRE(CreateDirectoryW(user.c_str(), nullptr));
-    REQUIRE(recoverPortableSwap(path));
+    journal(stale, path);
+    REQUIRE(!recover() && plain(stale, true));
+    const auto parked = fs::path(backup.native() + L".unrelated");  ///< 新版存在、旧版不在且无健康确认。
+    REQUIRE(MoveFileExW(backup.c_str(), parked.c_str(), MOVEFILE_WRITE_THROUGH));
+    REQUIRE(!recover() && plain(record, false));
+    REQUIRE(MoveFileExW(parked.c_str(), backup.c_str(), MOVEFILE_WRITE_THROUGH));
+    REQUIRE(saveStage(where, completed, "completed"));
+    {
+        Handle held(CreateFileW((backup / "EasyKiConverter.files").c_str(),
+                                GENERIC_READ,
+                                0,
+                                nullptr,
+                                OPEN_EXISTING,
+                                0,
+                                nullptr));  ///< 暂时占用上一事务的清单。
+        REQUIRE(held && !recover());
+        auto next = completed;  ///< 新请求的诊断不能覆盖旧事务的健康凭据。
+        next.transactionId = "a54f6de3-87d3-4081-aea3-f8f2d271b3da";
+        REQUIRE(logSwapFailure(where, next));
+        std::string previous;  ///< 再次恢复依然使用原始事务。
+        REQUIRE(transactionState(where, &previous) == "completed" && previous == id);
+    }
+    REQUIRE(!recoverPortableSwap(where, "portable", locks, [](const fs::path&) { return false; }));
+    REQUIRE(plain(stale, true));
+    REQUIRE(recover());
     REQUIRE(plain(path, true) && !plain(stale, true));  ///< 已验证残留被回收。
     REQUIRE(plain(user, true));  ///< 非约定命名保持不动。
     REQUIRE(RemoveDirectoryW(user.c_str()));
     // 场景三：备份清单损坏时拒绝还原，也不删除任何残留。
-    const auto broken = fs::path(path.native() + L".easyki-5-6.old");  ///< 模拟损坏的备份残留。
+    journal(path, path);
+    const auto broken = backup;  ///< 模拟损坏的备份残留。
     REQUIRE(MoveFileExW(path.c_str(), broken.c_str(), MOVEFILE_WRITE_THROUGH));
     REQUIRE(atomicWrite(broken / "EasyKiConverter.files", "corrupt"));
-    REQUIRE(!recoverPortableSwap(path));
+    REQUIRE(!recover());
     REQUIRE(!plain(path, true) && plain(broken, true));  ///< 安全失败：不还原也不误删。
     REQUIRE(MoveFileExW(broken.c_str(), path.c_str(), MOVEFILE_WRITE_THROUGH));
     REQUIRE(atomicWrite(path / "EasyKiConverter.files", manifest));  ///< 恢复原始清单供后续用例使用。
     unchanged(path, "3.1.15");
     // 场景四：还原目标被占用导致还原失败时，备份不得被清理循环误删。
-    const auto blocked = fs::path(path.native() + L".easyki-7-8.old");  ///< 还原来源备份。
+    const auto blocked = backup;  ///< 还原来源备份。
     REQUIRE(MoveFileExW(path.c_str(), blocked.c_str(), MOVEFILE_WRITE_THROUGH));
     REQUIRE(atomicWrite(path, "occupied"));  ///< 同名普通文件占住还原目标。
-    REQUIRE(!recoverPortableSwap(path));
+    REQUIRE(!recover());
     REQUIRE(plain(blocked, true));  ///< 还原失败时备份完整保留，绝不清理。
     REQUIRE(DeleteFileW(path.c_str()) && MoveFileExW(blocked.c_str(), path.c_str(), MOVEFILE_WRITE_THROUGH));
     unchanged(path, "3.1.15");
+    REQUIRE(recover());
     std::puts(
         "PASS portable: swap crash recovery, scoped debris cleanup, corrupted backup kept, failed restore keeps "
         "backup");
@@ -375,7 +436,13 @@ void swapRecovery(const fs::path& path) {
 void packages(const fs::path& root) {
     const auto path = root / "portable";  ///< 临时安装目录。
     unchanged(path, "3.1.15");
-    swapRecovery(path);
+    auto where = locate(path);  ///< 测试记录限制在临时目录。
+    where.records = root / "EasyKiConverter" / "Updates" / where.key;
+    REQUIRE(makeRecords(where));
+    const std::string id = "a54f6de3-87d3-4081-aea3-f8f2d271b3d9";  ///< 模拟中断事务。
+    UpdateLocks locks(where, GetCurrentProcessId());  ///< 与生产一致的实例保护。
+    REQUIRE(locks);
+    swapRecovery(where, locks, id);
     for (const auto bad : {L"",
                            L"../escape",
                            L"file:ads",
@@ -390,7 +457,7 @@ void packages(const fs::path& root) {
         REQUIRE(!safeRelative(bad));
     for (const auto name : {"escape.zip", "alias.zip", "modified.zip", "link.zip"}) {
         auto zip = readLocked(root / name);  ///< 含不合法项的归档必须拒绝。
-        Portable portable(path);  ///< 初始化失败不影响原版。
+        Portable portable(where, id, locks);  ///< 初始化失败不影响原版。
         REQUIRE(zip && !portable.prepare(zip.get()));
         unchanged(path, "3.1.15");
     }
@@ -398,21 +465,98 @@ void packages(const fs::path& root) {
     auto previous = readLocked(root / "old.zip");  ///< 测试回退包。
     REQUIRE(next && previous);
     {
-        Portable conflict(path);  ///< 暂存文件被修改时禁止激活。
+        Portable conflict(where, id, locks);  ///< 暂存文件被修改时禁止激活。
         REQUIRE(conflict.prepare(next.get()));
         REQUIRE(atomicWrite(conflict.stage() / "distribution.json", "user-edited"));
         REQUIRE(!conflict.activate());
+        REQUIRE(conflict.originalPresent());
+        REQUIRE(atomicWrite(path / "easyki-log-worker.exe", "tamper"));
+        REQUIRE(!conflict.originalPresent());
+        REQUIRE(atomicWrite(path / "easyki-log-worker.exe", "log"));
+        REQUIRE(conflict.originalPresent());
         unchanged(path, "3.1.15");
     }
     {
-        Portable restore(path);  ///< 启动失败时可恢复备份。
+        Portable restore(where, "b54f6de3-87d3-4081-aea3-f8f2d271b3db", locks);  ///< 启动失败时可恢复备份。
         REQUIRE(restore.prepare(next.get()) && restore.activate());
         unchanged(path, "3.1.16");
         REQUIRE(restore.rollback());
         unchanged(path, "3.1.15");
     }
+    const auto history = fs::path(path.native() + L".easyki-13-14.old");  ///< 不允许选取其他事务的备份。
+    const auto legacy = fs::path(path.native() + L".easyki-15-16.old");  ///< 多个有效历史版本仍需保留。
+    for (const auto& copy : {history, legacy})
+        fs::copy(path, copy, fs::copy_options::recursive);
+    {
+        Portable failed(where, "b54f6de3-87d3-4081-aea3-f8f2d271b3da", locks);  ///< 模拟健康检查失败后新版被锁定。
+        REQUIRE(failed.prepare(next.get()));
+        {
+            Peer competitor;  ///< 与第一个助手持有相同安装目录的并发进程。
+            competitor.launch(image(GetCurrentProcess()), Child::Compete);
+            REQUIRE(competitor.wait() == "busy");
+            UpdateLocks denied(where, GetCurrentProcessId());  ///< 无锁时不可清理活跃暂存。
+            REQUIRE(!denied && !recoverPortableSwap(where, "portable", denied, [](const fs::path&) { return true; }));
+            unchanged(path, "3.1.15");
+            REQUIRE(plain(failed.stage() / "EasyKiConverter.files", false));
+        }
+        REQUIRE(failed.activate());
+        Request pending;  ///< 模拟已完成切换、尚未收到健康确认的事务。
+        pending.current = "3.1.15";
+        pending.target = "3.1.16";
+        pending.distribution = "portable";
+        pending.channel = "stable";
+        pending.digest = std::string(64, 'a');
+        pending.transactionId = "b54f6de3-87d3-4081-aea3-f8f2d271b3da";
+        REQUIRE(saveStage(where, pending, "restarting"));
+        REQUIRE(atomicWrite(failed.backup() / "keep.txt", "user-backup"));
+        const auto intact = [&] {
+            Inventory files;  ///< 逐项核对唯一可用备份仍与清单一致。
+            REQUIRE(loadInventory(failed.backup(), files));
+            unchanged(failed.backup(), "3.1.15");
+        };
+        const auto hold = [](const fs::path& dir) {
+            return Handle(CreateFileW(dir.c_str(),
+                                      GENERIC_READ,
+                                      FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                      nullptr,
+                                      OPEN_EXISTING,
+                                      FILE_FLAG_BACKUP_SEMANTICS,
+                                      nullptr));
+        };  ///< 不共享删除权的真实目录句柄。
+        {
+            auto held = hold(path);  ///< 占用新版主目录导致第一步改名失败。
+            REQUIRE(held && !failed.rollback());
+            intact();
+            REQUIRE(!recoverPortableSwap(where, "portable", locks, [](const fs::path&) { return true; }));
+            intact();
+        }
+        std::string manifest;  ///< 损坏清单与缺失文件时不挪动未知目录。
+        REQUIRE(readSmall(path / "EasyKiConverter.files", manifest, 8 << 20));
+        REQUIRE(atomicWrite(path / "EasyKiConverter.files", "bad") && !failed.rollback());
+        intact();
+        REQUIRE(atomicWrite(path / "EasyKiConverter.files", manifest));
+        REQUIRE(DeleteFileW((path / "easykiconverter.exe").c_str()) && !failed.rollback());
+        intact();
+        REQUIRE(atomicWrite(path / "easykiconverter.exe", "3.1.99") && !failed.rollback());
+        intact();
+        REQUIRE(atomicWrite(path / "easykiconverter.exe", "3.1.16"));
+        {
+            auto held = hold(failed.backup());  ///< 第一次改名成功，旧版本因占用无法还原。
+            REQUIRE(held && !failed.rollback());
+            unchanged(path, "3.1.16");
+            intact();
+        }
+        REQUIRE(failed.rollback());
+        unchanged(path, "3.1.15");
+        REQUIRE(!plain(failed.stage() / "EasyKiConverter.files", false));
+        REQUIRE(plain(path / "keep.txt", false));
+    }
+    unchanged(history, "3.1.15");
+    unchanged(legacy, "3.1.15");
+    int serial = 0;  ///< 每次安装使用新事务路径，不接管用户留下的文件。
     for (const auto archive : {next.get(), next.get(), previous.get(), next.get()}) {
-        Portable swap(path);  ///< 连续切换不会错误接管新旧版本中的用户文件。
+        Portable swap(
+            where, id.substr(0, 35) + std::to_string(++serial), locks);  ///< 连续切换不会错误接管新旧版本中的用户文件。
         REQUIRE(swap.prepare(archive) && swap.activate());
         swap.complete();
         unchanged(path, archive == next.get() ? "3.1.16" : "3.1.15");
