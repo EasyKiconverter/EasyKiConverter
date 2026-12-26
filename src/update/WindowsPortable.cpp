@@ -341,6 +341,9 @@ bool recoverPortableSwap(const fs::path& root) {
                 change(leftover, root))
                 break;
         }
+        // 还原失败时备份可能是唯一副本，此时不得进入清理循环，防止误删后无法恢复。
+        if (!plain(root, true))
+            return false;
     }
     for (const auto& leftover : leftovers) {
         Inventory files;  ///< 只回收清单自校验通过的残留目录，其余一律保留。

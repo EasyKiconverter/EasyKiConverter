@@ -356,7 +356,17 @@ void swapRecovery(const fs::path& path) {
     REQUIRE(MoveFileExW(broken.c_str(), path.c_str(), MOVEFILE_WRITE_THROUGH));
     REQUIRE(atomicWrite(path / "EasyKiConverter.files", manifest));  ///< 恢复原始清单供后续用例使用。
     unchanged(path, "3.1.15");
-    std::puts("PASS portable: swap crash recovery, scoped debris cleanup, corrupted backup kept");
+    // 场景四：还原目标被占用导致还原失败时，备份不得被清理循环误删。
+    const auto blocked = fs::path(path.native() + L".easyki-7-8.old");  ///< 还原来源备份。
+    REQUIRE(MoveFileExW(path.c_str(), blocked.c_str(), MOVEFILE_WRITE_THROUGH));
+    REQUIRE(atomicWrite(path, "occupied"));  ///< 同名普通文件占住还原目标。
+    REQUIRE(!recoverPortableSwap(path));
+    REQUIRE(plain(blocked, true));  ///< 还原失败时备份完整保留，绝不清理。
+    REQUIRE(DeleteFileW(path.c_str()) && MoveFileExW(blocked.c_str(), path.c_str(), MOVEFILE_WRITE_THROUGH));
+    unchanged(path, "3.1.15");
+    std::puts(
+        "PASS portable: swap crash recovery, scoped debris cleanup, corrupted backup kept, failed restore keeps "
+        "backup");
 }
 
 /**
