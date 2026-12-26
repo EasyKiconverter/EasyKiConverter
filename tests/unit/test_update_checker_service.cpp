@@ -323,6 +323,8 @@ private slots:
     void channelScopedCachedRelease();
     /** @brief 切换通道后主动刷新最新版本，且与手动刷新去重。 */
     void channelSwitchRefreshesLatestAndDeduplicates();
+    void sharedAutomaticCheck_data();
+    void sharedAutomaticCheck();
     /** @brief 各通道更新记录可独立持久化并在重载后保持。 */
     void channelScopedSettingsPersistAcrossReload();
     /** @brief 自动更新目标取语义版本最高，不取发布日期序第一。 */
@@ -1558,6 +1560,45 @@ void TestUpdateCheckerService::channelSwitchRefreshesLatestAndDeduplicates() {
     QCOMPARE(network.getRequests, during);
     QTRY_VERIFY(!service.checking());
     QTRY_COMPARE(service.historyStatus(), QStringLiteral("ready"));
+}
+
+/**
+ * @brief 两种触发顺序必须共享查询并先选定目标。
+ */
+void TestUpdateCheckerService::sharedAutomaticCheck_data() {
+    QTest::addColumn<bool>("historyFirst");
+    QTest::newRow("history-first") << true;
+    QTest::newRow("latest-first") << false;
+}
+
+/**
+ * @brief 历史验签开始前应确定自动下载目标，无可信制品时不能补发请求或启动下载。
+ */
+void TestUpdateCheckerService::sharedAutomaticCheck() {
+    QFETCH(bool, historyFirst);
+    CountingNetwork network;  ///< 只允许一次列表查询。
+    const QString url =
+        "https://api.github.com/repos/EasyKiconverter/EasyKiConverter/releases?per_page=30";  ///< 共享接口。
+    network.addResponse(url, QJsonDocument(QJsonArray{release("v3.2.1")}).toJson());
+    UpdateCheckerService service(network);  ///< 仅使用模拟网络。
+    service.setAutoDownload(true);
+    int ready = 0;  ///< 无签名夹具同步完成历史处理，暴露回调顺序错误。
+    connect(&service, &UpdateCheckerService::historyChanged, &service, [&] {
+        if (service.historyStatus() == "ready") {
+            ++ready;
+            QCOMPARE(service.latestVersion(), QStringLiteral("3.2.1"));
+            QVERIFY(service.hasUpdate());
+        }
+    });
+    if (historyFirst)
+        service.loadRecentVersions();
+    service.checkForUpdates(true);
+    if (!historyFirst)
+        service.loadRecentVersions();
+    QTRY_VERIFY(!service.checking() && service.historyStatus() == "ready");
+    QCOMPARE(network.getRequests, 1);
+    QCOMPARE(ready, 1);
+    QVERIFY(service.recentVersions().first().toMap()["assetUrl"].toString().isEmpty());
 }
 
 /**

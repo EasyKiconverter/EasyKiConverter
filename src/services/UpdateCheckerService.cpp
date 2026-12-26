@@ -176,7 +176,7 @@ UpdateCheckerService::UpdateCheckerService(INetworkClient& networkClient, QObjec
  * @brief 释放正在进行的请求，避免服务销毁后继续回调。
  */
 UpdateCheckerService::~UpdateCheckerService() {
-    if (m_historyRequest) {
+    if (m_historyRequest && m_historyRequest != m_activeRequest) {
         m_historyRequest->disconnect(this);
         m_historyRequest->cancel();
         m_historyRequest->deleteLater();
@@ -278,12 +278,6 @@ void UpdateCheckerService::requestReleases(bool history, bool fallback, bool lat
     auto*& sibling = history ? m_activeRequest : m_historyRequest;  ///< 另一条流水线的在途查询。
     // 相同接口的在途查询共享同一次响应，避免通道切换时历史与最新查询重复出网。
     if (sibling && sibling->url() == url) {
-        connect(sibling,
-                &AsyncNetworkRequest::finished,
-                this,
-                [this, history, web, latestFallback](const NetworkResult& result) {
-                    finishReleases(history, web, latestFallback, result);
-                });
         pending = sibling;
         return;
     }
@@ -291,8 +285,20 @@ void UpdateCheckerService::requestReleases(bool history, bool fallback, bool lat
     connect(pending,
             &AsyncNetworkRequest::finished,
             this,
-            [this, history, web, latestFallback](const NetworkResult& result) {
-                finishReleases(history, web, latestFallback, result);
+            [this, request = pending, web, latestFallback](const NetworkResult& result) {
+                // 先解绑两个旧引用，避免回退请求被原响应的第二个回调误清理。
+                const bool latest = request == m_activeRequest;  ///< 此次响应需要计算最新目标。
+                const bool history = request == m_historyRequest;  ///< 此次响应需要校验历史制品。
+                if (latest)
+                    m_activeRequest = nullptr;
+                if (history)
+                    m_historyRequest = nullptr;
+                request->deleteLater();
+                // 历史批次可能同步完成，必须先登记自动下载意图。
+                if (latest)
+                    finishReleases(false, web, latestFallback, result);
+                if (history)
+                    finishReleases(true, web, latestFallback, result);
             });
 }
 
@@ -304,11 +310,6 @@ void UpdateCheckerService::requestReleases(bool history, bool fallback, bool lat
  * @param result 网络结果。
  */
 void UpdateCheckerService::finishReleases(bool history, bool web, bool latestFallback, const NetworkResult& result) {
-    auto*& active = history ? m_historyRequest : m_activeRequest;  ///< 释放本轮请求再处理备用查询。
-    if (active) {
-        active->deleteLater();
-        active = nullptr;
-    }
     if (m_channel == "stable" && !web && !result.wasCancelled && !result.success && isLimited(result)) {
         m_limitTimer.start();
         m_limitError = result.error.isEmpty() ? QStringLiteral("GitHub API rate limited") : result.error;
@@ -369,10 +370,11 @@ void UpdateCheckerService::finishReleases(bool history, bool web, bool latestFal
             validateRelease(cached, nullptr))
             release = cached;
     }
-    if (applyRelease(release, false) && m_autoDownload && m_hasUpdate && !m_dismissed && m_historyStatus != "loading" &&
-        !m_download.active() && !m_session.locked() && !m_session.waiting()) {
+    if (applyRelease(release, false) && m_autoDownload && m_hasUpdate && !m_dismissed && !m_download.active() &&
+        !m_session.locked() && !m_session.waiting()) {
         m_automatic = true;
-        loadRecentVersions();
+        if (m_historyStatus != "loading")
+            loadRecentVersions();
     }
 }
 
