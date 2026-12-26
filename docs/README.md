@@ -25,6 +25,8 @@
 - [构建指南](developer/BUILD.md) - 从源代码构建
 - [贡献指南](developer/CONTRIBUTING.md) - 如何贡献代码
 - [架构文档](developer/ARCHITECTURE.md) - 项目架构设计
+- [更新中心与版本切换](project/UPDATE_CHECKING.md)
+- [代码签名策略](project/CODE_SIGNING.md)
 - [转换层与映射关系](developer/CONVERSION_MAPPING.md) - EasyEDA、IR、KiCad、Altium、Xpedition 的算法与字段映射
 - [Xpedition 导出能力](developer/XPEDITION_EXPORT.md) - Xpedition ASCII 符号和封装导出范围、限制与验证
 - [CADSTAR 导出能力](developer/CADSTAR_EXPORT.md) - CADSTAR ASCII 符号、封装、Pad 和 Part 导出范围、限制与验证

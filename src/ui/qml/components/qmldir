@@ -2,6 +2,7 @@ Card 1.0 Card.qml
 ComponentListItem 1.0 ComponentListItem.qml
 Icon 1.0 Icon.qml
 ModernButton 1.0 ModernButton.qml
+StyledComboBox 1.0 StyledComboBox.qml
 ResultListItem 1.0 ResultListItem.qml
 ListItemInteraction 1.0 ListItemInteraction.qml
 StatItem 1.0 StatItem.qml

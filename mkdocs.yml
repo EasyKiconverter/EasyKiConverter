@@ -101,6 +101,10 @@ nav:
       - v1.0.x: developer/changelog/1.0.0.md
   - 项目信息:
     - 路线图: project/ROADMAP.md
+    - 更新中心与版本切换: project/UPDATE_CHECKING.md
+    - 代码签名策略: project/CODE_SIGNING.md
+    - Update Center and version switching: project/UPDATE_CHECKING.en.md
+    - Code signing policy: project/CODE_SIGNING_en.md
     - 日志架构: project/LOGGING_ARCHITECTURE.md
   - API 参考:
     - 概述: api/index.md

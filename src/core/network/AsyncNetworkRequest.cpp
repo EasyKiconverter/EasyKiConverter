@@ -284,10 +284,20 @@ void AsyncNetworkRequest::startAttempt(int attemptNumber) {
 
     QNetworkRequest request(m_url);
     request.setHeader(QNetworkRequest::UserAgentHeader, "EasyKiConverter/1.0");
-    request.setRawHeader("X-Requested-With", "XMLHttpRequest");
+    if (m_resourceType == ResourceType::UpdateCheck) {
+        // 发布页不接受未指定响应格式的异步请求，按目标主机声明网页或接口格式。
+        request.setRawHeader("Accept", m_url.host() == QStringLiteral("github.com") ? "text/html" : "application/json");
+    } else {
+        request.setRawHeader("X-Requested-With", "XMLHttpRequest");
+    }
     request.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
-    // 禁止不安全的重定向（HTTPS -> HTTP），防止降级攻击
-    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+    // 禁止不安全的重定向（HTTPS -> HTTP），防止降级攻击；更新流量由服务层执行白名单跳转。
+    const bool manualRedirect =  // 是否由调用方手动处理跳转。
+        m_resourceType == ResourceType::UpdateCheck || m_resourceType == ResourceType::UpdateManifest ||
+        m_resourceType == ResourceType::UpdateAsset;
+    request.setAttribute(
+        QNetworkRequest::RedirectPolicyAttribute,
+        manualRedirect ? QNetworkRequest::ManualRedirectPolicy : QNetworkRequest::NoLessSafeRedirectPolicy);
     // Note: We handle gzip manually in processResponse() since Qt doesn't auto-decompress
 
     // Create the reply - use POST if body is provided
@@ -447,6 +457,13 @@ void AsyncNetworkRequest::processResponse(QNetworkReply* reply) {
 
     result.statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     result.diagnostic.statusCode = result.statusCode;
+    {
+        const auto redirectTarget =  // 手动重定向策略下服务器返回的跳转目标。
+            reply->attribute(QNetworkRequest::RedirectionTargetAttribute).toUrl();
+        if (redirectTarget.isValid()) {
+            result.redirectUrl = redirectTarget.isRelative() ? reply->url().resolved(redirectTarget) : redirectTarget;
+        }
+    }
     result.diagnostic.retryCount = m_currentRetryCount;
 
     // Check for error

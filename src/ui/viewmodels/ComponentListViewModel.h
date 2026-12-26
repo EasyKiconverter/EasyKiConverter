@@ -122,6 +122,15 @@ public slots:
 
     int filteredCount() const;
     int validatingCount() const;
+
+    /**
+     * @brief 退出安装前检查尚未加入模型的批次、验证和预览请求。
+     */
+    bool hasPendingUpdateWork() const {
+        return validatingCount() > 0 || m_pendingValidationCount > 0 || !m_pendingComponentIds.isEmpty() ||
+               m_pendingBatchValidationCount > 0 || m_bomImportMode || !m_pendingPreviewFetchIds.isEmpty();
+    }
+
     int validCount() const;
     int invalidCount() const;
 

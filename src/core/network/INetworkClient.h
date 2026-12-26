@@ -10,6 +10,7 @@
 namespace EasyKiConverter {
 
 class AsyncNetworkRequest;
+class NetworkStream;
 
 /**
  * @brief 网络请求资源类型
@@ -25,6 +26,8 @@ enum class ResourceType {
     Model3DObj,  // 3D 模型 OBJ 文件
     Model3DStep,  // 3D 模型 STEP 文件
     UpdateCheck,  // GitHub 发布元数据
+    UpdateManifest,  // 更新清单与签名元数据
+    UpdateAsset,  // 更新安装包流式下载
     WorkerRequest,  // 通用工作线程请求 (FetchWorker, NetworkWorker)
     Unknown
 };
@@ -246,6 +249,46 @@ struct RequestProfiles {
         return profile;
     }
 
+    static RequestProfile updateManifest() {
+        RequestProfile profile;  ///< 更新清单与签名请求的配置。
+        profile.type = ResourceType::UpdateManifest;
+        profile.name = "UpdateManifest";
+        profile.connectTimeoutMs = 10000;
+        profile.readTimeoutMs = 15000;
+        profile.maxRetries = 2;
+        profile.backoffBaseMs = 1500.0;
+        profile.backoffMultiplier = 2.0;
+        profile.jitterFactor = 0.2;
+        profile.weakNetworkMaxRetries = 3;
+        profile.weakNetworkTimeoutMultiplier = 2;
+        profile.priority = 80;
+        profile.maxConcurrent = 2;
+        profile.allowCancellation = true;
+        profile.cacheable = false;
+        profile.maxResponseBytes = 64 * 1024;  // 清单 64KB
+        return profile;
+    }
+
+    static RequestProfile updateAsset() {
+        RequestProfile profile;  ///< 更新制品流式下载的配置。
+        profile.type = ResourceType::UpdateAsset;
+        profile.name = "UpdateAsset";
+        profile.connectTimeoutMs = 30000;
+        profile.readTimeoutMs = 30000;
+        profile.maxRetries = 0;  // 断点续传由下载服务按强实体标记自行重试。
+        profile.backoffBaseMs = 250.0;
+        profile.backoffMultiplier = 2.0;
+        profile.jitterFactor = 0.2;
+        profile.weakNetworkMaxRetries = 0;
+        profile.weakNetworkTimeoutMultiplier = 2;
+        profile.priority = 60;
+        profile.maxConcurrent = 2;
+        profile.allowCancellation = true;
+        profile.cacheable = false;
+        profile.maxResponseBytes = 1024LL * 1024 * 1024;  // 制品 1GB
+        return profile;
+    }
+
     /**
      * @brief 根据资源类型选择预定义请求配置。
      * @param type 资源类型。
@@ -270,6 +313,10 @@ struct RequestProfiles {
                 return model3DStep();
             case ResourceType::UpdateCheck:
                 return updateCheck();
+            case ResourceType::UpdateManifest:
+                return updateManifest();
+            case ResourceType::UpdateAsset:
+                return updateAsset();
             case ResourceType::WorkerRequest:
                 return workerRequest();
             default:
@@ -418,6 +465,7 @@ struct NetworkResult {
     QByteArray data;  ///< 请求成功时返回的响应数据。
     int statusCode = 0;  ///< HTTP 状态码。
     QString error;  ///< 请求失败时的错误文本。
+    QUrl redirectUrl;  ///< 手动重定向策略下服务器返回的跳转目标。
     int retryCount = 0;  ///< 已执行的重试次数。
     qint64 elapsedMs = 0;  ///< 请求总耗时（毫秒）。
     bool success = false;  ///< 请求是否成功。
@@ -463,6 +511,14 @@ struct NetworkRuntimeStats {
     quint64 totalBackpressureEvents = 0;  ///< 背压事件总数。
     int totalQueuedRequests = 0;  ///< 当前排队请求总数。
     int totalActiveRequests = 0;  ///< 当前活动请求总数。
+};
+
+/**
+ * @brief 流式 GET 请求的附加请求头条目。
+ */
+struct StreamHeader {
+    QByteArray name;  ///< 请求头名称。
+    QByteArray value;  ///< 请求头取值。
 };
 
 /**
@@ -539,6 +595,19 @@ public:
                                            const QByteArray& body,
                                            ResourceType resourceType,
                                            const RetryPolicy& policy = {}) = 0;
+
+    /**
+     * @brief 打开受控流式 GET 通道，用于需要增量读取的大文件传输。
+     * @param url 请求地址。
+     * @param headers 附加请求头（Range、If-Range 等）。
+     * @param resourceType 资源类型，决定并发上限与超时策略。
+     * @param policy 重试与超时策略。
+     * @return 受管流对象，调用方负责释放；离线或拒绝时返回已完成的失败流。
+     */
+    virtual NetworkStream* openStream(const QUrl& url,
+                                      const QVector<StreamHeader>& headers,
+                                      ResourceType resourceType,
+                                      const RetryPolicy& policy = {}) = 0;
 
     /**
      * @brief 获取网络运行统计。

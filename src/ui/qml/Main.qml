@@ -25,6 +25,7 @@ ApplicationWindow {
     property var _configService: configService
     WindowController {
         id: appWindowController
+        updateSession: typeof updateCheckerService !== "undefined" && updateCheckerService ? updateCheckerService.session : null
         window: appWindow
         configService: appWindow._configService
         exportProgressController: exportProgressViewModel
@@ -81,6 +82,12 @@ ApplicationWindow {
         }
     }
 
+    Connections {
+        target: appWindowController.updateSession
+        function onExitApproved() {
+            appWindowController.confirmExit();
+        }
+    }
     Shortcut {
         sequence: "Esc"
         onActivated: appWindowController.handleEsc()

@@ -30,6 +30,8 @@
 - [贡献指南](developer/CONTRIBUTING.md) - 如何贡献代码
 - [贡献指南 (英文)](developer/CONTRIBUTING_en.md) - Contributing Guide
 - [架构文档](developer/ARCHITECTURE.md) - 项目架构设计
+- [更新中心与版本切换](project/UPDATE_CHECKING.md)
+- [代码签名策略](project/CODE_SIGNING.md)
 - [转换层与映射关系](developer/CONVERSION_MAPPING.md) - EasyEDA、IR、KiCad、Altium、Xpedition 的算法与字段映射
 - [格式解析架构](developer/PARSER_ARCHITECTURE.md) - 通用文本解析基础设施、诊断模型和格式支持边界
 - [CADSTAR 导出能力](developer/CADSTAR_EXPORT.md) - CADSTAR ASCII 符号、封装、Pad 和 Part 导出范围

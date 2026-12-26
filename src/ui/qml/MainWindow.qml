@@ -19,6 +19,12 @@ Item {
     property var exportTargetController: exportTargetModel
     property var themeController: themeSettingsViewModel
     property var updateChecker: updateCheckerService
+    // 升级准备期间暂停工作区交互，更新中心本身仍可取消准备。
+    readonly property bool updateLocked: !!updateChecker && !!updateChecker.session && updateChecker.session.locked
+    onUpdateLockedChanged: {
+        if (updateLocked && updateChecker.session.state === "Preparing" && !updateDialog.visible)
+            updateDialog.open();
+    }
     // 对话框引用（供 SidebarPanel 等子组件访问）
     property alias outputFolderDialog: outputFolderDialog
     property alias cacheFolderDialog: cacheFolderDialog
@@ -182,7 +188,8 @@ Item {
         title: qsTr("选择 BOM 文件")
         nameFilters: ["Supported files (*.txt *.csv *.xlsx *.xls)", "Text files (*.txt)", "CSV files (*.csv)", "Excel files (*.xlsx *.xls)", "All files (*.*)"]
         onAccepted: {
-            componentListController.selectBomFile(selectedFile);
+            if (!window.updateLocked)
+                componentListController.selectBomFile(selectedFile);
         }
     }
     // 输出路径选择对话框
@@ -196,7 +203,7 @@ Item {
         onAccepted: {
             var localPath = urlToLocalPath(selectedFolder);
             console.log("[FolderDialog] output selectedFolder:", selectedFolder, "→ localPath:", localPath);
-            if (localPath) {
+            if (localPath && !window.updateLocked) {
                 exportSettingsController.setOutputPath(localPath);
             }
         }
@@ -212,7 +219,7 @@ Item {
         onAccepted: {
             var localPath = urlToLocalPath(selectedFolder);
             console.log("[FolderDialog] cache selectedFolder:", selectedFolder, "→ localPath:", localPath);
-            if (localPath) {
+            if (localPath && !window.updateLocked) {
                 exportSettingsController.setCacheDir(localPath);
             }
         }
@@ -302,7 +309,7 @@ Item {
             windowController: Window.window ? Window.window.windowController : null
             networkStatsController: window.exportProgressController
             appVersion: window.updateChecker ? window.updateChecker.currentVersion : ""
-            onVersionClicked: updateDialog.open()
+            onVersionClicked: updateDialog.openCenter()
         }
 
         UpdateDialog {
@@ -313,6 +320,7 @@ Item {
         // 主布局：侧边栏 + 工作区
         RowLayout {
             id: mainLayout
+            enabled: !window.updateLocked
             anchors.top: titleBar.bottom
             anchors.left: parent.left
             anchors.right: parent.right
@@ -381,6 +389,7 @@ Item {
                         UpdateBanner {
                             Layout.fillWidth: true
                             updateChecker: window.updateChecker
+                            onOpenCenter: updateDialog.openCenter()
                         }
 
                         // ==================== 元器件添加方式 ====================
@@ -751,6 +760,7 @@ Item {
         // ==================== Compact 模式浮动操作栏 ====================
         Rectangle {
             id: stickyActionBar
+            enabled: !window.updateLocked
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom

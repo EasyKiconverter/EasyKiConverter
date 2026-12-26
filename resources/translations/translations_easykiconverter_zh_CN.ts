@@ -813,6 +813,42 @@
 <context>
     <name>MainWindow</name>
     <message>
+        <source>请检查网络连接后重试。</source>
+        <translation>请检查网络连接后重试。</translation>
+    </message>
+    <message>
+        <source>取消下载</source>
+        <translation>取消下载</translation>
+    </message>
+    <message>
+        <source>打开文件夹</source>
+        <translation>打开文件夹</translation>
+    </message>
+    <message>
+        <source>正在下载 %1 / %2 MiB</source>
+        <translation>正在下载 %1 / %2 MiB</translation>
+    </message>
+    <message>
+        <source>文件大小和 SHA-256 校验通过。请自行确认发布者后安装。</source>
+        <translation>文件大小和 SHA-256 校验通过。请自行确认发布者后安装。</translation>
+    </message>
+    <message>
+        <source>下载来源或文件校验异常，已丢弃文件。</source>
+        <translation>下载来源或文件校验异常，已丢弃文件。</translation>
+    </message>
+    <message>
+        <source>下载中断，请检查网络后重试。</source>
+        <translation>下载中断，请检查网络后重试。</translation>
+    </message>
+    <message>
+        <source>无法保存，请检查下载目录和可用空间。</source>
+        <translation>无法保存，请检查下载目录和可用空间。</translation>
+    </message>
+    <message>
+        <source>下载已取消，可重新下载。</source>
+        <translation>下载已取消，可重新下载。</translation>
+    </message>
+    <message>
         <source>默认所有引脚为 Passive；开启后保留源电气类型用于 ERC，源数据错误可能影响检查结果</source>
         <translation>默认所有引脚为 Passive；开启后保留源电气类型用于 ERC，源数据错误可能影响检查结果</translation>
     </message>
@@ -1470,6 +1506,371 @@
         <location filename="../../src/ui/qml/components/UpdateDialog.qml" line="107"/>
         <source>GitHub 暂时限制了更新检查，请稍后重试。</source>
         <translation>GitHub 暂时限制了更新检查，请稍后重试。</translation>
+    </message>
+    <message>
+        <source>更新中心</source>
+        <translation>更新中心</translation>
+    </message>
+    <message>
+        <source>估算中</source>
+        <translation>估算中</translation>
+    </message>
+    <message>
+        <source>更新成功，当前版本 %1。</source>
+        <translation>更新成功，当前版本 %1。</translation>
+    </message>
+    <message>
+        <source>安装已取消，保留已下载的文件。</source>
+        <translation>安装已取消，保留已下载的文件。</translation>
+    </message>
+    <message>
+        <source>新版本启动失败，已恢复原版本。</source>
+        <translation>新版本启动失败，已恢复原版本。</translation>
+    </message>
+    <message>
+        <source>正在确认更新结果。</source>
+        <translation>正在确认更新结果。</translation>
+    </message>
+    <message>
+        <source>升级未完成。请查看日志，备份配置后从发布页下载修复。</source>
+        <translation>升级未完成。请查看日志，备份配置后从发布页下载修复。</translation>
+    </message>
+    <message>
+        <source>请等待验证或导出结束，并关闭其他运行实例。</source>
+        <translation>请等待验证或导出结束，并关闭其他运行实例。</translation>
+    </message>
+    <message>
+        <source>安装助手响应超时，应用仍在运行。</source>
+        <translation>安装助手响应超时，应用仍在运行。</translation>
+    </message>
+    <message>
+        <source>签名或发布者验证失败，已阻止安装。</source>
+        <translation>签名或发布者验证失败，已阻止安装。</translation>
+    </message>
+    <message>
+        <source>未获得安装权限，请检查系统授权。</source>
+        <translation>未获得安装权限，请检查系统授权。</translation>
+    </message>
+    <message>
+        <source>此分发类型暂不支持应用内安装。</source>
+        <translation>此分发类型暂不支持应用内安装。</translation>
+    </message>
+    <message>
+        <source>安装包已失效，请刷新后重新下载。</source>
+        <translation>安装包已失效，请刷新后重新下载。</translation>
+    </message>
+    <message>
+        <source>正在交接…</source>
+        <translation>正在交接…</translation>
+    </message>
+    <message>
+        <source>取消安装</source>
+        <translation>取消安装</translation>
+    </message>
+    <message>
+        <source>在后台继续</source>
+        <translation>在后台继续</translation>
+    </message>
+    <message>
+        <source>安装版</source>
+        <translation>安装版</translation>
+    </message>
+    <message>
+        <source>便携版</source>
+        <translation>便携版</translation>
+    </message>
+    <message>
+        <source>分发类型未知</source>
+        <translation>分发类型未知</translation>
+    </message>
+    <message>
+        <source>知道了</source>
+        <translation>知道了</translation>
+    </message>
+    <message>
+        <source>查看升级日志</source>
+        <translation>查看升级日志</translation>
+    </message>
+    <message>
+        <source>更新通道</source>
+        <translation>更新通道</translation>
+    </message>
+    <message>
+        <source>正式版 · Stable</source>
+        <translation>正式版 · Stable</translation>
+    </message>
+    <message>
+        <source>测试版 · Beta</source>
+        <translation>测试版 · Beta</translation>
+    </message>
+    <message>
+        <source>夜间版 · Nightly</source>
+        <translation>夜间版 · Nightly</translation>
+    </message>
+    <message>
+        <source>打开系统更新</source>
+        <translation>打开系统更新</translation>
+    </message>
+    <message>
+        <source>目标版本</source>
+        <translation>目标版本</translation>
+    </message>
+    <message>
+        <source>暂无版本，刷新</source>
+        <translation>暂无版本，刷新</translation>
+    </message>
+    <message>
+        <source>最近版本</source>
+        <translation>最近版本</translation>
+    </message>
+    <message>
+        <source>将在退出时安装 %1。</source>
+        <translation>将在退出时安装 %1。</translation>
+    </message>
+    <message>
+        <source>将在任务完成后安装 %1。</source>
+        <translation>将在任务完成后安装 %1。</translation>
+    </message>
+    <message>
+        <source>正在准备安装 %1，请等待系统授权。</source>
+        <translation>正在准备安装 %1，请等待系统授权。</translation>
+    </message>
+    <message>
+        <source>正在校验文件大小和 SHA-256…</source>
+        <translation>正在校验文件大小和 SHA-256…</translation>
+    </message>
+    <message>
+        <source>下载已暂停。</source>
+        <translation>下载已暂停。</translation>
+    </message>
+    <message>
+        <source>将重装当前版本。</source>
+        <translation>将重装当前版本。</translation>
+    </message>
+    <message>
+        <source>将切换更新通道，请确认兼容性。</source>
+        <translation>将切换更新通道，请确认兼容性。</translation>
+    </message>
+    <message>
+        <source>将立即安装 %1。</source>
+        <translation>将立即安装 %1。</translation>
+    </message>
+    <message>
+        <source>安装后将重启应用，请先保存工作并核对系统授权提示。</source>
+        <translation>安装后将重启应用，请先保存工作并核对系统授权提示。</translation>
+    </message>
+    <message>
+        <source>文件大小和 SHA-256 校验通过。</source>
+        <translation>文件大小和 SHA-256 校验通过。</translation>
+    </message>
+    <message>
+        <source>缺少可信签名或验证未通过，无法自动安装。请从发布页手动下载并核对发布者。</source>
+        <translation>缺少可信签名或验证未通过，无法自动安装。请从发布页手动下载并核对发布者。</translation>
+    </message>
+    <message>
+        <source>无法识别安装类型，请在发布页选择适用的软件包。</source>
+        <translation>无法识别安装类型，请在发布页选择适用的软件包。</translation>
+    </message>
+    <message>
+        <source>请通过系统管理的更新入口安装。</source>
+        <translation>请通过系统管理的更新入口安装。</translation>
+    </message>
+    <message>
+        <source>选择下载后可关闭窗口，任务将在后台继续。</source>
+        <translation>选择下载后可关闭窗口，任务将在后台继续。</translation>
+    </message>
+    <message>
+        <source>剩余 %1</source>
+        <translation>剩余 %1</translation>
+    </message>
+    <message>
+        <source>继续下载</source>
+        <translation>继续下载</translation>
+    </message>
+    <message>
+        <source>暂停下载</source>
+        <translation>暂停下载</translation>
+    </message>
+    <message>
+        <source>正在校验…</source>
+        <translation>正在校验…</translation>
+    </message>
+    <message>
+        <source>重新下载</source>
+        <translation>重新下载</translation>
+    </message>
+    <message>
+        <source>取消预约</source>
+        <translation>取消预约</translation>
+    </message>
+    <message>
+        <source>确认预约</source>
+        <translation>确认预约</translation>
+    </message>
+    <message>
+        <source>稍后安装</source>
+        <translation>稍后安装</translation>
+    </message>
+    <message>
+        <source>任务完成后安装</source>
+        <translation>任务完成后安装</translation>
+    </message>
+    <message>
+        <source>退出时安装</source>
+        <translation>退出时安装</translation>
+    </message>
+    <message>
+        <source>自动安装不可用，请在安装前独立核对发布者。</source>
+        <translation>自动安装不可用，请在安装前独立核对发布者。</translation>
+    </message>
+    <message>
+        <source>收起更新说明</source>
+        <translation>收起更新说明</translation>
+    </message>
+    <message>
+        <source>查看更新说明</source>
+        <translation>查看更新说明</translation>
+    </message>
+    <message>
+        <source>自动下载更新</source>
+        <translation>自动下载更新</translation>
+    </message>
+    <message>
+        <source>退出时自动安装</source>
+        <translation>退出时自动安装</translation>
+    </message>
+    <message>
+        <source>仅校验文件大小和 SHA-256，未验证发布者。下载后请手动核对，不会自动安装。</source>
+        <translation>仅校验文件大小和 SHA-256，未验证发布者。下载后请手动核对，不会自动安装。</translation>
+    </message>
+    <message>
+        <source>当前通道未配置可信签名，仅支持手动下载。</source>
+        <translation>当前通道未配置可信签名，仅支持手动下载。</translation>
+    </message>
+    <message>
+        <source>升级未完成，需要修复。</source>
+        <translation>升级未完成，需要修复。</translation>
+    </message>
+    <message>
+        <source>已预约安装 %1</source>
+        <translation>已预约安装 %1</translation>
+    </message>
+    <message>
+        <source>正在准备安装 %1</source>
+        <translation>正在准备安装 %1</translation>
+    </message>
+    <message>
+        <source>安装未完成</source>
+        <translation>安装未完成</translation>
+    </message>
+    <message>
+        <source>正在下载 %1</source>
+        <translation>正在下载 %1</translation>
+    </message>
+    <message>
+        <source>已下载 %1</source>
+        <translation>已下载 %1</translation>
+    </message>
+    <message>
+        <source>下载未完成</source>
+        <translation>下载未完成</translation>
+    </message>
+    <message>
+        <source>请在更新中心查看详情。</source>
+        <translation>请在更新中心查看详情。</translation>
+    </message>
+    <message>
+        <source>正在加载版本…</source>
+        <translation>正在加载版本…</translation>
+    </message>
+    <message>
+        <source>重新加载版本列表</source>
+        <translation>重新加载版本列表</translation>
+    </message>
+    <message>
+        <source>暂无正式版，刷新</source>
+        <translation>暂无正式版，刷新</translation>
+    </message>
+    <message>
+        <source>刷新</source>
+        <translation>刷新</translation>
+    </message>
+    <message>
+        <source>最近的正式版本</source>
+        <translation>最近的正式版本</translation>
+    </message>
+    <message>
+        <source>发布页</source>
+        <translation>发布页</translation>
+    </message>
+    <message>
+        <source>回退到旧版前请备份配置。旧版可能无法读取新版数据。</source>
+        <translation>回退到旧版前请备份配置。旧版可能无法读取新版数据。</translation>
+    </message>
+    <message>
+        <source>当前版本，可下载后手动重装。</source>
+        <translation>当前版本，可下载后手动重装。</translation>
+    </message>
+    <message>
+        <source>浏览器下载</source>
+        <translation>浏览器下载</translation>
+    </message>
+    <message>
+        <source>下载旧版</source>
+        <translation>下载旧版</translation>
+    </message>
+    <message>
+        <source>下载重装包</source>
+        <translation>下载重装包</translation>
+    </message>
+    <message>
+        <source>GitHub 接口限流，请从发布页下载或稍后刷新。</source>
+        <translation>GitHub 接口限流，请从发布页下载或稍后刷新。</translation>
+    </message>
+    <message>
+        <source>无法识别安装类型，请在发布页选择安装版或便携版。</source>
+        <translation>无法识别安装类型，请在发布页选择安装版或便携版。</translation>
+    </message>
+    <message>
+        <source>未匹配到适用的安装包，请查看发布页。</source>
+        <translation>未匹配到适用的安装包，请查看发布页。</translation>
+    </message>
+    <message>
+        <source>无法在应用内校验此包，浏览器下载后请核对文件。</source>
+        <translation>无法在应用内校验此包，浏览器下载后请核对文件。</translation>
+    </message>
+    <message>
+        <source>请在发布页下载适用于当前系统的软件包。</source>
+        <translation>请在发布页下载适用于当前系统的软件包。</translation>
+    </message>
+    <message>
+        <source>确认退出并安装</source>
+        <translation>确认退出并安装</translation>
+    </message>
+    <message>
+        <source>安装并重启</source>
+        <translation>安装并重启</translation>
+    </message>
+    <message>
+        <source>请等待验证或导出任务结束后再安装。</source>
+        <translation>请等待验证或导出任务结束后再安装。</translation>
+    </message>
+    <message>
+        <source>无法启动安装，请重新下载或打开文件夹手动安装。</source>
+        <translation>无法启动安装，请重新下载或打开文件夹手动安装。</translation>
+    </message>
+    <message>
+        <source>将退出并安装 %1，成功后自动重启应用。请保存工作、备份配置并核对系统授权提示中的发布者。</source>
+        <translation>将退出并安装 %1，成功后自动重启应用。请保存工作、备份配置并核对系统授权提示中的发布者。</translation>
+    </message>
+    <message>
+        <source>可下载后手动升级。</source>
+        <translation>可下载后手动升级。</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/qml/components/UpdateBanner.qml" line="72"/>
+        <source>下载更新包</source>
+        <translation>下载更新包</translation>
     </message>
     <message>
         <location filename="../../src/ui/qml/components/UpdateBanner.qml" line="72"/>

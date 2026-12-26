@@ -5,6 +5,7 @@ import QtQuick.Window
 QtObject {
     id: controller
     required property ApplicationWindow window
+    property var updateSession: null
     property var configService
     property var exportProgressController
     property var closeConfirmDialog
@@ -96,6 +97,8 @@ QtObject {
     }
 
     function confirmExit() {
+        if (updateSession && updateSession.interceptExit())
+            return;
         forceExitRequested = true;
         if (closeConfirmDialog)
             closeConfirmDialog.close();
