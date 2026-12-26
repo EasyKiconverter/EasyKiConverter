@@ -915,6 +915,29 @@ TestCase {
         verify(field("versionActionHint").text.includes("签名"));
     }
 
+    function test_recoveryOutcomeUsesLocalizedGuidance() {
+        dialog.open();
+        // 使用已经加载的目录区分语言，独立核对失败提示不能宣称已恢复旧版。
+        const english = dialog.title === "Update center";
+        compare(dialog.title, english ? "Update center" : "更新中心");
+        const message = field("resultMessage"); // 安装事务的最终结果。
+        const repair = field("repairReleaseButton"); // 需要用户处理时提供的修复入口。
+        updateChecker.session.state = "RecoveryRequired";
+        updateChecker.session.result = "recoveryRequired";
+        compare(message.text, english ? "Update incomplete. Check the log, back up your settings and download the installer from the release page to repair the app." : "升级未完成。请查看日志，备份配置后从发布页下载修复。");
+        verify(repair.visible);
+        updateChecker.session.state = "RolledBack";
+        updateChecker.session.result = "rolledBack";
+        compare(message.text, english ? "The new version could not start. The previous version has been restored." : "新版本启动失败，已恢复原版本。");
+        verify(repair.visible);
+        updateChecker.session.state = "Completed";
+        updateChecker.session.result = "completed";
+        compare(message.text, english ? "Update successful. You are running 3.1.12." : "更新成功，当前版本 3.1.12。");
+        verify(!repair.visible);
+        field("dismissResult").clicked();
+        verify(!message.visible);
+    }
+
     function test_updateTranslationCatalogsCoverKeyStrings() {
         const enUrl = Qt.resolvedUrl("../../resources/translations/translations_easykiconverter_en.ts");
         const zhUrl = Qt.resolvedUrl("../../resources/translations/translations_easykiconverter_zh_CN.ts");

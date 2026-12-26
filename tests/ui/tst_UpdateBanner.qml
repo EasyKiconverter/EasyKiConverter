@@ -323,6 +323,39 @@ TestCase {
         compare(button("dismissUpdateResult").visible, true);
     }
 
+    function test_recoveryOverridesCompletedTransferAndCheckFailure() {
+        const previous = AppStyle.isDarkMode; // 测试结束恢复全局主题。
+        try {
+            updateChecker.statusText = "failed";
+            updateChecker.download = {
+                state: "complete",
+                version: "3.1.14"
+            };
+            updateChecker.session = {
+                result: "recoveryRequired",
+                waiting: false,
+                locked: false,
+                state: "RecoveryRequired"
+            };
+            const action = button("updateActionButton"); // 查看恢复详情，不能触发检查重试。
+            const english = qsTranslate("MainWindow", "更新中心") === "Update center"; // 核对当前目录中的实际文案。
+            for (const dark of [false, true]) {
+                AppStyle.isDarkMode = dark;
+                compare(button("updateBannerTitle").text, english ? "Update incomplete. Repair required." : "升级未完成，需要修复。");
+                compare(banner.accent, AppStyle.colors.danger);
+                compare(action.text, english ? "Update center" : "更新中心");
+                verify(button("dismissUpdateResult").visible);
+                verify(!button("ignoreVersionButton").visible);
+                centerSpy.clear();
+                action.clicked();
+                compare(centerSpy.count, 1);
+                compare(updateChecker.checkCount, 0);
+            }
+        } finally {
+            AppStyle.isDarkMode = previous;
+        }
+    }
+
     function test_themeAccentAndSurfaceFollowAppStyle() {
         const previous = AppStyle.isDarkMode;
         try {
@@ -416,21 +449,23 @@ TestCase {
         try {
             for (const w of [360, 480, 720]) {
                 width = w;
-                wait(0);
                 compare(banner.width, w);
                 verify(banner.visible);
                 verify(banner.implicitHeight > 0);
                 const title = button("updateBannerTitle");
                 const action = button("updateActionButton");
+                // 列数切换后，等待外层网格及嵌套布局均刷新，避免读到前一帧宽度。
+                tryVerify(() => title.width > 0 && title.mapToItem(banner, title.width, 0).x <= w && action.width > 0 && action.mapToItem(banner, action.width, 0).x <= w);
                 verify(title.text.length > 0);
                 verify(title.width <= w, "title width " + title.width + " > " + w);
                 verify(action.width <= w, "action width " + action.width + " > " + w);
                 verify(button("remindLaterButton").visible);
                 verify(button("ignoreVersionButton").visible);
             }
-            // 320px 时标题宽度可能略超出（组件布局限制），仍应换行且按钮可点。
+            // 最窄尺寸仍应换行且按钮可点。
             width = 320;
-            wait(0);
+            const narrowTitle = button("updateBannerTitle"); // 验证标题实际右边界在横幅内。
+            tryVerify(() => narrowTitle.width > 0 && narrowTitle.mapToItem(banner, narrowTitle.width, 0).x <= width);
             verify(button("updateBannerTitle").text.length > 0);
             verify(button("updateBannerTitle").implicitHeight > 0);
             verify(button("updateActionButton").visible);
