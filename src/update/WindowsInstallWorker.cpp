@@ -271,13 +271,13 @@ struct Session {
         const auto worker = image(GetCurrentProcess());  ///< 助手位置必须在当前用户的受控事务目录。
         if (where.key.empty() || worker.parent_path() != where.records || !verifyPublisher(worker.native()))
             return answer(Status::Trust);
-        recoverPortableSwap(where.directory);  ///< 先修复上次进程中断留下的切换残留，再校验原版。
-        if (!validInstallation(where.directory, request, true))
-            return answer(Status::Trust);
         auto transaction = exclusive(mutexName(where, L"Transaction"));  ///< 直到启动健康检查完成才允许下一次升级。
         auto gate = exclusive(mutexName(where, L"Updating"));  ///< 在其他实例复查前阻止本目录新增进程。
         if (!transaction || !gate || otherInstances(where, pid) || occupied(mutexName(where, L"Installing")))
             return answer(Status::Busy);
+        recoverPortableSwap(where.directory);  ///< 持锁后修复上次进程中断的切换残留，避免并发助手互相干扰。
+        if (!validInstallation(where.directory, request, true))
+            return answer(Status::Trust);
         const fs::path package(request.package);  ///< 整个安装过程保持文件和上级目录可读不可替换。
         Handle directory(CreateFileW(package.parent_path().c_str(),
                                      FILE_READ_ATTRIBUTES,
