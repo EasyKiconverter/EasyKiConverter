@@ -330,6 +330,8 @@ jobs:
             echo
             git shortlog -sne --no-merges "$range" | sed -E 's/^ *[0-9]+[[:space:]]+/- /'
             echo
+            echo "[Code signing policy](https://github.com/$GITHUB_REPOSITORY/blob/$TARGET_SHA/docs/project/CODE_SIGNING_en.md)"
+            echo
             echo "构建提交：$TARGET_SHA"
           } > release_notes.md
 

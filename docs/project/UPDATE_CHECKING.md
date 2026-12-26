@@ -4,7 +4,9 @@
 
 ## 使用更新中心
 
-当前分支的 `config/update-trust.json` 尚未登记生产公钥和 Windows 发布者。可以检查版本和阅读说明，实际下载与安装入口取决于签名、分发类型和系统环境。**仅显示“发布页”时请先看按钮下方的原因。** 历史版本可能缺少签名、已过期或没有适合当前架构的包。开发目录里的程序也可能缺少分发标记。可在[官方发布页](https://github.com/EasyKiconverter/EasyKiConverter/releases)核对版本和发布者，身份不明确时停止安装。
+点击标题栏版本号或更新通知即可进入更新中心，在应用内加载最近版本。可信更新可直接选择**下载更新包**，校验后选择**安装并重启**，确认后交给安装助手或系统服务。
+
+当前分支尚未登记生产信任凭据。通道未配置密钥且没有撤销记录时，如果官方接口提供唯一匹配的软件包、地址、大小和 SHA-256，可以主动点击在应用内下载。此时仅校验文件完整性，请另行核对发布者。此类文件不会自动下载或安装。签名错误或签名元数据不完整时不允许回退为普通下载。分发类型、架构不匹配或接口不可用时可打开[官方发布页](https://github.com/EasyKiconverter/EasyKiConverter/releases)。缺少分发标记的开发版本无法自动选择软件包。
 
 1. 打开更新中心，核对当前版本、安装类型和架构。选择通道，点击“检查更新”。手动检查跳过启动检查间隔。GitHub 限流时，正式版可尝试读取公开发布页面，冷却约一分钟。网页信息只能辅助人工选择。
 2. 在“最近版本”中选择目标，查看说明、文件名和大小。列表最多展示五个匹配版本，受 GitHub 返回范围限制。更换通道本身不会替换软件。
@@ -28,7 +30,9 @@
 ```mermaid
 flowchart TD
     A[Select release] --> B{Trusted manifest and matching package?}
-    B -->|No| C[Release page or system updater]
+    B -->|No| K{Manual download allowed and explicitly requested?}
+    K -->|No| C[Release page or system updater]
+    K -->|Yes| D
     B -->|Yes| D{Valid partial file and validator?}
     D -->|Yes| E[Request byte range]
     D -->|No| F[Start fresh]
@@ -38,7 +42,9 @@ flowchart TD
     G -->|Pause| D
     G --> H{Length and SHA-256 match?}
     H -->|No| I[Discard invalid bytes]
-    H -->|Yes| J[Ready for install checks]
+    H -->|Yes| L{Trusted manifest?}
+    L -->|Yes| J[Ready for install checks]
+    L -->|No| M[Save only and verify publisher manually]
 ```
 
 ## 平台与安装助手
@@ -131,7 +137,7 @@ flowchart TD
 ```
 
 1. 维护者在受审的 `config/update-trust.json` 按通道分别登记不同的 32 字节 Ed25519 公钥（64 位小写十六进制），在 `publishers` 登记 Windows 签名证书 SHA-256 指纹。构建时嵌入信任。轮换时先让客户端同时信任新旧公钥，再切换签名。将撤销的公钥指纹加入 `revoked` 并重新分发客户端，旧客户端可能需手动修复。
-2. 为 `update-stable`、`update-beta`、`update-nightly` 设置受保护环境、审批及各自的 `UPDATE_SIGNING_KEY`（32 字节种子的 Base64）。对应 `windows-sign-stable`、`windows-sign-beta`、`windows-sign-nightly` 需 `WINDOWS_SIGNING_PFX`（Base64）和 `WINDOWS_SIGNING_PASSWORD`。严禁将私钥写入仓库、参数或日志。测试密钥不得用于发布。
+2. 按[代码签名策略](CODE_SIGNING.md)配置受保护环境和独立的 Ed25519 密钥。正式版与测试版启用签名后使用 SignPath，夜间版默认普通发布。只有显式选择 PFX 服务时才配置证书文件和密码。
 3. 构建前按受审信任文件分别判断 Stable、Beta、Nightly。未登记公钥的通道执行普通发布（`manual`），仍校验制品矩阵和摘要、保留审批，不请求签名凭据，也不附加更新清单和签名。已登记公钥的通道执行签名发布（`signed`），必须有可用公钥和 Windows 发布者。凭据缺失、密钥全部撤销、配置异常或验证失败时阻止签名发布。签名失败不得自动转普通发布。
 4. 修改发布工具后，先提交受审工具，再单独将 `nightly-release.yml` 的可复用工作流和 `tooling_sha` 同步到该完整提交。确保仓库历史保留该提交，合并时避免压缩丢失引用。运行 `python tools/python/check_nightly_pin.py`。Workflow Lint 会检出完整历史并校验两个引用及工具文件内容。
 5. macOS 另需为 `SUFeedURL` 配置官方 `releases/latest/download/appcast.xml` 和 `SUPublicEDKey`，启用签名订阅源、包标识校验与解压前验证，关闭框架自主检查和自动安装。发布方还需生成签名订阅源并验证目标 URL、长度与清单相符。通用清单不能代替此步骤。

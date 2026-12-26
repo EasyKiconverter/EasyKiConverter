@@ -4,7 +4,9 @@
 
 ## Using Update Center
 
-This branch has no production keys or Windows publishers registered in `config/update-trust.json`. You can check versions and read notes. Download and installation options depend on signatures, distribution and system capabilities. **If only the release page is available, read the reason below the button.** Older releases may lack signatures, have expired or omit your architecture. Development builds may lack a distribution marker. Check the version and publisher on the [official releases page](https://github.com/EasyKiconverter/EasyKiConverter/releases). Stop if you cannot verify the publisher.
+Open Update Center from the title bar or update notification. It loads recent versions in the app. For a verified release, choose **Download update** and then **Install and restart**. The app asks for confirmation before handing off installation.
+
+This branch has no production trust anchors yet. On a channel with no configured keys or revocations, a matching official package with a unique URL, size and SHA-256 can be saved inside the app by explicit request. This checks file integrity only. Verify the publisher separately. Automatic downloads and installation remain disabled for these packages. Invalid or partial signed metadata cannot use this fallback. If no package matches your distribution or architecture, or the API is unavailable, use the [official releases page](https://github.com/EasyKiconverter/EasyKiConverter/releases). Development builds without a distribution marker cannot select a package automatically.
 
 1. Open Update Center and check the current version, distribution and architecture. Choose a channel and check for updates. Manual checks bypass the startup interval. Under GitHub rate limiting, Stable can try the public release page with a cooldown of about a minute. Web results support manual selection only.
 2. Select a recent version and inspect the notes, file name and size. The list shows up to five matching releases within the GitHub results. Changing channels leaves the installed app intact.
@@ -28,7 +30,9 @@ This branch has no production keys or Windows publishers registered in `config/u
 ```mermaid
 flowchart TD
     A[Select release] --> B{Trusted manifest and matching package?}
-    B -->|No| C[Release page or system updater]
+    B -->|No| K{Manual download allowed and explicitly requested?}
+    K -->|No| C[Release page or system updater]
+    K -->|Yes| D
     B -->|Yes| D{Valid partial file and validator?}
     D -->|Yes| E[Request byte range]
     D -->|No| F[Start fresh]
@@ -38,7 +42,9 @@ flowchart TD
     G -->|Pause| D
     G --> H{Length and SHA-256 match?}
     H -->|No| I[Discard invalid bytes]
-    H -->|Yes| J[Ready for install checks]
+    H -->|Yes| L{Trusted manifest?}
+    L -->|Yes| J[Ready for install checks]
+    L -->|No| M[Save only and verify publisher manually]
 ```
 
 ## Platform strategies and worker
@@ -131,7 +137,7 @@ flowchart TD
 ```
 
 1. Register distinct 32-byte Ed25519 public keys for each channel in reviewed `config/update-trust.json` as 64 lowercase hexadecimal characters. Register Windows signing certificate SHA-256 fingerprints in `publishers`. Trust is embedded at build time. Ship clients trusting both keys before rotating signatures. Add revoked public key fingerprints to `revoked` and redistribute the client. Older clients may need manual repair.
-2. Protect `update-stable`, `update-beta` and `update-nightly` with approvals and separate `UPDATE_SIGNING_KEY` secrets (Base64 of the 32-byte seed). Corresponding `windows-sign-stable`, `windows-sign-beta` and `windows-sign-nightly` environments need `WINDOWS_SIGNING_PFX` (Base64) and `WINDOWS_SIGNING_PASSWORD`. Keep private keys out of the repository, arguments and logs. Never publish with test keys.
+2. Follow the [Code signing policy](CODE_SIGNING_en.md) to configure protected environments and per-channel Ed25519 keys. Stable and Beta select SignPath when enabled. Nightly defaults to manual distribution. Only the optional PFX provider uses PFX credentials.
 3. Before packaging, select the policy independently for Stable, Beta and Nightly from the reviewed trust file. A channel without registered keys uses ordinary publication (`manual`). Verify inventory and checksums, keep approvals and publish without update metadata. Do not request signing credentials. A registered channel requires active keys and a Windows publisher (`signed`). Missing credentials, revoked-only keys, malformed configuration and verification failures block signed publication. Never retry a failed signing job in manual mode.
 4. Pin both the reusable workflow and `tooling_sha` in `nightly-release.yml` to the same reviewed full commit. Keep that commit reachable in repository history. Commit tooling changes first and update both references in a follow-up commit. Run `python tools/python/check_nightly_pin.py` locally. The Workflow Lint job checks both hashes and compares pinned file contents using full history.
 5. On macOS configure `SUFeedURL` for the official `releases/latest/download/appcast.xml` and set `SUPublicEDKey`. Require signed feeds, bundle identity checks and verification before extraction. Disable independent framework checks and automatic installation. Publishers must also generate the signed feed and match the target URL and size to the manifest. The common manifest alone cannot provide this.
