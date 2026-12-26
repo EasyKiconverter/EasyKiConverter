@@ -275,6 +275,8 @@ set(QML_FILES
 # Windows 资源文件配置
 if(WIN32)
     # 生成 Windows 资源文件
+    set(EKC_EXE_NAME "easykiconverter")
+    set(EKC_EXE_DESCRIPTION "EasyKiConverter - LCSC and EasyEDA Component to KiCad Library Converter")
     configure_file(resources/windows_meta.rc.in ${CMAKE_BINARY_DIR}/windows_meta.rc)
 endif()
 
@@ -419,6 +421,17 @@ endif()
 include(GNUInstallDirs)
 if(WIN32)
     include(cmake/windows_updater.cmake)
+    # 签名服务要求同一批次的应用和助手声明相同产品名与版本。
+    foreach(worker IN ITEMS easyki_log_worker easyki-update-worker)
+        if(worker STREQUAL "easyki_log_worker")
+            set(EKC_EXE_NAME "easyki-log-worker")
+        else()
+            set(EKC_EXE_NAME "easyki-update-worker")
+        endif()
+        set(EKC_EXE_DESCRIPTION "EasyKiConverter - ${EKC_EXE_NAME}")
+        configure_file(resources/windows_meta.rc.in "${CMAKE_BINARY_DIR}/${worker}.rc")
+        target_sources(${worker} PRIVATE "${CMAKE_BINARY_DIR}/${worker}.rc")
+    endforeach()
     target_link_libraries(EasyKiConverterServices PUBLIC EasyKiWindowsUpdateBridge)
     add_dependencies(appEasyKiconverter_Cpp_Version easyki_log_worker)
     install(TARGETS easyki_log_worker RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})

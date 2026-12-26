@@ -29,6 +29,8 @@ def check_installer_process_guard(repo_root):
         "进程快照首项枚举": "Process32FirstW@kernel32.dll",
         "进程快照后续枚举": "Process32NextW@kernel32.dll",
         "自身进程识别": "GetCurrentProcessId@kernel32.dll",
+        "进程名按字符读取": "ExeName := ExeName + Entry.szExeFile[Index]",
+        "传递已转换的进程名": "IsAppInstanceProcessName(ExeName)",
         "自身进程不计入实例": "Entry.th32ProcessID <> SetupProcessId()",
         "更新助手排除规则": "Pos(UpdateWorkerName, Lower) <> 1",
         "更新助手副本排除规则": "Pos(UpdateWorkerCopyPrefix, Lower) <> 1",

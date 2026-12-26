@@ -18,11 +18,11 @@ BEGIN
         BLOCK "040904b0"
         BEGIN
             VALUE "CompanyName", "tangsangsimida"
-            VALUE "FileDescription", "EasyKiConverter - LCSC and EasyEDA Component to KiCad Library Converter"
+            VALUE "FileDescription", "@EKC_EXE_DESCRIPTION@"
             VALUE "FileVersion", "${APP_DISPLAY_VERSION}"
-            VALUE "InternalName", "EasyKiConverter"
+            VALUE "InternalName", "@EKC_EXE_NAME@"
             VALUE "LegalCopyright", "Copyright (C) 2026 tangsangsimida"
-            VALUE "OriginalFilename", "EasyKiconverter_Cpp_Version.exe"
+            VALUE "OriginalFilename", "@EKC_EXE_NAME@.exe"
             VALUE "ProductName", "EasyKiConverter"
             VALUE "ProductVersion", "${APP_DISPLAY_VERSION}"
         END
@@ -33,4 +33,4 @@ BEGIN
     END
 END
 
-IDI_ICON1 ICON DISCARDABLE "resources/icons/app_icon.ico"
+IDI_ICON1 ICON DISCARDABLE "@CMAKE_SOURCE_DIR@/resources/icons/app_icon.ico"

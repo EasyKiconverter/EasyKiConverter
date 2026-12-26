@@ -29,6 +29,8 @@
 AppId={{8C6E9E12-9A44-4F8A-8B3C-9B8D7E6F5A4B}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
+VersionInfoProductName={#MyAppName}
+VersionInfoProductTextVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
@@ -160,6 +162,8 @@ function AnyAppInstanceProcessRunning(): Boolean;
 var
   Snapshot: THandle; // 进程快照句柄
   Entry: TProcessEntry32W; // 当前进程记录
+  ExeName: String; // 有界读取快照中的宽字符进程名
+  Index: Integer; // 当前宽字符偏移
 begin
   Result := False;
   Snapshot := CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
@@ -167,7 +171,14 @@ begin
   if (Snapshot <> 0) and Process32FirstW(Snapshot, Entry) then
   begin
     repeat
-      if (Entry.th32ProcessID <> SetupProcessId()) and IsAppInstanceProcessName(Entry.szExeFile) then
+      ExeName := '';
+      for Index := 0 to 259 do
+      begin
+        if Entry.szExeFile[Index] = #0 then
+          Break;
+        ExeName := ExeName + Entry.szExeFile[Index];
+      end;
+      if (Entry.th32ProcessID <> SetupProcessId()) and IsAppInstanceProcessName(ExeName) then
       begin
         Result := True;
         Break;
