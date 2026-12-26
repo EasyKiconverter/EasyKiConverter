@@ -4,6 +4,8 @@
  */
 #include "UpdateTransferStorage.h"
 
+#include "UpdateStoragePath.h"
+
 #include <QDateTime>
 #include <QDirIterator>
 #include <QFileInfo>
@@ -377,8 +379,10 @@ TransferResult UpdateTransferStorage::prepare(const QHash<QString, UpdateAsset>&
     m_etag.clear();
     if (m_root.isEmpty())
         m_root = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
-    if (!QDir::isAbsolutePath(m_root))
+    const auto checkedRoot = updateStorageRoot(m_root);  ///< 临时目录和断点记录始终使用同一物理路径。
+    if (checkedRoot.isEmpty())
         return result(Code::Storage);
+    m_root = checkedRoot;
     if (discovery && !QDir(m_root).exists())
         return result(Code::Missing);
     if (!QDir().mkpath(m_root) || !localDirectory(m_root))

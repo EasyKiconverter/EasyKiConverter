@@ -4,6 +4,8 @@
  */
 #include "UpdateBackup.h"
 
+#include "UpdateStoragePath.h"
+
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
@@ -87,12 +89,13 @@ bool terminal(const QString& status) {
 /**
  * @brief 仅使用新建的独占目录，写入失败时撤销本次已创建的文件。
  */
-bool create(const QString& root,
+bool create(const QString& directory,
             const QString& id,
             const QString& source,
             const QString& target,
             const QByteArray& config,
             const QByteArray& components) {
+    const auto root = updateStorageRoot(directory);  ///< 使用已检查的路径进行创建和失败清理。
     if (root.isEmpty() || !validId(id) || !QDir().mkpath(root) || !local(QFileInfo(root)) ||
         !QDir(root).mkdir(id, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner))
         return false;
@@ -122,7 +125,8 @@ bool create(const QString& root,
 /**
  * @brief 只在确认终态时淘汰较旧恢复点，保留本次恢复点和另外两份。
  */
-void finish(const QString& root, const QString& id, const QString& status) {
+void finish(const QString& directory, const QString& id, const QString& status) {
+    const auto root = updateStorageRoot(directory);  ///< 恢复阶段重新检查，不能沿用旧的路径授权。
     if (root.isEmpty() || !validId(id) || !terminal(status) || !local(QFileInfo(root)))
         return;
     const QDir parent(root);  ///< 只遍历恢复点根目录的直接子目录。
