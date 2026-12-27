@@ -215,11 +215,13 @@ QJsonObject CliMachine::capabilities(const QString& version) {
                         {QStringLiteral("write_modes"), QJsonArray::fromStringList(capability.writeModes)},
                         {QStringLiteral("model_in_footprint"), capability.embeddedModel}});
     }
-    return {{QStringLiteral("schema_version"), 1},
-            {QStringLiteral("program_version"), version},
-            {QStringLiteral("commands"),
-             QJsonArray{QStringLiteral("component"), QStringLiteral("bom"), QStringLiteral("batch")}},
-            {QStringLiteral("targets"), targets}};
+    return {
+        {QStringLiteral("schema_version"), 1},
+        {QStringLiteral("program_version"), version},
+        {QStringLiteral("commands"),
+         QJsonArray{
+             QStringLiteral("component"), QStringLiteral("bom"), QStringLiteral("batch"), QStringLiteral("library")}},
+        {QStringLiteral("targets"), targets}};
 }
 
 /**
@@ -304,6 +306,24 @@ QString CliMachine::downloadReason(const QString& message, bool* retryable) {
 }
 
 /**
+ * @brief 汇总任务的全部输入文件路径，跳过标准输入标记。
+ * @param parser 已解析的命令行参数。
+ * @return 输入文件路径列表（库转换模式包含全部 -i 文件）。
+ */
+static QStringList taskInputFiles(const CommandLineParser& parser) {
+    QStringList inputs;  ///< 本次任务的输入文件路径。
+    const QStringList multi = parser.inputFiles();  ///< 库转换模式的多输入文件。
+    for (const QString& path : multi) {  // 当前多输入文件路径。
+        if (!path.isEmpty() && path != QStringLiteral("-") && !inputs.contains(path))
+            inputs.append(path);
+    }
+    const QString single = parser.inputFile();  ///< 单输入模式的输入文件。
+    if (!single.isEmpty() && single != QStringLiteral("-") && !inputs.contains(single))
+        inputs.append(single);
+    return inputs;
+}
+
+/**
  * @brief 检查报告路径，禁止与导出结果或输入文件冲突。
  * @param parser 当前命令行参数。
  * @return 路径不安全时的错误说明。
@@ -319,12 +339,19 @@ QString CliMachine::reportPathError(const CommandLineParser& parser) {
         constexpr Qt::CaseSensitivity pathCase = Qt::CaseSensitive;  ///< 路径比较规则。
 #endif
         const QString prefix = target.endsWith(QLatin1Char('/')) ? target : target + QLatin1Char('/');  ///< 目录前缀。
+        QString inputConflict;  ///< 与报告冲突的输入文件。
+        for (const QString& input : taskInputFiles(parser)) {  // 逐一核对全部输入文件。
+            if (report.compare(resolvedPath(input), pathCase) == 0) {
+                inputConflict = input;
+                break;
+            }
+        }
         if (QFileInfo(parser.jsonReportPath()).isSymLink())
             error = QStringLiteral("JSON 报告路径不能是符号链接: %1").arg(parser.jsonReportPath());
         else if (report.compare(target, pathCase) == 0 || report.startsWith(prefix, pathCase))
             error = QStringLiteral("JSON 报告不能位于导出目录内: %1").arg(report);
-        else if (!parser.inputFile().isEmpty() && report.compare(resolvedPath(parser.inputFile()), pathCase) == 0)
-            error = QStringLiteral("JSON 报告不能覆盖输入文件: %1").arg(report);
+        else if (!inputConflict.isEmpty())
+            error = QStringLiteral("JSON 报告不能覆盖输入文件: %1").arg(inputConflict);
         else if (!parser.overwriteExistingFiles() && QFileInfo::exists(report))
             error = QStringLiteral("JSON 报告已存在且禁止覆盖: %1").arg(report);
         else {
@@ -430,8 +457,8 @@ QString CliMachine::logPathError(const CommandLineParser& parser, const QString&
                           configPath,
                           ConfigService::defaultConfigPath(),
                           ConfigService::defaultCacheDir()};  ///< 初始化或导出期间可能访问的资源。
-    if (parser.inputFile() != QStringLiteral("-"))
-        resources.append(parser.inputFile());
+    for (const QString& input : taskInputFiles(parser))  // 全部输入文件都受日志路径保护。
+        resources.append(input);
     QString configuredCache = ConfigService::defaultCacheDir();  ///< 配置文件或默认值指定的缓存目录。
     if (parser.isCacheDirSet()) {
         configuredCache = QDir::cleanPath(parser.cacheDir());
