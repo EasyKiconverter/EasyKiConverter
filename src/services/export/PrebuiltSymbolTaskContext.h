@@ -1,0 +1,58 @@
+#pragma once
+
+/**
+ * @file PrebuiltSymbolTaskContext.h
+ * @brief 本地导入预构建条目的任务上下文：随任务请求一次性传入，任务级隔离。
+ * @details 与导出任务绑定后整体接收，被拒绝的启动不修改任何共享状态；
+ *          普通导出任务未传上下文时从空映射开始，不可能继承上一任务的残留。
+ */
+
+#include "core/ir/SymbolIR.h"
+
+#include <QMap>
+#include <QSharedPointer>
+#include <QStringList>
+
+namespace EasyKiConverter {
+
+class ComponentData;
+
+/**
+ * @brief 本地导入预构建条目的任务上下文。
+ * @details 以内部任务 ID 为键，携带预构建符号 IR 与展示元数据；
+ *          展示名保留原始符号名，目标符号名由 IR.name 承载。
+ */
+struct PrebuiltSymbolTaskContext {
+    QMap<QString, IR::SymbolComponentIR> symbolIrs;  ///< 内部任务 ID 到预构建符号 IR 的映射。
+    QMap<QString, QSharedPointer<ComponentData>> metadataEntries;  ///< 内部任务 ID 到展示元数据条目的映射。
+
+    /**
+     * @brief 判断上下文是否不含预构建条目。
+     * @return 无预构建条目时返回 true。
+     */
+    bool isEmpty() const {
+        return symbolIrs.isEmpty();
+    }
+
+    /**
+     * @brief 过滤出指定内部任务 ID 对应的子集。
+     * @param taskIds 需要保留的内部任务 ID 列表。
+     * @return 仅含指定条目的上下文副本，供重试只保留当前任务所需数据。
+     */
+    PrebuiltSymbolTaskContext filtered(const QStringList& taskIds) const {
+        PrebuiltSymbolTaskContext subset;  ///< 过滤后的任务上下文副本。
+        for (const QString& taskId : taskIds) {  // 当前需要保留的内部任务 ID。
+            const auto irIt = symbolIrs.constFind(taskId);  ///< 预构建符号 IR 查找结果。
+            if (irIt != symbolIrs.constEnd()) {
+                subset.symbolIrs.insert(taskId, irIt.value());
+            }
+            const auto metaIt = metadataEntries.constFind(taskId);  ///< 展示元数据条目查找结果。
+            if (metaIt != metadataEntries.constEnd()) {
+                subset.metadataEntries.insert(taskId, metaIt.value());
+            }
+        }
+        return subset;
+    }
+};
+
+}  // namespace EasyKiConverter

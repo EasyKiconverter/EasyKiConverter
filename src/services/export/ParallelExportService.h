@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ExportProgress.h"
+#include "PrebuiltSymbolTaskContext.h"
 #include "core/ir/SymbolIR.h"
 
 #include <QList>
@@ -95,14 +96,6 @@ public:
     void setOutputPath(const QString& path);
 
     /**
-     * @brief 设置按元器件编号预构建的符号 IR 映射。
-     * @details 命中条目在预加载阶段跳过网络获取，并在符号导出阶段走 IR 直通，
-     *          用于库格式导入链路；未命中的条目仍按 EasyEDA 常规流程处理。
-     * @param irs 元器件编号到预构建符号 IR 的映射。
-     */
-    void setPrebuiltSymbolIrs(const QMap<QString, IR::SymbolComponentIR>& irs);
-
-    /**
      * @brief 设置元器件服务引用
      * @param componentService 元器件服务指针
      *
@@ -119,16 +112,19 @@ public:
     }
 
     /**
-     * @brief 开始预加载元器件数据
-     * @param componentIds 需要预加载的元器件ID列表
+     * @brief 开始预加载元器件数据，并原子接收本次任务的预构建上下文。
+     * @param componentIds 需要预加载的元器件ID列表（本地导入条目使用内部任务 ID）。
+     * @param prebuiltContext 本地导入预构建上下文；缺省为空映射，普通导出从空映射开始。
      *
      * 从ComponentService的内存缓存中加载已验证的元器件数据。
      * 注意：实际的网络获取已在元器件验证阶段完成（用户添加元器件时），
      * 此处仅做数据拷贝，不涉及网络请求。
      *
+     * 被接受的任务会整体接管传入的预构建上下文；被拒绝的启动不修改任何共享状态。
      * 预加载完成后发射preloadCompleted()信号。
      */
-    void startPreload(const QStringList& componentIds);
+    void startPreload(const QStringList& componentIds,
+                      const PrebuiltSymbolTaskContext& prebuiltContext = PrebuiltSymbolTaskContext());
 
     /**
      * @brief 取消预加载
@@ -319,7 +315,7 @@ private:
     ExportOptions m_options;  ///< 导出选项
     QStringList m_componentIds;  ///< 待处理的元器件ID列表
     QMap<QString, QSharedPointer<ComponentData>> m_cachedData;  ///< 缓存的元器件数据
-    QMap<QString, IR::SymbolComponentIR> m_prebuiltSymbolIrs;  ///< 预构建符号 IR 映射，命中时跳过网络获取并走 IR 直通。
+    PrebuiltSymbolTaskContext m_prebuiltTaskContext;  ///< 当前任务的预构建上下文，任务接受时整体接收、终态清除。
     int m_prebuiltPreloadCount = 0;  ///< 本轮预加载中由预构建 IR 直接计入成功的条目数量。
     QMap<QString, ExportTypeStage*> m_exportStages;  ///< 各导出类型的Stage实例
     QList<QPointer<ExportTypeStage>> m_retiredExportStages;  ///< 取消后仍需等待自然结束的旧Stage

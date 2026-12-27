@@ -102,6 +102,8 @@ add_library(EasyKiConverterServices STATIC
     ComponentMediaCallbackCoordinator.cpp
     ComponentMediaCallbackCoordinator.h
     DatasheetExporter.cpp
+    ImportEntryIdentity.cpp
+    ImportEntryIdentity.h
     LibraryImportService.cpp
     LibraryImportService.h
 )
