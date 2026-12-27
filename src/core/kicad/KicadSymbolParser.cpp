@@ -143,8 +143,13 @@ void parseFillNode(const SExpressionNode& fillNode, QString& fillType) {
  * @param fontSizeMm 输出字号（mm）。
  * @param thicknessMm 输出笔画宽度（mm）。
  * @param hidden 输出隐藏标志。
+ * @param diagnostics 诊断接收器，字体数值非法时记录错误。
  */
-void parseEffectsNode(const SExpressionNode& effectsNode, double& fontSizeMm, double& thicknessMm, bool& hidden) {
+void parseEffectsNode(const SExpressionNode& effectsNode,
+                      double& fontSizeMm,
+                      double& thicknessMm,
+                      bool& hidden,
+                      ParseDiagnostics* diagnostics) {
     for (const QString& token : scalarArgs(effectsNode)) {  ///< effects 的标量参数（如 hide）。
         if (token == QStringLiteral("hide"))
             hidden = true;
@@ -156,7 +161,7 @@ void parseEffectsNode(const SExpressionNode& effectsNode, double& fontSizeMm, do
     if (sizeNode) {
         const QStringList sizeArgs = scalarArgs(*sizeNode);  ///< 字号参数列表。
         if (!sizeArgs.isEmpty())
-            fontSizeMm = parseStrictDouble(sizeArgs.first(), nullptr, QStringLiteral("font.size"), sizeNode->line);
+            fontSizeMm = parseStrictDouble(sizeArgs.first(), diagnostics, QStringLiteral("font.size"), sizeNode->line);
     }
     const SExpressionNode* thicknessNode =
         findListChild(*fontNode, QStringLiteral("thickness"));  ///< thickness 子节点。
@@ -164,7 +169,7 @@ void parseEffectsNode(const SExpressionNode& effectsNode, double& fontSizeMm, do
         const QStringList thicknessArgs = scalarArgs(*thicknessNode);  ///< 笔画宽度参数列表。
         if (!thicknessArgs.isEmpty())
             thicknessMm = parseStrictDouble(
-                thicknessArgs.first(), nullptr, QStringLiteral("font.thickness"), thicknessNode->line);
+                thicknessArgs.first(), diagnostics, QStringLiteral("font.thickness"), thicknessNode->line);
     }
 }
 
@@ -235,7 +240,7 @@ bool parsePropertyNode(const SExpressionNode& node, KicadSymbolProperty& propert
         parseAtNode(*atNode, property.x, property.y, property.angle, property.name, diagnostics);
     const SExpressionNode* effectsNode = findListChild(node, QStringLiteral("effects"));  ///< effects 子节点。
     if (effectsNode)
-        parseEffectsNode(*effectsNode, property.fontSizeMm, property.thicknessMm, property.hidden);
+        parseEffectsNode(*effectsNode, property.fontSizeMm, property.thicknessMm, property.hidden, diagnostics);
     return true;
 }
 
@@ -297,7 +302,7 @@ void parsePinNode(const SExpressionNode& node, KicadSymbolPin& pin, ParseDiagnos
         if (nameEffects) {
             double nameSize = 0.0;  ///< 名称字号占位。
             double nameThickness = 0.0;  ///< 名称笔画宽度占位。
-            parseEffectsNode(*nameEffects, nameSize, nameThickness, pin.nameHidden);
+            parseEffectsNode(*nameEffects, nameSize, nameThickness, pin.nameHidden, diagnostics);
         }
     } else if (diagnostics) {
         diagnostics->add(ParseSeverity::Error, ParseScope::Field, QStringLiteral("引脚缺少 name 字段"), {}, node.line);
@@ -321,7 +326,7 @@ void parsePinNode(const SExpressionNode& node, KicadSymbolPin& pin, ParseDiagnos
         if (numberEffects) {
             double numberSize = 0.0;  ///< 编号字号占位。
             double numberThickness = 0.0;  ///< 编号笔画宽度占位。
-            parseEffectsNode(*numberEffects, numberSize, numberThickness, pin.numHidden);
+            parseEffectsNode(*numberEffects, numberSize, numberThickness, pin.numHidden, diagnostics);
         }
     } else if (diagnostics) {
         diagnostics->add(
@@ -501,7 +506,7 @@ void parseTextNode(const SExpressionNode& node, KicadSymbolText& text, ParseDiag
     }
     const SExpressionNode* effectsNode = findListChild(node, QStringLiteral("effects"));  ///< effects 子节点。
     if (effectsNode) {
-        parseEffectsNode(*effectsNode, text.fontSizeMm, text.thicknessMm, text.hidden);
+        parseEffectsNode(*effectsNode, text.fontSizeMm, text.thicknessMm, text.hidden, diagnostics);
         for (const QString& token : scalarArgs(*effectsNode)) {  ///< effects 中的字型标记。
             if (token == QStringLiteral("bold"))
                 text.bold = true;
