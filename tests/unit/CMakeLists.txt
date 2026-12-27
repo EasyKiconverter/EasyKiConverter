@@ -750,6 +750,22 @@ target_include_directories(test_validation_state_manager PRIVATE
 )
 add_test(NAME test_validation_state_manager COMMAND test_validation_state_manager)
 
+# 静态校验 Inno Setup 脚本的旧版实例检测规则，跨平台运行，不依赖 Win32 可执行文件。
+add_custom_target(test_windows_setup_script SOURCES test_windows_lifecycle.py
+    "${CMAKE_SOURCE_DIR}/resources/windows_setup.iss")
+add_test(NAME test_windows_setup_script COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_LIST_DIR}/test_windows_lifecycle.py")
+set_tests_properties(test_windows_setup_script PROPERTIES LABELS "unit;fast")
+
+if(WIN32)
+    include(windows_updater.cmake)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    include(linux_update_tests.cmake)
+endif()
+
+include(update_trust_tests.cmake)
+include(download_tests.cmake)
+
 add_executable(test_update_checker_service
     test_update_checker_service.cpp
     ../common/MockNetworkClient.hpp

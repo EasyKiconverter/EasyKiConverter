@@ -21,7 +21,7 @@ flowchart LR
 
 Numeric order `3.1.16 < 3.2-dev.20261212 < 3.2-rc1 < 3.2-rc2 < 3.2-rc10 < 3.2 < 3.2.1 < 3.2.10 < 3.3 < 4.0`.
 
-v3.2, 3.2 and 3.2.0 compare equal. Publish only v3.2. Use UTC dates and increasing numeric daily builds. Ignore +git metadata in comparisons. Components are bounded by 65535 and serials by 1 through 2147483647. Leading zeros and invalid dates fail. Legacy beta.1 and rc.1 are read-only. Ignore and reminder settings match equivalent versions. Checks retain GitHub Releases, caching and rate limits. Downloads use the browser without automatic installation.
+v3.2, 3.2 and 3.2.0 compare equal. Publish only v3.2. Use UTC dates and increasing numeric daily builds. Ignore +git metadata in comparisons. Components are bounded by 65535 and serials by 1 through 2147483647. Leading zeros and invalid dates fail. Legacy beta.1 and rc.1 are read-only. Ignore and reminder settings match equivalent versions. Checks retain GitHub Releases, caching and rate limits. See [Update Center](../project/UPDATE_CHECKING.en.md) for installation requirements and manual fallback.
 
 ## Branches and forward ports
 

@@ -13,6 +13,11 @@
 #include "services/UpdateCheckerService.h"
 #include "services/export/ExportProgress.h"
 #include "services/export/ParallelExportService.h"
+#ifdef Q_OS_WIN
+#    include "update/WindowsUpdateBridge.h"
+#elif defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+#    include "update/LinuxInstallStrategy.h"
+#endif
 #include "services/export/TempFileManager.h"
 #include "ui/viewmodels/ComponentListViewModel.h"
 #include "ui/viewmodels/ExportProgressViewModel.h"
@@ -527,6 +532,17 @@ bool applyTaskbarIcon(bool darkMode, QWindow* window = nullptr, const char* cont
  * @param argv 命令行参数数组。
  */
 int main(int argc, char* argv[]) {
+#ifdef Q_OS_WIN
+    // 所有进程先登记安装目录，避免安装期间启动旧的 GUI、CLI 或日志工作进程。
+    if (!EasyKiConverter::Install::enterApplication())
+        return 1;
+#elif defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+    if (argc == 3 && QByteArray(argv[1]) == QByteArrayLiteral("--internal-linux-update-worker")) {
+        QCoreApplication workerApp(argc, argv);  ///< 独立的系统安装任务，不创建窗口。
+        setApplicationIdentity(workerApp);
+        return EasyKiConverter::runLinuxUpdateWorker(QString::fromLocal8Bit(argv[2]));
+    }
+#endif
     if (argc == 3 && QByteArray(argv[1]) == QByteArrayLiteral("--internal-console-writer") &&
         (QByteArray(argv[2]) == QByteArrayLiteral("stdout") || QByteArray(argv[2]) == QByteArrayLiteral("stderr")))
         return EasyKiConverter::runConsoleLogWorker(QByteArray(argv[2]) == QByteArrayLiteral("stderr"));
@@ -534,6 +550,10 @@ int main(int argc, char* argv[]) {
         QCoreApplication workerApp(argc, argv);  ///< 内部日志子进程的 Qt 应用对象。
         return EasyKiConverter::runFileLogWorker();
     }
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+    if (!EasyKiConverter::enterLinuxApplication())
+        return 1;
+#endif
     // 设置 stdout 为无缓冲模式，确保日志颜色正常显示
     setvbuf(stdout, nullptr, _IONBF, 0);
     setvbuf(stderr, nullptr, _IONBF, 0);
@@ -1089,6 +1109,13 @@ int main(int argc, char* argv[]) {
     EasyKiConverter::ThemeSettingsViewModel* themeSettingsViewModel = new EasyKiConverter::ThemeSettingsViewModel();
     // 更新检查服务实例。
     EasyKiConverter::UpdateCheckerService* updateCheckerService = new EasyKiConverter::UpdateCheckerService();
+    // 在交接安装前同步复查预加载、导出和元件验证，避免界面状态滞后。
+    updateCheckerService->setInstallGuard([exportService, exportProgressViewModel, componentListViewModel]() {
+        return !exportService->isRunning() && !exportProgressViewModel->isExporting() &&
+               !componentListViewModel->hasPendingUpdateWork();
+    });
+    updateCheckerService->session()->setWorkspace(
+        [componentListViewModel]() { return componentListViewModel->getAllComponentIds(); });
     // 导出目标模型。
     EasyKiConverter::ExportTargetModel* exportTargetModel = new EasyKiConverter::ExportTargetModel();
     exportTargetModel->loadPlugins(":/qt/qml/EasyKiconverter_Cpp_Version/src/resources/export_plugins.json");
@@ -1189,6 +1216,10 @@ int main(int argc, char* argv[]) {
             applyTaskbarIcon(isDarkModeForIcon, guardedWindow.data(), "窗口显示后");
         });
     }
+
+    // 只有主窗口成功创建且进入事件循环后才向升级助手报告健康。
+    if (!engine->rootObjects().isEmpty())
+        QTimer::singleShot(1500, updateCheckerService->session(), &EasyKiConverter::UpdateSession::recover);
 
     // 点击关闭按钮时直接退出应用程序
     app.setQuitOnLastWindowClosed(true);

@@ -593,3 +593,57 @@ EasyKiConverter/
 - API 文档
 - 架构文档
 - 用户指南
+
+## 应用内升级
+
+[English](ARCHITECTURE_en.md) · [更新中心与发布指南](../project/UPDATE_CHECKING.md)
+
+`UpdateDialog.qml` 以版本和安装时机表达用户选择。`UpdateCheckerService` 负责通道、候选版本与偏好，持有长于对话框生命周期的下载服务和会话。`ManifestTrust` 结合内嵌公钥与预期发布身份验签，发布说明不能指定执行命令。`UpdateTransferStorage` 管理部分文件，`UpdateSession` 将任务检查、配置备份、退出和平台交接串联起来。平台策略分别负责验证安装环境和报告结果。Sparkle 路径需要额外的平台配置。
+
+```mermaid
+flowchart LR
+    UI[UpdateDialog] --> VM[UpdateCheckerService]
+    VM --> D[UpdateDownloadService]
+    VM --> S[UpdateSession]
+    VM --> G[GitHub Releases]
+    VM --> M[ManifestTrust]
+    M --> T[Embedded trust]
+    D --> F[UpdateTransferStorage]
+    S --> D
+    S --> I[InstallStrategy]
+    I --> W[Windows worker]
+    I --> L[Linux installer]
+    I --> A[Optional Sparkle]
+```
+
+### 会话与进程边界
+
+下图为典型业务路径，省略重复检查与错误重试。`Restarting` 表示外部重启阶段，原进程可能已经退出。新进程在 `Recovering` 读取本地事务、核对目标并处理健康确认。仅有下载成功或启动安装助手的记录无法证明升级完成。取消在交接提交前有效，提交后由平台处理。
+
+```mermaid
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Checking
+    Checking --> Available
+    Checking --> UpToDate
+    Checking --> Failed
+    Available --> Downloading
+    Downloading --> Paused
+    Paused --> Downloading
+    Downloading --> Cancelled
+    Downloading --> Verifying
+    Verifying --> Failed
+    Verifying --> Ready
+    Ready --> Invalidated
+    Ready --> WaitingForTasks
+    WaitingForTasks --> Preparing
+    Ready --> Preparing
+    Preparing --> Failed
+    Preparing --> Installing
+    Installing --> Restarting: external process
+    Restarting --> Recovering: next launch
+    Idle --> Recovering: pending result
+    Recovering --> Completed
+    Recovering --> RolledBack
+    Recovering --> RecoveryRequired
+```

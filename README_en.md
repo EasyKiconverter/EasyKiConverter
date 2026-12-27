@@ -69,6 +69,8 @@ We thank the following developers for their contributions to EasyKiConverter:
 
 Issues and Pull Requests are welcome! Please see the [Contributing Guide](docs/developer/CONTRIBUTING.md) for details.
 
+[Code signing policy](docs/project/CODE_SIGNING_en.md)
+
 ## License
 
 This project is licensed under **GPL-3.0**. See the [LICENSE](LICENSE) file for details.

@@ -26,6 +26,7 @@ modules:
     builddir: false
     config-opts:
       - -DCMAKE_BUILD_TYPE=Release
+      - -DFETCHCONTENT_SOURCE_DIR_EKC_MONOCYPHER=/run/build/easykiconverter/monocypher
       - -DENABLE_SYMBOL_FOOTPRINT_DEBUG_EXPORT=OFF
     build-options:
       env:
@@ -37,6 +38,10 @@ modules:
       # 使用本地源码（用于测试本地修改）
       - type: dir
         path: ../../
+      - type: archive
+        url: https://monocypher.org/download/monocypher-4.0.3.tar.gz
+        sha256: 8cc9bc341a66249016db9bd70e9142d8d0aef9945973744b1ac05dbc55d8ee66
+        dest: monocypher
       # QXlsx 依赖
       - type: archive
         url: https://github.com/QtExcel/QXlsx/archive/9f545935a1effa0144ba76598e95a7597210553a.tar.gz

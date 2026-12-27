@@ -1,0 +1,18 @@
+{
+  "stable": [
+    "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+    "ca93ac1705187071d67b83c7ff0efe8108e8ec4530575d7726879333dbdabe7c"
+  ],
+  "beta": [
+    "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394"
+  ],
+  "nightly": [
+    "ed4928c628d1c2c6eae90338905995612959273a5c63f93636c14614ac8737d1"
+  ],
+  "revoked": [
+    "c5b940ed3f65c391965de8295fc5d25f474fa57b48d36eb10ad363b8539c1b79"
+  ],
+  "publishers": [
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  ]
+}
