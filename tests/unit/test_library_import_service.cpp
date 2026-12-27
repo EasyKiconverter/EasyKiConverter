@@ -32,6 +32,22 @@ QString writeTempFile(const QTemporaryDir& dir, const QString& fileName, const Q
     return path;
 }
 
+/**
+ * @brief 生成一坏一好混合符号库内容：BAD_ONE 含非法引脚坐标，GOOD_ONE 正常。
+ * @return 可解析的 .kicad_sym 文件字节。
+ */
+QByteArray makeMixedErrorLibrary() {
+    return QByteArrayLiteral(
+        "(kicad_symbol_lib (version 20211014)\n"
+        "  (symbol \"BAD_ONE\" (pin input line (at abc 1 0) (length 2.54)\n"
+        "    (name \"A\" (effects (font (size 1.27 1.27) (thickness 0))))\n"
+        "    (number \"1\" (effects (font (size 1.27 1.27) (thickness 0))))))\n"
+        "  (symbol \"GOOD_ONE\" (pin input line (at 0 0 0) (length 2.54)\n"
+        "    (name \"B\" (effects (font (size 1.27 1.27) (thickness 0))))\n"
+        "    (number \"1\" (effects (font (size 1.27 1.27) (thickness 0))))))\n"
+        ")\n");
+}
+
 }  // namespace
 
 class TestLibraryImportService : public QObject {
@@ -160,17 +176,7 @@ private slots:
         QTemporaryDir tempDir;
         QVERIFY(tempDir.isValid());
         // mixedPath：同一文件内含一个非法引脚坐标符号和一个正常符号。
-        const QString mixedPath =
-            writeTempFile(tempDir,
-                          QStringLiteral("mixed.kicad_sym"),
-                          QByteArrayLiteral("(kicad_symbol_lib (version 20211014)\n"
-                                            "  (symbol \"BAD_ONE\" (pin input line (at abc 1 0) (length 2.54)\n"
-                                            "    (name \"A\" (effects (font (size 1.27 1.27) (thickness 0))))\n"
-                                            "    (number \"1\" (effects (font (size 1.27 1.27) (thickness 0))))))\n"
-                                            "  (symbol \"GOOD_ONE\" (pin input line (at 0 0 0) (length 2.54)\n"
-                                            "    (name \"B\" (effects (font (size 1.27 1.27) (thickness 0))))\n"
-                                            "    (number \"1\" (effects (font (size 1.27 1.27) (thickness 0))))))\n"
-                                            ")\n"));
+        const QString mixedPath = writeTempFile(tempDir, QStringLiteral("mixed.kicad_sym"), makeMixedErrorLibrary());
 
         // service：被测导入服务。
         LibraryImportService service;
@@ -184,6 +190,34 @@ private slots:
         for (const IR::SymbolComponentIR& symbol : result.symbols)  // 当前导出符号。
             names.append(symbol.name);
         QVERIFY(names.contains(QStringLiteral("GOOD_ONE")));
+    }
+
+    // 明确契约：符号内字段级诊断按符号归属上报，供上层按符号决策默认选中。
+    /**
+     * @brief 验证 symbolDiagnosticsAttributeErrorsToOwningSymbol 测试场景。
+     */
+    void symbolDiagnosticsAttributeErrorsToOwningSymbol() {
+        // tempDir：测试临时目录。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // mixedPath：一坏一好混合符号库路径。
+        const QString mixedPath = writeTempFile(tempDir, QStringLiteral("mixed.kicad_sym"), makeMixedErrorLibrary());
+
+        // service：被测导入服务。
+        LibraryImportService service;
+        // result：单文件导入结果。
+        const LibraryImportFileResult result = service.importFile(mixedPath);
+
+        QCOMPARE(result.symbols.size(), 2);
+        // 归属映射必须把字段级 Error 记到 BAD_ONE 名下。
+        QVERIFY(result.symbolDiagnostics.contains(QStringLiteral("BAD_ONE")));
+        QVERIFY(result.symbolDiagnostics.value(QStringLiteral("BAD_ONE")).hasErrors());
+        // GOOD_ONE 无 Error 级归属诊断（无诊断或仅非 Error）。
+        const ParseDiagnostics goodDiagnostics =  ///< GOOD_ONE 的归属诊断。
+            result.symbolDiagnostics.value(QStringLiteral("GOOD_ONE"));
+        QVERIFY(!goodDiagnostics.hasErrors());
+        // 全局诊断仍保留错误条目，部分恢复契约的逐条上报不变。
+        QVERIFY(result.diagnostics.hasErrors());
     }
 
     // 验证未知格式文件产生明确错误诊断且不产出符号。

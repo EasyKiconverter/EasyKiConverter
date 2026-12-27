@@ -63,8 +63,9 @@ The current policy is a **simplified expansion**, not a full KiCad `extends` sem
 - Invalid numbers (`version`, coordinates, lengths, …) are never coerced to zero; already-parsed content is kept and a field-level diagnostic is written.
 - Unknown library-level nodes, unknown graphics, and unknown electrical-type/style/fill tokens produce **Warning** diagnostics that state the skip or degrade reason.
 - Diagnostics carry file path, entity name, and line number; CLI and GUI show them as-is.
+- Field-level diagnostics inside a symbol are recorded with per-symbol attribution (symbol name → that symbol's errors/warnings), assigned deterministically during parsing rather than guessed from line numbers.
 - One failed file does not block the rest of the batch; if every file fails, the CLI returns `import_failed`.
-- **Partial recovery contract**: when a single file carries Error diagnostics, the symbols parsed from it are still kept in the result for export (including symbols affected by the errors); every diagnostic is reported with the result (CLI JSON `diagnostics`, GUI diagnostics panel). Callers should review the diagnostics before exporting — "exportable" does not mean "error-free".
+- **Partial recovery contract**: when a single file carries Error diagnostics, the symbols parsed from it are still kept in the result for export (including symbols affected by the errors); every diagnostic is reported with the result (CLI JSON `diagnostics`, GUI diagnostics panel). Callers should review the diagnostics before exporting — "exportable" does not mean "error-free". In the GUI, symbols with Error diagnostics are unselected by default and the user can explicitly select them before exporting; the CLI `convert library` behavior is unchanged (it still exports every imported symbol and expects a diagnostics review before export).
 
 ## CLI usage
 
@@ -83,7 +84,7 @@ easykiconverter convert library -i a.kicad_sym -i b.kicad_sym -o ./output --targ
 1. In the main-window **Symbol Library Import** card, choose the input format (KiCad symbol library only today).
 2. Start the import and select one or more `.kicad_sym` files.
 3. The result list shows per-file success/failure, symbol counts, and diagnostics.
-4. Tick the symbols to export, then use the existing export flow to pick a target format and export.
+4. Symbols with Error diagnostics are unselected by default (see their attributed diagnostics for the reason); symbols without errors are selected by default. Explicitly select any symbols you want, then use the existing export flow to pick a target format and export.
 5. The selected input format is persisted by stable ID and restored on the next launch.
 
 ## Explicit limitations

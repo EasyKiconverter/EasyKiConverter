@@ -62,6 +62,22 @@ QByteArray makeSymbolLibrary(const QStringList& symbolNames) {
 }
 
 /**
+ * @brief 生成一坏一好混合符号库内容：BAD_ONE 含非法引脚坐标，GOOD_ONE 正常。
+ * @return 可解析的 .kicad_sym 文件字节。
+ */
+QByteArray makeMixedErrorLibrary() {
+    return QByteArrayLiteral(
+        "(kicad_symbol_lib (version 20211014)\n"
+        "  (symbol \"BAD_ONE\" (pin input line (at abc 1 0) (length 2.54)\n"
+        "    (name \"A\" (effects (font (size 1.27 1.27) (thickness 0))))\n"
+        "    (number \"1\" (effects (font (size 1.27 1.27) (thickness 0))))))\n"
+        "  (symbol \"GOOD_ONE\" (pin input line (at 0 0 0) (length 2.54)\n"
+        "    (name \"B\" (effects (font (size 1.27 1.27) (thickness 0))))\n"
+        "    (number \"1\" (effects (font (size 1.27 1.27) (thickness 0))))))\n"
+        ")\n");
+}
+
+/**
  * @brief 生成仅符号导出的测试选项。
  * @param outputDir 输出目录。
  * @param libName 输出库名称。
@@ -404,6 +420,120 @@ private slots:
             }
         }
         QVERIFY(renameDiagnosed);
+    }
+
+    /**
+     * @brief 验证含 Error 诊断的符号默认不选中，手动勾选后可进入导出计划。
+     */
+    void errorSymbolsDefaultUnselectedAndManualSelectionExports() {
+        // tempDir：测试临时目录。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // libPath：一坏一好混合符号库路径。
+        const QString libPath = writeTempFile(tempDir, QStringLiteral("mixed.kicad_sym"), makeMixedErrorLibrary());
+
+        // service：被测导入服务。
+        LibraryImportService service;
+        // viewModel：被测导入视图模型。
+        LibraryImportViewModel viewModel(&service);
+        viewModel.importFiles({libPath});
+        QCOMPARE(viewModel.importedSymbolCount(), 2);
+
+        // 默认选中集合仅含无错误符号：BAD_ONE（含 Error）不选中，GOOD_ONE 选中。
+        QCOMPARE(viewModel.importResults().at(0).toMap().value(QStringLiteral("name")).toString(),
+                 QStringLiteral("BAD_ONE"));
+        QCOMPARE(viewModel.importResults().at(0).toMap().value(QStringLiteral("selected")).toBool(), false);
+        QCOMPARE(viewModel.importResults().at(1).toMap().value(QStringLiteral("name")).toString(),
+                 QStringLiteral("GOOD_ONE"));
+        QCOMPARE(viewModel.importResults().at(1).toMap().value(QStringLiteral("selected")).toBool(), true);
+        QCOMPARE(viewModel.selectedCount(), 1);
+
+        // 默认选中集合构建的导出计划不含错误符号。
+        const LibraryImportExportPlan defaultPlan = viewModel.buildExportPlan();
+        QCOMPARE(defaultPlan.componentIds.size(), 1);
+        QCOMPARE(defaultPlan.prebuiltIrs.value(defaultPlan.componentIds.at(0)).name, QStringLiteral("GOOD_ONE"));
+
+        // 手动勾选错误符号后，导出计划包含该符号且流程不被阻止。
+        viewModel.setResultSelected(0, true);
+        QCOMPARE(viewModel.selectedCount(), 2);
+        const LibraryImportExportPlan manualPlan = viewModel.buildExportPlan();  ///< 手动勾选后的导出计划。
+        QCOMPARE(manualPlan.componentIds.size(), 2);
+        QStringList targetNames;  ///< 导出计划中的目标符号名列表。
+        for (const QString& taskId : manualPlan.componentIds) {  // 当前条目编号。
+            targetNames.append(manualPlan.prebuiltIrs.value(taskId).name);
+        }
+        QVERIFY(targetNames.contains(QStringLiteral("BAD_ONE")));
+        QVERIFY(targetNames.contains(QStringLiteral("GOOD_ONE")));
+    }
+
+    /**
+     * @brief 验证含 Error 符号的诊断按符号归属可见，不是文件级无主消息。
+     */
+    void errorDiagnosticsAttributedToOwningSymbol() {
+        // tempDir：测试临时目录。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // libPath：一坏一好混合符号库路径。
+        const QString libPath = writeTempFile(tempDir, QStringLiteral("mixed.kicad_sym"), makeMixedErrorLibrary());
+
+        // service：被测导入服务。
+        LibraryImportService service;
+        // viewModel：被测导入视图模型。
+        LibraryImportViewModel viewModel(&service);
+        viewModel.importFiles({libPath});
+        QCOMPARE(viewModel.importedSymbolCount(), 2);
+
+        // 错误符号的条目内必须可见 Error 级诊断，且消息指向非法坐标字段。
+        const QVariantMap badItem = viewModel.importResults().at(0).toMap();  ///< 错误符号的界面条目。
+        QCOMPARE(badItem.value(QStringLiteral("name")).toString(), QStringLiteral("BAD_ONE"));
+        const QVariantList badDiagnostics =
+            badItem.value(QStringLiteral("diagnostics")).toList();  ///< 错误符号的归属诊断。
+        bool badHasError = false;  ///< 错误符号归属诊断中是否存在 Error 级条目。
+        for (const QVariant& diagnostic : badDiagnostics) {  // 当前归属诊断条目。
+            const QVariantMap diagnosticItem = diagnostic.toMap();  ///< 归属诊断的界面条目。
+            if (diagnosticItem.value(QStringLiteral("severity")).toString() == QStringLiteral("error")) {
+                badHasError = true;
+                QVERIFY(diagnosticItem.value(QStringLiteral("message")).toString().contains(QStringLiteral("abc")));
+            }
+        }
+        QVERIFY(badHasError);
+
+        // 正常符号的归属诊断不得包含 Error 级条目。
+        const QVariantMap goodItem = viewModel.importResults().at(1).toMap();  ///< 正常符号的界面条目。
+        QCOMPARE(goodItem.value(QStringLiteral("name")).toString(), QStringLiteral("GOOD_ONE"));
+        for (const QVariant& diagnostic :
+             goodItem.value(QStringLiteral("diagnostics")).toList()) {  // 当前归属诊断条目。
+            QVERIFY(diagnostic.toMap().value(QStringLiteral("severity")).toString() != QStringLiteral("error"));
+        }
+    }
+
+    /**
+     * @brief 验证 clearResults 清空导入结果的同时清空目标名重命名记录。
+     */
+    void clearResultsClearsRenameRecords() {
+        // tempDir：测试临时目录。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // firstPath：首个含符号 R 的库文件。
+        const QString firstPath =
+            writeTempFile(tempDir, QStringLiteral("first.kicad_sym"), makeSymbolLibrary({QStringLiteral("R")}));
+        // secondPath：同名符号 R 所在库文件（触发批次内重命名）。
+        const QString secondPath =
+            writeTempFile(tempDir, QStringLiteral("second.kicad_sym"), makeSymbolLibrary({QStringLiteral("R")}));
+
+        // service：被测导入服务。
+        LibraryImportService service;
+        // viewModel：被测导入视图模型。
+        LibraryImportViewModel viewModel(&service);
+        viewModel.importFiles({firstPath, secondPath});
+        QCOMPARE(viewModel.importedSymbolCount(), 2);
+        // 同名冲突产生目标名重命名记录。
+        QVERIFY(!viewModel.renameRecords().isEmpty());
+
+        viewModel.clearResults();
+        QCOMPARE(viewModel.importedSymbolCount(), 0);
+        // clearResults 必须同步清空重命名记录，避免陈旧记录泄漏到后续导出计划。
+        QVERIFY(viewModel.renameRecords().isEmpty());
     }
 
     /**
