@@ -25,6 +25,11 @@ void ParallelExportPreloadCoordinator::processNextBatch(ParallelExportService& s
     while (processedInBatch < kBatchSize && service.m_nextPreloadIndex < service.m_componentIds.size() &&
            !service.m_cancelRequested) {
         const QString componentId = service.m_componentIds.at(service.m_nextPreloadIndex++);  ///< 当前预加载组件编号。
+        // 预构建符号 IR 条目已在预加载种子阶段计入成功，无需再读磁盘缓存。
+        if (service.m_prebuiltSymbolIrs.contains(componentId)) {
+            ++processedInBatch;
+            continue;
+        }
         {
             QMutexLocker locker(&service.m_progressMutex);
             service.m_progress.preloadProgress.currentComponentId = componentId;
@@ -157,23 +162,24 @@ void ParallelExportPreloadCoordinator::handleCollectedData(ParallelExportService
 
     {
         QMutexLocker locker(&service.m_progressMutex);
-        service.m_progress.preloadProgress.successCount = successCount;
+        // 预构建符号 IR 条目已在种子阶段计入成功，汇总时保持在总数内。
+        service.m_progress.preloadProgress.successCount = successCount + service.m_prebuiltPreloadCount;
         service.m_progress.preloadProgress.failedCount = failedCount;
-        service.m_progress.preloadProgress.completedCount = successCount + failedCount;
+        service.m_progress.preloadProgress.completedCount = successCount + failedCount + service.m_prebuiltPreloadCount;
         service.m_progress.preloadProgress.inProgressCount = 0;
         service.m_progress.preloadProgress.currentComponentId.clear();
         service.m_progress.currentStage = ExportOverallProgress::Stage::Idle;
         service.m_progress.endTime = QDateTime::currentDateTime();
     }
 
-    qDebug() << "ParallelExportService: Parallel preload completed. Success:" << successCount
-             << "Failed:" << failedCount;
+    qDebug() << "ParallelExportService: Parallel preload completed. Success:"
+             << service.m_progress.preloadProgress.successCount << "Failed:" << failedCount;
     service.logNetworkRuntimeStats(QStringLiteral("preload-completed"));
     service.writeExportDetailedReport(QStringLiteral("preload-completed"));
     service.m_preloadCompleted = true;
     service.logPreloadFailures();
     emit service.preloadProgressChanged(service.m_progress.preloadProgress);
-    emit service.preloadCompleted(successCount, failedCount);
+    emit service.preloadCompleted(service.m_progress.preloadProgress.successCount, failedCount);
 }
 
 }  // namespace EasyKiConverter

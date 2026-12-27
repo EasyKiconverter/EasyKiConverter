@@ -332,6 +332,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         }
 
         QSharedPointer<ComponentData> data = it.value();  ///< 当前元器件缓存数据。
+        const bool hasPrebuiltIr = m_prebuiltSymbolIrs.contains(componentId);  ///< 是否已有预构建符号 IR。
 
         const bool combinedTarget =  // 是否为需要组合符号和封装输出的目标格式。
             m_options.targetFormat == TargetEdaFormat::Eagle || m_options.targetFormat == TargetEdaFormat::Cadstar ||
@@ -340,7 +341,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         const bool needsSymbol = combinedTarget && m_options.exportSymbol;  ///< 当前任务是否需要符号数据。
         const bool needsFootprint =
             m_options.exportFootprint || m_options.exportModel3D;  ///< 当前任务是否需要封装数据。
-        if (needsSymbol && !data->symbolData()) {
+        if (needsSymbol && !data->symbolData() && !hasPrebuiltIr) {
             qWarning() << "FootprintExportStage: No symbol data for component:" << componentId;
             failedIds.append(componentId);
             ExportItemStatus status;  ///< 当前元器件的封装数据缺失状态。
@@ -398,13 +399,19 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
                 }
             }
         }
-        if (combinedTarget && data->symbolData()) {
-            // 组合库必须使用完成 STEP 准备后的封装副本，否则模型准备结果会在重新转换组件时丢失。
-            IR::ComponentIR componentIr = IR::toComponentIR(*data);  ///< 当前元器件的组合 IR。
-            if (data->footprintData())
-                componentIr.footprint = IR::toFootprintIR(footprint);
-            componentIrList.append(componentIr);
-            symbolList.append(IR::toSymbolIR(*data->symbolData()));
+        if (combinedTarget && (data->symbolData() || hasPrebuiltIr)) {
+            const auto prebuiltIt = m_prebuiltSymbolIrs.constFind(componentId);  ///< 预构建 IR 查找结果。
+            if (prebuiltIt != m_prebuiltSymbolIrs.constEnd()) {
+                // 导入链路已提供 IR，跳过 toSymbolIR，保持源 IR 原样进入导出器。
+                symbolList.append(prebuiltIt.value());
+            } else {
+                // 组合库必须使用完成 STEP 准备后的封装副本，否则模型准备结果会在重新转换组件时丢失。
+                IR::ComponentIR componentIr = IR::toComponentIR(*data);  ///< 当前元器件的组合 IR。
+                if (data->footprintData())
+                    componentIr.footprint = IR::toFootprintIR(footprint);
+                componentIrList.append(componentIr);
+                symbolList.append(IR::toSymbolIR(*data->symbolData()));
+            }
         }
         collectedIds.append(componentId);
         successCount++;

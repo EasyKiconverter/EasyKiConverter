@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ExportProgress.h"
+#include "core/ir/SymbolIR.h"
 
 #include <QList>
 #include <QMap>
@@ -92,6 +93,14 @@ public:
      * @param path 输出目录路径
      */
     void setOutputPath(const QString& path);
+
+    /**
+     * @brief 设置按元器件编号预构建的符号 IR 映射。
+     * @details 命中条目在预加载阶段跳过网络获取，并在符号导出阶段走 IR 直通，
+     *          用于库格式导入链路；未命中的条目仍按 EasyEDA 常规流程处理。
+     * @param irs 元器件编号到预构建符号 IR 的映射。
+     */
+    void setPrebuiltSymbolIrs(const QMap<QString, IR::SymbolComponentIR>& irs);
 
     /**
      * @brief 设置元器件服务引用
@@ -310,6 +319,8 @@ private:
     ExportOptions m_options;  ///< 导出选项
     QStringList m_componentIds;  ///< 待处理的元器件ID列表
     QMap<QString, QSharedPointer<ComponentData>> m_cachedData;  ///< 缓存的元器件数据
+    QMap<QString, IR::SymbolComponentIR> m_prebuiltSymbolIrs;  ///< 预构建符号 IR 映射，命中时跳过网络获取并走 IR 直通。
+    int m_prebuiltPreloadCount = 0;  ///< 本轮预加载中由预构建 IR 直接计入成功的条目数量。
     QMap<QString, ExportTypeStage*> m_exportStages;  ///< 各导出类型的Stage实例
     QList<QPointer<ExportTypeStage>> m_retiredExportStages;  ///< 取消后仍需等待自然结束的旧Stage
     INetworkClient* m_embeddedClient;  ///< 嵌入模型下载客户端，空指针使用默认网络服务。

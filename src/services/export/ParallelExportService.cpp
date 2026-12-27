@@ -169,6 +169,14 @@ void ParallelExportService::setOutputPath(const QString& path) {
 }
 
 /**
+ * @brief 设置按元器件编号预构建的符号 IR 映射。
+ * @param irs 元器件编号到预构建符号 IR 的映射。
+ */
+void ParallelExportService::setPrebuiltSymbolIrs(const QMap<QString, IR::SymbolComponentIR>& irs) {
+    m_prebuiltSymbolIrs = irs;
+}
+
+/**
  * @brief 注入负责网络和组件数据获取的服务。
  * @param componentService 元器件服务。
  */
@@ -227,6 +235,28 @@ void ParallelExportService::startPreload(const QStringList& componentIds) {
     m_cachedData.clear();
     m_preloadCompleted = false;
     m_nextPreloadIndex = 0;
+    m_prebuiltPreloadCount = 0;
+
+    // 预构建符号 IR 条目跳过网络获取，直接以元数据条目进入缓存供导出阶段直通。
+    QStringList networkComponentIds;  ///< 仍需按 EasyEDA 常规流程获取的元器件编号。
+    for (const QString& componentId : m_componentIds) {  // 当前规范化后的元器件编号。
+        const auto prebuiltIt = m_prebuiltSymbolIrs.constFind(componentId);  ///< 预构建符号 IR 查找结果。
+        if (prebuiltIt == m_prebuiltSymbolIrs.constEnd()) {
+            networkComponentIds.append(componentId);
+            continue;
+        }
+        auto entry = QSharedPointer<ComponentData>::create();  ///< 仅承载元数据的预构建导出条目。
+        entry->setLcscId(componentId);
+        entry->setName(prebuiltIt.value().name);
+        m_cachedData.insert(componentId, entry);
+        ++m_prebuiltPreloadCount;
+        {
+            QMutexLocker locker(&m_progressMutex);
+            m_progress.preloadProgress.successCount++;
+            m_progress.preloadProgress.completedCount++;
+        }
+        qDebug() << "ParallelExportService: Seeded prebuilt symbol IR for" << componentId;
+    }
 
     {
         QMutexLocker locker(&m_progressMutex);
@@ -248,6 +278,18 @@ void ParallelExportService::startPreload(const QStringList& componentIds) {
     updateOverallProgress();
     logNetworkRuntimeStats(QStringLiteral("preload-start"));
 
+    // 全部条目均由预构建 IR 提供时无需网络获取，直接收敛预加载结果。
+    if (networkComponentIds.isEmpty()) {
+        m_progress.currentStage = ExportOverallProgress::Stage::Idle;
+        m_progress.endTime = QDateTime::currentDateTime();
+        m_preloadCompleted = true;
+        logPreloadFailures();
+        emit preloadProgressChanged(m_progress.preloadProgress);
+        updateOverallProgress();
+        emit preloadCompleted(m_progress.preloadProgress.successCount, m_progress.preloadProgress.failedCount);
+        return;
+    }
+
     // 使用 ComponentService 的并行获取能力来加载数据
     // 这样可以利用配置的并发数（默认10个并行请求）
     if (m_componentService) {
@@ -258,10 +300,10 @@ void ParallelExportService::startPreload(const QStringList& componentIds) {
                 &ParallelExportService::onAllComponentDataCollectedWithErrors,
                 Qt::UniqueConnection);
 
-        // 启动并行获取
-        m_componentService->fetchMultipleComponentsData(m_componentIds, m_options.exportModel3D);
+        // 启动并行获取（仅请求仍需网络数据的条目）
+        m_componentService->fetchMultipleComponentsData(networkComponentIds, m_options.exportModel3D);
 
-        qDebug() << "ParallelExportService: Started parallel fetch for" << m_componentIds.size() << "components";
+        qDebug() << "ParallelExportService: Started parallel fetch for" << networkComponentIds.size() << "components";
     } else {
         // 如果没有 ComponentService，直接从本地缓存读取
         qWarning() << "ParallelExportService: ComponentService not set, using sync cache fallback";
