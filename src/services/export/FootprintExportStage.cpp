@@ -368,7 +368,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         }
         ExportItemStatus modelStatus;  ///< 仅关联当前器件的嵌入式模型诊断和最终结果。
         bool modelUsedCache = false;  ///< 模型准备是否使用了有效缓存。
-        if (needsFootprint && m_options.needsEmbeddedModel3DStep()) {
+        if (needsFootprint && data->footprintData() && m_options.needsEmbeddedModel3DStep()) {
             FootprintModel3DPreparation::prepare(
                 footprint, data, componentId, gen, &modelUsedCache, &modelStatus, m_networkClient);
         }
@@ -404,6 +404,13 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
             if (prebuiltIt != m_prebuiltSymbolIrs.constEnd()) {
                 // 导入链路已提供 IR，跳过 toSymbolIR，保持源 IR 原样进入导出器。
                 symbolList.append(prebuiltIt.value());
+                // 组合库双路导出只读 componentIrList，预构建符号也必须构造组合 IR，否则会被导出器丢弃。
+                IR::ComponentIR componentIr;  ///< 预构建符号对应的组合 IR。
+                componentIr.name = prebuiltIt.value().name;
+                componentIr.symbol = prebuiltIt.value();
+                if (data->footprintData())
+                    componentIr.footprint = IR::toFootprintIR(footprint);
+                componentIrList.append(componentIr);
             } else {
                 // 组合库必须使用完成 STEP 准备后的封装副本，否则模型准备结果会在重新转换组件时丢失。
                 IR::ComponentIR componentIr = IR::toComponentIR(*data);  ///< 当前元器件的组合 IR。
