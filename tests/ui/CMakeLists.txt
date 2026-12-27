@@ -18,6 +18,8 @@ set(QML_FILES
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/HeaderSection.qml
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/ComponentInputCard.qml
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/BomImportCard.qml
+    ${CMAKE_SOURCE_DIR}/src/ui/qml/components/LibraryImportCard.qml
+    ${CMAKE_SOURCE_DIR}/src/ui/qml/components/ImportSourceSelector.qml
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/ComponentListCard.qml
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/ExportSettingsBaseCard.qml
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/KiCadSettingsCard.qml
@@ -64,6 +66,7 @@ set(QML_FILES
     ${CMAKE_CURRENT_SOURCE_DIR}/tst_UpdateBanner.qml
     ${CMAKE_CURRENT_SOURCE_DIR}/tst_UpdateDialog.qml
     ${CMAKE_CURRENT_SOURCE_DIR}/tst_CacheDirectoryErrorDialog.qml
+    ${CMAKE_CURRENT_SOURCE_DIR}/tst_LibraryImportCard.qml
 )
 
 set(QML_RESOURCES

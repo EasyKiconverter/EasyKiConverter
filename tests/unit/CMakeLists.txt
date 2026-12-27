@@ -474,6 +474,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_dependencies(test_logging test_log_write_intercept)
 endif()
 target_link_libraries(test_logging PRIVATE
+    Qt6::Gui
     Qt6::Network
     Qt6::Test
     EasyKiConverterLogging
@@ -667,6 +668,33 @@ target_include_directories(test_library_import_service PRIVATE
 )
 add_test(NAME test_library_import_service COMMAND test_library_import_service)
 
+add_executable(test_import_source_model test_import_source_model.cpp)
+target_link_libraries(test_import_source_model PRIVATE
+    Qt6::Test
+    Qt6::Gui
+    EasyKiConverterLib
+)
+target_include_directories(test_import_source_model PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_SOURCE_DIR}
+)
+add_test(NAME test_import_source_model COMMAND test_import_source_model)
+
+add_executable(test_library_import_viewmodel
+    test_library_import_viewmodel.cpp
+    ../common/TestPaths.hpp
+)
+target_link_libraries(test_library_import_viewmodel PRIVATE
+    Qt6::Test
+    Qt6::Gui
+    EasyKiConverterLib
+)
+target_include_directories(test_library_import_viewmodel PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_SOURCE_DIR}
+)
+add_test(NAME test_library_import_viewmodel COMMAND test_library_import_viewmodel)
+
 add_executable(test_xpedition_exporter test_xpedition_exporter.cpp)
 target_link_libraries(test_xpedition_exporter PRIVATE
     Qt6::Test
@@ -850,6 +878,8 @@ set(EASYKICONVERTER_UNIT_TESTS
     test_kicad_exporter_golden
     test_kicad_symbol_parser
     test_library_import_service
+    test_import_source_model
+    test_library_import_viewmodel
     test_xpedition_exporter
     test_pcad_parser
     test_parser_security

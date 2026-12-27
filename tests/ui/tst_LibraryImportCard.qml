@@ -1,0 +1,198 @@
+import QtQuick 2.15
+import QtTest 1.15
+import "../../src/ui/qml/components"
+
+TestCase {
+    id: testCase
+    name: "LibraryImportCard"
+    width: 900
+    height: 700
+    visible: true
+    when: windowShown
+
+    QtObject {
+        id: importController
+        property var importResults: []
+        property var fileResults: []
+        property var diagnostics: []
+        property string statusMessage: ""
+        property int importedSymbolCount: importResults.length
+        property int failedFileCount: 0
+        property int selectedCount: 0
+        property bool isImporting: false
+        property int selectResultCalls: 0
+        property int selectAllCalls: 0
+        property int exportCalls: 0
+
+        function setResultSelected(index, selected) {
+            selectResultCalls += 1;
+            var next = importResults.slice();
+            next[index] = Object.assign({}, next[index], {
+                "selected": selected
+            });
+            importResults = next;
+            selectedCount = next.filter(function (item) {
+                return item.selected === true;
+            }).length;
+        }
+
+        function selectAllResults(selected) {
+            selectAllCalls += 1;
+            var next = importResults.map(function (item) {
+                return Object.assign({}, item, {
+                    "selected": selected
+                });
+            });
+            importResults = next;
+            selectedCount = selected ? next.length : 0;
+        }
+
+        function startExportSelected(settings) {
+            exportCalls += 1;
+        }
+    }
+
+    QtObject {
+        id: sourceModel
+        property int currentIndex: 0
+        property string currentDescription: ".kicad_sym"
+        property var availableSources: [{
+            "id": "kicad-symbol-lib",
+            "displayName": "KiCad Symbol Library"
+        }]
+    }
+
+    QtObject {
+        id: settingsController
+    }
+
+    LibraryImportCard {
+        id: card
+        width: parent.width
+        importController: importController
+        sourceModel: sourceModel
+        exportSettingsController: settingsController
+    }
+
+    SignalSpy {
+        id: importDialogSpy
+        target: card
+        signalName: "openImportFileDialog"
+    }
+
+    function findByObjectName(item, objectName) {
+        if (item.objectName === objectName)
+            return item
+
+        for (var i = 0; i < item.children.length; ++i) {
+            var child = findByObjectName(item.children[i], objectName)
+            if (child)
+                return child
+        }
+
+        return null
+    }
+
+    function resetController() {
+        importController.importResults = [{
+            "index": 0,
+            "name": "GOLDEN_SYMBOL",
+            "componentId": "GOLDEN_SYMBOL",
+            "sourceFile": "/tmp/golden_symbol_library.kicad_sym",
+            "selected": true
+        }, {
+            "index": 1,
+            "name": "RESISTOR_SYM",
+            "componentId": "RESISTOR_SYM",
+            "sourceFile": "/tmp/other_lib.kicad_sym",
+            "selected": true
+        }];
+        importController.fileResults = [{
+            "filePath": "/tmp/golden_symbol_library.kicad_sym",
+            "fileName": "golden_symbol_library.kicad_sym",
+            "ok": true,
+            "importerId": "kicad-symbol-lib",
+            "symbolCount": 1,
+            "errorCount": 0,
+            "warningCount": 0
+        }, {
+            "filePath": "/tmp/bad.txt",
+            "fileName": "bad.txt",
+            "ok": false,
+            "importerId": "",
+            "symbolCount": 0,
+            "errorCount": 1,
+            "warningCount": 0
+        }];
+        importController.diagnostics = [{
+            "severity": "error",
+            "filePath": "/tmp/bad.txt",
+            "line": 1,
+            "entity": "",
+            "message": "无法识别的库文件格式"
+        }];
+        importController.statusMessage = "导入 2 个符号（失败文件 1）";
+        importController.failedFileCount = 1;
+        importController.selectedCount = 2;
+        importController.isImporting = false;
+        importController.selectResultCalls = 0;
+        importController.selectAllCalls = 0;
+        importController.exportCalls = 0;
+        importDialogSpy.clear();
+    }
+
+    function init() {
+        resetController();
+    }
+
+    function test_importButtonEmitsFileDialogSignal() {
+        var button = findByObjectName(card, "libraryImportButton");
+        verify(button !== null, "import button should be discoverable");
+        mouseClick(button, button.width / 2, button.height / 2);
+
+        compare(importDialogSpy.count, 1);
+    }
+
+    function test_resultRowsBindNamesAndToggleSelection() {
+        tryCompare(card, "importedSymbolCount", 2);
+        verify(card.resultItems[0].name === "GOLDEN_SYMBOL", "first symbol name should bind");
+        verify(card.resultItems[1].name === "RESISTOR_SYM", "second symbol name should bind");
+
+        var checkBox = findByObjectName(card, "libraryResultCheckBox");
+        verify(checkBox !== null, "result checkbox should be discoverable");
+        verify(checkBox.checked === true, "checkbox should reflect selected state");
+        verify(checkBox.height > 0, "checkbox should be interactable");
+
+        // 模拟真实交互序列：先变更 checked 再发射 toggled（QML AbstractButton 的 toggled 无参数）。
+        checkBox.checked = false;
+        checkBox.toggled();
+        compare(importController.selectResultCalls, 1);
+        compare(importController.selectedCount, 1);
+    }
+
+    function test_selectAllAndExportSelected() {
+        var selectAll = findByObjectName(card, "librarySelectAllCheckBox");
+        verify(selectAll !== null, "select all checkbox should be discoverable");
+        verify(selectAll.checked === true, "select all checked while all selected");
+
+        mouseClick(selectAll, 10, selectAll.height / 2);
+        compare(importController.selectAllCalls, 1);
+        compare(importController.selectedCount, 0);
+
+        var exportButton = findByObjectName(card, "libraryExportButton");
+        verify(exportButton !== null, "export button should be discoverable");
+        verify(exportButton.enabled === false, "export disabled while nothing selected");
+
+        importController.selectAllResults(true);
+        tryCompare(exportButton, "enabled", true);
+        mouseClick(exportButton, exportButton.width / 2, exportButton.height / 2);
+        compare(importController.exportCalls, 1);
+    }
+
+    function test_partialFailureStatusIsVisible() {
+        tryCompare(card, "statusMessage", "导入 2 个符号（失败文件 1）");
+        compare(card.failedFileCount, 1);
+        verify(card.fileItems.length === 2, "file results should expose partial success detail");
+        verify(card.diagnosticItems.length === 1, "diagnostics should be exposed");
+    }
+}
