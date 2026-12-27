@@ -633,6 +633,22 @@ target_include_directories(test_kicad_exporter_golden PRIVATE
 )
 add_test(NAME test_kicad_exporter_golden COMMAND test_kicad_exporter_golden)
 
+add_executable(test_kicad_symbol_parser
+    test_kicad_symbol_parser.cpp
+    ../common/TestPaths.hpp
+)
+target_link_libraries(test_kicad_symbol_parser PRIVATE
+    Qt6::Test
+    Qt6::Gui
+    EasyKiConverterKicad
+    EasyKiConverterParser
+)
+target_include_directories(test_kicad_symbol_parser PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_SOURCE_DIR}
+)
+add_test(NAME test_kicad_symbol_parser COMMAND test_kicad_symbol_parser)
+
 add_executable(test_xpedition_exporter test_xpedition_exporter.cpp)
 target_link_libraries(test_xpedition_exporter PRIVATE
     Qt6::Test
@@ -814,6 +830,7 @@ set(EASYKICONVERTER_UNIT_TESTS
     test_export_worker_helpers
     test_test_paths
     test_kicad_exporter_golden
+    test_kicad_symbol_parser
     test_xpedition_exporter
     test_pcad_parser
     test_parser_security
