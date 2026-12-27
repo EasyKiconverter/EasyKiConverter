@@ -193,7 +193,8 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
 
         QSharedPointer<ComponentData> data = it.value();  ///< 当前元器件缓存数据。
 
-        if (!data->symbolData()) {
+        const bool hasPrebuiltIr = m_prebuiltSymbolIrs.contains(componentId);  ///< 是否已有预构建符号 IR。
+        if (!data->symbolData() && !hasPrebuiltIr) {
             qWarning() << "SymbolExportStage: No symbol data for component:" << componentId;
             failedIds.append(componentId);
             ExportItemStatus status;  ///< 当前元器件的符号数据缺失状态。
@@ -203,28 +204,34 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
             continue;
         }
 
-        SymbolData symbol = *data->symbolData();  ///< 当前输出的符号副本。
-        if (altium && !symbol.isMultiPart() && symbol.pins().size() == 2 && symbol.info().tags.isEmpty()) {
-            if (!catalogInfo.contains(componentId)) {
-                SymbolInfo info = symbol.info();  ///< 待从 LCSC 补充的符号元数据。
-                CadDataLoader::enrichAltiumSymbol(info, componentId);
-                catalogInfo.insert(componentId, info);
+        if (data->symbolData()) {
+            SymbolData symbol = *data->symbolData();  ///< 当前输出的符号副本。
+            if (altium && !symbol.isMultiPart() && symbol.pins().size() == 2 && symbol.info().tags.isEmpty()) {
+                if (!catalogInfo.contains(componentId)) {
+                    SymbolInfo info = symbol.info();  ///< 待从 LCSC 补充的符号元数据。
+                    CadDataLoader::enrichAltiumSymbol(info, componentId);
+                    catalogInfo.insert(componentId, info);
+                }
+                symbol.setInfo(catalogInfo.value(componentId));
             }
-            symbol.setInfo(catalogInfo.value(componentId));
+            const QString footprintName = footprintNames.value(componentId);  ///< 当前符号对应的最终封装名称。
+            if (!footprintName.isEmpty()) {
+                SymbolInfo info = symbol.info();  ///< 包含最终封装引用的符号元数据。
+                info.package = footprintName;
+                symbol.setInfo(info);
+            }
+            symbolList.append(symbol);
+        } else {
+            // 仅有预构建 IR 时占位，保持与 collectedIds 的下标对齐。
+            symbolList.append(SymbolData());
         }
-        const QString footprintName = footprintNames.value(componentId);  ///< 当前符号对应的最终封装名称。
-        if (!footprintName.isEmpty()) {
-            SymbolInfo info = symbol.info();  ///< 包含最终封装引用的符号元数据。
-            info.package = footprintName;
-            symbol.setInfo(info);
-        }
-        symbolList.append(symbol);
         collectedIds.append(componentId);
         successCount++;
 
         ExportItemStatus status;  ///< 当前元器件收集完成状态。
         status.status = ExportItemStatus::Status::InProgress;
-        status.diagnostics = data->symbolData()->validationErrors();
+        if (data->symbolData())
+            status.diagnostics = data->symbolData()->validationErrors();
         if (!status.diagnostics.isEmpty()) {
             qWarning() << "SymbolExportStage: Input diagnostics for" << componentId << status.diagnostics;
         }
@@ -419,8 +426,15 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
         // 转换旧类型列表到 IR 类型
         QList<IR::SymbolComponentIR> irSymbolList;  ///< 转换后的符号 IR 列表。
         irSymbolList.reserve(symbolList.size());
-        for (const SymbolData& sd : symbolList) {  // 当前符号数据。
-            irSymbolList.append(IR::toSymbolIR(sd));
+        for (int symbolIndex = 0; symbolIndex < symbolList.size(); ++symbolIndex) {  // 当前收集到的符号下标。
+            const QString componentId = collectedIds.value(symbolIndex);  ///< 当前符号对应的元器件编号。
+            const auto prebuiltIt = m_prebuiltSymbolIrs.constFind(componentId);  ///< 预构建 IR 查找结果。
+            if (prebuiltIt != m_prebuiltSymbolIrs.constEnd()) {
+                // 导入链路已提供 IR，跳过 toSymbolIR，保持源 IR 原样进入导出器。
+                irSymbolList.append(prebuiltIt.value());
+            } else {
+                irSymbolList.append(IR::toSymbolIR(symbolList.at(symbolIndex)));
+            }
         }
         exportSuccess = exporter->exportSymbolLibrary(
             irSymbolList, libName, tempPath, appendMode, m_options.updateMode, libraryDescription);
