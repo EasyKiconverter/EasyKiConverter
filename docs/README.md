@@ -33,6 +33,7 @@
 - [LibrePCB 导出能力](developer/LIBREPCB_EXPORT.md) - LibrePCB 2.1.1 原生库目录导出进展、限制与验证边界
 - [OrCAD Capture XML 符号库导出](developer/ORCAD_EXPORT.md) - OrCAD Capture XML 符号和封装名称关联导出范围、限制与验证
 - [格式解析架构](developer/PARSER_ARCHITECTURE.md) - 通用文本解析基础设施、诊断模型和格式支持边界
+- [KiCad 符号库输入](developer/KICAD_SYMBOL_IMPORT.md) - `.kicad_sym` 解析、IR 映射、诊断与 CLI/GUI 使用
 - [EasyEDA API 原始数据说明](developer/EASYEDA_API_DATA.md) - API 响应结构、shape 编码和字段解析
 - [文档维护指南](developer/DOCUMENTATION_MAINTENANCE.md) - 文档事实来源、更新触发条件和过时内容清理规则
 - [测试开发指南](developer/TESTING_GUIDE.md) - 测试架构与 Mock 策略

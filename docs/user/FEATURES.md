@@ -13,6 +13,18 @@ EasyKiConverter 可以将 EasyEDA 符号转换为 KiCad（.kicad_sym）、Altium
 - 保持符号的原始布局和结构
 - 支持多种符号类型（电阻、电容、IC 等）
 
+### 符号库输入与库格式转换
+
+支持**任意已注册导入器输入 → 任意已支持输出**的符号库转换：源库经 Importer 解析为统一 IR，再由目标 Exporter 写出。当前唯一具备解析回调的注册导入器是 **KiCad 符号库（`.kicad_sym`）**；这不是“任意输入格式”承诺。
+
+- 输入范围：符号、引脚、矩形/折线/圆形/圆弧/文本、属性、多部件子单元
+- 派生符号按同库父符号简化展开，并写入诊断
+- 失败不吞错：非法输入产生带行号的错误/警告诊断
+- CLI：`convert library -i device.kicad_sym -o ./output --target-format altium`
+- GUI：主窗口“符号库导入”卡片选择输入格式、导入并勾选符号后导出
+
+限制：封装库（`.kicad_mod`）输入未实现；xpedition/cadstar/pcad 等注册探测器尚无解析回调。详见 [KiCad 符号库输入](../developer/KICAD_SYMBOL_IMPORT.md)。
+
 ### 符号、封装与三维库导出
 
 从 EasyEDA 数据创建包含符号库、封装库和三维模型输出的 EDA 库。目标格式包括 KiCad（.kicad_sym/.kicad_mod）、Altium（.SchLib/.PcbLib）、Xpedition ASCII、PADS ASCII（Schematic Decal、Part Type 和 PCB Decal）、P-CAD ASCII（原理图 `.lia`、PCB `.lia`）、Eagle XML（.lbr）、CADSTAR ASCII（.lib）和 OrCAD Capture XML（.xml）。Eagle、CADSTAR 和 P-CAD 会写入其已实现的符号、封装和器件关联；OrCAD XML 写入符号及封装名称关联；WRL/STEP 三维文件由独立阶段输出，Altium 的 STEP 会嵌入 PcbLib。

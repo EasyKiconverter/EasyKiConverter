@@ -13,7 +13,12 @@ easykiconverter convert component -c <lcsc_id> -o <output_dir> [options]
 
 # Batch conversion
 easykiconverter convert batch -i <component_list_file> -o <output_dir> [options]
+
+# Convert symbol library files (multiple inputs allowed; KiCad .kicad_sym input today)
+easykiconverter convert library -i <library_file> -o <output_dir> --target-format <id> [options]
 ```
+
+`convert library` exports symbol IRs produced by registered importers as a target symbol library. The only registered importer with a parse callback today is `kicad-symbol-lib`; this is not an “any input format” capability. See [KiCad Symbol Library Input](developer/KICAD_SYMBOL_IMPORT_en.md).
 
 ## Common Arguments
 
@@ -156,6 +161,12 @@ easykiconverter convert component -c C12345 -o ./output
 
 # Batch conversion
 easykiconverter convert batch -i components.txt -o ./output
+
+# Library conversion: KiCad .kicad_sym -> Altium SchLib
+easykiconverter convert library -i device.kicad_sym -o ./output --target-format altium
+
+# Multiple input symbol libraries
+easykiconverter convert library -i a.kicad_sym -i b.kicad_sym -o ./output --target-format kicad
 
 # Export STEP format 3D models
 easykiconverter convert bom -i my_project.xlsx -o ./output --3d-model --3d-model-format step

@@ -21,6 +21,18 @@ Convert EasyEDA symbols to KiCad (.kicad_sym), Altium (.SchLib), Xpedition ASCII
 - Text labels
 - Symbol properties (name, value, footprint)
 
+### Symbol Library Input and Library Format Conversion
+
+Supports **any registered importer input → any supported output** symbol-library conversion: the source library is parsed into the shared IR by an Importer, then written by the target Exporter. The only registered importer with a parse callback today is the **KiCad symbol library (`.kicad_sym`)**; this is not an “any input format” promise.
+
+- Input scope: symbols, pins, rectangle/polyline/circle/arc/text graphics, properties, and multipart units
+- Derived symbols use simplified same-library parent expansion and emit diagnostics
+- Failures are not swallowed: invalid input produces error/warning diagnostics with line numbers
+- CLI: `convert library -i device.kicad_sym -o ./output --target-format altium`
+- GUI: the main-window “Symbol Library Import” card selects the input format, imports files, and exports the chosen symbols
+
+Limitations: footprint library (`.kicad_mod`) input is not implemented; xpedition/cadstar/pcad registered detectors have no parse callback yet. See [KiCad Symbol Library Input](../developer/KICAD_SYMBOL_IMPORT_en.md).
+
 ### Symbol, Footprint, and 3D Library Export
 
 Create EDA library outputs containing symbol libraries, footprint libraries, and 3D model files from EasyEDA data. Targets include KiCad (.kicad_sym/.kicad_mod), Altium (.SchLib/.PcbLib), Xpedition ASCII, PADS ASCII (Schematic Decal, Part Type, and PCB Decal), P-CAD ASCII schematic and PCB libraries (.lia), Eagle XML (.lbr), CADSTAR ASCII (.lib), and OrCAD Capture XML (.xml). Eagle, CADSTAR, and P-CAD write their implemented symbols, packages, and component associations; OrCAD XML writes symbols and footprint-name associations; WRL/STEP files are emitted by an independent stage, while Altium embeds STEP models in PcbLib.

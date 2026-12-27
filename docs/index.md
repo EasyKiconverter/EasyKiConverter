@@ -34,6 +34,7 @@
 - [代码签名策略](project/CODE_SIGNING.md)
 - [转换层与映射关系](developer/CONVERSION_MAPPING.md) - EasyEDA、IR、KiCad、Altium、Xpedition 的算法与字段映射
 - [格式解析架构](developer/PARSER_ARCHITECTURE.md) - 通用文本解析基础设施、诊断模型和格式支持边界
+- [KiCad 符号库输入](developer/KICAD_SYMBOL_IMPORT.md) - `.kicad_sym` 解析、IR 映射、诊断与 CLI/GUI 使用
 - [CADSTAR 导出能力](developer/CADSTAR_EXPORT.md) - CADSTAR ASCII 符号、封装、Pad 和 Part 导出范围
 - [LibrePCB 原生库导出](developer/LIBREPCB_EXPORT.md) - LibrePCB 2.1.1 原生库目录导出进展和验证边界
 - [OrCAD Capture XML 符号库导出](developer/ORCAD_EXPORT.md) - OrCAD Capture XML 符号和封装名称关联导出范围
