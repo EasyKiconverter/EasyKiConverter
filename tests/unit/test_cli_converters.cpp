@@ -1512,6 +1512,90 @@ private slots:
     }
 
     /**
+     * @brief 验证库模式下全部输入文件都受报告与日志路径冲突保护。
+     */
+    void libraryModeProtectsAllInputFilesFromReportAndLog() {
+        // outDir：测试使用的文件系统路径。
+        QTemporaryDir outDir;
+        QVERIFY(outDir.isValid());
+        // firstPath：第一个输入文件。
+        const QString firstPath = outDir.filePath(QStringLiteral("first.kicad_sym"));
+        // secondPath：第二个输入文件，冲突检查针对它而不是仅检查第一个。
+        const QString secondPath = outDir.filePath(QStringLiteral("second.kicad_sym"));
+        for (const QString& path : {firstPath, secondPath}) {  // 两个输入文件内容相同即可。
+            QFile input(path);  ///< 当前输入文件。
+            QVERIFY(input.open(QIODevice::WriteOnly));
+            input.write("(kicad_symbol_lib (version 20211014))");
+            input.close();
+        }
+
+        // reportProcess：JSON 报告路径覆盖第二个输入文件。
+        QProcess reportProcess;
+        reportProcess.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE),
+                            {"convert",
+                             "library",
+                             "-i",
+                             firstPath,
+                             "-i",
+                             secondPath,
+                             "-o",
+                             outDir.path() + QStringLiteral("/out"),
+                             "--lib-name",
+                             "GuardLib",
+                             "--target-format",
+                             "kicad",
+                             "--json",
+                             "--json-report",
+                             secondPath});
+        QVERIFY(reportProcess.waitForFinished(30000));
+        QVERIFY(reportProcess.exitCode() != 0);
+        // reportOutput：报告路径冲突的机器可读输出。
+        const QString reportOutput = QString::fromUtf8(reportProcess.readAllStandardOutput()) +
+                                     QString::fromUtf8(reportProcess.readAllStandardError());
+        QVERIFY(reportOutput.contains(QStringLiteral("JSON 报告不能覆盖输入文件")));
+
+        // logProcess：日志文件路径覆盖第二个输入文件。
+        QProcess logProcess;
+        logProcess.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE),
+                         {"convert",
+                          "library",
+                          "-i",
+                          firstPath,
+                          "-i",
+                          secondPath,
+                          "-o",
+                          outDir.path() + QStringLiteral("/out"),
+                          "--lib-name",
+                          "GuardLib",
+                          "--target-format",
+                          "kicad",
+                          "--json",
+                          "--log-file",
+                          secondPath});
+        QVERIFY(logProcess.waitForFinished(30000));
+        QVERIFY(logProcess.exitCode() != 0);
+        // logOutput：日志路径冲突的机器可读输出。
+        const QString logOutput = QString::fromUtf8(logProcess.readAllStandardOutput()) +
+                                  QString::fromUtf8(logProcess.readAllStandardError());
+        QVERIFY(logOutput.contains(QStringLiteral("日志文件或辅助文件与任务路径冲突")));
+    }
+
+    /**
+     * @brief 验证机器可读能力清单与 convert 子命令注册保持一致。
+     */
+    void capabilitiesListAllConvertCommands() {
+        // commands：机器可读能力返回的命令列表。
+        const QJsonArray commands =
+            CliMachine::capabilities(QStringLiteral("test")).value(QStringLiteral("commands")).toArray();
+        for (const QString& command : {QStringLiteral("component"),
+                                       QStringLiteral("bom"),
+                                       QStringLiteral("batch"),
+                                       QStringLiteral("library")}) {  // 与 CommandLineParser 注册的子命令一致。
+            QVERIFY2(commands.contains(command), qPrintable(QStringLiteral("capabilities 缺少命令: %1").arg(command)));
+        }
+    }
+
+    /**
      * @brief 验证能力查询与导出器工厂、三维阶段计划一致。
      */
     void capabilitiesMatchExporterAndRunPlan() {

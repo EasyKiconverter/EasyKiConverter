@@ -64,6 +64,7 @@ The current policy is a **simplified expansion**, not a full KiCad `extends` sem
 - Unknown library-level nodes, unknown graphics, and unknown electrical-type/style/fill tokens produce **Warning** diagnostics that state the skip or degrade reason.
 - Diagnostics carry file path, entity name, and line number; CLI and GUI show them as-is.
 - One failed file does not block the rest of the batch; if every file fails, the CLI returns `import_failed`.
+- **Partial recovery contract**: when a single file carries Error diagnostics, the symbols parsed from it are still kept in the result for export (including symbols affected by the errors); every diagnostic is reported with the result (CLI JSON `diagnostics`, GUI diagnostics panel). Callers should review the diagnostics before exporting — "exportable" does not mean "error-free".
 
 ## CLI usage
 

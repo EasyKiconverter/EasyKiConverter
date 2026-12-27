@@ -1619,6 +1619,69 @@ private slots:
         QVERIFY(!content.contains(QStringLiteral("FROM_SYMBOL_DATA")));
     }
 
+    // 验证组合库同时导出符号和封装时，预构建符号经 componentIrList 进入 exportComponentLibrary，不被丢弃。
+    /**
+     * @brief 验证 prebuiltSymbolSurvivesCombinedComponentExport 测试场景。
+     */
+    void prebuiltSymbolSurvivesCombinedComponentExport() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+
+        // stage：测试用导出阶段（组合库符号收集在 FootprintExportStage）。
+        FootprintExportStage stage;
+        // options：当前测试使用的导出选项，组合目标且符号与封装同时启用。
+        ExportOptions options;
+        options.outputPath = tempDir.path();
+        options.libName = QStringLiteral("CombinedPrebuilt");
+        options.targetFormat = TargetEdaFormat::Eagle;
+        options.exportSymbol = true;
+        options.exportFootprint = true;
+        options.overwriteExistingFiles = true;
+        stage.setOptions(options);
+
+        // prebuilt：预构建符号 IR（符号来源为导入链路，封装来自条目数据）。
+        IR::SymbolComponentIR prebuilt;
+        prebuilt.name = QStringLiteral("PREBUILT_COMBINED");
+        prebuilt.designatorPrefix = QStringLiteral("U");
+        // pin：引脚编号与封装焊盘 "1" 对应，名称与既有组合组件引脚一致。
+        IR::SymbolPinIR pin;
+        pin.designator = QStringLiteral("1");
+        pin.name = QStringLiteral("PIN1");
+        pin.position = QPointF(2.54, 0);
+        prebuilt.pins.append(pin);
+
+        // cachedData：预构建符号 + 已有封装（含焊盘）的混合来源条目（复审 P1 场景）。
+        QMap<QString, QSharedPointer<ComponentData>> cachedData;
+        cachedData[QStringLiteral("C_COMBINED")] =
+            makeCombinedLibraryComponent(QStringLiteral("C_COMBINED"), QStringLiteral("PrebuiltPkg"));
+
+        stage.setPrebuiltSymbolIrs({{QStringLiteral("C_COMBINED"), prebuilt}});
+
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
+        stage.start({QStringLiteral("C_COMBINED")}, cachedData);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 5000);
+        QCOMPARE(completedSpy.at(0).at(0).toInt(), 1);
+        QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
+
+        // 输出库必须同时包含预构建符号与封装：修复前预构建分支不构造 ComponentIR，符号会被组合库导出丢弃。
+        bool foundSymbol = false;  ///< 是否在输出目录中找到预构建符号。
+        bool foundFootprint = false;  ///< 是否在输出目录中找到关联封装。
+        QDirIterator files(tempDir.path(), QDir::Files, QDirIterator::Subdirectories);
+        while (files.hasNext()) {  // 逐一检查输出文件内容。
+            files.next();
+            QFile output(files.filePath());  ///< 当前输出文件。
+            if (output.open(QIODevice::ReadOnly)) {
+                const QByteArray content = output.readAll();  ///< 当前输出文件内容。
+                foundSymbol = foundSymbol || content.contains("PREBUILT_COMBINED");
+                foundFootprint = foundFootprint || content.contains("PrebuiltPkg");
+            }
+        }
+        QVERIFY2(foundSymbol, "Combined library export must keep the prebuilt symbol");
+        QVERIFY2(foundFootprint, "Combined library export must keep the associated footprint");
+    }
+
     // 验证 PADS 符号图形和 Part Type 关联文件随同一导出事务提交。
     /**
      * @brief 验证 padsSymbolLibraryCommitsCompanionPartType 测试场景。

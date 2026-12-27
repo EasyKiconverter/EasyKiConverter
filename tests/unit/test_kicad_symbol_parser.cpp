@@ -434,6 +434,28 @@ private slots:
         QVERIFY(hasSeverity(diagnostics, ParseSeverity::Error));
     }
 
+    // 验证字体字号或笔画宽度非法时产生错误诊断，不允许静默归零。
+    /**
+     * @brief 验证 reportsIllegalFontEffects 测试场景。
+     */
+    void reportsIllegalFontEffects() {
+        // diagnostics：测试期间收集的错误或诊断信息。
+        ParseDiagnostics diagnostics;
+        // library：解析得到的库模型，属性字号为非法字符串。
+        const KicadSymbolLibrary library =
+            KicadSymbolParser::parse(QStringLiteral("(kicad_symbol_lib\n"
+                                                    "  (symbol \"BADFONT\"\n"
+                                                    "    (property \"Reference\" \"U\" (at 0 0 0)\n"
+                                                    "      (effects (font (size abc 1.27) (thickness 0.25) ))\n"
+                                                    "    )\n"
+                                                    "  )\n"
+                                                    ")\n"),
+                                     &diagnostics);
+        QCOMPARE(library.symbols.size(), 1);
+        QVERIFY(!diagnostics.isEmpty());
+        QVERIFY(hasSeverity(diagnostics, ParseSeverity::Error));
+    }
+
     // 验证引脚缺少编号或名称时产生错误诊断。
     /**
      * @brief 验证 reportsMissingPinFields 测试场景。

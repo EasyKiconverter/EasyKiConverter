@@ -151,6 +151,41 @@ private slots:
         QVERIFY(result.diagnostics.hasErrors());
     }
 
+    // 明确契约：单文件存在错误诊断时按部分恢复保留其有效符号，错误必须进入诊断而非静默。
+    /**
+     * @brief 验证 partialRecoveryKeepsValidSymbolsFromErrorFile 测试场景。
+     */
+    void partialRecoveryKeepsValidSymbolsFromErrorFile() {
+        // tempDir：测试临时目录。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // mixedPath：同一文件内含一个非法引脚坐标符号和一个正常符号。
+        const QString mixedPath =
+            writeTempFile(tempDir,
+                          QStringLiteral("mixed.kicad_sym"),
+                          QByteArrayLiteral("(kicad_symbol_lib (version 20211014)\n"
+                                            "  (symbol \"BAD_ONE\" (pin input line (at abc 1 0) (length 2.54)\n"
+                                            "    (name \"A\" (effects (font (size 1.27 1.27) (thickness 0))))\n"
+                                            "    (number \"1\" (effects (font (size 1.27 1.27) (thickness 0))))))\n"
+                                            "  (symbol \"GOOD_ONE\" (pin input line (at 0 0 0) (length 2.54)\n"
+                                            "    (name \"B\" (effects (font (size 1.27 1.27) (thickness 0))))\n"
+                                            "    (number \"1\" (effects (font (size 1.27 1.27) (thickness 0))))))\n"
+                                            ")\n"));
+
+        // service：被测导入服务。
+        LibraryImportService service;
+        // result：批量导入结果。
+        const LibraryImportResult result = service.importFiles({mixedPath});
+
+        // 部分恢复契约：错误文件的符号仍保留（含受影响符号），错误诊断随结果上报。
+        QVERIFY(result.diagnostics.hasErrors());
+        QCOMPARE(result.symbols.size(), 2);
+        QStringList names;  ///< 导出符号名称集合。
+        for (const IR::SymbolComponentIR& symbol : result.symbols)  // 当前导出符号。
+            names.append(symbol.name);
+        QVERIFY(names.contains(QStringLiteral("GOOD_ONE")));
+    }
+
     // 验证未知格式文件产生明确错误诊断且不产出符号。
     /**
      * @brief 验证 unknownFormatProducesDiagnostic 测试场景。
