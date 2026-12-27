@@ -3,6 +3,7 @@
 #include "CliContext.h"
 #include "core/parser/ParseDiagnostics.h"
 #include "models/ComponentData.h"
+#include "services/ImportEntryIdentity.h"
 #include "services/LibraryImportService.h"
 #include "services/export/SymbolExportStage.h"
 
@@ -10,7 +11,6 @@
 #include <QEventLoop>
 #include <QJsonArray>
 #include <QJsonObject>
-#include <QSet>
 #include <QTimer>
 
 namespace EasyKiConverter {
@@ -24,7 +24,7 @@ LibraryConverter::LibraryConverter(CliContext* context, QObject* parent) : BaseC
 
 /**
  * @brief 执行库导入与导出。
- * @return 全部输入文件处理完成且至少导出一个符号时返回 true。
+ * @return 输入与导出全部成功时返回 true；部分失败或全部失败均返回 false。
  */
 bool LibraryConverter::execute() {
     printMessage(QCoreApplication::translate("CliConverter", "开始转换符号库..."));
@@ -57,6 +57,7 @@ bool LibraryConverter::execute() {
     if (!importResult.hasSuccessfulImport()) {
         setError(QCoreApplication::translate("CliConverter", "没有成功导入任何符号"));
         setJsonResult(QJsonObject{{QStringLiteral("status"), QStringLiteral("failed")},
+                                  {QStringLiteral("success"), false},
                                   {QStringLiteral("reason_code"), QStringLiteral("import_failed")},
                                   {QStringLiteral("error"), errorMessage()},
                                   {QStringLiteral("input_files"), QJsonArray::fromStringList(inputFiles)},
@@ -70,23 +71,31 @@ bool LibraryConverter::execute() {
 
     QMap<QString, QSharedPointer<ComponentData>> cachedData;  ///< 供导出阶段读取的条目映射。
     QMap<QString, IR::SymbolComponentIR> prebuiltIrs;  ///< 预构建符号 IR 映射。
-    QStringList componentIds;  ///< 导出阶段使用的条目编号。
-    QSet<QString> usedIds;  ///< 已占用的条目编号，避免重名覆盖。
-    int symbolIndex = 0;  ///< 当前符号序号。
+    QStringList componentIds;  ///< 导出阶段使用的内部任务 ID 列表。
+    QJsonArray renameRecords;  ///< 目标名重命名记录（JSON 报告用）。
+    ImportEntryIdentityAllocator identityAllocator;  ///< 导入批次条目身份分配器（内部任务 ID 与目标名分轨）。
     for (const IR::SymbolComponentIR& symbol : importResult.symbols) {  // 当前导入符号。
-        QString componentId = symbol.name.trimmed();  ///< 以符号名作为条目编号。
-        if (componentId.isEmpty() || usedIds.contains(componentId))
-            componentId = QStringLiteral("%1#%2")
-                              .arg(symbol.name.isEmpty() ? QStringLiteral("SYMBOL") : symbol.name)
-                              .arg(symbolIndex);
-        usedIds.insert(componentId);
+        const ImportEntryIdentity identity = identityAllocator.allocateNext(symbol.name);  ///< 当前符号身份。
         auto data = QSharedPointer<ComponentData>::create();  ///< 仅承载元数据的导出条目。
-        data->setLcscId(componentId);
-        data->setName(symbol.name);
-        cachedData.insert(componentId, data);
-        prebuiltIrs.insert(componentId, symbol);
-        componentIds.append(componentId);
-        ++symbolIndex;
+        data->setLcscId(identity.taskId);
+        // 展示元数据保留原始符号名；目标符号名由预构建 IR 的 name 承载。
+        data->setName(identity.originalName);
+        cachedData.insert(identity.taskId, data);
+        IR::SymbolComponentIR exportIr = symbol;  ///< 进入导出器的符号 IR 副本。
+        // 目标库符号名在导入批次内唯一化，内部任务 ID 与目标名分轨处理。
+        exportIr.name = identity.targetName;
+        prebuiltIrs.insert(identity.taskId, exportIr);
+        componentIds.append(identity.taskId);
+        if (identity.renamed) {
+            // 目标名重命名写入诊断与转换报告，保留原始名到目标名的可追溯记录。
+            const QString renameMessage = QStringLiteral("符号名 \"%1\" 在导入批次内重命名为 \"%2\"（内部编号 %3）")
+                                              .arg(identity.originalName, identity.targetName, identity.taskId);
+            diagnosticMessages.append(renameMessage);
+            printMessage(renameMessage);
+            renameRecords.append(QJsonObject{{QStringLiteral("task_id"), identity.taskId},
+                                             {QStringLiteral("original_name"), identity.originalName},
+                                             {QStringLiteral("target_name"), identity.targetName}});
+        }
     }
 
     ExportOptions options = context()->createExportOptions();  ///< 导出选项。
@@ -154,29 +163,38 @@ bool LibraryConverter::execute() {
                      .arg(successCount)
                      .arg(exportFailedCount));
 
-    const bool exportSuccess = exportFailedCount == 0 && successCount > 0;  ///< 本次导出是否全部成功。
-    setExportSuccess(exportSuccess);
-    if (!exportSuccess && errorMessage().isEmpty())
-        setError(QCoreApplication::translate("CliConverter", "符号库导出存在失败条目"));
+    const bool exportsAllOk = exportFailedCount == 0 && successCount > 0;  ///< 导出条目是否全部成功。
+    const bool allOk = failedFiles == 0 && exportsAllOk;  ///< 输入与导出是否全部成功。
+    const bool hasAnySuccess = successCount > 0;  ///< 是否存在成功导出的条目。
+    // 与既有子命令契约一致：全部成功 success=true，部分失败 partial_failure 且 success=false。
+    const QString status = allOk           ? QStringLiteral("success")
+                           : hasAnySuccess ? QStringLiteral("partial_failure")
+                                           : QStringLiteral("failed");  ///< 机器可读的整体状态。
+    setExportSuccess(allOk);
+    if (!allOk && errorMessage().isEmpty()) {
+        if (exportFailedCount > 0) {
+            setError(QCoreApplication::translate("CliConverter", "符号库导出存在失败条目"));
+        } else {
+            setError(QCoreApplication::translate("CliConverter", "部分输入文件导入失败"));
+        }
+    }
 
-    setJsonResult(
-        QJsonObject{{QStringLiteral("schema_version"), 1},
-                    {QStringLiteral("program_version"), QCoreApplication::applicationVersion()},
-                    {QStringLiteral("target"), context()->parser().targetFormat()},
-                    {QStringLiteral("output_dir"), context()->parser().outputDir()},
-                    {QStringLiteral("status"),
-                     exportSuccess ? (failedFiles > 0 ? QStringLiteral("partial_failure") : QStringLiteral("success"))
-                                   : QStringLiteral("failed")},
-                    {QStringLiteral("success"), exportSuccess},
-                    {QStringLiteral("success_count"), successCount},
-                    {QStringLiteral("failed_count"), exportFailedCount},
-                    {QStringLiteral("imported_count"), importResult.symbols.size()},
-                    {QStringLiteral("input_file_count"), inputFiles.size()},
-                    {QStringLiteral("failed_input_file_count"), failedFiles},
-                    {QStringLiteral("error"), errorMessage()},
-                    {QStringLiteral("input_files"), QJsonArray::fromStringList(inputFiles)},
-                    {QStringLiteral("diagnostics"), QJsonArray::fromStringList(diagnosticMessages)}});
-    return exportSuccess;
+    setJsonResult(QJsonObject{{QStringLiteral("schema_version"), 1},
+                              {QStringLiteral("program_version"), QCoreApplication::applicationVersion()},
+                              {QStringLiteral("target"), context()->parser().targetFormat()},
+                              {QStringLiteral("output_dir"), context()->parser().outputDir()},
+                              {QStringLiteral("status"), status},
+                              {QStringLiteral("success"), allOk},
+                              {QStringLiteral("success_count"), successCount},
+                              {QStringLiteral("failed_count"), exportFailedCount},
+                              {QStringLiteral("imported_count"), importResult.symbols.size()},
+                              {QStringLiteral("input_file_count"), inputFiles.size()},
+                              {QStringLiteral("failed_input_file_count"), failedFiles},
+                              {QStringLiteral("renames"), renameRecords},
+                              {QStringLiteral("error"), errorMessage()},
+                              {QStringLiteral("input_files"), QJsonArray::fromStringList(inputFiles)},
+                              {QStringLiteral("diagnostics"), QJsonArray::fromStringList(diagnosticMessages)}});
+    return allOk;
 }
 
 }  // namespace EasyKiConverter

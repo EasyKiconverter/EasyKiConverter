@@ -168,23 +168,6 @@ QVariantList LibraryImportViewModel::toDiagnosticList(const QList<Parser::ParseD
 }
 
 /**
- * @brief 为导入符号分配唯一条目编号。
- * @param symbolName 符号名称。
- * @param symbolIndex 符号序号。
- * @param usedIds 已占用编号集合（会被写入）。
- * @return 可用的条目编号。
- */
-QString LibraryImportViewModel::makeComponentId(const QString& symbolName, int symbolIndex, QSet<QString>& usedIds) {
-    QString componentId = symbolName.trimmed();  ///< 以符号名作为条目编号。
-    if (componentId.isEmpty() || usedIds.contains(componentId)) {
-        componentId =
-            QStringLiteral("%1#%2").arg(symbolName.isEmpty() ? QStringLiteral("SYMBOL") : symbolName).arg(symbolIndex);
-    }
-    usedIds.insert(componentId);
-    return componentId;
-}
-
-/**
  * @brief 批量导入库文件。
  * @param filePaths 输入文件路径列表（测试可直接注入，不经过文件对话框）。
  */
@@ -210,28 +193,45 @@ void LibraryImportViewModel::importFiles(const QStringList& filePaths) {
     m_importResultsCache.clear();
     m_fileResultsCache.clear();
     m_diagnosticsCache.clear();
+    m_renameRecords.clear();
     m_failedFileCount = 0;
 
-    QSet<QString> usedIds;  ///< 已占用的条目编号集合。
+    ImportEntryIdentityAllocator identityAllocator;  ///< 导入批次条目身份分配器（内部任务 ID 与目标名分轨）。
     int symbolIndex = 0;  ///< 当前符号序号（跨文件累计）。
+    QVariantList renameDiagnostics;  ///< 目标名重命名的界面诊断条目。
     // 按文件顺序登记符号行，保持来源文件可追溯且与导入服务输出顺序一致。
     for (const LibraryImportFileResult& fileResult : result.files) {  // 当前文件结果。
         for (const IR::SymbolComponentIR& symbol : fileResult.symbols) {  // 当前文件解析出的符号。
+            const ImportEntryIdentity identity = identityAllocator.allocateNext(symbol.name);  ///< 当前符号身份。
             SymbolRow row;  ///< 当前符号行。
             row.symbolName = symbol.name;
             row.ir = symbol;
+            // 目标库符号名在导入批次内唯一化，内部任务 ID 与目标名分轨处理。
+            row.ir.name = identity.targetName;
             row.selected = true;
             row.sourceFile = fileResult.filePath;
-            row.componentName = makeComponentId(symbol.name, symbolIndex, usedIds);
+            row.taskId = identity.taskId;
             m_symbolRows.append(row);
 
             QVariantMap item;  ///< 当前符号的界面条目。
             item[QStringLiteral("index")] = symbolIndex;
             item[QStringLiteral("name")] = symbol.name;
-            item[QStringLiteral("componentId")] = row.componentName;
+            item[QStringLiteral("componentId")] = row.taskId;
             item[QStringLiteral("sourceFile")] = fileResult.filePath;
             item[QStringLiteral("selected")] = true;
             m_importResultsCache.append(item);
+            if (identity.renamed) {
+                // 目标名重命名写入诊断，保留原始名到目标名的可追溯记录。
+                QVariantMap renameItem;  ///< 重命名诊断的界面条目。
+                renameItem[QStringLiteral("severity")] = QStringLiteral("warning");
+                renameItem[QStringLiteral("filePath")] = fileResult.filePath;
+                renameItem[QStringLiteral("line")] = 0;
+                renameItem[QStringLiteral("entity")] = symbol.name;
+                renameItem[QStringLiteral("message")] =
+                    QStringLiteral("符号名 \"%1\" 在导入批次内重命名为 \"%2\"（内部编号 %3）")
+                        .arg(symbol.name, identity.targetName, identity.taskId);
+                renameDiagnostics.append(renameItem);
+            }
             ++symbolIndex;
         }
 
@@ -259,7 +259,11 @@ void LibraryImportViewModel::importFiles(const QStringList& filePaths) {
         m_fileResultsCache.append(fileItem);
     }
 
+    m_renameRecords = identityAllocator.renames();
     m_diagnosticsCache = toDiagnosticList(result.diagnostics.items());
+    for (const QVariant& renameItem : renameDiagnostics) {  // 当前目标名重命名诊断条目。
+        m_diagnosticsCache.append(renameItem);
+    }
 
     if (!result.hasSuccessfulImport()) {
         m_statusMessage = QCoreApplication::translate("LibraryImportViewModel", "没有成功导入任何符号");
@@ -340,24 +344,27 @@ void LibraryImportViewModel::clearResults() {
  */
 LibraryImportExportPlan LibraryImportViewModel::buildExportPlan() const {
     LibraryImportExportPlan plan;  ///< 待返回的导出计划。
-    QSet<QString> usedIds;  ///< 已占用的条目编号集合。
-    int symbolIndex = 0;  ///< 当前符号序号。
     for (const SymbolRow& row : m_symbolRows) {  // 当前符号行。
         if (!row.selected) {
-            ++symbolIndex;
             continue;
         }
-        // 本次导出使用的条目编号：优先复用导入时分配的稳定编号。
-        const QString componentId =
-            row.componentName.isEmpty() ? makeComponentId(row.symbolName, symbolIndex, usedIds) : row.componentName;
-        usedIds.insert(componentId);
+        // 条目编号使用导入时分配的内部任务 ID，大小写稳定且批次内唯一。
+        const QString taskId = row.taskId;  ///< 当前条目的内部任务 ID。
+        if (taskId.isEmpty()) {
+            continue;
+        }
         auto entry = QSharedPointer<ComponentData>::create();  ///< 仅承载元数据的导出条目。
-        entry->setLcscId(componentId);
+        entry->setLcscId(taskId);
+        // 展示元数据保留原始符号名；目标符号名由预构建 IR 的 name 承载。
         entry->setName(row.symbolName);
-        plan.cachedData.insert(componentId, entry);
-        plan.prebuiltIrs.insert(componentId, row.ir);
-        plan.componentIds.append(componentId);
-        ++symbolIndex;
+        plan.cachedData.insert(taskId, entry);
+        plan.prebuiltIrs.insert(taskId, row.ir);
+        plan.componentIds.append(taskId);
+    }
+    for (const ImportEntryRename& rename : m_renameRecords) {  // 当前目标名重命名记录。
+        if (plan.componentIds.contains(rename.taskId)) {
+            plan.renames.append(rename);
+        }
     }
     return plan;
 }
@@ -391,9 +398,8 @@ void LibraryImportViewModel::startExportSelected(QObject* exportSettingsViewMode
     options.exportPreviewImages = false;
     options.exportDatasheet = false;
 
-    // 预构建符号 IR 直通注入导出管线，未命中条目仍走 EasyEDA 常规流程。
-    m_exportService->setPrebuiltSymbolIrs(plan.prebuiltIrs);
-    m_progressViewModel->startWithOptions(plan.componentIds, options);
+    // 预构建上下文随任务请求一次性传入；被拒绝的启动不会修改导出服务共享状态。
+    m_progressViewModel->startWithOptions(plan.componentIds, options, plan.prebuiltTaskContext());
 }
 
 }  // namespace EasyKiConverter

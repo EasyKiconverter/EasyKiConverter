@@ -237,8 +237,11 @@ void ExportProgressViewModel::startExportFromSettings(const QStringList& compone
  * @brief 校验写入能力后启动导出。
  * @param componentIds 待导出的元器件列表。
  * @param options 从界面或兼容入口得到的配置快照。
+ * @param prebuiltContext 本地导入预构建上下文；缺省为空映射。
  */
-void ExportProgressViewModel::startWithOptions(const QStringList& componentIds, ExportOptions options) {
+void ExportProgressViewModel::startWithOptions(const QStringList& componentIds,
+                                               ExportOptions options,
+                                               const PrebuiltSymbolTaskContext& prebuiltContext) {
     qDebug() << "ExportProgressViewModel: Starting export for" << componentIds.size() << "components"
              << "targetFormat:" << static_cast<int>(options.targetFormat);
 
@@ -284,6 +287,8 @@ void ExportProgressViewModel::startWithOptions(const QStringList& componentIds, 
     m_exportDatasheetEnabled = options.exportDatasheet;
 
     m_componentIds = componentIds;
+    // 任务接受后记录本任务预构建上下文，供重试仅保留当前任务所需数据。
+    m_prebuiltTaskContext = prebuiltContext;
     m_successCount = 0;
     m_failureCount = 0;
     m_pendingUpdate = false;
@@ -321,7 +326,8 @@ void ExportProgressViewModel::startWithOptions(const QStringList& componentIds, 
     emit failureCountChanged();
 
     // Start preload - actual export will begin after preload completes
-    m_exportService->startPreload(componentIds);
+    // 预构建上下文随任务请求一次性传入，被拒绝的启动不会走到这里。
+    m_exportService->startPreload(componentIds, m_prebuiltTaskContext);
 }
 
 /**

@@ -26,7 +26,7 @@ public:
 
     /**
      * @brief 执行库导入与导出。
-     * @return 全部输入文件处理完成且至少导出一个符号时返回 true。
+     * @return 输入与导出全部成功时返回 true；部分失败或全部失败均返回 false。
      */
     bool execute() override;
 };

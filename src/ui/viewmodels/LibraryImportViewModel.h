@@ -9,6 +9,8 @@
 
 #include "core/ir/SymbolIR.h"
 #include "core/parser/ParseDiagnostics.h"
+#include "services/ImportEntryIdentity.h"
+#include "services/export/PrebuiltSymbolTaskContext.h"
 
 #include <QMap>
 #include <QObject>
@@ -27,12 +29,14 @@ class ExportProgressViewModel;
 
 /**
  * @brief 导入符号构造出的导出计划。
- * @details 与 CLI 库转换保持同一构造规则：元数据组件条目 + 预构建符号 IR 映射。
+ * @details 与 CLI 库转换保持同一构造规则：内部任务 ID 为条目编号，
+ *          元数据条目携带原始符号名，目标符号名由预构建 IR 承载。
  */
 struct LibraryImportExportPlan {
-    QStringList componentIds;  ///< 导出阶段使用的条目编号列表。
-    QMap<QString, IR::SymbolComponentIR> prebuiltIrs;  ///< 条目编号到预构建符号 IR 的映射。
-    QMap<QString, QSharedPointer<ComponentData>> cachedData;  ///< 仅承载元数据的导出条目映射。
+    QStringList componentIds;  ///< 导出阶段使用的内部任务 ID 列表。
+    QMap<QString, IR::SymbolComponentIR> prebuiltIrs;  ///< 内部任务 ID 到预构建符号 IR（目标名）的映射。
+    QMap<QString, QSharedPointer<ComponentData>> cachedData;  ///< 内部任务 ID 到展示元数据条目的映射。
+    QList<ImportEntryRename> renames;  ///< 目标名重命名记录（同名冲突唯一化时产生）。
 
     /**
      * @brief 判断计划中是否存在可导出条目。
@@ -40,6 +44,17 @@ struct LibraryImportExportPlan {
      */
     bool isEmpty() const {
         return componentIds.isEmpty();
+    }
+
+    /**
+     * @brief 将计划转换为随任务请求传入的预构建上下文。
+     * @return 含预构建符号 IR 与展示元数据的任务上下文。
+     */
+    PrebuiltSymbolTaskContext prebuiltTaskContext() const {
+        PrebuiltSymbolTaskContext context;  ///< 待返回的任务上下文。
+        context.symbolIrs = prebuiltIrs;
+        context.metadataEntries = cachedData;
+        return context;
     }
 };
 
@@ -192,15 +207,6 @@ signals:
 
 private:
     /**
-     * @brief 为导入符号分配唯一条目编号。
-     * @param symbolName 符号名称。
-     * @param symbolIndex 符号序号。
-     * @param usedIds 已占用编号集合（会被写入）。
-     * @return 可用的条目编号。
-     */
-    static QString makeComponentId(const QString& symbolName, int symbolIndex, QSet<QString>& usedIds);
-
-    /**
      * @brief 将解析诊断转换为界面条目。
      * @param source 诊断列表。
      * @return 界面诊断条目列表。
@@ -213,14 +219,15 @@ private:
     QPointer<ExportProgressViewModel> m_progressViewModel;  ///< 导出进度视图模型指针。
 
     struct SymbolRow {
-        QString componentName;  ///< 导出使用的唯一条目编号。
-        QString symbolName;  ///< 源符号名称。
+        QString taskId;  ///< 导出条目使用的内部任务 ID（大小写稳定且批次内唯一）。
+        QString symbolName;  ///< 源符号名（大小写原样，展示元数据使用）。
         QString sourceFile;  ///< 来源文件路径。
         bool selected = true;  ///< 是否选中待导出。
-        IR::SymbolComponentIR ir;  ///< 预构建符号 IR。
+        IR::SymbolComponentIR ir;  ///< 预构建符号 IR（name 为批次内唯一目标名）。
     };
 
     QList<SymbolRow> m_symbolRows;  ///< 最近一次导入的符号行。
+    QList<ImportEntryRename> m_renameRecords;  ///< 最近一次导入的目标名重命名记录。
     QVariantList m_importResultsCache;  ///< 界面符号结果缓存。
     QVariantList m_fileResultsCache;  ///< 界面文件结果缓存。
     QVariantList m_diagnosticsCache;  ///< 界面诊断缓存。

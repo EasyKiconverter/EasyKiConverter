@@ -20,6 +20,8 @@ easykiconverter convert library -i <library_file> -o <output_dir> --target-forma
 
 `convert library` 将已注册导入器解析出的符号 IR 直通导出为目标符号库。当前唯一具备解析回调的注册导入器是 `kicad-symbol-lib`；这不是“任意输入格式”能力。详见 [KiCad 符号库输入](developer/KICAD_SYMBOL_IMPORT.md)。
 
+`convert library` 的 JSON 结果遵循与其它子命令一致的部分失败契约：输入与导出全部成功时 `status` 为 `success` 且 `success` 为 `true`（退出码 0）；存在失败输入文件或失败导出条目、但至少一个符号成功导出时 `status` 为 `partial_failure` 且 `success` 为 `false`（JSON 模式退出码 3）；没有任何符号导出成功时 `status` 为 `failed` 且 `success` 为 `false`（JSON 模式退出码 4）。目标库内同名符号会按导入批次唯一化（追加 `#n` 后缀并循环验证唯一），重命名记录在结果的 `renames` 数组（含 `task_id`、`original_name`、`target_name`）与 `diagnostics` 中；条目编号使用确定性的内部任务 ID（`IMPORT_000001` 形式），与符号名解耦。
+
 ## 通用参数
 
 | 参数 | 简写 | 描述 | 默认值 |

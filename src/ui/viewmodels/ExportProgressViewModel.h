@@ -228,8 +228,12 @@ public:
      * @brief 使用显式导出选项启动一次导出（含库导入 IR 直通场景）。
      * @param componentIds 待导出的器件列表。
      * @param options 本次导出配置。
+     * @param prebuiltContext 本地导入预构建上下文，随任务请求一次性传入；缺省为空映射。
+     * @details 被拒绝的启动不修改导出服务共享状态；重试仅保留当前任务所需数据。
      */
-    void startWithOptions(const QStringList& componentIds, ExportOptions options);
+    void startWithOptions(const QStringList& componentIds,
+                          ExportOptions options,
+                          const PrebuiltSymbolTaskContext& prebuiltContext = PrebuiltSymbolTaskContext());
 
 public slots:
     /**
@@ -338,6 +342,7 @@ private:
     int m_progress;  ///< 总体导出进度百分比。
     bool m_isExporting;  ///< 是否正在执行导出。
     QStringList m_componentIds;  ///< 当前导出的元器件编号列表。
+    PrebuiltSymbolTaskContext m_prebuiltTaskContext;  ///< 当前任务的预构建上下文，供重试仅保留所需数据。
     int m_totalCount;  ///< 当前导出的元器件总数。
     int m_successCount;  ///< 已成功完成的项目数量。
     int m_failureCount;  ///< 已失败的项目数量。
