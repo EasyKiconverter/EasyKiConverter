@@ -88,6 +88,8 @@ add_library(EasyKiConverterCli STATIC
     cli/ComponentConverter.h
     cli/BatchConverter.cpp
     cli/BatchConverter.h
+    cli/LibraryConverter.cpp
+    cli/LibraryConverter.h
     cli/CliConverter.cpp
     cli/CliConverter.h
     cli/CompletionGenerator.cpp
