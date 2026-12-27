@@ -1,8 +1,14 @@
+#include "../common/MockNetworkClient.hpp"
 #include "../common/TestPaths.hpp"
+#include "core/easyeda/EasyedaApi.h"
+#include "core/network/NetworkClient.h"
 #include "core/parser/ImporterRegistry.h"
 #include "models/ComponentData.h"
+#include "services/ComponentCacheService.h"
+#include "services/ComponentService.h"
 #include "services/LibraryImportService.h"
 #include "services/export/ParallelExportService.h"
+#include "ui/viewmodels/ExportProgressViewModel.h"
 #include "ui/viewmodels/LibraryImportViewModel.h"
 
 #include <QFile>
@@ -30,6 +36,57 @@ QString writeTempFile(const QTemporaryDir& dir, const QString& fileName, const Q
         file.close();
     }
     return path;
+}
+
+/**
+ * @brief 生成仅含指定符号名的最小 KiCad 符号库内容。
+ * @param symbolNames 符号名列表（可含混合大小写与重名）。
+ * @return 可解析的 .kicad_sym 文件字节。
+ */
+QByteArray makeSymbolLibrary(const QStringList& symbolNames) {
+    QByteArray content("(kicad_symbol_lib\n  (version 20211014)\n  (generator EasyKiConverter)\n");
+    for (const QString& symbolName : symbolNames) {  // 当前待写入的符号名。
+        const QByteArray name = symbolName.toUtf8();  ///< 符号名的 UTF-8 字节。
+        content += "  (symbol \"" + name + "\"\n";
+        content += "    (in_bom yes)\n    (on_board yes)\n";
+        content +=
+            "    (property \"Reference\" \"U\" (id 0) (at 0.00 -5.08 0) "
+            "(effects (font (size 1.27 1.27) (thickness 0) ) ))\n";
+        content += "    (property \"Value\" \"" + name +
+                   "\" (id 1) (at 0.00 -7.62 0) "
+                   "(effects (font (size 1.27 1.27) (thickness 0) ) ))\n";
+        content += "  )\n";
+    }
+    content += ")\n";
+    return content;
+}
+
+/**
+ * @brief 生成仅符号导出的测试选项。
+ * @param outputDir 输出目录。
+ * @param libName 输出库名称。
+ * @return 仅符号导出的配置。
+ */
+ExportOptions makeSymbolOnlyOptions(const QString& outputDir, const QString& libName) {
+    ExportOptions options;  ///< 仅符号导出的测试选项。
+    options.outputPath = outputDir;
+    options.libName = libName;
+    options.exportSymbol = true;
+    options.exportFootprint = false;
+    options.exportModel3D = false;
+    options.exportPreviewImages = false;
+    options.exportDatasheet = false;
+    options.targetFormat = TargetEdaFormat::KiCad;
+    return options;
+}
+
+/**
+ * @brief 将临时目录路径规范化为缓存服务接受的绝对路径。
+ * @param tempDir 待处理的文件系统路径。
+ * @return 规范化后的绝对路径。
+ */
+QString canonicalTempPath(const QTemporaryDir& tempDir) {
+    return QFileInfo(tempDir.path()).canonicalFilePath();
 }
 
 }  // namespace
@@ -117,6 +174,8 @@ private slots:
         QCOMPARE(fullPlan.prebuiltIrs.size(), symbolCount);
         QCOMPARE(fullPlan.cachedData.size(), symbolCount);
         for (const QString& componentId : fullPlan.componentIds) {  // 当前条目编号。
+            // 条目编号一律为确定性内部任务 ID，大小写稳定且与符号名解耦。
+            QVERIFY(componentId.startsWith(QStringLiteral("IMPORT_")));
             QVERIFY(fullPlan.prebuiltIrs.contains(componentId));
             QVERIFY(fullPlan.cachedData.contains(componentId));
             QVERIFY(fullPlan.cachedData.value(componentId));
@@ -140,7 +199,7 @@ private slots:
     }
 
     /**
-     * @brief 验证预构建 IR 注入导出服务后可跳过网络预加载并导出符号库。
+     * @brief 验证预构建上下文随任务请求传入后可跳过网络预加载并导出符号库。
      */
     void prebuiltIrsFlowThroughExportService() {
         // tempDir：测试临时目录。
@@ -162,20 +221,11 @@ private slots:
 
         // exportService：不挂接网络服务的导出服务（导入链路无需网络）。
         ParallelExportService exportService;
-        exportService.setPrebuiltSymbolIrs(plan.prebuiltIrs);
-        ExportOptions options;  ///< 仅符号导出选项。
-        options.outputPath = tempDir.path();
-        options.libName = QStringLiteral("ImportedLib");
-        options.exportSymbol = true;
-        options.exportFootprint = false;
-        options.exportModel3D = false;
-        options.exportPreviewImages = false;
-        options.exportDatasheet = false;
-        options.targetFormat = TargetEdaFormat::KiCad;
-        exportService.setOptions(options);
+        exportService.setOptions(makeSymbolOnlyOptions(tempDir.path(), QStringLiteral("ImportedLib")));
 
         QSignalSpy preloadSpy(&exportService, &ParallelExportService::preloadCompleted);  ///< 预加载完成信号侦听。
-        exportService.startPreload(plan.componentIds);
+        // 预构建上下文随任务请求一次性传入，不存在独立 setter。
+        exportService.startPreload(plan.componentIds, plan.prebuiltTaskContext());
         // 预构建条目应同步完成预加载，不触发网络获取。
         QVERIFY(preloadSpy.count() >= 1);
         QCOMPARE(preloadSpy.first().at(0).toInt(), plan.componentIds.size());
@@ -194,6 +244,377 @@ private slots:
         const QByteArray libraryContent = libraryFile.readAll();  ///< 输出符号库内容。
         libraryFile.close();
         QVERIFY(libraryContent.contains("GOLDEN_SYMBOL"));
+    }
+
+    /**
+     * @brief 验证混合大小写符号导入后按原名导出，内部任务 ID 与大小写查找解耦。
+     */
+    void mixedCaseSymbolsExportWithOriginalNames() {
+        // tempDir：测试临时目录。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // libPath：含混合大小写符号名的库文件。
+        const QString libPath =
+            writeTempFile(tempDir,
+                          QStringLiteral("mixed.kicad_sym"),
+                          makeSymbolLibrary({QStringLiteral("R_Small"), QStringLiteral("Conn_01x04")}));
+
+        // service：被测导入服务。
+        LibraryImportService importService;
+        // viewModel：被测导入视图模型。
+        LibraryImportViewModel viewModel(&importService);
+        viewModel.importFiles({libPath});
+        QCOMPARE(viewModel.importedSymbolCount(), 2);
+
+        // 展示元数据保留原始大小写。
+        QCOMPARE(viewModel.importResults().at(0).toMap().value(QStringLiteral("name")).toString(),
+                 QStringLiteral("R_Small"));
+        QCOMPARE(viewModel.importResults().at(1).toMap().value(QStringLiteral("name")).toString(),
+                 QStringLiteral("Conn_01x04"));
+
+        // plan：待导出计划。
+        const LibraryImportExportPlan plan = viewModel.buildExportPlan();
+        QCOMPARE(plan.componentIds.size(), 2);
+        // 目标符号名保留原始大小写，不被 toUpper 规范化。
+        for (const QString& taskId : plan.componentIds) {  // 当前内部任务 ID。
+            const QString targetName = plan.prebuiltIrs.value(taskId).name;  ///< 目标符号名。
+            QVERIFY(targetName == QStringLiteral("R_Small") || targetName == QStringLiteral("Conn_01x04"));
+        }
+
+        // exportService：被测导出服务。
+        ParallelExportService exportService;
+        exportService.setOptions(makeSymbolOnlyOptions(tempDir.path(), QStringLiteral("MixedCaseLib")));
+        QSignalSpy preloadSpy(&exportService, &ParallelExportService::preloadCompleted);  ///< 预加载完成信号侦听。
+        exportService.startPreload(plan.componentIds, plan.prebuiltTaskContext());
+        // 内部任务 ID 命中率必须 100%，不允许回落网络流程。
+        QCOMPARE(preloadSpy.first().at(0).toInt(), plan.componentIds.size());
+
+        QSignalSpy completedSpy(&exportService, &ParallelExportService::completed);  ///< 导出完成信号侦听。
+        exportService.startExport();
+        QVERIFY(completedSpy.wait(30000));
+        QCOMPARE(completedSpy.first().at(0).toInt(), plan.componentIds.size());
+
+        // 输出符号库保留混合大小写符号名。
+        QFile libraryFile(tempDir.filePath(QStringLiteral("MixedCaseLib.kicad_sym")));  ///< 输出符号库文件。
+        QVERIFY(libraryFile.open(QIODevice::ReadOnly));
+        const QByteArray libraryContent = libraryFile.readAll();  ///< 输出符号库内容。
+        libraryFile.close();
+        QVERIFY(libraryContent.contains("R_Small"));
+        QVERIFY(libraryContent.contains("Conn_01x04"));
+    }
+
+    /**
+     * @brief 验证同批仅大小写不同的符号不会被错误去重合并，均正常导出。
+     */
+    void mixedCaseDuplicatesNotMerged() {
+        // tempDir：测试临时目录。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // libPath：含仅大小写不同符号的库文件。
+        const QString libPath = writeTempFile(tempDir,
+                                              QStringLiteral("case.kicad_sym"),
+                                              makeSymbolLibrary({QStringLiteral("ABC"), QStringLiteral("abc")}));
+
+        // service：被测导入服务。
+        LibraryImportService importService;
+        // viewModel：被测导入视图模型。
+        LibraryImportViewModel viewModel(&importService);
+        viewModel.importFiles({libPath});
+        // 仅大小写不同的符号不得被去重合并。
+        QCOMPARE(viewModel.importedSymbolCount(), 2);
+
+        // plan：待导出计划。
+        const LibraryImportExportPlan plan = viewModel.buildExportPlan();
+        QCOMPARE(plan.componentIds.size(), 2);
+        // 内部任务 ID 不同且目标名保留各自大小写。
+        QVERIFY(plan.componentIds.at(0) != plan.componentIds.at(1));
+        QCOMPARE(plan.prebuiltIrs.value(plan.componentIds.at(0)).name, QStringLiteral("ABC"));
+        QCOMPARE(plan.prebuiltIrs.value(plan.componentIds.at(1)).name, QStringLiteral("abc"));
+
+        // exportService：被测导出服务。
+        ParallelExportService exportService;
+        exportService.setOptions(makeSymbolOnlyOptions(tempDir.path(), QStringLiteral("CaseLib")));
+        QSignalSpy preloadSpy(&exportService, &ParallelExportService::preloadCompleted);  ///< 预加载完成信号侦听。
+        exportService.startPreload(plan.componentIds, plan.prebuiltTaskContext());
+        QCOMPARE(preloadSpy.first().at(0).toInt(), 2);
+
+        QSignalSpy completedSpy(&exportService, &ParallelExportService::completed);  ///< 导出完成信号侦听。
+        exportService.startExport();
+        QVERIFY(completedSpy.wait(30000));
+        QCOMPARE(completedSpy.first().at(0).toInt(), 2);
+
+        // 输出符号库同时包含两个大小写变体。
+        QFile libraryFile(tempDir.filePath(QStringLiteral("CaseLib.kicad_sym")));  ///< 输出符号库文件。
+        QVERIFY(libraryFile.open(QIODevice::ReadOnly));
+        const QByteArray libraryContent = libraryFile.readAll();  ///< 输出符号库内容。
+        libraryFile.close();
+        QVERIFY(libraryContent.contains("(symbol \"ABC\""));
+        QVERIFY(libraryContent.contains("(symbol \"abc\""));
+    }
+
+    /**
+     * @brief 验证 R、R#2、R 序列的内部任务 ID 唯一且目标名循环验证唯一并记录重命名。
+     * @details 同名符号跨文件聚合后到达分配层（单文件内同名由解析层按 KiCad 语义拒绝）。
+     */
+    void duplicateTargetNamesAreUniquifiedWithRecords() {
+        // tempDir：测试临时目录。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // firstPath：首个含符号 R 的库文件。
+        const QString firstPath =
+            writeTempFile(tempDir, QStringLiteral("first.kicad_sym"), makeSymbolLibrary({QStringLiteral("R")}));
+        // secondPath：含符号 R#2 与 R 的库文件。
+        const QString secondPath = writeTempFile(tempDir,
+                                                 QStringLiteral("second.kicad_sym"),
+                                                 makeSymbolLibrary({QStringLiteral("R#2"), QStringLiteral("R")}));
+
+        // service：被测导入服务。
+        LibraryImportService importService;
+        // viewModel：被测导入视图模型。
+        LibraryImportViewModel viewModel(&importService);
+        viewModel.importFiles({firstPath, secondPath});
+        QCOMPARE(viewModel.importedSymbolCount(), 3);
+
+        // plan：待导出计划。
+        const LibraryImportExportPlan plan = viewModel.buildExportPlan();
+        QCOMPARE(plan.componentIds.size(), 3);
+        // 内部任务 ID 唯一且确定。
+        QSet<QString> uniqueTaskIds;  ///< 计划内内部任务 ID 集合。
+        for (const QString& taskId : plan.componentIds) {  // 当前内部任务 ID。
+            QVERIFY(!uniqueTaskIds.contains(taskId));
+            uniqueTaskIds.insert(taskId);
+            QVERIFY(taskId.startsWith(QStringLiteral("IMPORT_")));
+        }
+        // 目标名循环验证全批次唯一：R、R#2、R#3。
+        QStringList targetNames;  ///< 计划内目标符号名列表。
+        for (const QString& taskId : plan.componentIds) {  // 当前内部任务 ID。
+            targetNames.append(plan.prebuiltIrs.value(taskId).name);
+        }
+        QCOMPARE(targetNames, QStringList({QStringLiteral("R"), QStringLiteral("R#2"), QStringLiteral("R#3")}));
+        // 重命名必须被记录：第三个符号由 R 重命名为 R#3。
+        QCOMPARE(plan.renames.size(), 1);
+        QCOMPARE(plan.renames.at(0).originalName, QStringLiteral("R"));
+        QCOMPARE(plan.renames.at(0).targetName, QStringLiteral("R#3"));
+        QCOMPARE(plan.renames.at(0).taskId, plan.componentIds.at(2));
+        // 重命名必须出现在诊断中，保留可追溯记录。
+        bool renameDiagnosed = false;  ///< 诊断中是否包含重命名记录。
+        for (const QVariant& diagnostic : viewModel.diagnostics()) {  // 当前诊断条目。
+            if (diagnostic.toMap().value(QStringLiteral("message")).toString().contains(QStringLiteral("R#3"))) {
+                renameDiagnosed = true;
+            }
+        }
+        QVERIFY(renameDiagnosed);
+    }
+
+    /**
+     * @brief 验证本地库导出全过程网络请求次数为零。
+     * @details 以全局 NetworkClient 运行时统计与注入客户端计数双重核对；
+     *          预构建命中必须同步收敛，任何网络路径都不可能同步完成。
+     */
+    void localLibraryExportMakesNoNetworkRequests() {
+        // tempDir：测试临时目录。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // libPath：含混合大小写符号的库文件。
+        const QString libPath =
+            writeTempFile(tempDir,
+                          QStringLiteral("offline.kicad_sym"),
+                          makeSymbolLibrary({QStringLiteral("R_Small"), QStringLiteral("Conn_01x04")}));
+
+        // service：被测导入服务。
+        LibraryImportService importService;
+        // viewModel：被测导入视图模型。
+        LibraryImportViewModel viewModel(&importService);
+        viewModel.importFiles({libPath});
+        // plan：待导出计划。
+        const LibraryImportExportPlan plan = viewModel.buildExportPlan();
+        QVERIFY(!plan.isEmpty());
+
+        // mockClient：计数型模拟网络客户端，任何注入路径请求都会被计入。
+        MockNetworkClient mockClient;
+        // exportService：被测导出服务（注入模拟客户端捕获模型下载等请求）。
+        ParallelExportService exportService(nullptr, &mockClient);
+        exportService.setOptions(makeSymbolOnlyOptions(tempDir.path(), QStringLiteral("OfflineLib")));
+
+        // startedBefore：导出前全局网络请求计数。
+        const quint64 startedBefore = NetworkClient::instance().runtimeStats().totalStartedRequests;
+        QSignalSpy preloadSpy(&exportService, &ParallelExportService::preloadCompleted);  ///< 预加载完成信号侦听。
+        exportService.startPreload(plan.componentIds, plan.prebuiltTaskContext());
+        // 预构建命中必须同步收敛预加载，不允许进入任何网络或缓存回退流程。
+        QCOMPARE(preloadSpy.count(), 1);
+        QCOMPARE(preloadSpy.first().at(0).toInt(), plan.componentIds.size());
+
+        QSignalSpy completedSpy(&exportService, &ParallelExportService::completed);  ///< 导出完成信号侦听。
+        exportService.startExport();
+        QVERIFY(completedSpy.wait(30000));
+        QCOMPARE(completedSpy.first().at(0).toInt(), plan.componentIds.size());
+
+        // 本地库导出过程网络请求次数必须为零（全局单例统计与注入客户端双重核对）。
+        QCOMPARE(NetworkClient::instance().runtimeStats().totalStartedRequests, startedBefore);
+        QCOMPARE(mockClient.requestCount(), 0);
+    }
+
+    /**
+     * @brief 验证被拒绝的导出启动不修改共享状态且原任务保持不变。
+     */
+    void rejectedStartKeepsRunningTaskState() {
+        // tempDir：测试临时目录。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // libPath：仅含一个符号的库文件。
+        const QString libPath =
+            writeTempFile(tempDir, QStringLiteral("first.kicad_sym"), makeSymbolLibrary({QStringLiteral("FIRST_SYM")}));
+
+        // service：被测导入服务。
+        LibraryImportService importService;
+        // viewModel：被测导入视图模型。
+        LibraryImportViewModel viewModel(&importService);
+        viewModel.importFiles({libPath});
+        // plan：首个任务的导出计划。
+        const LibraryImportExportPlan plan = viewModel.buildExportPlan();
+        QVERIFY(!plan.isEmpty());
+
+        // mockClient：计数型模拟网络客户端。
+        MockNetworkClient mockClient;
+        // api：使用模拟客户端的 EasyEDA API。
+        EasyedaApi* api = new EasyedaApi(&mockClient);  ///< 使用模拟客户端的 EasyEDA API，由组件服务接管所有权。
+        // componentService：真实组件服务。
+        ComponentService componentService(api);
+        // exportService：被测导出服务。
+        ParallelExportService exportService;
+        exportService.setComponentService(&componentService);
+        // progressViewModel：被测导出进度视图模型。
+        ExportProgressViewModel progressViewModel(&exportService, &componentService, nullptr);
+
+        const ExportOptions options =
+            makeSymbolOnlyOptions(tempDir.path(), QStringLiteral("FirstLib"));  ///< 首个任务导出选项。
+        QSignalSpy completedSpy(&exportService, &ParallelExportService::completed);  ///< 导出完成信号侦听。
+        progressViewModel.startWithOptions(plan.componentIds, options, plan.prebuiltTaskContext());
+        QVERIFY(progressViewModel.isExporting());
+
+        // 原任务进行中再次启动必须被拒绝。
+        PrebuiltSymbolTaskContext poison;  ///< 被拒绝启动携带的“污染”预构建上下文。
+        IR::SymbolComponentIR poisonIr;  ///< 污染上下文中的预构建符号 IR。
+        poisonIr.name = QStringLiteral("POISON_SYM");
+        poison.symbolIrs.insert(QStringLiteral("IMPORT_999999"), poisonIr);
+        progressViewModel.startWithOptions({QStringLiteral("IMPORT_999999")}, options, poison);
+
+        // 被拒绝的启动不得修改原任务状态：结果列表仍是原任务条目。
+        QCOMPARE(progressViewModel.resultsList().size(), plan.componentIds.size());
+        QVERIFY(!progressViewModel.getComponentExportStatus(QStringLiteral("IMPORT_999999"))
+                     .contains(QStringLiteral("status")));
+
+        QVERIFY(completedSpy.wait(30000));
+        QCOMPARE(completedSpy.first().at(0).toInt(), plan.componentIds.size());
+
+        // 输出仅包含原任务符号，污染条目不得混入。
+        QFile libraryFile(tempDir.filePath(QStringLiteral("FirstLib.kicad_sym")));  ///< 输出符号库文件。
+        QVERIFY(libraryFile.open(QIODevice::ReadOnly));
+        const QByteArray libraryContent = libraryFile.readAll();  ///< 输出符号库内容。
+        libraryFile.close();
+        QVERIFY(libraryContent.contains("FIRST_SYM"));
+        QVERIFY(!libraryContent.contains("POISON_SYM"));
+    }
+
+    /**
+     * @brief 验证本地库导出完成后切回 EasyEDA，普通导出不命中残留预构建。
+     */
+    void prebuiltResidueDoesNotLeakIntoNormalExport() {
+        // tempDir：测试临时目录。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // cacheDir：隔离的组件缓存目录，保证 LCSC 条目必然缓存未命中。
+        QTemporaryDir cacheDir;
+        QVERIFY(cacheDir.isValid());
+        QString cacheError;  ///< 缓存目录设置错误信息。
+        QVERIFY2(ComponentCacheService::instance()->setCacheDir(canonicalTempPath(cacheDir), false, &cacheError),
+                 qPrintable(cacheError));
+
+        // libPath：符号名与 LCSC 编号同名的库文件。
+        const QString libPath =
+            writeTempFile(tempDir, QStringLiteral("clash.kicad_sym"), makeSymbolLibrary({QStringLiteral("C12345")}));
+
+        // service：被测导入服务。
+        LibraryImportService importService;
+        // viewModel：被测导入视图模型。
+        LibraryImportViewModel viewModel(&importService);
+        viewModel.importFiles({libPath});
+        // plan：待导出计划。
+        const LibraryImportExportPlan plan = viewModel.buildExportPlan();
+        QCOMPARE(plan.componentIds.size(), 1);
+        // 内部任务 ID 与符号名解耦：符号名 C12345 不得成为条目编号。
+        QVERIFY(!plan.prebuiltIrs.contains(QStringLiteral("C12345")));
+        QVERIFY(plan.componentIds.at(0).startsWith(QStringLiteral("IMPORT_")));
+
+        // exportService：被测导出服务（本地导出与普通导出共用同一实例）。
+        ParallelExportService exportService;
+        exportService.setOptions(makeSymbolOnlyOptions(tempDir.path(), QStringLiteral("ClashLib")));
+
+        QSignalSpy importCompletedSpy(&exportService, &ParallelExportService::completed);  ///< 导入任务完成侦听。
+        exportService.startPreload(plan.componentIds, plan.prebuiltTaskContext());
+        exportService.startExport();
+        QVERIFY(importCompletedSpy.wait(30000));
+
+        // 切回 EasyEDA：以 LCSC 编号启动普通导出（无组件服务时走磁盘缓存回退），
+        // 残留预构建若命中会同步记为成功；缓存未命中必须记为失败。
+        QSignalSpy preloadSpy(&exportService, &ParallelExportService::preloadCompleted);  ///< 普通预加载完成侦听。
+        exportService.startPreload({QStringLiteral("C12345")});
+        QCOMPARE(preloadSpy.count(), 1);
+        QCOMPARE(preloadSpy.first().at(0).toInt(), 0);
+        QCOMPARE(preloadSpy.first().at(1).toInt(), 1);
+        // 普通导出条目不得被预构建残留种子化。
+        QVERIFY(!exportService.cachedData().contains(QStringLiteral("C12345")));
+    }
+
+    /**
+     * @brief 验证取消本地库导出后普通导出可正常重启。
+     */
+    void cancelledExportThenNormalExportWorks() {
+        // tempDir：测试临时目录。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // cacheDir：隔离的组件缓存目录。
+        QTemporaryDir cacheDir;
+        QVERIFY(cacheDir.isValid());
+        QString cacheError;  ///< 缓存目录设置错误信息。
+        QVERIFY2(ComponentCacheService::instance()->setCacheDir(canonicalTempPath(cacheDir), false, &cacheError),
+                 qPrintable(cacheError));
+
+        // libPath：本地库文件。
+        const QString libPath = writeTempFile(
+            tempDir, QStringLiteral("cancel.kicad_sym"), makeSymbolLibrary({QStringLiteral("CANCEL_SYM")}));
+
+        // service：被测导入服务。
+        LibraryImportService importService;
+        // viewModel：被测导入视图模型。
+        LibraryImportViewModel viewModel(&importService);
+        viewModel.importFiles({libPath});
+        // plan：待导出计划。
+        const LibraryImportExportPlan plan = viewModel.buildExportPlan();
+        QVERIFY(!plan.isEmpty());
+
+        // exportService：被测导出服务。
+        ParallelExportService exportService;
+        exportService.setOptions(makeSymbolOnlyOptions(tempDir.path(), QStringLiteral("CancelLib")));
+
+        QSignalSpy cancelledSpy(&exportService, &ParallelExportService::cancelled);  ///< 取消信号侦听。
+        QSignalSpy completedSpy(&exportService, &ParallelExportService::completed);  ///< 完成信号侦听。
+        exportService.startPreload(plan.componentIds, plan.prebuiltTaskContext());
+        exportService.startExport();
+        // 同步请求取消，命中导出阶段取消路径。
+        exportService.cancelExport();
+        QVERIFY(cancelledSpy.count() >= 1);
+        QCOMPARE(completedSpy.count(), 0);
+
+        // 重启普通导出：以 LCSC 编号走 EasyEDA 常规流程（磁盘缓存回退），
+        // 残留预构建若命中会同步记为成功；缓存未命中必须记为失败，服务不得卡死。
+        QSignalSpy preloadSpy(&exportService, &ParallelExportService::preloadCompleted);  ///< 普通预加载完成侦听。
+        exportService.startPreload({QStringLiteral("C77777")});
+        QCOMPARE(preloadSpy.count(), 1);
+        QCOMPARE(preloadSpy.first().at(0).toInt(), 0);
+        QCOMPARE(preloadSpy.first().at(1).toInt(), 1);
+        // 普通导出条目不得被预构建残留种子化。
+        QVERIFY(!exportService.cachedData().contains(QStringLiteral("C77777")));
     }
 };
 

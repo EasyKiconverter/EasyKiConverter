@@ -687,6 +687,7 @@ add_executable(test_library_import_viewmodel
 target_link_libraries(test_library_import_viewmodel PRIVATE
     Qt6::Test
     Qt6::Gui
+    Qt6::Network
     EasyKiConverterLib
 )
 target_include_directories(test_library_import_viewmodel PRIVATE

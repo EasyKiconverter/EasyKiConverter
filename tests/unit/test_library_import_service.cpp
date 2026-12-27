@@ -62,6 +62,63 @@ private slots:
         QVERIFY(!result.diagnostics.hasErrors());
     }
 
+    /**
+     * @brief 验证替代外形样式（De Morgan 等）子单元被跳过时留下 Warning 诊断可追溯。
+     */
+    void alternateBodyStyleUnitEmitsWarningDiagnostic() {
+        // tempDir：测试临时目录。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // libPath：含 bodyStyle=2 子单元的符号库路径。
+        const QString libPath = writeTempFile(tempDir,
+                                              QStringLiteral("demorgan.kicad_sym"),
+                                              R"((kicad_symbol_lib
+  (version 20211014)
+  (generator EasyKiConverter)
+  (symbol "DEMO"
+    (in_bom yes)
+    (on_board yes)
+    (property "Reference" "U" (id 0) (at 0.00 -5.08 0) (effects (font (size 1.27 1.27) (thickness 0) ) ))
+    (property "Value" "DEMO" (id 1) (at 0.00 -7.62 0) (effects (font (size 1.27 1.27) (thickness 0) ) ))
+    (symbol "DEMO_1_1"
+      (pin input line
+        (at -5.08 0 0)
+        (length 2.54)
+        (name "A" (effects (font (size 1.27 1.27) (thickness 0) )))
+        (number "1" (effects (font (size 1.27 1.27) (thickness 0) )))
+      )
+    )
+    (symbol "DEMO_1_2"
+      (pin input line
+        (at -5.08 0 0)
+        (length 2.54)
+        (name "A" (effects (font (size 1.27 1.27) (thickness 0) )))
+        (number "1" (effects (font (size 1.27 1.27) (thickness 0) )))
+      )
+    )
+  )
+)
+)");
+
+        // service：被测导入服务。
+        LibraryImportService service;
+        // result：批量导入结果。
+        const LibraryImportResult result = service.importFiles({libPath});
+        QVERIFY(result.files.first().ok);
+        QCOMPARE(result.symbols.size(), 1);
+
+        // bodyStyle != 1 的子单元必须跳过并留下 Warning 诊断（保留可追溯）。
+        bool foundSkipWarning = false;  ///< 是否找到替代外形跳过警告。
+        for (const ParseDiagnostic& diagnostic : result.diagnostics.items()) {  // 当前诊断条目。
+            if (diagnostic.severity == ParseSeverity::Warning &&
+                diagnostic.message.contains(QStringLiteral("替代外形样式"))) {
+                foundSkipWarning = true;
+                QCOMPARE(diagnostic.entity, QStringLiteral("DEMO"));
+            }
+        }
+        QVERIFY(foundSkipWarning);
+    }
+
     // 验证多文件导入按输入顺序聚合符号，并保持单文件失败不阻断其他文件。
     /**
      * @brief 验证 mixedGoodAndBadFilesKeepPartialSuccess 测试场景。
