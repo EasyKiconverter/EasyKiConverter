@@ -67,6 +67,7 @@ class LibraryImportViewModel : public QObject {
     Q_PROPERTY(QVariantList importResults READ importResults NOTIFY importCompleted)
     Q_PROPERTY(QVariantList fileResults READ fileResults NOTIFY importCompleted)
     Q_PROPERTY(QVariantList diagnostics READ diagnostics NOTIFY importCompleted)
+    Q_PROPERTY(QVariantList renameRecords READ renameRecords NOTIFY importCompleted)
     Q_PROPERTY(int importedSymbolCount READ importedSymbolCount NOTIFY importCompleted)
     Q_PROPERTY(int failedFileCount READ failedFileCount NOTIFY importCompleted)
     Q_PROPERTY(QString statusMessage READ statusMessage NOTIFY importCompleted)
@@ -106,7 +107,8 @@ public:
 
     /**
      * @brief 返回最近一次导入的符号结果列表。
-     * @return 每项含 index、name、sourceFile、selected 字段的列表。
+     * @return 每项含 index、name、sourceFile、selected、diagnostics 字段的列表；
+     *          diagnostics 为该符号归属的诊断条目，selected 对含 Error 诊断的符号默认为 false。
      */
     QVariantList importResults() const;
 
@@ -121,6 +123,12 @@ public:
      * @return 每项含 severity、filePath、line、entity、message 字段的列表。
      */
     QVariantList diagnostics() const;
+
+    /**
+     * @brief 返回最近一次导入的目标名重命名记录。
+     * @return 每项含 taskId、originalName、targetName 字段的列表；clearResults 后为空。
+     */
+    QVariantList renameRecords() const;
 
     /**
      * @brief 返回导入成功的符号数量。
@@ -174,7 +182,7 @@ public slots:
     Q_INVOKABLE void selectAllResults(bool selected);
 
     /**
-     * @brief 清空导入结果与诊断。
+     * @brief 清空导入结果、诊断与目标名重命名记录。
      */
     Q_INVOKABLE void clearResults();
 
@@ -222,7 +230,7 @@ private:
         QString taskId;  ///< 导出条目使用的内部任务 ID（大小写稳定且批次内唯一）。
         QString symbolName;  ///< 源符号名（大小写原样，展示元数据使用）。
         QString sourceFile;  ///< 来源文件路径。
-        bool selected = true;  ///< 是否选中待导出。
+        bool selected = true;  ///< 是否选中待导出；含 Error 诊断的符号导入时默认不选中，可手动勾选。
         IR::SymbolComponentIR ir;  ///< 预构建符号 IR（name 为批次内唯一目标名）。
     };
 

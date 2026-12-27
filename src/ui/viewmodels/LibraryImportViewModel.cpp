@@ -85,7 +85,8 @@ void LibraryImportViewModel::setExportProgressViewModel(ExportProgressViewModel*
 
 /**
  * @brief 返回最近一次导入的符号结果列表。
- * @return 每项含 index、name、sourceFile、selected 字段的列表。
+ * @return 每项含 index、name、sourceFile、selected、diagnostics 字段的列表；
+ *          diagnostics 为该符号归属的诊断条目，selected 对含 Error 诊断的符号默认为 false。
  */
 QVariantList LibraryImportViewModel::importResults() const {
     return m_importResultsCache;
@@ -105,6 +106,22 @@ QVariantList LibraryImportViewModel::fileResults() const {
  */
 QVariantList LibraryImportViewModel::diagnostics() const {
     return m_diagnosticsCache;
+}
+
+/**
+ * @brief 返回最近一次导入的目标名重命名记录。
+ * @return 每项含 taskId、originalName、targetName 字段的列表；clearResults 后为空。
+ */
+QVariantList LibraryImportViewModel::renameRecords() const {
+    QVariantList items;  ///< 界面重命名记录条目列表。
+    for (const ImportEntryRename& rename : m_renameRecords) {  // 当前目标名重命名记录。
+        QVariantMap item;  ///< 当前重命名记录的界面条目。
+        item[QStringLiteral("taskId")] = rename.taskId;
+        item[QStringLiteral("originalName")] = rename.originalName;
+        item[QStringLiteral("targetName")] = rename.targetName;
+        items.append(item);
+    }
+    return items;
 }
 
 /**
@@ -203,12 +220,17 @@ void LibraryImportViewModel::importFiles(const QStringList& filePaths) {
     for (const LibraryImportFileResult& fileResult : result.files) {  // 当前文件结果。
         for (const IR::SymbolComponentIR& symbol : fileResult.symbols) {  // 当前文件解析出的符号。
             const ImportEntryIdentity identity = identityAllocator.allocateNext(symbol.name);  ///< 当前符号身份。
+            // 按符号归属的诊断：字段级错误归属到具体符号，供默认选中策略使用。
+            const Parser::ParseDiagnostics& symbolDiagnostic =  ///< 当前符号的归属诊断。
+                fileResult.symbolDiagnostics.value(symbol.name);
+            const bool hasSymbolError = symbolDiagnostic.hasErrors();  ///< 当前符号是否含 Error 级诊断。
             SymbolRow row;  ///< 当前符号行。
             row.symbolName = symbol.name;
             row.ir = symbol;
             // 目标库符号名在导入批次内唯一化，内部任务 ID 与目标名分轨处理。
             row.ir.name = identity.targetName;
-            row.selected = true;
+            // 含 Error 诊断的符号默认不选中，避免受损符号被直接写入导出库；用户可手动勾选。
+            row.selected = !hasSymbolError;
             row.sourceFile = fileResult.filePath;
             row.taskId = identity.taskId;
             m_symbolRows.append(row);
@@ -218,7 +240,8 @@ void LibraryImportViewModel::importFiles(const QStringList& filePaths) {
             item[QStringLiteral("name")] = symbol.name;
             item[QStringLiteral("componentId")] = row.taskId;
             item[QStringLiteral("sourceFile")] = fileResult.filePath;
-            item[QStringLiteral("selected")] = true;
+            item[QStringLiteral("selected")] = !hasSymbolError;
+            item[QStringLiteral("diagnostics")] = toDiagnosticList(symbolDiagnostic.items());
             m_importResultsCache.append(item);
             if (identity.renamed) {
                 // 目标名重命名写入诊断，保留原始名到目标名的可追溯记录。
@@ -325,13 +348,14 @@ void LibraryImportViewModel::selectAllResults(bool selected) {
 }
 
 /**
- * @brief 清空导入结果与诊断。
+ * @brief 清空导入结果、诊断与目标名重命名记录。
  */
 void LibraryImportViewModel::clearResults() {
     m_symbolRows.clear();
     m_importResultsCache.clear();
     m_fileResultsCache.clear();
     m_diagnosticsCache.clear();
+    m_renameRecords.clear();
     m_failedFileCount = 0;
     m_statusMessage.clear();
     emit importCompleted();
