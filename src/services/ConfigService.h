@@ -259,6 +259,18 @@ public:
     void setTargetFormatId(const QString& targetId);
 
     /**
+     * @brief 获取上次选择的输入目标格式 ID。
+     * @return QString 输入格式稳定 ID，例如 "kicad-symbol-lib"。
+     */
+    QString getImportSourceFormatId() const;
+
+    /**
+     * @brief 保存当前选择的输入目标格式 ID。
+     * @param sourceId 输入格式稳定 ID。
+     */
+    void setImportSourceFormatId(const QString& sourceId);
+
+    /**
      * @brief 获取验证阶段的并发数
      *
      * @return int 并发数

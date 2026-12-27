@@ -23,6 +23,8 @@
 #include "ui/viewmodels/ExportProgressViewModel.h"
 #include "ui/viewmodels/ExportSettingsViewModel.h"
 #include "ui/viewmodels/ExportTargetModel.h"
+#include "ui/viewmodels/ImportSourceModel.h"
+#include "ui/viewmodels/LibraryImportViewModel.h"
 #include "ui/viewmodels/ThemeSettingsViewModel.h"
 #include "utils/CommandLineParser.h"
 #include "utils/FileUtils.h"
@@ -1120,6 +1122,12 @@ int main(int argc, char* argv[]) {
     EasyKiConverter::ExportTargetModel* exportTargetModel = new EasyKiConverter::ExportTargetModel();
     exportTargetModel->loadPlugins(":/qt/qml/EasyKiconverter_Cpp_Version/src/resources/export_plugins.json");
     exportSettingsViewModel->setTargetModel(exportTargetModel);
+    // 输入目标模型。
+    EasyKiConverter::ImportSourceModel* importSourceModel = new EasyKiConverter::ImportSourceModel();
+    // 库文件导入视图模型，并挂接导出管线（IR 直通）。
+    EasyKiConverter::LibraryImportViewModel* libraryImportViewModel = new EasyKiConverter::LibraryImportViewModel();
+    libraryImportViewModel->setExportService(exportService);
+    libraryImportViewModel->setExportProgressViewModel(exportProgressViewModel);
 
     // 创建 QML 引擎
     auto* engine = new QQmlApplicationEngine();
@@ -1145,6 +1153,8 @@ int main(int argc, char* argv[]) {
     engine->rootContext()->setContextProperty("themeSettingsViewModel", themeSettingsViewModel);
     engine->rootContext()->setContextProperty("updateCheckerService", updateCheckerService);
     engine->rootContext()->setContextProperty("exportTargetModel", exportTargetModel);
+    engine->rootContext()->setContextProperty("importSourceModel", importSourceModel);
+    engine->rootContext()->setContextProperty("libraryImportViewModel", libraryImportViewModel);
     engine->rootContext()->setContextProperty("configService", EasyKiConverter::ConfigService::instance());
     engine->rootContext()->setContextProperty("componentCacheService",
                                               EasyKiConverter::ComponentCacheService::instance());
@@ -1260,6 +1270,8 @@ int main(int argc, char* argv[]) {
     engine->rootContext()->setContextProperty("themeSettingsViewModel", nullptr);
     engine->rootContext()->setContextProperty("updateCheckerService", nullptr);
     engine->rootContext()->setContextProperty("exportTargetModel", nullptr);
+    engine->rootContext()->setContextProperty("importSourceModel", nullptr);
+    engine->rootContext()->setContextProperty("libraryImportViewModel", nullptr);
     engine->rootContext()->setContextProperty("componentCacheService", nullptr);
 
     // 2. 先销毁 QML 引擎，阻止事件继续投递到 QML/QObject 图树
@@ -1275,6 +1287,10 @@ int main(int argc, char* argv[]) {
     qDebug() << "Destroying ViewModels...";
     delete updateCheckerService;
     updateCheckerService = nullptr;
+    delete libraryImportViewModel;
+    libraryImportViewModel = nullptr;
+    delete importSourceModel;
+    importSourceModel = nullptr;
     delete themeSettingsViewModel;
     themeSettingsViewModel = nullptr;
     delete exportProgressViewModel;

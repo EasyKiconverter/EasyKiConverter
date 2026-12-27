@@ -224,6 +224,13 @@ public:
      */
     Q_INVOKABLE void startExportFromSettings(const QStringList& componentIds, QObject* settings);
 
+    /**
+     * @brief 使用显式导出选项启动一次导出（含库导入 IR 直通场景）。
+     * @param componentIds 待导出的器件列表。
+     * @param options 本次导出配置。
+     */
+    void startWithOptions(const QStringList& componentIds, ExportOptions options);
+
 public slots:
     /**
      * @brief 按当前设置启动指定元件的导出。
@@ -298,13 +305,6 @@ private slots:
     void flushPendingUpdates();
 
 private:
-    /**
-     * @brief 使用本次导出的配置快照初始化进度并启动预加载。
-     * @param componentIds 待处理的器件列表。
-     * @param options 本次导出配置。
-     */
-    void startWithOptions(const QStringList& componentIds, ExportOptions options);
-
     friend class ExportProgressResultsCoordinator;
     /**
      * @brief 允许阶段进度协作者复用三段式进度状态和通知方法。

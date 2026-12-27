@@ -1,0 +1,399 @@
+#include "LibraryImportViewModel.h"
+
+#include "ExportOptionsBuilder.h"
+#include "ExportProgressViewModel.h"
+#include "ExportSettingsViewModel.h"
+#include "models/ComponentData.h"
+#include "services/LibraryImportService.h"
+#include "services/export/ParallelExportService.h"
+
+#include <QCoreApplication>
+#include <QFileInfo>
+
+namespace EasyKiConverter {
+
+namespace {
+
+/**
+ * @brief 将诊断严重级别映射为界面使用的稳定字符串。
+ * @param severity 诊断严重级别。
+ * @return 小写英文级别名。
+ */
+QString severityToString(Parser::ParseSeverity severity) {
+    // 按严重级别返回稳定的界面标识字符串。
+    switch (severity) {
+        case Parser::ParseSeverity::Error:
+            return QStringLiteral("error");
+        case Parser::ParseSeverity::Warning:
+            return QStringLiteral("warning");
+        case Parser::ParseSeverity::Skipped:
+            return QStringLiteral("skipped");
+        case Parser::ParseSeverity::Info:
+        default:
+            return QStringLiteral("info");
+    }
+}
+
+}  // namespace
+
+/**
+ * @brief 使用内置导入服务创建视图模型。
+ * @param parent Qt 对象父级。
+ */
+LibraryImportViewModel::LibraryImportViewModel(QObject* parent) : LibraryImportViewModel(nullptr, parent) {}
+
+/**
+ * @brief 使用调用方提供的导入服务创建视图模型。
+ * @param service 导入服务指针；为空时创建内置服务。
+ * @param parent Qt 对象父级。
+ */
+LibraryImportViewModel::LibraryImportViewModel(LibraryImportService* service, QObject* parent) : QObject(parent) {
+    if (service) {
+        m_service = service;
+        m_ownsService = false;
+    } else {
+        m_service = new LibraryImportService();
+        m_ownsService = true;
+    }
+}
+
+/**
+ * @brief 析构函数，释放自建的导入服务。
+ */
+LibraryImportViewModel::~LibraryImportViewModel() {
+    if (m_ownsService) {
+        delete m_service;
+        m_service = nullptr;
+    }
+}
+
+/**
+ * @brief 设置承接导出的并行导出服务。
+ * @param exportService 并行导出服务指针。
+ */
+void LibraryImportViewModel::setExportService(ParallelExportService* exportService) {
+    m_exportService = exportService;
+}
+
+/**
+ * @brief 设置承接进度展示的导出进度视图模型。
+ * @param progressViewModel 导出进度视图模型指针。
+ */
+void LibraryImportViewModel::setExportProgressViewModel(ExportProgressViewModel* progressViewModel) {
+    m_progressViewModel = progressViewModel;
+}
+
+/**
+ * @brief 返回最近一次导入的符号结果列表。
+ * @return 每项含 index、name、sourceFile、selected 字段的列表。
+ */
+QVariantList LibraryImportViewModel::importResults() const {
+    return m_importResultsCache;
+}
+
+/**
+ * @brief 返回最近一次导入的逐文件结果列表。
+ * @return 每项含 filePath、fileName、ok、importerId、symbolCount、errorCount、warningCount 字段的列表。
+ */
+QVariantList LibraryImportViewModel::fileResults() const {
+    return m_fileResultsCache;
+}
+
+/**
+ * @brief 返回最近一次导入的全部诊断。
+ * @return 每项含 severity、filePath、line、entity、message 字段的列表。
+ */
+QVariantList LibraryImportViewModel::diagnostics() const {
+    return m_diagnosticsCache;
+}
+
+/**
+ * @brief 返回导入成功的符号数量。
+ */
+int LibraryImportViewModel::importedSymbolCount() const {
+    return static_cast<int>(m_symbolRows.size());
+}
+
+/**
+ * @brief 返回导入失败的文件数量。
+ */
+int LibraryImportViewModel::failedFileCount() const {
+    return m_failedFileCount;
+}
+
+/**
+ * @brief 返回面向界面的状态提示文本。
+ */
+QString LibraryImportViewModel::statusMessage() const {
+    return m_statusMessage;
+}
+
+/**
+ * @brief 返回当前选中待导出的符号数量。
+ */
+int LibraryImportViewModel::selectedCount() const {
+    int count = 0;  ///< 已选中的符号数量。
+    for (const SymbolRow& row : m_symbolRows) {  // 当前符号行。
+        if (row.selected) {
+            ++count;
+        }
+    }
+    return count;
+}
+
+/**
+ * @brief 返回是否正在导入。
+ */
+bool LibraryImportViewModel::isImporting() const {
+    return m_isImporting;
+}
+
+/**
+ * @brief 将解析诊断转换为界面条目。
+ * @param source 诊断列表。
+ * @return 界面诊断条目列表。
+ */
+QVariantList LibraryImportViewModel::toDiagnosticList(const QList<Parser::ParseDiagnostic>& source) {
+    QVariantList items;  ///< 界面诊断条目列表。
+    for (const Parser::ParseDiagnostic& diagnostic : source) {  // 当前诊断。
+        QVariantMap item;  ///< 当前诊断的界面条目。
+        item[QStringLiteral("severity")] = severityToString(diagnostic.severity);
+        item[QStringLiteral("filePath")] = diagnostic.filePath;
+        item[QStringLiteral("line")] = diagnostic.line;
+        item[QStringLiteral("entity")] = diagnostic.entity;
+        item[QStringLiteral("message")] = diagnostic.message;
+        items.append(item);
+    }
+    return items;
+}
+
+/**
+ * @brief 为导入符号分配唯一条目编号。
+ * @param symbolName 符号名称。
+ * @param symbolIndex 符号序号。
+ * @param usedIds 已占用编号集合（会被写入）。
+ * @return 可用的条目编号。
+ */
+QString LibraryImportViewModel::makeComponentId(const QString& symbolName, int symbolIndex, QSet<QString>& usedIds) {
+    QString componentId = symbolName.trimmed();  ///< 以符号名作为条目编号。
+    if (componentId.isEmpty() || usedIds.contains(componentId)) {
+        componentId =
+            QStringLiteral("%1#%2").arg(symbolName.isEmpty() ? QStringLiteral("SYMBOL") : symbolName).arg(symbolIndex);
+    }
+    usedIds.insert(componentId);
+    return componentId;
+}
+
+/**
+ * @brief 批量导入库文件。
+ * @param filePaths 输入文件路径列表（测试可直接注入，不经过文件对话框）。
+ */
+void LibraryImportViewModel::importFiles(const QStringList& filePaths) {
+    QStringList normalizedPaths;  ///< 规范化后的输入文件路径。
+    for (const QString& path : filePaths) {  // 当前输入路径。
+        if (!path.trimmed().isEmpty()) {
+            normalizedPaths.append(path.trimmed());
+        }
+    }
+    if (normalizedPaths.isEmpty()) {
+        m_statusMessage = QCoreApplication::translate("LibraryImportViewModel", "未指定输入库文件");
+        emit importCompleted();
+        return;
+    }
+
+    m_isImporting = true;
+    emit importStateChanged();
+
+    const LibraryImportResult result = m_service->importFiles(normalizedPaths);  ///< 导入汇总结果。
+
+    m_symbolRows.clear();
+    m_importResultsCache.clear();
+    m_fileResultsCache.clear();
+    m_diagnosticsCache.clear();
+    m_failedFileCount = 0;
+
+    QSet<QString> usedIds;  ///< 已占用的条目编号集合。
+    int symbolIndex = 0;  ///< 当前符号序号（跨文件累计）。
+    // 按文件顺序登记符号行，保持来源文件可追溯且与导入服务输出顺序一致。
+    for (const LibraryImportFileResult& fileResult : result.files) {  // 当前文件结果。
+        for (const IR::SymbolComponentIR& symbol : fileResult.symbols) {  // 当前文件解析出的符号。
+            SymbolRow row;  ///< 当前符号行。
+            row.symbolName = symbol.name;
+            row.ir = symbol;
+            row.selected = true;
+            row.sourceFile = fileResult.filePath;
+            row.componentName = makeComponentId(symbol.name, symbolIndex, usedIds);
+            m_symbolRows.append(row);
+
+            QVariantMap item;  ///< 当前符号的界面条目。
+            item[QStringLiteral("index")] = symbolIndex;
+            item[QStringLiteral("name")] = symbol.name;
+            item[QStringLiteral("componentId")] = row.componentName;
+            item[QStringLiteral("sourceFile")] = fileResult.filePath;
+            item[QStringLiteral("selected")] = true;
+            m_importResultsCache.append(item);
+            ++symbolIndex;
+        }
+
+        int errorCount = 0;  ///< 当前文件错误诊断数量。
+        int warningCount = 0;  ///< 当前文件警告诊断数量。
+        for (const Parser::ParseDiagnostic& diagnostic : fileResult.diagnostics.items()) {  // 当前诊断。
+            if (diagnostic.severity == Parser::ParseSeverity::Error) {
+                ++errorCount;
+            } else if (diagnostic.severity == Parser::ParseSeverity::Warning) {
+                ++warningCount;
+            }
+        }
+        if (!fileResult.ok) {
+            ++m_failedFileCount;
+        }
+
+        QVariantMap fileItem;  ///< 当前文件的界面条目。
+        fileItem[QStringLiteral("filePath")] = fileResult.filePath;
+        fileItem[QStringLiteral("fileName")] = QFileInfo(fileResult.filePath).fileName();
+        fileItem[QStringLiteral("ok")] = fileResult.ok;
+        fileItem[QStringLiteral("importerId")] = fileResult.importerId;
+        fileItem[QStringLiteral("symbolCount")] = static_cast<int>(fileResult.symbols.size());
+        fileItem[QStringLiteral("errorCount")] = errorCount;
+        fileItem[QStringLiteral("warningCount")] = warningCount;
+        m_fileResultsCache.append(fileItem);
+    }
+
+    m_diagnosticsCache = toDiagnosticList(result.diagnostics.items());
+
+    if (!result.hasSuccessfulImport()) {
+        m_statusMessage = QCoreApplication::translate("LibraryImportViewModel", "没有成功导入任何符号");
+    } else if (m_failedFileCount > 0) {
+        m_statusMessage = QCoreApplication::translate("LibraryImportViewModel", "导入 %1 个符号（失败文件 %2）")
+                              .arg(result.symbols.size())
+                              .arg(m_failedFileCount);
+    } else {
+        m_statusMessage =
+            QCoreApplication::translate("LibraryImportViewModel", "导入 %1 个符号").arg(result.symbols.size());
+    }
+
+    m_isImporting = false;
+    emit importStateChanged();
+    emit importCompleted();
+    emit selectionChanged();
+}
+
+/**
+ * @brief 设置某个导入结果的选中状态。
+ * @param index 结果下标。
+ * @param selected 是否选中。
+ */
+void LibraryImportViewModel::setResultSelected(int index, bool selected) {
+    if (index < 0 || index >= m_symbolRows.size()) {
+        return;
+    }
+    if (m_symbolRows[index].selected == selected) {
+        return;
+    }
+    m_symbolRows[index].selected = selected;
+    QVariantMap updated = m_importResultsCache.at(index).toMap();  ///< 更新后的界面条目。
+    updated[QStringLiteral("selected")] = selected;
+    m_importResultsCache[index] = updated;
+    emit importCompleted();
+    emit selectionChanged();
+}
+
+/**
+ * @brief 全选或全不选导入结果。
+ * @param selected 是否选中。
+ */
+void LibraryImportViewModel::selectAllResults(bool selected) {
+    bool changed = false;  ///< 是否发生选中集合变化。
+    for (int index = 0; index < m_symbolRows.size(); ++index) {  // 当前符号行下标。
+        if (m_symbolRows[index].selected == selected) {
+            continue;
+        }
+        m_symbolRows[index].selected = selected;
+        QVariantMap updated = m_importResultsCache.at(index).toMap();  ///< 更新后的界面条目。
+        updated[QStringLiteral("selected")] = selected;
+        m_importResultsCache[index] = updated;
+        changed = true;
+    }
+    if (changed) {
+        emit importCompleted();
+        emit selectionChanged();
+    }
+}
+
+/**
+ * @brief 清空导入结果与诊断。
+ */
+void LibraryImportViewModel::clearResults() {
+    m_symbolRows.clear();
+    m_importResultsCache.clear();
+    m_fileResultsCache.clear();
+    m_diagnosticsCache.clear();
+    m_failedFileCount = 0;
+    m_statusMessage.clear();
+    emit importCompleted();
+    emit selectionChanged();
+}
+
+/**
+ * @brief 按当前选中集合构造导出计划。
+ * @return 条目编号、预构建 IR 与元数据条目映射；与 LibraryConverter 的组件条目构造规则一致。
+ */
+LibraryImportExportPlan LibraryImportViewModel::buildExportPlan() const {
+    LibraryImportExportPlan plan;  ///< 待返回的导出计划。
+    QSet<QString> usedIds;  ///< 已占用的条目编号集合。
+    int symbolIndex = 0;  ///< 当前符号序号。
+    for (const SymbolRow& row : m_symbolRows) {  // 当前符号行。
+        if (!row.selected) {
+            ++symbolIndex;
+            continue;
+        }
+        // 本次导出使用的条目编号：优先复用导入时分配的稳定编号。
+        const QString componentId =
+            row.componentName.isEmpty() ? makeComponentId(row.symbolName, symbolIndex, usedIds) : row.componentName;
+        usedIds.insert(componentId);
+        auto entry = QSharedPointer<ComponentData>::create();  ///< 仅承载元数据的导出条目。
+        entry->setLcscId(componentId);
+        entry->setName(row.symbolName);
+        plan.cachedData.insert(componentId, entry);
+        plan.prebuiltIrs.insert(componentId, row.ir);
+        plan.componentIds.append(componentId);
+        ++symbolIndex;
+    }
+    return plan;
+}
+
+/**
+ * @brief 将选中符号按 IR 直通构造导出计划并启动导出。
+ * @param exportSettingsViewModel ExportSettingsViewModel 实例，用于复用导出目标与输出设置。
+ */
+void LibraryImportViewModel::startExportSelected(QObject* exportSettingsViewModel) {
+    const LibraryImportExportPlan plan = buildExportPlan();  ///< 本次导出计划。
+    if (plan.isEmpty()) {
+        m_statusMessage = QCoreApplication::translate("LibraryImportViewModel", "请先选择要导出的符号");
+        emit importCompleted();
+        return;
+    }
+    if (!m_exportService || !m_progressViewModel) {
+        m_statusMessage = QCoreApplication::translate("LibraryImportViewModel", "导出服务不可用");
+        emit importCompleted();
+        return;
+    }
+
+    const auto* settings = qobject_cast<ExportSettingsViewModel*>(exportSettingsViewModel);  ///< 经类型检查的设置模型。
+    ExportOptions options;  ///< 本次导出选项。
+    if (settings) {
+        options = ExportOptionsBuilder::build(*settings);
+    }
+    // 导入链路当前只提供符号 IR，强制仅符号导出，避免无封装数据被判定为缺失。
+    options.exportSymbol = true;
+    options.exportFootprint = false;
+    options.exportModel3D = false;
+    options.exportPreviewImages = false;
+    options.exportDatasheet = false;
+
+    // 预构建符号 IR 直通注入导出管线，未命中条目仍走 EasyEDA 常规流程。
+    m_exportService->setPrebuiltSymbolIrs(plan.prebuiltIrs);
+    m_progressViewModel->startWithOptions(plan.componentIds, options);
+}
+
+}  // namespace EasyKiConverter
