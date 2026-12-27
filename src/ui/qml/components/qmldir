@@ -11,6 +11,7 @@ TitleBar 1.0 TitleBar.qml
 HeaderSection 1.0 HeaderSection.qml
 ComponentInputCard 1.0 ComponentInputCard.qml
 BomImportCard 1.0 BomImportCard.qml
+LibraryImportCard 1.0 LibraryImportCard.qml
 ComponentListCard 1.0 ComponentListCard.qml
 ComponentToolbar 1.0 ComponentToolbar.qml
 ComponentListView 1.0 ComponentListView.qml
@@ -18,6 +19,7 @@ ComponentPreviewPopup 1.0 ComponentPreviewPopup.qml
 ExportSettingsCard 1.0 ExportSettingsCard.qml
 ExportSettingsBaseCard 1.0 ExportSettingsBaseCard.qml
 TargetFormatSelector 1.0 TargetFormatSelector.qml
+ImportSourceSelector 1.0 ImportSourceSelector.qml
 KiCadSettingsCard 1.0 KiCadSettingsCard.qml
 AltiumSettingsCard 1.0 AltiumSettingsCard.qml
 AllegroSettingsCard 1.0 AllegroSettingsCard.qml

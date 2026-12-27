@@ -2375,6 +2375,66 @@
         <source>覆盖：重新生成完整库并替换已有输出，请确认旧库可以被替换</source>
         <translation>覆盖：重新生成完整库并替换已有输出，请确认旧库可以被替换</translation>
     </message>
+    <message>
+        <source>输入格式</source>
+        <translation>输入格式</translation>
+    </message>
+    <message>
+        <source>符号库导入</source>
+        <translation>符号库导入</translation>
+    </message>
+    <message>
+        <source>导入库文件</source>
+        <translation>导入库文件</translation>
+    </message>
+    <message>
+        <source>导入结果（%1 个符号，已选 %2）</source>
+        <translation>导入结果（%1 个符号，已选 %2）</translation>
+    </message>
+    <message>
+        <source>文件与诊断</source>
+        <translation>文件与诊断</translation>
+    </message>
+    <message>
+        <source>：成功导入 %1 个符号</source>
+        <translation>：成功导入 %1 个符号</translation>
+    </message>
+    <message>
+        <source>：导入失败</source>
+        <translation>：导入失败</translation>
+    </message>
+    <message>
+        <source>错误 %1 · 警告 %2</source>
+        <translation>错误 %1 · 警告 %2</translation>
+    </message>
+    <message>
+        <source>[错误] </source>
+        <translation>[错误] </translation>
+    </message>
+    <message>
+        <source>[警告] </source>
+        <translation>[警告] </translation>
+    </message>
+    <message>
+        <source>[提示] </source>
+        <translation>[提示] </translation>
+    </message>
+    <message>
+        <source>全选</source>
+        <translation>全选</translation>
+    </message>
+    <message>
+        <source>导出所选符号</source>
+        <translation>导出所选符号</translation>
+    </message>
+    <message>
+        <source>选择符号库文件</source>
+        <translation>选择符号库文件</translation>
+    </message>
+    <message>
+        <source>所有文件 (*.*)</source>
+        <translation>所有文件 (*.*)</translation>
+    </message>
 </context>
 <context>
     <name>QObject</name>
@@ -2654,4 +2714,31 @@
         <translation type="obsolete">继续转换</translation>
     </message>
 </context>
+  <context>
+    <name>LibraryImportViewModel</name>
+    <message>
+        <source>未指定输入库文件</source>
+        <translation>未指定输入库文件</translation>
+    </message>
+    <message>
+        <source>没有成功导入任何符号</source>
+        <translation>没有成功导入任何符号</translation>
+    </message>
+    <message>
+        <source>导入 %1 个符号（失败文件 %2）</source>
+        <translation>导入 %1 个符号（失败文件 %2）</translation>
+    </message>
+    <message>
+        <source>导入 %1 个符号</source>
+        <translation>导入 %1 个符号</translation>
+    </message>
+    <message>
+        <source>请先选择要导出的符号</source>
+        <translation>请先选择要导出的符号</translation>
+    </message>
+    <message>
+        <source>导出服务不可用</source>
+        <translation>导出服务不可用</translation>
+    </message>
+  </context>
 </TS>
