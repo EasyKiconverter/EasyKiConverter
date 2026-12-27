@@ -1520,6 +1520,105 @@ private slots:
         QVERIFY(!QDir(tempDir.path() + QDir::separator() + QStringLiteral(".tmp")).exists());
     }
 
+    // 验证仅有预构建 IR 时跳过 toSymbolIR，导出内容与源 IR 一致。
+    /**
+     * @brief 验证 prebuiltSymbolIrBypassesToSymbolIR 测试场景。
+     */
+    void prebuiltSymbolIrBypassesToSymbolIR() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+
+        // stage：测试用导出阶段。
+        SymbolExportStage stage;
+        // options：当前测试使用的导出选项。
+        ExportOptions options;
+        options.outputPath = tempDir.path();
+        options.libName = QStringLiteral("PrebuiltIr");
+        options.overwriteExistingFiles = true;
+        stage.setOptions(options);
+
+        // prebuilt：预构建符号 IR（故意不提供 SymbolData）。
+        IR::SymbolComponentIR prebuilt;
+        prebuilt.name = QStringLiteral("PREBUILT_ONLY");
+        prebuilt.designatorPrefix = QStringLiteral("U");
+        // prebuiltPins：源 IR 引脚列表，导出后应能回读到同名引脚。
+        IR::SymbolPinIR pin;
+        pin.designator = QStringLiteral("1");
+        pin.name = QStringLiteral("P1");
+        pin.position = QPointF(2.54, 0);
+        prebuilt.pins.append(pin);
+
+        // cachedData：仅含元数据、不含 EasyEDA 形状的导出条目。
+        QMap<QString, QSharedPointer<ComponentData>> cachedData;
+        auto data = QSharedPointer<ComponentData>::create();
+        data->setLcscId(QStringLiteral("C_PREBUILT"));
+        cachedData[QStringLiteral("C_PREBUILT")] = data;
+
+        stage.setPrebuiltSymbolIrs({{QStringLiteral("C_PREBUILT"), prebuilt}});
+
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
+        stage.start({QStringLiteral("C_PREBUILT")}, cachedData);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
+        QCOMPARE(completedSpy.at(0).at(0).toInt(), 1);
+        QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
+
+        // symbolPath：测试使用的文件系统路径。
+        const QString symbolPath = tempDir.path() + QDir::separator() + QStringLiteral("PrebuiltIr.kicad_sym");
+        QFile symbolFile(symbolPath);
+        QVERIFY(symbolFile.open(QIODevice::ReadOnly | QIODevice::Text));
+        // content：测试使用的文本或数据内容。
+        const QString content = QString::fromUtf8(symbolFile.readAll());
+        QVERIFY(content.contains(QStringLiteral("(symbol \"PREBUILT_ONLY\"")));
+    }
+
+    // 验证预构建 IR 与 SymbolData 并存时导出器接收的是预构建 IR，而不是 toSymbolIR 结果。
+    /**
+     * @brief 验证 prebuiltSymbolIrOverridesSymbolData 测试场景。
+     */
+    void prebuiltSymbolIrOverridesSymbolData() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+
+        // stage：测试用导出阶段。
+        SymbolExportStage stage;
+        // options：当前测试使用的导出选项。
+        ExportOptions options;
+        options.outputPath = tempDir.path();
+        options.libName = QStringLiteral("PrebuiltOverride");
+        options.overwriteExistingFiles = true;
+        stage.setOptions(options);
+
+        // prebuilt：预构建符号 IR。
+        IR::SymbolComponentIR prebuilt;
+        prebuilt.name = QStringLiteral("FROM_PREBUILT_IR");
+        prebuilt.designatorPrefix = QStringLiteral("U");
+
+        // cachedData：SymbolData 名称故意与预构建 IR 不同。
+        QMap<QString, QSharedPointer<ComponentData>> cachedData;
+        cachedData[QStringLiteral("C_OVERRIDE")] =
+            makeSymbolComponent(QStringLiteral("C_OVERRIDE"), QStringLiteral("FROM_SYMBOL_DATA"));
+
+        stage.setPrebuiltSymbolIrs({{QStringLiteral("C_OVERRIDE"), prebuilt}});
+
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
+        stage.start({QStringLiteral("C_OVERRIDE")}, cachedData);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
+        QCOMPARE(completedSpy.at(0).at(0).toInt(), 1);
+
+        // symbolPath：测试使用的文件系统路径。
+        const QString symbolPath = tempDir.path() + QDir::separator() + QStringLiteral("PrebuiltOverride.kicad_sym");
+        QFile symbolFile(symbolPath);
+        QVERIFY(symbolFile.open(QIODevice::ReadOnly | QIODevice::Text));
+        // content：测试使用的文本或数据内容。
+        const QString content = QString::fromUtf8(symbolFile.readAll());
+        QVERIFY(content.contains(QStringLiteral("(symbol \"FROM_PREBUILT_IR\"")));
+        QVERIFY(!content.contains(QStringLiteral("FROM_SYMBOL_DATA")));
+    }
+
     // 验证 PADS 符号图形和 Part Type 关联文件随同一导出事务提交。
     /**
      * @brief 验证 padsSymbolLibraryCommitsCompanionPartType 测试场景。

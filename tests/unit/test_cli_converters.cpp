@@ -20,6 +20,7 @@
 #include "utils/cli/CliMachine.h"
 #include "utils/cli/ComponentConverter.h"
 #include "utils/cli/FileReader.h"
+#include "utils/cli/LibraryConverter.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -1683,7 +1684,7 @@ private slots:
         QCOMPARE(process.exitCode(), 0);
         const QByteArray output = process.readAllStandardOutput();  ///< 帮助文本。
         QVERIFY(output.contains("capabilities --json"));
-        QVERIFY(output.contains("convert bom|component|batch"));
+        QVERIFY(output.contains("convert bom|component|batch|library"));
     }
 
     /**
@@ -3193,6 +3194,170 @@ private slots:
         BatchConverter converter(&context);
         QVERIFY(!converter.execute());
         QVERIFY(!converter.errorMessage().isEmpty());
+
+        delete parser;
+    }
+
+    // ========== LibraryConverter ==========
+
+    /**
+     * @brief 验证 convert library 可将 KiCad 符号库端到端导出为目标格式。
+     */
+    void libraryConverterExportsKicadLibraryEndToEnd() {
+        // outDir：测试使用的文件系统路径。
+        QTemporaryDir outDir;
+        QVERIFY(outDir.isValid());
+        // inputPath：KiCad 样本库路径。
+        const QString inputPath =
+            EasyKiConverter::Test::TestPaths::goldenPath(QStringLiteral("kicad/golden_multi_component_lib.kicad_sym"));
+        QVERIFY(QFileInfo::exists(inputPath));
+
+        auto* parser = makeParser({"easykiconverter",
+                                   "convert",
+                                   "library",
+                                   "-i",
+                                   inputPath,
+                                   "-o",
+                                   outDir.path(),
+                                   "--lib-name",
+                                   "ConvertedLib",
+                                   "--target-format",
+                                   "kicad",
+                                   "--no-overwrite"});
+        QVERIFY(parser->parse());
+        QVERIFY(parser->validate());
+
+        CliConverter converter(*parser);
+        QVERIFY(converter.execute());
+        QVERIFY(converter.errorMessage().isEmpty());
+
+        // outputPath：导出的符号库路径。
+        const QString outputPath = outDir.filePath(QStringLiteral("ConvertedLib.kicad_sym"));
+        QVERIFY(QFileInfo::exists(outputPath));
+        QFile outputFile(outputPath);  ///< 导出符号库文件。
+        QVERIFY(outputFile.open(QIODevice::ReadOnly | QIODevice::Text));
+        // content：导出符号库内容。
+        const QString content = QString::fromUtf8(outputFile.readAll());
+        QVERIFY(content.contains(QStringLiteral("CAPACITOR_0402")));
+        QVERIFY(content.contains(QStringLiteral("INDUCTOR_0603")));
+
+        delete parser;
+    }
+
+    /**
+     * @brief 验证 convert library 支持多个输入库并保持部分成功语义。
+     */
+    void libraryConverterAcceptsMultipleInputs() {
+        // outDir：测试使用的文件系统路径。
+        QTemporaryDir outDir;
+        QVERIFY(outDir.isValid());
+        // goodPath：合法 KiCad 样本库路径。
+        const QString goodPath =
+            EasyKiConverter::Test::TestPaths::goldenPath(QStringLiteral("kicad/golden_symbol_library.kicad_sym"));
+        // badPath：未知格式输入路径。
+        const QString badPath = outDir.filePath(QStringLiteral("unknown.bin"));
+        QFile badFile(badPath);  ///< 未知格式输入文件。
+        QVERIFY(badFile.open(QIODevice::WriteOnly));
+        badFile.write("definitely-not-a-library");
+        badFile.close();
+
+        auto* parser = makeParser({"easykiconverter",
+                                   "convert",
+                                   "library",
+                                   "-i",
+                                   goodPath,
+                                   "-i",
+                                   badPath,
+                                   "-o",
+                                   outDir.path(),
+                                   "--lib-name",
+                                   "PartialLib",
+                                   "--target-format",
+                                   "kicad"});
+        QVERIFY(parser->parse());
+
+        CliConverter converter(*parser);
+        QVERIFY(converter.execute());
+
+        // outputPath：导出的符号库路径。
+        const QString outputPath = outDir.filePath(QStringLiteral("PartialLib.kicad_sym"));
+        QVERIFY(QFileInfo::exists(outputPath));
+        QFile outputFile(outputPath);  ///< 导出符号库文件。
+        QVERIFY(outputFile.open(QIODevice::ReadOnly | QIODevice::Text));
+        // content：导出符号库内容。
+        const QString content = QString::fromUtf8(outputFile.readAll());
+        QVERIFY(content.contains(QStringLiteral("GOLDEN_SYMBOL")));
+
+        delete parser;
+    }
+
+    /**
+     * @brief 验证 convert library 在输入不存在时非零失败并给出诊断。
+     */
+    void libraryConverterFailsOnMissingInput() {
+        // outDir：测试使用的文件系统路径。
+        QTemporaryDir outDir;
+        QVERIFY(outDir.isValid());
+
+        auto* parser = makeParser({"easykiconverter",
+                                   "convert",
+                                   "library",
+                                   "-i",
+                                   "/nonexistent/device.kicad_sym",
+                                   "-o",
+                                   outDir.path(),
+                                   "--target-format",
+                                   "kicad"});
+        QVERIFY(parser->parse());
+
+        CliConverter converter(*parser);
+        QVERIFY(!converter.execute());
+        QVERIFY(!converter.errorMessage().isEmpty());
+
+        delete parser;
+    }
+
+    /**
+     * @brief 验证 convert library 在全部文件无法识别时失败并给出诊断。
+     */
+    void libraryConverterFailsOnUnknownFormat() {
+        // outDir：测试使用的文件系统路径。
+        QTemporaryDir outDir;
+        QVERIFY(outDir.isValid());
+        // unknownPath：未知格式输入路径。
+        const QString unknownPath = outDir.filePath(QStringLiteral("mystery.dat"));
+        QFile unknownFile(unknownPath);  ///< 未知格式输入文件。
+        QVERIFY(unknownFile.open(QIODevice::WriteOnly));
+        unknownFile.write("not-a-known-library");
+        unknownFile.close();
+
+        auto* parser = makeParser({"easykiconverter",
+                                   "convert",
+                                   "library",
+                                   "-i",
+                                   unknownPath,
+                                   "-o",
+                                   outDir.path(),
+                                   "--target-format",
+                                   "kicad"});
+        QVERIFY(parser->parse());
+
+        CliConverter converter(*parser);
+        QVERIFY(!converter.execute());
+        QVERIFY(!converter.errorMessage().isEmpty());
+
+        delete parser;
+    }
+
+    /**
+     * @brief 验证 convert library 未指定 -i 时校验失败。
+     */
+    void libraryConverterRequiresInputOption() {
+        auto* parser =
+            makeParser({"easykiconverter", "convert", "library", "-o", "/tmp/out", "--target-format", "kicad"});
+        QVERIFY(parser->parse());
+        QVERIFY(!parser->validate());
+        QVERIFY(parser->validationError().contains(QStringLiteral("库转换必须指定至少一个输入文件")));
 
         delete parser;
     }

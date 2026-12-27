@@ -649,6 +649,24 @@ target_include_directories(test_kicad_symbol_parser PRIVATE
 )
 add_test(NAME test_kicad_symbol_parser COMMAND test_kicad_symbol_parser)
 
+add_executable(test_library_import_service
+    test_library_import_service.cpp
+    ../common/TestPaths.hpp
+)
+target_link_libraries(test_library_import_service PRIVATE
+    Qt6::Test
+    Qt6::Gui
+    EasyKiConverterServices
+    EasyKiConverterKicad
+    EasyKiConverterParser
+    EasyKiConverterIR
+)
+target_include_directories(test_library_import_service PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_SOURCE_DIR}
+)
+add_test(NAME test_library_import_service COMMAND test_library_import_service)
+
 add_executable(test_xpedition_exporter test_xpedition_exporter.cpp)
 target_link_libraries(test_xpedition_exporter PRIVATE
     Qt6::Test
@@ -831,6 +849,7 @@ set(EASYKICONVERTER_UNIT_TESTS
     test_test_paths
     test_kicad_exporter_golden
     test_kicad_symbol_parser
+    test_library_import_service
     test_xpedition_exporter
     test_pcad_parser
     test_parser_security

@@ -19,6 +19,7 @@ private slots:
     void testParseConvertBom();  // convert bom → CliMode::ConvertBom
     void testParseConvertComponent();  // convert component → CliMode::ConvertComponent
     void testParseConvertBatch();  // convert batch → CliMode::ConvertBatch
+    void testParseConvertLibrary();  // convert library → CliMode::ConvertLibrary
     void testParseConvertInvalid();  // convert abc → hasConvertCommand=true 但 isCliMode=false
     void testLibNameDefault();
     void testLibNameExplicit();
@@ -281,6 +282,31 @@ void TestCommandLineParser::testParseConvertBatch() {
     QVERIFY(parser->isCliMode());
     QVERIFY(parser->cliMode() == CommandLineParser::CliMode::ConvertBatch);
     QVERIFY(parser->hasConvertCommand());
+    delete parser;
+}
+
+/**
+ * @brief 验证 testParseConvertLibrary 测试场景。
+ */
+void TestCommandLineParser::testParseConvertLibrary() {
+    // parser：负责解析测试输入的解析器实例。
+    auto* parser = makeParser({"easykiconverter",
+                               "convert",
+                               "library",
+                               "-i",
+                               "a.kicad_sym",
+                               "-i",
+                               "b.kicad_sym",
+                               "-o",
+                               "out",
+                               "--target-format",
+                               "kicad"});
+    QVERIFY(parser->parse());
+    QVERIFY(parser->isCliMode());
+    QVERIFY(parser->cliMode() == CommandLineParser::CliMode::ConvertLibrary);
+    QVERIFY(parser->hasConvertCommand());
+    QCOMPARE(parser->inputFiles().size(), 2);
+    QVERIFY(parser->validate());
     delete parser;
 }
 
