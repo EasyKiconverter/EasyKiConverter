@@ -766,9 +766,12 @@ void parseSymbolNode(const SExpressionNode& node, KicadSymbolModel& symbol, Pars
  * @brief 解析符号库文本并收集诊断。
  * @param content 已解码的符号库文本。
  * @param diagnostics 可选诊断接收器。
+ * @param symbolDiagnostics 可选符号归属诊断映射；parseSymbolNode 调用期间产生的诊断按符号名归属记录。
  * @return 解析出的符号库模型。
  */
-KicadSymbolLibrary KicadSymbolParser::parse(const QString& content, ParseDiagnostics* diagnostics) {
+KicadSymbolLibrary KicadSymbolParser::parse(const QString& content,
+                                            ParseDiagnostics* diagnostics,
+                                            SymbolDiagnosticsMap* symbolDiagnostics) {
     KicadSymbolLibrary library;  ///< 解析结果模型。
     if (content.trimmed().isEmpty()) {
         if (diagnostics)
@@ -821,7 +824,12 @@ KicadSymbolLibrary KicadSymbolParser::parse(const QString& content, ParseDiagnos
                 library.generator = generatorArgs.first();
         } else if (keyword == QStringLiteral("symbol")) {
             KicadSymbolModel symbol;  ///< 待填充的符号模型。
-            parseSymbolNode(child, symbol, diagnostics);
+            ParseDiagnostics ownedDiagnostics;  ///< 当前符号解析期间的独立诊断收集器（按符号归属）。
+            if (diagnostics)
+                ownedDiagnostics.setFilePath(diagnostics->filePath());
+            parseSymbolNode(child, symbol, &ownedDiagnostics);
+            if (diagnostics)
+                diagnostics->append(ownedDiagnostics);
             if (symbol.name.isEmpty()) {
                 if (diagnostics)
                     diagnostics->add(ParseSeverity::Error,
@@ -842,6 +850,9 @@ KicadSymbolLibrary KicadSymbolParser::parse(const QString& content, ParseDiagnos
             }
             seenNames.insert(symbol.name);
             library.symbols.append(symbol);
+            // 符号内产生的诊断（含字段级错误）归属到保留符号名下，跳过的定义不参与归属。
+            if (symbolDiagnostics && !ownedDiagnostics.isEmpty())
+                symbolDiagnostics->insert(symbol.name, ownedDiagnostics);
         } else {
             library.unknownItems.append(child);
             if (diagnostics)
@@ -862,17 +873,19 @@ KicadSymbolLibrary KicadSymbolParser::parse(const QString& content, ParseDiagnos
  * @param data 原始文件字节。
  * @param filePath 可选源文件路径。
  * @param diagnostics 可选诊断接收器。
+ * @param symbolDiagnostics 可选符号归属诊断映射，语义同 parse。
  * @return 解析出的符号库模型。
  */
 KicadSymbolLibrary KicadSymbolParser::parseBytes(const QByteArray& data,
                                                  const QString& filePath,
-                                                 ParseDiagnostics* diagnostics) {
+                                                 ParseDiagnostics* diagnostics,
+                                                 SymbolDiagnosticsMap* symbolDiagnostics) {
     ParseDiagnostics localDiagnostics;  ///< 未提供外部接收器时的本地诊断集合。
     ParseDiagnostics* sink = diagnostics ? diagnostics : &localDiagnostics;  ///< 实际使用的诊断接收器。
     if (!filePath.isEmpty())
         sink->setFilePath(filePath);
     const QString content = EncodingDetector::decode(data, sink, filePath);  ///< 解码后的符号库文本。
-    return parse(content, sink);
+    return parse(content, sink, symbolDiagnostics);
 }
 
 }  // namespace EasyKiConverter::Parser

@@ -15,14 +15,14 @@ namespace {
  * @param fileName 源文件路径，写入诊断。
  * @param content 原始文件字节。
  * @param diagnostics 诊断接收器，可为空。
- * @return 解析得到的符号 IR 列表。
+ * @return 解析得到的符号 IR 列表与按符号归属的诊断映射。
  */
 Parser::ImportOutcome parseKicadSymbolLibrary(const QString& fileName,
                                               const QByteArray& content,
                                               Parser::ParseDiagnostics* diagnostics) {
     Parser::ImportOutcome outcome;  ///< 解析结果。
-    const Parser::KicadSymbolLibrary library =
-        Parser::KicadSymbolParser::parseBytes(content, fileName, diagnostics);  ///< 格式专用模型。
+    const Parser::KicadSymbolLibrary library =  ///< 格式专用模型。
+        Parser::KicadSymbolParser::parseBytes(content, fileName, diagnostics, &outcome.symbolDiagnostics);
     outcome.symbols = KicadSymbolConverter::toIR(library, diagnostics).symbols;
     return outcome;
 }
@@ -105,6 +105,7 @@ LibraryImportFileResult LibraryImportService::importFile(const QString& filePath
 
     const Parser::ImportOutcome outcome = importer->parse(filePath, content, &fileResult.diagnostics);  ///< 解析结果。
     fileResult.symbols = outcome.symbols;
+    fileResult.symbolDiagnostics = outcome.symbolDiagnostics;
     fileResult.ok = !fileResult.diagnostics.hasErrors() && !outcome.symbols.isEmpty();
     return fileResult;
 }

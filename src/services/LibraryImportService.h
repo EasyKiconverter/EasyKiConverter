@@ -25,6 +25,7 @@ struct LibraryImportFileResult {
     QString importerId;  ///< 命中的导入器 ID；未识别时为空。
     QList<IR::SymbolComponentIR> symbols;  ///< 本文件解析得到的符号 IR 列表。
     Parser::ParseDiagnostics diagnostics;  ///< 本文件解析诊断。
+    Parser::SymbolDiagnosticsMap symbolDiagnostics;  ///< 按符号名归属的诊断映射（供上层按符号决策）。
     bool ok = false;  ///< 本文件是否成功产出至少一个符号且未出现解析错误。
 };
 

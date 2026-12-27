@@ -33,6 +33,14 @@ void ParseDiagnostics::setFilePath(const QString& filePath) {
 }
 
 /**
+ * @brief 返回当前诊断集合关联的源文件路径。
+ * @return 源文件路径；未设置时为空字符串。
+ */
+const QString& ParseDiagnostics::filePath() const {
+    return m_filePath;
+}
+
+/**
  * @brief 以解析顺序返回诊断列表。
  * @return 当前诊断列表。
  */

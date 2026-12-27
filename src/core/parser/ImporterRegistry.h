@@ -23,6 +23,7 @@ namespace EasyKiConverter::Parser {
  */
 struct ImportOutcome {
     QList<IR::SymbolComponentIR> symbols;  ///< 解析得到的符号 IR 列表，保持源文件顺序。
+    SymbolDiagnosticsMap symbolDiagnostics;  ///< 按符号名归属的诊断映射（符号内字段错误归属到该符号）。
 };
 
 /**
