@@ -7,6 +7,7 @@
 #include "UpdateStoragePath.h"
 
 #include <QDateTime>
+#include <QDebug>
 #include <QDirIterator>
 #include <QFileInfo>
 #include <QJsonDocument>
@@ -20,6 +21,8 @@
 
 #ifdef Q_OS_WIN
 #    include <windows.h>
+#elif defined(Q_OS_MACOS)
+#    include <sys/mount.h>
 #endif
 
 namespace EasyKiConverter {
@@ -87,8 +90,19 @@ bool strongTag(const QByteArray& value) {
  * @param bytes 仍需写入的字节数。
  */
 bool spaceAvailable(const QString& directory, qint64 bytes) {
-    const QStorageInfo volume(directory);  ///< 当前分区可用空间，保留进度和文件系统开销。
-    return volume.isValid() && volume.isReady() && !volume.isReadOnly() && volume.bytesAvailable() >= bytes + 65536;
+    constexpr qint64 reserve = 65536;  ///< 预留进度文件及文件系统开销。
+#ifdef Q_OS_MACOS
+    // APFS 系统卷和数据卷共享目录树。直接查询目标目录，避免把只读系统卷视为下载卷。
+    struct statfs volume{};  ///< 实际承载目标目录的挂载信息。
+    if (::statfs(QFile::encodeName(directory).constData(), &volume) != 0 || !volume.f_bsize ||
+        (volume.f_flags & MNT_RDONLY) != 0)
+        return false;
+    const auto required = static_cast<quint64>(bytes) + reserve;  ///< 按可用块数比较，避免容量乘法溢出。
+    return volume.f_bavail >= (required + volume.f_bsize - 1) / volume.f_bsize;
+#else
+    const QStorageInfo volume(directory);  ///< 其他平台沿用 Qt 的卷信息检查。
+    return volume.isValid() && volume.isReady() && !volume.isReadOnly() && volume.bytesAvailable() >= bytes + reserve;
+#endif
 }
 
 /**
@@ -266,17 +280,22 @@ TransferResult UpdateTransferStorage::suspend() {
  * @brief 使用新建专属目录，禁止覆盖已有目标文件。
  */
 TransferResult UpdateTransferStorage::create() {
-    if (!spaceAvailable(m_root, m_asset.size))
+    if (!spaceAvailable(m_root, m_asset.size)) {
+        qWarning("Update download: volume unavailable, read-only or insufficient space");
         return result(Code::Storage);
+    }
     QTemporaryDir staging(QDir(m_root).filePath("EasyKiConverter-XXXXXX"));  ///< 仅清理专有文件，禁止递归删除。
     staging.setAutoRemove(false);
-    if (!staging.isValid())
+    if (!staging.isValid()) {
+        qWarning("Update download: cannot create staging directory");
         return result(Code::Storage);
+    }
     m_directory = staging.path();
     m_hash.reset();
     m_length = 0;
     m_etag.clear();
     if (!lock() || !checkpoint(false)) {
+        qWarning("Update download: cannot lock staging directory or persist initial checkpoint");
         close();
         if (localDirectory(m_directory))
             QDir().rmdir(m_directory);
@@ -380,13 +399,17 @@ TransferResult UpdateTransferStorage::prepare(const QHash<QString, UpdateAsset>&
     if (m_root.isEmpty())
         m_root = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
     const auto checkedRoot = updateStorageRoot(m_root);  ///< 临时目录和断点记录始终使用同一物理路径。
-    if (checkedRoot.isEmpty())
+    if (checkedRoot.isEmpty()) {
+        qWarning("Update download: rejected storage root");
         return result(Code::Storage);
+    }
     m_root = checkedRoot;
     if (discovery && !QDir(m_root).exists())
         return result(Code::Missing);
-    if (!QDir().mkpath(m_root) || !localDirectory(m_root))
+    if (!QDir().mkpath(m_root) || !localDirectory(m_root)) {
+        qWarning("Update download: cannot create or validate storage root");
         return result(Code::Storage);
+    }
     QString pending;  ///< 最近一次符合制品身份的断点。
     QString complete;  ///< 没有可恢复断点时优先返回最近的完整文件。
     qint64 lastPending = 0;  ///< 最近一次暂存时间。
