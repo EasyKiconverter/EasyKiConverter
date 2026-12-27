@@ -383,6 +383,8 @@ DetectedFormat FormatDetector::detect(const QString& fileName, const QByteArray&
     const QString lowerName = fileName.toLower();  ///< 小写文件名。
     const QByteArray head = content.left(4096).trimmed();  ///< 限长并清理后的内容头部。
     const QByteArray lowerHead = head.toLower();  ///< 小写内容头部。
+    if (lowerName.endsWith(QStringLiteral(".kicad_sym")) && lowerHead.startsWith("(kicad_symbol_lib"))
+        return DetectedFormat::KicadSymbolLib;
     if (lowerName.endsWith(QStringLiteral(".json")) && head.startsWith('{'))
         return DetectedFormat::EasyedaJson;
     if (lowerName.endsWith(QStringLiteral(".dsn")) || lowerHead.contains("<tinycad"))
