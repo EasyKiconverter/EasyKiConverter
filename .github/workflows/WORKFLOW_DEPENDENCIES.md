@@ -19,6 +19,7 @@
 - `pack-linux.yml` - Linux 打包
 - `pack-macos.yml` - macOS 打包
 - `pack-windows.yml` - Windows 打包
+- `signpath-test.yml` - 手动验证 Windows 测试签名，不发布 Release
 - `release-preflight.yml` - 同仓库版本分支或发布修复分支进入 master 前，只读验证安装包与校验和
 - `release.yml` - 汇总各平台打包产物并发布 GitHub Release
 - `deploy-docs.yml` - 文档部署
@@ -126,6 +127,7 @@ flowchart TD
 | pack-linux.yml | ✗ | ✗ | ✗ | ✗ | ✓ |
 | pack-macos.yml | ✗ | ✗ | ✗ | ✗ | ✓ |
 | pack-windows.yml | ✗ | ✗ | ✗ | ✗ | ✓ |
+| signpath-test.yml | ✗ | ✗ | ✗ | ✗ | ✓ |
 | nightly-release.yml | ✗ | ✗ | ✗ | ✓ | ✓ |
 | release-preflight.yml | ✗ | ✓ | ✗ | ✗ | ✗ |
 | release.yml | ✓ | ✗ | ✓ | ✗ | ✓ |
@@ -175,6 +177,12 @@ gh workflow run test.yml --ref v3.1.16 -f platform=linux -f test_name=test_text_
 
 如果要减少 PR 页面上的状态项，应先盘点仓库规则集和旧版分支保护，再把必需检查迁移到稳定的汇总任务。
 汇总任务应区分按规则跳过和实际失败。完成纯文档 PR、C++ PR 及来自 fork 的 PR 验证后，再调整旧检查。
+
+## SignPath 测试签名
+
+首次运行前，在 GitHub 的 `windows-sign-test` 环境配置审批人和允许的受信分支。将 CI 令牌保存为该环境的 `SIGNPATH_API_TOKEN`，避免仓库级同名密钥向其他作业开放。配置 `SIGNPATH_ORGANIZATION_ID` 和 `SIGNPATH_PROJECT_SLUG`，从 SignPath 独立核对测试证书 DER 的 SHA-256 指纹，将 64 位十六进制值存入环境变量 `SIGNPATH_TEST_CERT_SHA256`。不要使用发布证书或从待验证的制品提取预期指纹。
+
+工作流进入默认分支后，从 Actions 手动选择已审查的分支。安装包要求 `VERSION.txt` 为正式版本号。工作流按当前提交调用 Windows 打包，使用 `test-signing` 依次签署三个程序和安装包。仅在临时托管运行器验签期间信任指定的自签名证书，沿用签名和时间戳校验。下载 `TEST-ONLY` 制品后仅在隔离环境测试，不用于正式安装或分发。
 
 ## 夜间构建与测试包
 

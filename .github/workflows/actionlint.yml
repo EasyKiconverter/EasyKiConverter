@@ -8,6 +8,7 @@ on:
       - '.github/workflows/*.yaml'
       - 'tools/python/*.py'
       - 'tools/python/sign_windows.ps1'
+      - 'tools/python/signpath_test.ps1'
       - 'config/update-trust.json'
       - 'config/windows-signing.json'
       - '.github/actions/**'
