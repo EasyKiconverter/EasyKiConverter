@@ -666,6 +666,22 @@ target_include_directories(test_kicad_footprint_parser PRIVATE
 )
 add_test(NAME test_kicad_footprint_parser COMMAND test_kicad_footprint_parser)
 
+add_executable(test_format_conversion_matrix
+    test_format_conversion_matrix.cpp
+    ../common/TestPaths.hpp
+)
+target_link_libraries(test_format_conversion_matrix PRIVATE
+    Qt6::Test
+    Qt6::Gui
+    EasyKiConverterServices
+    EasyKiConverterCore
+)
+target_include_directories(test_format_conversion_matrix PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_SOURCE_DIR}
+)
+add_test(NAME test_format_conversion_matrix COMMAND test_format_conversion_matrix)
+
 add_executable(test_library_import_service
     test_library_import_service.cpp
     ../common/TestPaths.hpp
@@ -895,6 +911,7 @@ set(EASYKICONVERTER_UNIT_TESTS
     test_kicad_exporter_golden
     test_kicad_symbol_parser
     test_kicad_footprint_parser
+    test_format_conversion_matrix
     test_library_import_service
     test_import_source_model
     test_library_import_viewmodel
