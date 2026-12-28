@@ -153,9 +153,15 @@ Model 层负责数据的存储和管理。
 - `JLCDatasheet` - JLC 数据表解析
 
 **KiCad 模块：**
+- `KicadSymbolParser` - `.kicad_sym` 符号库解析器（输入）
+- `KicadSymbolConverter` - KiCad 符号库模型到 IR 的适配（输入）
 - `ExporterSymbol` - 符号导出器
 - `ExporterFootprint` - 封装导出器
 - `Exporter3DModel` - 3D 模型导出器
+
+**解析注册表（`src/core/parser`）：**
+- `ImporterRegistry` - 导入器注册与探测；`ImportParseCallback` 为可插拔解析回调
+- `LibraryImportService`（`src/services`）- 库文件导入服务，挂接内置解析回调并汇总诊断
 
 **工具模块：**
 - `GeometryUtils` - 几何计算工具
@@ -252,6 +258,40 @@ connect(req, &AsyncNetworkRequest::finished, this, [req] /* capture */ (const Ne
 - `WriteWorker` - 文件写入工作线程
 - `MediaFetchWorker` - 媒体文件获取工作线程
 - `NetworkWorker` - 网络工作线程
+
+## 输入架构
+
+### 输入目标可插拔（ImporterRegistry → IR）
+
+库转换的输入侧通过 `ImporterRegistry` 注册导入器，并用可选的 `ImportParseCallback` 解析回调把源库映射为统一 IR。未挂接解析回调的已注册探测器会诊断“尚未支持解析”，不会伪装成可用导入。
+
+```mermaid
+flowchart TD
+    Files[输入库文件] --> Detect["FormatDetector / ImporterRegistry.detect"]
+    Detect -->|"kicad-symbol-lib"| ParseK["KicadSymbolParser → KicadSymbolModel → KicadSymbolConverter"]
+    Detect -->|"其他已注册探测器"| NoParse["无解析回调<br/>诊断：尚未支持解析"]
+    Detect -->|未识别| Unknown["诊断：无法识别的库文件格式"]
+    ParseK --> IR[统一 IR SymbolComponentIR]
+    IR --> Prebuilt["SymbolExportStage.setPrebuiltSymbolIrs"]
+    Prebuilt --> Out["任意已支持 Exporter 输出"]
+    ParseK --> Diagnostics[ParseDiagnostics]
+    NoParse --> Diagnostics
+    Unknown --> Diagnostics
+    Prebuilt --> Diagnostics
+```
+
+当前唯一挂接解析回调的注册导入器是 `kicad-symbol-lib`（KiCad 符号库）。因此可表述为：**任意已注册导入器输入（且具备解析回调）→ 任意已支持输出**，而不是“任意输入格式 → 任意输出”。封装库输入尚未实现。细节见 [KiCad 符号库输入](KICAD_SYMBOL_IMPORT.md)。
+
+### 库导入服务
+
+`LibraryImportService` 负责：
+
+1. 打开并读取输入文件字节；
+2. 调用 `ImporterRegistry::detect` 选择导入器；
+3. 调用解析回调得到 `ImportOutcome`（符号 IR 列表）；
+4. 汇总 `ParseDiagnostics`（失败不吞错，单文件失败不影响同批其他文件）。
+
+CLI `convert library` 与 GUI 符号库导入卡片均经该服务，导出阶段使用预构建 IR 直通，不重新解析源文件。
 
 ## 导出架构
 

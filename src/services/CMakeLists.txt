@@ -102,6 +102,10 @@ add_library(EasyKiConverterServices STATIC
     ComponentMediaCallbackCoordinator.cpp
     ComponentMediaCallbackCoordinator.h
     DatasheetExporter.cpp
+    ImportEntryIdentity.cpp
+    ImportEntryIdentity.h
+    LibraryImportService.cpp
+    LibraryImportService.h
 )
 
 # 新架构导出模块

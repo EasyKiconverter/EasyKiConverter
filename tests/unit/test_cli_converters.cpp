@@ -20,6 +20,7 @@
 #include "utils/cli/CliMachine.h"
 #include "utils/cli/ComponentConverter.h"
 #include "utils/cli/FileReader.h"
+#include "utils/cli/LibraryConverter.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -65,6 +66,35 @@ static QString channelPath(QString stable) {
         stable.replace("easykiconverter_config.json", "easykiconverter_nightly_config.json");
     }
     return stable;
+}
+
+/**
+ * @brief 将仅含指定符号名的最小 KiCad 符号库写入指定路径。
+ * @param outputPath 输出文件路径。
+ * @param symbolNames 符号名列表（可含混合大小写与重名）。
+ * @return 写出的文件内容字节数。
+ */
+static qint64 writeSymbolLibraryFile(const QString& outputPath, const QStringList& symbolNames) {
+    QByteArray content("(kicad_symbol_lib\n  (version 20211014)\n  (generator EasyKiConverter)\n");
+    for (const QString& symbolName : symbolNames) {  // 当前待写入的符号名。
+        const QByteArray name = symbolName.toUtf8();  ///< 符号名的 UTF-8 字节。
+        content += "  (symbol \"" + name + "\"\n";
+        content += "    (in_bom yes)\n    (on_board yes)\n";
+        content +=
+            "    (property \"Reference\" \"U\" (id 0) (at 0.00 -5.08 0) "
+            "(effects (font (size 1.27 1.27) (thickness 0) ) ))\n";
+        content += "    (property \"Value\" \"" + name +
+                   "\" (id 1) (at 0.00 -7.62 0) "
+                   "(effects (font (size 1.27 1.27) (thickness 0) ) ))\n";
+        content += "  )\n";
+    }
+    content += ")\n";
+    QFile outputFile(outputPath);  ///< 待写出的符号库文件。
+    if (!outputFile.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        return -1;
+    const qint64 written = outputFile.write(content);  ///< 写出字节数。
+    outputFile.close();
+    return written;
 }
 
 class TestCliConverters : public QObject {
@@ -1482,6 +1512,90 @@ private slots:
     }
 
     /**
+     * @brief 验证库模式下全部输入文件都受报告与日志路径冲突保护。
+     */
+    void libraryModeProtectsAllInputFilesFromReportAndLog() {
+        // outDir：测试使用的文件系统路径。
+        QTemporaryDir outDir;
+        QVERIFY(outDir.isValid());
+        // firstPath：第一个输入文件。
+        const QString firstPath = outDir.filePath(QStringLiteral("first.kicad_sym"));
+        // secondPath：第二个输入文件，冲突检查针对它而不是仅检查第一个。
+        const QString secondPath = outDir.filePath(QStringLiteral("second.kicad_sym"));
+        for (const QString& path : {firstPath, secondPath}) {  // 两个输入文件内容相同即可。
+            QFile input(path);  ///< 当前输入文件。
+            QVERIFY(input.open(QIODevice::WriteOnly));
+            input.write("(kicad_symbol_lib (version 20211014))");
+            input.close();
+        }
+
+        // reportProcess：JSON 报告路径覆盖第二个输入文件。
+        QProcess reportProcess;
+        reportProcess.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE),
+                            {"convert",
+                             "library",
+                             "-i",
+                             firstPath,
+                             "-i",
+                             secondPath,
+                             "-o",
+                             outDir.path() + QStringLiteral("/out"),
+                             "--lib-name",
+                             "GuardLib",
+                             "--target-format",
+                             "kicad",
+                             "--json",
+                             "--json-report",
+                             secondPath});
+        QVERIFY(reportProcess.waitForFinished(30000));
+        QVERIFY(reportProcess.exitCode() != 0);
+        // reportOutput：报告路径冲突的机器可读输出。
+        const QString reportOutput = QString::fromUtf8(reportProcess.readAllStandardOutput()) +
+                                     QString::fromUtf8(reportProcess.readAllStandardError());
+        QVERIFY(reportOutput.contains(QStringLiteral("JSON 报告不能覆盖输入文件")));
+
+        // logProcess：日志文件路径覆盖第二个输入文件。
+        QProcess logProcess;
+        logProcess.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE),
+                         {"convert",
+                          "library",
+                          "-i",
+                          firstPath,
+                          "-i",
+                          secondPath,
+                          "-o",
+                          outDir.path() + QStringLiteral("/out"),
+                          "--lib-name",
+                          "GuardLib",
+                          "--target-format",
+                          "kicad",
+                          "--json",
+                          "--log-file",
+                          secondPath});
+        QVERIFY(logProcess.waitForFinished(30000));
+        QVERIFY(logProcess.exitCode() != 0);
+        // logOutput：日志路径冲突的机器可读输出。
+        const QString logOutput = QString::fromUtf8(logProcess.readAllStandardOutput()) +
+                                  QString::fromUtf8(logProcess.readAllStandardError());
+        QVERIFY(logOutput.contains(QStringLiteral("日志文件或辅助文件与任务路径冲突")));
+    }
+
+    /**
+     * @brief 验证机器可读能力清单与 convert 子命令注册保持一致。
+     */
+    void capabilitiesListAllConvertCommands() {
+        // commands：机器可读能力返回的命令列表。
+        const QJsonArray commands =
+            CliMachine::capabilities(QStringLiteral("test")).value(QStringLiteral("commands")).toArray();
+        for (const QString& command : {QStringLiteral("component"),
+                                       QStringLiteral("bom"),
+                                       QStringLiteral("batch"),
+                                       QStringLiteral("library")}) {  // 与 CommandLineParser 注册的子命令一致。
+            QVERIFY2(commands.contains(command), qPrintable(QStringLiteral("capabilities 缺少命令: %1").arg(command)));
+        }
+    }
+
+    /**
      * @brief 验证能力查询与导出器工厂、三维阶段计划一致。
      */
     void capabilitiesMatchExporterAndRunPlan() {
@@ -1683,7 +1797,7 @@ private slots:
         QCOMPARE(process.exitCode(), 0);
         const QByteArray output = process.readAllStandardOutput();  ///< 帮助文本。
         QVERIFY(output.contains("capabilities --json"));
-        QVERIFY(output.contains("convert bom|component|batch"));
+        QVERIFY(output.contains("convert bom|component|batch|library"));
     }
 
     /**
@@ -3193,6 +3307,344 @@ private slots:
         BatchConverter converter(&context);
         QVERIFY(!converter.execute());
         QVERIFY(!converter.errorMessage().isEmpty());
+
+        delete parser;
+    }
+
+    // ========== LibraryConverter ==========
+
+    /**
+     * @brief 验证 convert library 可将 KiCad 符号库端到端导出为目标格式。
+     */
+    void libraryConverterExportsKicadLibraryEndToEnd() {
+        // outDir：测试使用的文件系统路径。
+        QTemporaryDir outDir;
+        QVERIFY(outDir.isValid());
+        // inputPath：KiCad 样本库路径。
+        const QString inputPath =
+            EasyKiConverter::Test::TestPaths::goldenPath(QStringLiteral("kicad/golden_multi_component_lib.kicad_sym"));
+        QVERIFY(QFileInfo::exists(inputPath));
+
+        auto* parser = makeParser({"easykiconverter",
+                                   "convert",
+                                   "library",
+                                   "-i",
+                                   inputPath,
+                                   "-o",
+                                   outDir.path(),
+                                   "--lib-name",
+                                   "ConvertedLib",
+                                   "--target-format",
+                                   "kicad",
+                                   "--no-overwrite"});
+        QVERIFY(parser->parse());
+        QVERIFY(parser->validate());
+
+        CliConverter converter(*parser);
+        QVERIFY(converter.execute());
+        QVERIFY(converter.errorMessage().isEmpty());
+        // json：机器可读转换结果（全部成功契约）。
+        const QJsonObject json = converter.jsonResult();
+        QCOMPARE(json.value(QStringLiteral("status")).toString(), QStringLiteral("success"));
+        QCOMPARE(json.value(QStringLiteral("success")).toBool(), true);
+        QCOMPARE(json.value(QStringLiteral("renames")).toArray().size(), 0);
+
+        // outputPath：导出的符号库路径。
+        const QString outputPath = outDir.filePath(QStringLiteral("ConvertedLib.kicad_sym"));
+        QVERIFY(QFileInfo::exists(outputPath));
+        QFile outputFile(outputPath);  ///< 导出符号库文件。
+        QVERIFY(outputFile.open(QIODevice::ReadOnly | QIODevice::Text));
+        // content：导出符号库内容。
+        const QString content = QString::fromUtf8(outputFile.readAll());
+        QVERIFY(content.contains(QStringLiteral("CAPACITOR_0402")));
+        QVERIFY(content.contains(QStringLiteral("INDUCTOR_0603")));
+
+        delete parser;
+    }
+
+    /**
+     * @brief 验证 convert library 支持多个输入库并按契约报告部分失败。
+     */
+    void libraryConverterAcceptsMultipleInputs() {
+        // outDir：测试使用的文件系统路径。
+        QTemporaryDir outDir;
+        QVERIFY(outDir.isValid());
+        // goodPath：合法 KiCad 样本库路径。
+        const QString goodPath =
+            EasyKiConverter::Test::TestPaths::goldenPath(QStringLiteral("kicad/golden_symbol_library.kicad_sym"));
+        // badPath：未知格式输入路径。
+        const QString badPath = outDir.filePath(QStringLiteral("unknown.bin"));
+        QFile badFile(badPath);  ///< 未知格式输入文件。
+        QVERIFY(badFile.open(QIODevice::WriteOnly));
+        badFile.write("definitely-not-a-library");
+        badFile.close();
+
+        auto* parser = makeParser({"easykiconverter",
+                                   "convert",
+                                   "library",
+                                   "-i",
+                                   goodPath,
+                                   "-i",
+                                   badPath,
+                                   "-o",
+                                   outDir.path(),
+                                   "--lib-name",
+                                   "PartialLib",
+                                   "--target-format",
+                                   "kicad"});
+        QVERIFY(parser->parse());
+
+        CliConverter converter(*parser);
+        // 部分输入失败时与既有子命令契约一致：success=false 且 execute 返回 false。
+        QVERIFY(!converter.execute());
+        // json：机器可读转换结果。
+        const QJsonObject json = converter.jsonResult();
+        QCOMPARE(json.value(QStringLiteral("status")).toString(), QStringLiteral("partial_failure"));
+        QCOMPARE(json.value(QStringLiteral("success")).toBool(), false);
+
+        // outputPath：导出的符号库路径。
+        const QString outputPath = outDir.filePath(QStringLiteral("PartialLib.kicad_sym"));
+        QVERIFY(QFileInfo::exists(outputPath));
+        QFile outputFile(outputPath);  ///< 导出符号库文件。
+        QVERIFY(outputFile.open(QIODevice::ReadOnly | QIODevice::Text));
+        // content：导出符号库内容。
+        const QString content = QString::fromUtf8(outputFile.readAll());
+        QVERIFY(content.contains(QStringLiteral("GOLDEN_SYMBOL")));
+
+        delete parser;
+    }
+
+    /**
+     * @brief 验证 convert library 子进程的 JSON 字段与退出码符合部分失败契约。
+     */
+    void libraryConverterPartialFailureExitCodeContract() {
+        // outDir：测试使用的文件系统路径。
+        QTemporaryDir outDir;
+        QVERIFY(outDir.isValid());
+        // goodPath：合法 KiCad 样本库路径。
+        const QString goodPath =
+            EasyKiConverter::Test::TestPaths::goldenPath(QStringLiteral("kicad/golden_symbol_library.kicad_sym"));
+        // badPath：未知格式输入路径。
+        const QString badPath = outDir.filePath(QStringLiteral("unknown.bin"));
+        QFile badFile(badPath);  ///< 未知格式输入文件。
+        QVERIFY(badFile.open(QIODevice::WriteOnly));
+        badFile.write("definitely-not-a-library");
+        badFile.close();
+
+        // partialProcess：部分失败场景的真实 CLI 进程。
+        QProcess partialProcess;
+        partialProcess.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE),
+                             {"convert",
+                              "library",
+                              "-i",
+                              goodPath,
+                              "-i",
+                              badPath,
+                              "-o",
+                              outDir.path(),
+                              "--lib-name",
+                              "ContractLib",
+                              "--target-format",
+                              "kicad",
+                              "--json"});
+        QVERIFY(partialProcess.waitForFinished(30000));
+        // 部分失败的 JSON 契约：status=partial_failure 且退出码 3。
+        QCOMPARE(partialProcess.exitCode(), 3);
+        // partialResult：部分失败的机器可读结果。
+        const QJsonObject partialResult = QJsonDocument::fromJson(partialProcess.readAllStandardOutput()).object();
+        QCOMPARE(partialResult.value(QStringLiteral("status")).toString(), QStringLiteral("partial_failure"));
+        QCOMPARE(partialResult.value(QStringLiteral("success")).toBool(), false);
+
+        // failedProcess：全部失败场景的真实 CLI 进程。
+        QProcess failedProcess;
+        failedProcess.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE),
+                            {"convert",
+                             "library",
+                             "-i",
+                             badPath,
+                             "-o",
+                             outDir.path(),
+                             "--lib-name",
+                             "ContractFailLib",
+                             "--target-format",
+                             "kicad",
+                             "--json"});
+        QVERIFY(failedProcess.waitForFinished(30000));
+        // 全部失败的 JSON 契约：status=failed 且退出码 4。
+        QCOMPARE(failedProcess.exitCode(), 4);
+        // failedResult：全部失败的机器可读结果。
+        const QJsonObject failedResult = QJsonDocument::fromJson(failedProcess.readAllStandardOutput()).object();
+        QCOMPARE(failedResult.value(QStringLiteral("status")).toString(), QStringLiteral("failed"));
+        QCOMPARE(failedResult.value(QStringLiteral("success")).toBool(), false);
+    }
+
+    /**
+     * @brief 验证 convert library 对混合大小写符号按原名导出，不落入网络流程。
+     */
+    void libraryConverterExportsMixedCaseNames() {
+        // outDir：测试使用的文件系统路径。
+        QTemporaryDir outDir;
+        QVERIFY(outDir.isValid());
+        // inputPath：含混合大小写符号的库文件。
+        const QString inputPath = outDir.filePath(QStringLiteral("mixed.kicad_sym"));
+        QVERIFY(writeSymbolLibraryFile(inputPath, {QStringLiteral("R_Small"), QStringLiteral("Conn_01x04")}) > 0);
+
+        auto* parser = makeParser({"easykiconverter",  ///< 命令行解析器。
+                                   "convert",
+                                   "library",
+                                   "-i",
+                                   inputPath,
+                                   "-o",
+                                   outDir.path(),
+                                   "--lib-name",
+                                   "MixedCaseLib",
+                                   "--target-format",
+                                   "kicad"});
+        QVERIFY(parser->parse());
+
+        CliConverter converter(*parser);
+        QVERIFY(converter.execute());
+        // json：机器可读转换结果。
+        const QJsonObject json = converter.jsonResult();
+        QCOMPARE(json.value(QStringLiteral("status")).toString(), QStringLiteral("success"));
+        QCOMPARE(json.value(QStringLiteral("success")).toBool(), true);
+
+        // outputPath：导出的符号库路径。
+        QFile outputFile(outDir.filePath(QStringLiteral("MixedCaseLib.kicad_sym")));  ///< 导出符号库文件。
+        QVERIFY(outputFile.open(QIODevice::ReadOnly | QIODevice::Text));
+        // content：导出符号库内容。
+        const QString content = QString::fromUtf8(outputFile.readAll());
+        // 符号名大小写原样保留，不被 toUpper 规范化。
+        QVERIFY(content.contains(QStringLiteral("(symbol \"R_Small\"")));
+        QVERIFY(content.contains(QStringLiteral("(symbol \"Conn_01x04\"")));
+
+        delete parser;
+    }
+
+    /**
+     * @brief 验证 convert library 对 R、R#2、R 冲突序列唯一化目标名并记录重命名。
+     * @details 同名符号跨文件聚合后到达分配层（单文件内同名由解析层按 KiCad 语义拒绝）。
+     */
+    void libraryConverterUniquifiesDuplicateTargetNames() {
+        // outDir：测试使用的文件系统路径。
+        QTemporaryDir outDir;
+        QVERIFY(outDir.isValid());
+        // firstPath：首个含符号 R 的库文件。
+        const QString firstPath = outDir.filePath(QStringLiteral("first.kicad_sym"));
+        QVERIFY(writeSymbolLibraryFile(firstPath, {QStringLiteral("R")}) > 0);
+        // secondPath：含符号 R#2 与 R 的库文件。
+        const QString secondPath = outDir.filePath(QStringLiteral("second.kicad_sym"));
+        QVERIFY(writeSymbolLibraryFile(secondPath, {QStringLiteral("R#2"), QStringLiteral("R")}) > 0);
+
+        auto* parser = makeParser({"easykiconverter",  ///< 命令行解析器。
+                                   "convert",
+                                   "library",
+                                   "-i",
+                                   firstPath,
+                                   "-i",
+                                   secondPath,
+                                   "-o",
+                                   outDir.path(),
+                                   "--lib-name",
+                                   "DupLib",
+                                   "--target-format",
+                                   "kicad"});
+        QVERIFY(parser->parse());
+
+        CliConverter converter(*parser);
+        QVERIFY(converter.execute());
+
+        // json：机器可读转换结果。
+        const QJsonObject json = converter.jsonResult();
+        // renames：目标名重命名记录（R 重命名为 R#3）。
+        const QJsonArray renames = json.value(QStringLiteral("renames")).toArray();
+        QCOMPARE(renames.size(), 1);
+        QCOMPARE(renames.at(0).toObject().value(QStringLiteral("original_name")).toString(), QStringLiteral("R"));
+        QCOMPARE(renames.at(0).toObject().value(QStringLiteral("target_name")).toString(), QStringLiteral("R#3"));
+        // 重命名记录携带确定性内部任务 ID。
+        QVERIFY(
+            renames.at(0).toObject().value(QStringLiteral("task_id")).toString().startsWith(QStringLiteral("IMPORT_")));
+
+        // outputPath：导出的符号库路径。
+        QFile outputFile(outDir.filePath(QStringLiteral("DupLib.kicad_sym")));  ///< 导出符号库文件。
+        QVERIFY(outputFile.open(QIODevice::ReadOnly | QIODevice::Text));
+        // content：导出符号库内容。
+        const QString content = QString::fromUtf8(outputFile.readAll());
+        // 目标名循环验证全批次唯一：R、R#2、R#3 均存在。
+        QVERIFY(content.contains(QStringLiteral("(symbol \"R\"")));
+        QVERIFY(content.contains(QStringLiteral("(symbol \"R#2\"")));
+        QVERIFY(content.contains(QStringLiteral("(symbol \"R#3\"")));
+
+        delete parser;
+    }
+
+    /**
+     * @brief 验证 convert library 在输入不存在时非零失败并给出诊断。
+     */
+    void libraryConverterFailsOnMissingInput() {
+        // outDir：测试使用的文件系统路径。
+        QTemporaryDir outDir;
+        QVERIFY(outDir.isValid());
+
+        auto* parser = makeParser({"easykiconverter",
+                                   "convert",
+                                   "library",
+                                   "-i",
+                                   "/nonexistent/device.kicad_sym",
+                                   "-o",
+                                   outDir.path(),
+                                   "--target-format",
+                                   "kicad"});
+        QVERIFY(parser->parse());
+
+        CliConverter converter(*parser);
+        QVERIFY(!converter.execute());
+        QVERIFY(!converter.errorMessage().isEmpty());
+
+        delete parser;
+    }
+
+    /**
+     * @brief 验证 convert library 在全部文件无法识别时失败并给出诊断。
+     */
+    void libraryConverterFailsOnUnknownFormat() {
+        // outDir：测试使用的文件系统路径。
+        QTemporaryDir outDir;
+        QVERIFY(outDir.isValid());
+        // unknownPath：未知格式输入路径。
+        const QString unknownPath = outDir.filePath(QStringLiteral("mystery.dat"));
+        QFile unknownFile(unknownPath);  ///< 未知格式输入文件。
+        QVERIFY(unknownFile.open(QIODevice::WriteOnly));
+        unknownFile.write("not-a-known-library");
+        unknownFile.close();
+
+        auto* parser = makeParser({"easykiconverter",
+                                   "convert",
+                                   "library",
+                                   "-i",
+                                   unknownPath,
+                                   "-o",
+                                   outDir.path(),
+                                   "--target-format",
+                                   "kicad"});
+        QVERIFY(parser->parse());
+
+        CliConverter converter(*parser);
+        QVERIFY(!converter.execute());
+        QVERIFY(!converter.errorMessage().isEmpty());
+
+        delete parser;
+    }
+
+    /**
+     * @brief 验证 convert library 未指定 -i 时校验失败。
+     */
+    void libraryConverterRequiresInputOption() {
+        auto* parser =
+            makeParser({"easykiconverter", "convert", "library", "-o", "/tmp/out", "--target-format", "kicad"});
+        QVERIFY(parser->parse());
+        QVERIFY(!parser->validate());
+        QVERIFY(parser->validationError().contains(QStringLiteral("库转换必须指定至少一个输入文件")));
 
         delete parser;
     }

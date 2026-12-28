@@ -172,6 +172,9 @@ bool CommandLineParser::parse() {
             } else if (subcommand == QStringLiteral("batch")) {
                 m_hasBatchSubcommand = true;
                 m_cliMode = CliMode::ConvertBatch;
+            } else if (subcommand == QStringLiteral("library")) {
+                m_hasLibrarySubcommand = true;
+                m_cliMode = CliMode::ConvertLibrary;
             }
         }
     }
@@ -285,7 +288,7 @@ QString CommandLineParser::helpText() const {
     return m_parser.helpText() +
            QStringLiteral(
                "\n命令 / Commands:\n  capabilities --json    查询导出能力 / Query export capabilities\n"
-               "  convert bom|component|batch    转换元器件 / Export components\n"
+               "  convert bom|component|batch|library    转换元器件或符号库 / Export components or libraries\n"
                "  retry-plan --from-report <path> --json    生成重试计划 / Plan retries\n");
 }
 
@@ -326,9 +329,10 @@ bool CommandLineParser::validate() const {
  */
 QString CommandLineParser::validationError() const {
     // 收集所有命令行参数校验错误。
-    QStringList errors;
+    QStringList errors;  ///< 命令行参数校验错误列表。
 
-    const QList<QCommandLineOption> singleValueOptions = {m_logLevelOption,
+    const QList<QCommandLineOption> singleValueOptions = {///< 单值参数集合。
+                                                          m_logLevelOption,
                                                           m_logFileOption,
                                                           m_configOption,
                                                           m_languageOption,
@@ -348,10 +352,15 @@ QString CommandLineParser::validationError() const {
                                                           m_footprintDescriptionOption,
                                                           m_targetFormatOption,
                                                           m_completionOption,
-                                                          m_completeOption};  ///< 单值参数集合。
+                                                          m_completeOption};
     for (const QCommandLineOption& option : singleValueOptions) {
-        if (m_parser.values(option).size() > 1)
-            errors.append(QStringLiteral("选项不能重复指定: --%1").arg(option.names().last()));
+        if (m_parser.values(option).size() > 1) {
+            // 库转换允许重复 -i 指定多个输入文件。
+            const bool allowRepeatedInput =
+                m_cliMode == CliMode::ConvertLibrary && option.names().contains(QStringLiteral("input"));
+            if (!allowRepeatedInput)
+                errors.append(QStringLiteral("选项不能重复指定: --%1").arg(option.names().last()));
+        }
     }
     if (m_parser.values(m_fromReportOption).size() > 1)
         errors.append(QStringLiteral("选项不能重复指定: --from-report"));
@@ -437,6 +446,8 @@ QString CommandLineParser::validationError() const {
         if ((m_cliMode == CliMode::ConvertBom || m_cliMode == CliMode::ConvertBatch) &&
             m_parser.isSet(m_componentOption))
             errors.append(QStringLiteral("BOM 和列表转换不支持 --component；请使用 --input"));
+        if (m_cliMode == CliMode::ConvertLibrary && m_parser.isSet(m_componentOption))
+            errors.append(QStringLiteral("库转换不支持 --component；请使用 --input 指定库文件"));
         bool validTimeout = false;  ///< 超时参数是否为可接受的整数。
         const int timeout = m_parser.value(m_timeoutOption).toInt(&validTimeout);  ///< 用户指定的总时限。
         if (!validTimeout || timeout < 0 || timeout > 2147483)
@@ -526,6 +537,18 @@ QString CommandLineParser::validationError() const {
         if (m_cliMode == CliMode::ConvertBatch && (!m_parser.isSet(m_inputOption) || inputFile().trimmed().isEmpty())) {
             errors.append(QCoreApplication::translate("CommandLineParser", "批量转换必须指定输入文件 (-i/--input)"));
         }
+
+        if (m_cliMode == CliMode::ConvertLibrary) {
+            QStringList libraryInputs;  ///< 库转换输入文件列表。
+            for (const QString& path : inputFiles()) {  // 当前输入路径。
+                if (!path.trimmed().isEmpty())
+                    libraryInputs.append(path.trimmed());
+            }
+            if (libraryInputs.isEmpty()) {
+                errors.append(
+                    QCoreApplication::translate("CommandLineParser", "库转换必须指定至少一个输入文件 (-i/--input)"));
+            }
+        }
     }
 
     if (isCompletionRequested() && !QStringList({QStringLiteral("bash"), QStringLiteral("zsh"), QStringLiteral("fish")})
@@ -555,6 +578,14 @@ CommandLineParser::CliMode CommandLineParser::cliMode() const {
  */
 QString CommandLineParser::inputFile() const {
     return m_parser.value(m_inputOption);
+}
+
+/**
+ * @brief 获取全部输入文件路径（库转换可指定多个 -i）。
+ * @return 输入文件路径列表，保持命令行顺序。
+ */
+QStringList CommandLineParser::inputFiles() const {
+    return m_parser.values(m_inputOption);
 }
 
 /**
@@ -710,10 +741,13 @@ QString CommandLineParser::cliHelpText() const {
     stream << "  component  " << QCoreApplication::translate("CommandLineParser", "转换单个元器件（通过 LCSC 编号）")
            << "\n";
     stream << "  batch      "
-           << QCoreApplication::translate("CommandLineParser", "批量转换元器件（通过元器件列表文件）") << "\n\n";
+           << QCoreApplication::translate("CommandLineParser", "批量转换元器件（通过元器件列表文件）") << "\n";
+    stream << "  library    " << QCoreApplication::translate("CommandLineParser", "转换符号库文件（可指定多个输入库）")
+           << "\n\n";
     stream << QCoreApplication::translate("CommandLineParser", "选项:") << "\n";
     stream << "  -i, --input <path>      "
-           << QCoreApplication::translate("CommandLineParser", "输入文件路径（BOM 表或元器件列表文件）") << "\n";
+           << QCoreApplication::translate("CommandLineParser", "输入文件路径（BOM、列表或符号库；库转换可重复指定）")
+           << "\n";
     stream << "  -o, --output <path>     " << QCoreApplication::translate("CommandLineParser", "输出目录路径（必需）")
            << "\n";
     stream << "  --lib-name <name>       "
@@ -764,7 +798,9 @@ QString CommandLineParser::cliHelpText() const {
     stream << "  # " << QCoreApplication::translate("CommandLineParser", "转换单个元器件") << "\n";
     stream << "  easykiconverter convert component -c C12345 -o ./output\n\n";
     stream << "  # " << QCoreApplication::translate("CommandLineParser", "批量转换") << "\n";
-    stream << "  easykiconverter convert batch -i components.txt -o ./output --3d-model\n";
+    stream << "  easykiconverter convert batch -i components.txt -o ./output --3d-model\n\n";
+    stream << "  # " << QCoreApplication::translate("CommandLineParser", "转换符号库") << "\n";
+    stream << "  easykiconverter convert library -i device.kicad_sym -o ./output --target-format altium\n";
 
     return help;
 }

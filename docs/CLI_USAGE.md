@@ -13,7 +13,14 @@ easykiconverter convert component -c <lcsc_id> -o <output_dir> [options]
 
 # 批量转换
 easykiconverter convert batch -i <component_list_file> -o <output_dir> [options]
+
+# 转换符号库文件（可指定多个输入库；当前支持 KiCad .kicad_sym 输入）
+easykiconverter convert library -i <library_file> -o <output_dir> --target-format <id> [options]
 ```
+
+`convert library` 将已注册导入器解析出的符号 IR 直通导出为目标符号库。当前唯一具备解析回调的注册导入器是 `kicad-symbol-lib`；这不是“任意输入格式”能力。详见 [KiCad 符号库输入](developer/KICAD_SYMBOL_IMPORT.md)。
+
+`convert library` 的 JSON 结果遵循与其它子命令一致的部分失败契约：输入与导出全部成功时 `status` 为 `success` 且 `success` 为 `true`（退出码 0）；存在失败输入文件或失败导出条目、但至少一个符号成功导出时 `status` 为 `partial_failure` 且 `success` 为 `false`（JSON 模式退出码 3）；没有任何符号导出成功时 `status` 为 `failed` 且 `success` 为 `false`（JSON 模式退出码 4）。目标库内同名符号会按导入批次唯一化（追加 `#n` 后缀并循环验证唯一），重命名记录在结果的 `renames` 数组（含 `task_id`、`original_name`、`target_name`）与 `diagnostics` 中；条目编号使用确定性的内部任务 ID（`IMPORT_000001` 形式），与符号名解耦。
 
 ## 通用参数
 
@@ -23,7 +30,7 @@ easykiconverter convert batch -i <component_list_file> -o <output_dir> [options]
 | `--output` | `-o` | 输出目录路径 | - |
 | `--lib-name` | | 导出库名称 | EasyKiConverter |
 | `--component` | `-c` | LCSC 元器件编号 | - |
-| `--target-format` | | 目标格式（kicad/altium/xpedition/allegro/pads/eagle/pcad/cadstar） | kicad |
+| `--target-format` | | 目标格式（kicad/altium/xpedition/allegro/pads/eagle/pcad/cadstar/orcad/librepcb/horizon） | kicad |
 | `--symbol` | | 导出符号库 | true |
 | `--footprint` | | 导出封装库 | true |
 | `--no-symbol` | | 不导出符号库 | false |
@@ -156,6 +163,12 @@ easykiconverter convert component -c C12345 -o ./output
 
 # 批量转换
 easykiconverter convert batch -i components.txt -o ./output
+
+# 符号库转换：KiCad .kicad_sym → Altium SchLib
+easykiconverter convert library -i device.kicad_sym -o ./output --target-format altium
+
+# 多个输入符号库
+easykiconverter convert library -i a.kicad_sym -i b.kicad_sym -o ./output --target-format kicad
 
 # 导出 STEP 格式 3D 模型
 easykiconverter convert bom -i my_project.xlsx -o ./output --3d-model --3d-model-format step

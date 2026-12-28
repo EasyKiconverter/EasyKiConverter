@@ -1,0 +1,129 @@
+#include "services/ConfigService.h"
+#include "services/LibraryImportService.h"
+#include "ui/viewmodels/ImportSourceModel.h"
+
+#include <QSet>
+#include <QTemporaryDir>
+#include <QTest>
+
+using namespace EasyKiConverter;
+
+class TestImportSourceModel final : public QObject {
+    Q_OBJECT
+
+private slots:
+    void initTestCase();
+    void cleanup();
+
+    /**
+     * @brief 验证默认列表暴露 KiCad 符号库输入格式与对应扩展名过滤器。
+     */
+    void exposesDefaultKicadSource() {
+        // model：被测输入目标模型。
+        ImportSourceModel model;
+
+        // sources：可见输入格式集合。
+        const QVariantList sources = model.availableSources();
+        QCOMPARE(sources.size(), 1);
+        QCOMPARE(sources.at(0).toMap().value(QStringLiteral("id")).toString(), QStringLiteral("kicad-symbol-lib"));
+        QCOMPARE(model.currentIndex(), 0);
+        QCOMPARE(model.currentSourceId(), QStringLiteral("kicad-symbol-lib"));
+        QVERIFY(model.nameFilters().join(QLatin1Char(' ')).contains(QStringLiteral("*.kicad_sym")));
+    }
+
+    /**
+     * @brief 验证默认输入格式 ID 与 ImporterRegistry 中已挂接解析回调的导入器一致。
+     */
+    void defaultSourceIdsMatchImporterRegistry() {
+        // model：被测输入目标模型。
+        ImportSourceModel model;
+        // registryIds：注册表中已支持解析的导入器 ID 集合。
+        QSet<QString> registryIds;
+        {
+            // service：提供导入器注册表的导入服务。
+            LibraryImportService service;
+            for (const Parser::ImporterDescriptor& importer : service.registry().importers()) {  // 当前导入器描述。
+                if (importer.parse) {
+                    registryIds.insert(importer.id);
+                }
+            }
+        }
+
+        // modelIds：模型暴露的输入格式 ID 集合。
+        QSet<QString> modelIds;
+        for (const QVariant& item : model.availableSources()) {  // 当前输入格式元数据。
+            modelIds.insert(item.toMap().value(QStringLiteral("id")).toString());
+        }
+        QCOMPARE(modelIds, registryIds);
+    }
+
+    /**
+     * @brief 验证输入格式切换更新当前选择并按稳定 ID 持久化与恢复。
+     */
+    void switchesAndPersistsSelectedSource() {
+        // injected：注入的多输入格式列表。
+        const QVariantList injected = {
+            QVariantMap{{QStringLiteral("id"), QStringLiteral("kicad-symbol-lib")},
+                        {QStringLiteral("displayName"), QStringLiteral("KiCad Symbol Library")},
+                        {QStringLiteral("description"), QStringLiteral(".kicad_sym")},
+                        {QStringLiteral("extensions"), QVariantList{QStringLiteral(".kicad_sym")}}},
+            QVariantMap{{QStringLiteral("id"), QStringLiteral("other-lib")},
+                        {QStringLiteral("displayName"), QStringLiteral("Other Library")},
+                        {QStringLiteral("description"), QStringLiteral(".other")},
+                        {QStringLiteral("extensions"), QVariantList{QStringLiteral(".other")}}},
+        };
+
+        // firstModel：首次运行中切换输入格式的模型。
+        ImportSourceModel firstModel;
+        firstModel.setSources(injected);
+        QCOMPARE(firstModel.currentIndex(), 0);
+        QCOMPARE(firstModel.currentSourceId(), QStringLiteral("kicad-symbol-lib"));
+        firstModel.setCurrentIndex(1);
+        QCOMPARE(firstModel.currentSourceId(), QStringLiteral("other-lib"));
+        QCOMPARE(firstModel.nameFilters().join(QLatin1Char(' ')).contains(QStringLiteral("*.other")), true);
+        QCOMPARE(ConfigService::instance()->getImportSourceFormatId(), QStringLiteral("other-lib"));
+
+        // restoredModel：模拟下次启动时重新创建的模型。
+        ImportSourceModel restoredModel;
+        restoredModel.setSources(injected);
+        QCOMPARE(restoredModel.currentSourceId(), QStringLiteral("other-lib"));
+        QCOMPARE(restoredModel.currentIndex(), 1);
+
+        // 无效索引不改变当前选择。
+        restoredModel.setCurrentIndex(-1);
+        QCOMPARE(restoredModel.currentIndex(), 1);
+        restoredModel.setCurrentIndex(99);
+        QCOMPARE(restoredModel.currentIndex(), 1);
+    }
+
+private:
+    // m_configDirectory：测试期间持久化配置使用的隔离目录。
+    QTemporaryDir m_configDirectory;
+};
+
+/**
+ * @brief 初始化输入目标模型测试使用的隔离配置。
+ */
+void TestImportSourceModel::initTestCase() {
+    QVERIFY(m_configDirectory.isValid());
+
+    // configPath：测试期间 ConfigService 使用的隔离配置文件路径。
+    const QString configPath = m_configDirectory.filePath(QStringLiteral("config.json"));
+    // config：测试使用的配置服务实例。
+    ConfigService* config = ConfigService::instance();
+    QVERIFY(config->saveConfig(configPath));
+    QVERIFY(config->loadConfig(configPath));
+    config->resetToDefaults();
+}
+
+/**
+ * @brief 恢复输入目标模型测试的默认配置状态。
+ */
+void TestImportSourceModel::cleanup() {
+    // config：测试使用的配置服务实例。
+    ConfigService* config = ConfigService::instance();
+    config->resetToDefaults();
+}
+
+QTEST_GUILESS_MAIN(TestImportSourceModel)
+#include "test_import_source_model.moc"

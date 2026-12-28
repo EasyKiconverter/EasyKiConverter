@@ -192,6 +192,24 @@ Item {
                 componentListController.selectBomFile(selectedFile);
         }
     }
+    // 符号库文件选择对话框（多选，扩展名按当前输入格式过滤）
+    FileDialog {
+        id: libraryImportFileDialog
+        title: qsTranslate("MainWindow", "选择符号库文件")
+        fileMode: FileDialog.OpenFiles
+        nameFilters: {
+            var filters = importSourceModel ? importSourceModel.nameFilters.slice() : [];
+            filters.push(qsTranslate("MainWindow", "所有文件 (*.*)"));
+            return filters;
+        }
+        onAccepted: {
+            var paths = [];
+            for (var i = 0; i < selectedFiles.length; ++i)
+                paths.push(urlToLocalPath(selectedFiles[i]));
+            if (libraryImportViewModel)
+                libraryImportViewModel.importFiles(paths);
+        }
+    }
     // 输出路径选择对话框
     FolderDialog {
         id: outputFolderDialog
@@ -678,6 +696,17 @@ Item {
                                     }
                                 }
                             }
+                        }
+
+                        // 符号库导入卡片（输入目标选择 + 导入结果）
+                        LibraryImportCard {
+                            id: libraryImportCardItem
+                            Layout.fillWidth: true
+                            importController: libraryImportViewModel
+                            sourceModel: importSourceModel
+                            exportSettingsController: window.exportSettingsController
+                            exportProgressController: window.exportProgressController
+                            onOpenImportFileDialog: libraryImportFileDialog.open()
                         }
 
                         // 元件列表卡片

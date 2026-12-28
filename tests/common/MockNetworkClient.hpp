@@ -144,12 +144,21 @@ public:
         return m_lastUrl;
     }
 
+    /**
+     * @brief 返回经过本客户端的网络请求累计次数。
+     * @return GET 与 POST 请求次数之和（异步封装计入其底层调用）。
+     */
+    int requestCount() const {
+        return m_requestCount;
+    }
+
     NetworkResult get(const QUrl& url, const RetryPolicy& policy = {}) override {
         return get(url, ResourceType::Unknown, policy);
     }
 
     NetworkResult get(const QUrl& url, ResourceType resourceType, const RetryPolicy& policy = {}) override {
         Q_UNUSED(policy);
+        ++m_requestCount;
         m_lastUrl = url.toString();
         if (m_offline) {
             NetworkResult offlineResult;  ///< 离线模式下的失败结果。
@@ -182,6 +191,7 @@ public:
                        const RetryPolicy& policy = {}) override {
         Q_UNUSED(body);
         Q_UNUSED(policy);
+        ++m_requestCount;
         m_lastUrl = url.toString();
         if (m_offline) {
             NetworkResult offlineResult;  ///< 离线模式下的失败结果。
@@ -321,6 +331,7 @@ private:
     QHash<QString, NetworkResult> m_postResponses;  ///< 按 URL 保存的模拟 POST 响应。
     QString m_lastUrl;  ///< 最近一次访问的 URL。
     bool m_offline{false};  ///< 是否模拟离线模式。
+    int m_requestCount{0};  ///< 经过本客户端的网络请求累计次数。
     int m_streamOpenCount{0};  ///< openStream 累计调用次数。
 };
 

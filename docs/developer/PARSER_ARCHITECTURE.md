@@ -34,8 +34,9 @@ flowchart LR
 - `FormatDetector`：根据扩展名和内容头部给出保守的格式判断；可识别 TinyCAD、gEDA 等候选输入，但未实现的格式不会因此注册为可用导入器。
 - `ArchiveInspector`：校验 ZIP 中央目录与本地文件头的一致性，并检查路径穿越、符号链接、加密条目和压缩炸弹边界；不负责解压。
 - `EncodingDetector`：识别 BOM 和 UTF-8，并对无法确认编码的文本提供可诊断的有限 Latin-1 回退；Xpedition HKP/符号、Cadstar 和 P-CAD 均提供统一的原始字节解析入口。
-- `ImporterRegistry`：按注册顺序选择格式导入器，不直接持有格式专用模型。
-- 内置导入器注册：连接当前已有的 Xpedition HKP、Xpedition Symbol、Cadstar ASCII 和 P-CAD ASCII PCB 探测器；未实现格式不会被伪装成可用导入器。
+- `ImporterRegistry`：按注册顺序选择格式导入器，不直接持有格式专用模型；`ImportParseCallback` 为可插拔解析回调，未挂接回调的导入器会诊断“尚未支持解析”。
+- 内置导入器注册：连接当前已有的 Xpedition HKP、Xpedition Symbol、Cadstar ASCII、P-CAD ASCII PCB 和 KiCad 符号库（`kicad-symbol-lib`）探测器；未实现格式不会被伪装成可用导入器。
+- 已挂接解析回调：当前仅 `kicad-symbol-lib`（`.kicad_sym` → `KicadSymbolParser` → `KicadSymbolModel` → `KicadSymbolConverter` → IR）。详见 [KiCad 符号库输入](KICAD_SYMBOL_IMPORT.md)。
 - `ConversionReport`：统一记录转换状态、部分进度、取消标记和跨文件诊断。
 - `BoardIR`：统一承载板级线段、圆弧、圆形、文本、区域和轮廓，避免板级导入器把来源格式图元泄漏到适配器结果。
 - `ParseDiagnostics`：支持 info、warn、error、skip，以及文件、器件、符号、封装和字段范围。
@@ -71,6 +72,7 @@ HKP 的 Pad、孔几何不依赖子节点顺序；XY 坐标支持括号、逗号
 ### 当前已实现
 
 - EasyEDA/LCSC API 数据：已有 EasyEDA 专用导入器和模型到 IR 的转换路径。
+- KiCad 符号库（`.kicad_sym`）：已有 `KicadSymbolParser`/`KicadSymbolConverter` 输入链路，覆盖符号、引脚、基本图形、多部件子单元与派生符号简化展开；失败与降级写入 `ParseDiagnostics`。详见 [KiCad 符号库输入](KICAD_SYMBOL_IMPORT.md)。
 - Altium SchLib/PcbLib：已有 OLE/CFB 读取器以及 SchLib/PcbLib 导出器，读取器不等同于完整源格式到 IR 的 Importer。
 - Xpedition：已有 IR 到符号文本和 Pads/Cell HKP ZIP 的导出器；Pad、Hole、Padstack、Cell、Pin、Outline 和 PDB 器件关联可解析为格式专用模型，Cell 轮廓会映射为 `FootprintOutlineIR`，V54 符号文本也已能解析引脚、图形、文本和多部件元数据，并通过 Adapter 映射到现有 Symbol IR。HKP Adapter 支持调用方提供符号索引，也支持组合多个已解析的 HKP 与符号文档，将 Cell、Padstack、PDB 和符号关联聚合为 ComponentIR；跨文件符号重名、缺失或歧义关联会生成诊断，不会生成伪造组件。
 - Cadstar ASCII 库：已支持 Pad、Package、Component、Part、焊盘编号范围、异形焊盘、槽孔、基本图形、单位换算和到 Footprint/Symbol IR 的适配；有效的 Part 关联会聚合为统一 ComponentIR，适配结果不再暴露 Cadstar 专用 Part 模型，缺失或歧义关联不会生成伪造器件。

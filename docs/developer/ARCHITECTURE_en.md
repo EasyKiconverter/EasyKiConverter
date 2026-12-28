@@ -196,9 +196,15 @@ The conversion engine is responsible for actual conversion work, located in the 
 - `JLCDatasheet` - JLC datasheet parser
 
 **KiCad Module:**
+- `KicadSymbolParser` - `.kicad_sym` symbol library parser (input)
+- `KicadSymbolConverter` - KiCad symbol-library model to IR adapter (input)
 - `ExporterSymbol` - Symbol exporter
 - `ExporterFootprint` - Footprint exporter
 - `Exporter3DModel` - 3D model exporter
+
+**Parser registry (`src/core/parser`):**
+- `ImporterRegistry` - importer registration and detection; `ImportParseCallback` is the pluggable parse hook
+- `LibraryImportService` (`src/services`) - library import service that attaches built-in parse callbacks and aggregates diagnostics
 
 **Utilities Module:**
 - `GeometryUtils` - Geometry calculation utilities
@@ -211,6 +217,40 @@ Workers are responsible for background task processing, located in the `src/work
 
 - `ExportWorker` - Export worker thread
 - `NetworkWorker` - Network worker thread
+
+## Import Architecture
+
+### Pluggable import targets (ImporterRegistry -> IR)
+
+The library-conversion input path registers importers in `ImporterRegistry` and maps source libraries into the shared IR through optional `ImportParseCallback` hooks. Registered detectors without a parse callback report “parsing not supported yet” and are never presented as usable importers.
+
+```mermaid
+flowchart TD
+    Files[Input library files] --> Detect["FormatDetector / ImporterRegistry.detect"]
+    Detect -->|"kicad-symbol-lib"| ParseK["KicadSymbolParser → KicadSymbolModel → KicadSymbolConverter"]
+    Detect -->|"Other registered detectors"| NoParse["No parse callback<br/>Diagnostic: parsing not supported yet"]
+    Detect -->|Unrecognized| Unknown["Diagnostic: unrecognized library format"]
+    ParseK --> IR[Shared IR SymbolComponentIR]
+    IR --> Prebuilt["SymbolExportStage.setPrebuiltSymbolIrs"]
+    Prebuilt --> Out["Any supported Exporter output"]
+    ParseK --> Diagnostics[ParseDiagnostics]
+    NoParse --> Diagnostics
+    Unknown --> Diagnostics
+    Prebuilt --> Diagnostics
+```
+
+The only registered importer with a parse callback today is `kicad-symbol-lib` (KiCad symbol library). Accurate wording is therefore **any registered importer input (with a parse callback) -> any supported output**, not “any input format -> any output”. Footprint-library input is not implemented. Details: [KiCad Symbol Library Input](KICAD_SYMBOL_IMPORT_en.md).
+
+### Library import service
+
+`LibraryImportService` is responsible for:
+
+1. Opening and reading input file bytes;
+2. Selecting an importer with `ImporterRegistry::detect`;
+3. Invoking the parse callback to produce `ImportOutcome` (symbol IR list);
+4. Aggregating `ParseDiagnostics` (no swallowed failures; one failed file does not block the rest of the batch).
+
+CLI `convert library` and the GUI symbol-library import card both use this service. The export path writes prebuilt IRs and does not re-parse source files.
 
 ## Design Patterns
 

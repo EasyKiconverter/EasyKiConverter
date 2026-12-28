@@ -1,0 +1,327 @@
+#include "../common/TestPaths.hpp"
+#include "core/parser/ImporterRegistry.h"
+#include "services/LibraryImportService.h"
+
+#include <QFile>
+#include <QTemporaryDir>
+#include <QtTest/QtTest>
+
+#include <memory>
+
+using namespace EasyKiConverter;
+using namespace EasyKiConverter::Parser;
+using namespace EasyKiConverter::Test;
+
+namespace {
+
+/**
+ * @brief 将文本写入临时文件。
+ * @param dir 临时目录。
+ * @param fileName 文件名。
+ * @param content 文件内容。
+ * @return 写出的绝对路径。
+ */
+QString writeTempFile(const QTemporaryDir& dir, const QString& fileName, const QByteArray& content) {
+    const QString path = dir.filePath(fileName);  ///< 输出文件路径。
+    QFile file(path);  ///< 临时输出文件。
+    const bool opened = file.open(QIODevice::WriteOnly | QIODevice::Truncate);  ///< 是否成功打开。
+    if (!opened)
+        return path;
+    file.write(content);
+    file.close();
+    return path;
+}
+
+/**
+ * @brief 生成一坏一好混合符号库内容：BAD_ONE 含非法引脚坐标，GOOD_ONE 正常。
+ * @return 可解析的 .kicad_sym 文件字节。
+ */
+QByteArray makeMixedErrorLibrary() {
+    return QByteArrayLiteral(
+        "(kicad_symbol_lib (version 20211014)\n"
+        "  (symbol \"BAD_ONE\" (pin input line (at abc 1 0) (length 2.54)\n"
+        "    (name \"A\" (effects (font (size 1.27 1.27) (thickness 0))))\n"
+        "    (number \"1\" (effects (font (size 1.27 1.27) (thickness 0))))))\n"
+        "  (symbol \"GOOD_ONE\" (pin input line (at 0 0 0) (length 2.54)\n"
+        "    (name \"B\" (effects (font (size 1.27 1.27) (thickness 0))))\n"
+        "    (number \"1\" (effects (font (size 1.27 1.27) (thickness 0))))))\n"
+        ")\n");
+}
+
+}  // namespace
+
+class TestLibraryImportService : public QObject {
+    Q_OBJECT
+
+private slots:
+
+    // 验证真实 .kicad_sym 样本可导入出正确数量与名称的符号 IR。
+    /**
+     * @brief 验证 importsGoldenKicadSymbolLibrary 测试场景。
+     */
+    void importsGoldenKicadSymbolLibrary() {
+        // goldenPath：黄金样本路径。
+        const QString goldenPath = TestPaths::goldenPath(QStringLiteral("kicad/golden_symbol_library.kicad_sym"));
+        QVERIFY(QFileInfo::exists(goldenPath));
+
+        // service：被测导入服务。
+        LibraryImportService service;
+        // result：批量导入结果。
+        const LibraryImportResult result = service.importFiles({goldenPath});
+
+        QCOMPARE(result.files.size(), 1);
+        QCOMPARE(result.files.first().importerId, QStringLiteral("kicad-symbol-lib"));
+        QVERIFY(result.files.first().ok);
+        QCOMPARE(result.symbols.size(), 1);
+        QCOMPARE(result.symbols.first().name, QStringLiteral("GOLDEN_SYMBOL"));
+        QCOMPARE(result.symbols.first().designatorPrefix, QStringLiteral("U"));
+        QVERIFY(!result.diagnostics.hasErrors());
+    }
+
+    /**
+     * @brief 验证替代外形样式（De Morgan 等）子单元被跳过时留下 Warning 诊断可追溯。
+     */
+    void alternateBodyStyleUnitEmitsWarningDiagnostic() {
+        // tempDir：测试临时目录。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // libPath：含 bodyStyle=2 子单元的符号库路径。
+        const QString libPath = writeTempFile(tempDir,
+                                              QStringLiteral("demorgan.kicad_sym"),
+                                              R"((kicad_symbol_lib
+  (version 20211014)
+  (generator EasyKiConverter)
+  (symbol "DEMO"
+    (in_bom yes)
+    (on_board yes)
+    (property "Reference" "U" (id 0) (at 0.00 -5.08 0) (effects (font (size 1.27 1.27) (thickness 0) ) ))
+    (property "Value" "DEMO" (id 1) (at 0.00 -7.62 0) (effects (font (size 1.27 1.27) (thickness 0) ) ))
+    (symbol "DEMO_1_1"
+      (pin input line
+        (at -5.08 0 0)
+        (length 2.54)
+        (name "A" (effects (font (size 1.27 1.27) (thickness 0) )))
+        (number "1" (effects (font (size 1.27 1.27) (thickness 0) )))
+      )
+    )
+    (symbol "DEMO_1_2"
+      (pin input line
+        (at -5.08 0 0)
+        (length 2.54)
+        (name "A" (effects (font (size 1.27 1.27) (thickness 0) )))
+        (number "1" (effects (font (size 1.27 1.27) (thickness 0) )))
+      )
+    )
+  )
+)
+)");
+
+        // service：被测导入服务。
+        LibraryImportService service;
+        // result：批量导入结果。
+        const LibraryImportResult result = service.importFiles({libPath});
+        QVERIFY(result.files.first().ok);
+        QCOMPARE(result.symbols.size(), 1);
+
+        // bodyStyle != 1 的子单元必须跳过并留下 Warning 诊断（保留可追溯）。
+        bool foundSkipWarning = false;  ///< 是否找到替代外形跳过警告。
+        for (const ParseDiagnostic& diagnostic : result.diagnostics.items()) {  // 当前诊断条目。
+            if (diagnostic.severity == ParseSeverity::Warning &&
+                diagnostic.message.contains(QStringLiteral("替代外形样式"))) {
+                foundSkipWarning = true;
+                QCOMPARE(diagnostic.entity, QStringLiteral("DEMO"));
+            }
+        }
+        QVERIFY(foundSkipWarning);
+    }
+
+    // 验证多文件导入按输入顺序聚合符号，并保持单文件失败不阻断其他文件。
+    /**
+     * @brief 验证 mixedGoodAndBadFilesKeepPartialSuccess 测试场景。
+     */
+    void mixedGoodAndBadFilesKeepPartialSuccess() {
+        // tempDir：测试临时目录。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+
+        // goodPath：合法 KiCad 库路径。
+        const QString goodPath = TestPaths::goldenPath(QStringLiteral("kicad/golden_multi_component_lib.kicad_sym"));
+        // badPath：无法识别格式的文件路径。
+        const QString badPath = writeTempFile(tempDir, QStringLiteral("bad.txt"), QByteArrayLiteral("not a library\n"));
+        // missingPath：不存在的文件路径。
+        const QString missingPath = tempDir.filePath(QStringLiteral("missing.kicad_sym"));
+
+        // service：被测导入服务。
+        LibraryImportService service;
+        // result：批量导入结果。
+        const LibraryImportResult result = service.importFiles({goodPath, badPath, missingPath});
+
+        QVERIFY(result.hasSuccessfulImport());
+        QCOMPARE(result.symbols.size(), 2);
+        QCOMPARE(result.symbols.at(0).name, QStringLiteral("CAPACITOR_0402"));
+        QCOMPARE(result.symbols.at(1).name, QStringLiteral("INDUCTOR_0603"));
+        QCOMPARE(result.files.size(), 3);
+        QVERIFY(result.files.at(0).ok);
+        QVERIFY(!result.files.at(1).ok);
+        QVERIFY(!result.files.at(2).ok);
+        QVERIFY(result.diagnostics.hasErrors());
+    }
+
+    // 明确契约：单文件存在错误诊断时按部分恢复保留其有效符号，错误必须进入诊断而非静默。
+    /**
+     * @brief 验证 partialRecoveryKeepsValidSymbolsFromErrorFile 测试场景。
+     */
+    void partialRecoveryKeepsValidSymbolsFromErrorFile() {
+        // tempDir：测试临时目录。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // mixedPath：同一文件内含一个非法引脚坐标符号和一个正常符号。
+        const QString mixedPath = writeTempFile(tempDir, QStringLiteral("mixed.kicad_sym"), makeMixedErrorLibrary());
+
+        // service：被测导入服务。
+        LibraryImportService service;
+        // result：批量导入结果。
+        const LibraryImportResult result = service.importFiles({mixedPath});
+
+        // 部分恢复契约：错误文件的符号仍保留（含受影响符号），错误诊断随结果上报。
+        QVERIFY(result.diagnostics.hasErrors());
+        QCOMPARE(result.symbols.size(), 2);
+        QStringList names;  ///< 导出符号名称集合。
+        for (const IR::SymbolComponentIR& symbol : result.symbols)  // 当前导出符号。
+            names.append(symbol.name);
+        QVERIFY(names.contains(QStringLiteral("GOOD_ONE")));
+    }
+
+    // 明确契约：符号内字段级诊断按符号归属上报，供上层按符号决策默认选中。
+    /**
+     * @brief 验证 symbolDiagnosticsAttributeErrorsToOwningSymbol 测试场景。
+     */
+    void symbolDiagnosticsAttributeErrorsToOwningSymbol() {
+        // tempDir：测试临时目录。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // mixedPath：一坏一好混合符号库路径。
+        const QString mixedPath = writeTempFile(tempDir, QStringLiteral("mixed.kicad_sym"), makeMixedErrorLibrary());
+
+        // service：被测导入服务。
+        LibraryImportService service;
+        // result：单文件导入结果。
+        const LibraryImportFileResult result = service.importFile(mixedPath);
+
+        QCOMPARE(result.symbols.size(), 2);
+        // 归属映射必须把字段级 Error 记到 BAD_ONE 名下。
+        QVERIFY(result.symbolDiagnostics.contains(QStringLiteral("BAD_ONE")));
+        QVERIFY(result.symbolDiagnostics.value(QStringLiteral("BAD_ONE")).hasErrors());
+        // GOOD_ONE 无 Error 级归属诊断（无诊断或仅非 Error）。
+        const ParseDiagnostics goodDiagnostics =  ///< GOOD_ONE 的归属诊断。
+            result.symbolDiagnostics.value(QStringLiteral("GOOD_ONE"));
+        QVERIFY(!goodDiagnostics.hasErrors());
+        // 全局诊断仍保留错误条目，部分恢复契约的逐条上报不变。
+        QVERIFY(result.diagnostics.hasErrors());
+    }
+
+    // 验证未知格式文件产生明确错误诊断且不产出符号。
+    /**
+     * @brief 验证 unknownFormatProducesDiagnostic 测试场景。
+     */
+    void unknownFormatProducesDiagnostic() {
+        // tempDir：测试临时目录。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+
+        // path：未知格式文件路径。
+        const QString path = writeTempFile(
+            tempDir, QStringLiteral("mystery.dat"), QByteArrayLiteral("this is not a known library format"));
+
+        // service：被测导入服务。
+        LibraryImportService service;
+        // result：单文件导入结果。
+        const LibraryImportFileResult result = service.importFile(path);
+
+        QVERIFY(!result.ok);
+        QVERIFY(result.symbols.isEmpty());
+        QVERIFY(result.importerId.isEmpty());
+        QVERIFY(result.diagnostics.hasErrors());
+
+        bool sawUnknownFormat = false;  ///< 是否出现未知格式诊断。
+        for (const ParseDiagnostic& item : result.diagnostics.items()) {  // 当前诊断条目。
+            if (item.message.contains(QStringLiteral("无法识别")))
+                sawUnknownFormat = true;
+        }
+        QVERIFY(sawUnknownFormat);
+    }
+
+    // 验证无解析回调的导入器返回“尚未支持解析”诊断，不得静默成功。
+    /**
+     * @brief 验证 importerWithoutParseCallbackReportsUnsupported 测试场景。
+     */
+    void importerWithoutParseCallbackReportsUnsupported() {
+        // tempDir：测试临时目录。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+
+        // path：HKP 风格输入（内置 xpedition-hkp 暂无解析回调）。
+        const QString path =
+            writeTempFile(tempDir, QStringLiteral("device.pdb.hkp"), QByteArrayLiteral(".FILETYPE ASCII_PDB\n"));
+
+        // service：被测导入服务（内置注册表）。
+        LibraryImportService service;
+        // result：单文件导入结果。
+        const LibraryImportFileResult result = service.importFile(path);
+
+        QCOMPARE(result.importerId, QStringLiteral("xpedition-hkp"));
+        QVERIFY(!result.ok);
+        QVERIFY(result.symbols.isEmpty());
+        QVERIFY(result.diagnostics.hasErrors());
+
+        bool sawUnsupported = false;  ///< 是否出现尚未支持解析诊断。
+        for (const ParseDiagnostic& item : result.diagnostics.items()) {  // 当前诊断条目。
+            if (item.message.contains(QStringLiteral("尚未支持解析")))
+                sawUnsupported = true;
+        }
+        QVERIFY(sawUnsupported);
+    }
+
+    // 验证服务可挂接自定义解析回调并产出 IR。
+    /**
+     * @brief 验证 customParseCallbackCanProduceSymbols 测试场景。
+     */
+    void customParseCallbackCanProduceSymbols() {
+        // registry：自定义导入器注册表。
+        ImporterRegistry registry;
+        QVERIFY(registry.registerImporter(
+            {QStringLiteral("txt-symbols"),
+             QStringLiteral("Text Symbols"),
+             DetectedFormat::EasyedaJson,
+             {QStringLiteral(".txt")},
+             [](const QString& fileName, const QByteArray&) { return fileName.endsWith(QStringLiteral(".txt")); }}));
+        QVERIFY(registry.setParseCallback(QStringLiteral("txt-symbols"),
+                                          [](const QString&, const QByteArray& content, ParseDiagnostics*) {
+                                              ImportOutcome outcome;  ///< 自定义解析结果。
+                                              IR::SymbolComponentIR symbol;  ///< 测试符号。
+                                              symbol.name = QString::fromUtf8(content).trimmed();
+                                              outcome.symbols.append(symbol);
+                                              return outcome;
+                                          }));
+
+        // tempDir：测试临时目录。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // path：自定义格式输入文件。
+        const QString path = writeTempFile(tempDir, QStringLiteral("lib.txt"), QByteArrayLiteral("CUSTOM_SYM\n"));
+
+        // service：绑定自定义注册表的导入服务。
+        Parser::ImporterRegistry* registryPtr = std::addressof(registry);  ///< 注册表指针。
+        LibraryImportService service(registryPtr);
+        // result：单文件导入结果。
+        const LibraryImportFileResult result = service.importFile(path);
+
+        QVERIFY(result.ok);
+        QCOMPARE(result.importerId, QStringLiteral("txt-symbols"));
+        QCOMPARE(result.symbols.size(), 1);
+        QCOMPARE(result.symbols.first().name, QStringLiteral("CUSTOM_SYM"));
+    }
+};
+
+QTEST_GUILESS_MAIN(TestLibraryImportService)
+#include "test_library_import_service.moc"

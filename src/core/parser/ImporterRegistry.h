@@ -5,7 +5,9 @@
  * @brief 格式导入器描述和检测注册表。
  */
 
+#include "ParseDiagnostics.h"
 #include "TextParsers.h"
+#include "core/ir/SymbolIR.h"
 
 #include <QList>
 #include <QString>
@@ -16,6 +18,21 @@
 namespace EasyKiConverter::Parser {
 
 /**
+ * @brief 一次导入解析的结果。
+ * @details 结构错误时仍尽量返回已解析符号，诊断中保留错误细节。
+ */
+struct ImportOutcome {
+    QList<IR::SymbolComponentIR> symbols;  ///< 解析得到的符号 IR 列表，保持源文件顺序。
+    SymbolDiagnosticsMap symbolDiagnostics;  ///< 按符号名归属的诊断映射（符号内字段错误归属到该符号）。
+};
+
+/**
+ * @brief 导入解析回调：读取文件名与字节内容，输出符号 IR 并写入诊断。
+ */
+using ImportParseCallback =
+    std::function<ImportOutcome(const QString& fileName, const QByteArray& content, ParseDiagnostics* diagnostics)>;
+
+/**
  * @brief 一个格式导入器的能力描述和保守探测函数。
  */
 struct ImporterDescriptor {
@@ -24,6 +41,7 @@ struct ImporterDescriptor {
     DetectedFormat format = DetectedFormat::Unknown;  ///< 导入器对应的格式枚举。
     QStringList extensions;  ///< 可优先用于探测的文件扩展名列表。
     std::function<bool(const QString&, const QByteArray&)> probe;  ///< 基于文件名和内容的保守探测函数。
+    ImportParseCallback parse;  ///< 可选解析回调；为空表示尚未支持解析。
 };
 
 /**
@@ -63,6 +81,14 @@ public:
      * @return 找到时返回描述指针，否则返回空指针。
      */
     const ImporterDescriptor* detect(const QString& fileName, const QByteArray& content) const;
+
+    /**
+     * @brief 为已注册导入器挂接解析回调，便于上层接入格式专用 Parser/Converter。
+     * @param id 目标导入器唯一标识。
+     * @param callback 解析回调；传入空函数表示清除已有回调。
+     * @return 找到并更新对应描述时返回 true。
+     */
+    bool setParseCallback(const QString& id, ImportParseCallback callback);
 
 private:
     QList<ImporterDescriptor> m_importers;  ///< 按注册顺序保存的导入器描述。

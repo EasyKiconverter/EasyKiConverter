@@ -6,6 +6,7 @@
  */
 
 #include <QList>
+#include <QMap>
 #include <QString>
 
 namespace EasyKiConverter::Parser {
@@ -62,6 +63,12 @@ public:
     void setFilePath(const QString& filePath);
 
     /**
+     * @brief 返回当前诊断集合关联的源文件路径。
+     * @return 源文件路径；未设置时为空字符串。
+     */
+    const QString& filePath() const;
+
+    /**
      * @brief 返回全部诊断，顺序与解析发生顺序一致。
      */
     const QList<ParseDiagnostic>& items() const;
@@ -91,6 +98,13 @@ private:
     QString m_filePath;  ///< 当前诊断集合关联的源文件路径。
     QList<ParseDiagnostic> m_items;  ///< 按产生顺序保存的诊断条目。
 };
+
+/**
+ * @brief 按符号名归属的解析诊断映射。
+ * @details 键为解析得到的符号名，值为该符号解析期间产生的诊断集合；
+ *          与全局诊断同源，仅额外携带符号归属关系，供上层按符号决策（如默认选中）。
+ */
+using SymbolDiagnosticsMap = QMap<QString, ParseDiagnostics>;
 
 /**
  * @brief 对数字字段执行严格转换，失败时写入诊断。

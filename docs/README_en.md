@@ -32,6 +32,7 @@ These documents help other developers (or your future self) understand the proje
 - [LibrePCB Export](developer/LIBREPCB_EXPORT_en.md) - LibrePCB 2.1.1 native library directory export progress, limitations, and validation boundary
 - [OrCAD Capture XML Symbol Export](developer/ORCAD_EXPORT_en.md) - OrCAD Capture XML symbol and footprint-name association scope, limitations, and verification
 - [Format Parsing Architecture](developer/PARSER_ARCHITECTURE_en.md) - Shared text parsing infrastructure, diagnostics, and format support boundaries
+- [KiCad Symbol Library Input](developer/KICAD_SYMBOL_IMPORT_en.md) - `.kicad_sym` parsing, IR mapping, diagnostics, and CLI/GUI usage
 - [Testing Guide](developer/TESTING_GUIDE_en.md) - Testing architecture & Mocking strategy
 - [BOM Parsing Guide](developer/BOM_PARSING_GUIDE_en.md) - BOM file parsing documentation
 - [Coding Style](developer/CODING_STYLE_en.md) - Code style guidelines

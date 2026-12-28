@@ -36,4 +36,5 @@ target_include_directories(EasyKiConverterParser
 target_link_libraries(EasyKiConverterParser
     PUBLIC
         Qt6::Core
+        EasyKiConverterIR
 )

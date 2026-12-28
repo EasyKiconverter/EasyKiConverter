@@ -42,11 +42,13 @@ QStringList ExportRunPlan::progressTypeNames() const {
  * @param options 当前导出选项。
  * @param componentIds 待导出的元器件编号列表。
  * @param cachedData 已加载的元器件缓存数据。
+ * @param prebuiltSymbolIds 已提供预构建符号 IR 的元件编号集合。
  * @return 导出阶段计划及可导出、缺失数据的元器件列表。
  */
 ExportRunPlan buildExportRunPlan(const ExportOptions& options,
                                  const QStringList& componentIds,
-                                 const QMap<QString, QSharedPointer<ComponentData>>& cachedData) {
+                                 const QMap<QString, QSharedPointer<ComponentData>>& cachedData,
+                                 const QSet<QString>& prebuiltSymbolIds) {
     ExportRunPlan plan;  ///< 根据选项生成的导出阶段计划。
     const bool combinedTarget =
         options.targetFormat == TargetEdaFormat::Eagle || options.targetFormat == TargetEdaFormat::Cadstar ||
@@ -86,8 +88,14 @@ ExportRunPlan buildExportRunPlan(const ExportOptions& options,
         const auto it = cachedData.constFind(componentId);  ///< 当前元器件缓存迭代器。
         const auto& component =
             it == cachedData.cend() ? QSharedPointer<ComponentData>() : it.value();  ///< 当前元器件缓存数据。
-        if (component && component->isValid() && (!needsSymbolData || component->symbolData()) &&
-            (!needsFootprintData || component->footprintData())) {
+        const bool hasPrebuiltSymbol = prebuiltSymbolIds.contains(componentId);  ///< 是否已有预构建符号 IR 直通。
+        // 预构建符号 IR 条目不要求 SymbolData，也不要求 LCSC 编号有效性；封装需求仍按原规则校验。
+        const bool symbolReady =
+            !needsSymbolData || (component && component->symbolData()) || hasPrebuiltSymbol;  ///< 符号数据是否就绪。
+        const bool footprintReady =
+            !needsFootprintData || (component && component->footprintData());  ///< 封装数据是否就绪。
+        const bool entryReady = hasPrebuiltSymbol || (component && component->isValid());  ///< 条目本身是否有效。
+        if (component && entryReady && symbolReady && footprintReady) {
             plan.exportableComponentIds.append(componentId);
         } else {
             plan.missingDataComponentIds.append(componentId);

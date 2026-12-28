@@ -2300,6 +2300,66 @@ Output: Symbols %1 · Footprints %2 · 3D %3</translation>
 - Unrepresentable pads and graphics produce diagnostics or reject the export
 - 3D models use STEP data from the IR; the WRL option is unavailable</translation>
     </message>
+    <message>
+        <source>输入格式</source>
+        <translation>Input format</translation>
+    </message>
+    <message>
+        <source>符号库导入</source>
+        <translation>Symbol library import</translation>
+    </message>
+    <message>
+        <source>导入库文件</source>
+        <translation>Import library files</translation>
+    </message>
+    <message>
+        <source>导入结果（%1 个符号，已选 %2）</source>
+        <translation>Import results (%1 symbols, %2 selected)</translation>
+    </message>
+    <message>
+        <source>文件与诊断</source>
+        <translation>Files and diagnostics</translation>
+    </message>
+    <message>
+        <source>：成功导入 %1 个符号</source>
+        <translation>: imported %1 symbols</translation>
+    </message>
+    <message>
+        <source>：导入失败</source>
+        <translation>: import failed</translation>
+    </message>
+    <message>
+        <source>错误 %1 · 警告 %2</source>
+        <translation>Errors %1 · Warnings %2</translation>
+    </message>
+    <message>
+        <source>[错误] </source>
+        <translation>[Error] </translation>
+    </message>
+    <message>
+        <source>[警告] </source>
+        <translation>[Warning] </translation>
+    </message>
+    <message>
+        <source>[提示] </source>
+        <translation>[Info] </translation>
+    </message>
+    <message>
+        <source>全选</source>
+        <translation>Select all</translation>
+    </message>
+    <message>
+        <source>导出所选符号</source>
+        <translation>Export selected symbols</translation>
+    </message>
+    <message>
+        <source>选择符号库文件</source>
+        <translation>Select symbol library files</translation>
+    </message>
+    <message>
+        <source>所有文件 (*.*)</source>
+        <translation>All files (*.*)</translation>
+    </message>
 </context>
 <context>
     <name>QObject</name>
@@ -2583,4 +2643,31 @@ Output: Symbols %1 · Footprints %2 · 3D %3</translation>
         <translation type="obsolete">Continue</translation>
     </message>
 </context>
+  <context>
+    <name>LibraryImportViewModel</name>
+    <message>
+        <source>未指定输入库文件</source>
+        <translation>No input library files specified</translation>
+    </message>
+    <message>
+        <source>没有成功导入任何符号</source>
+        <translation>No symbols were imported</translation>
+    </message>
+    <message>
+        <source>导入 %1 个符号（失败文件 %2）</source>
+        <translation>Imported %1 symbols (%2 failed files)</translation>
+    </message>
+    <message>
+        <source>导入 %1 个符号</source>
+        <translation>Imported %1 symbols</translation>
+    </message>
+    <message>
+        <source>请先选择要导出的符号</source>
+        <translation>Please select symbols to export first</translation>
+    </message>
+    <message>
+        <source>导出服务不可用</source>
+        <translation>Export service is unavailable</translation>
+    </message>
+  </context>
 </TS>

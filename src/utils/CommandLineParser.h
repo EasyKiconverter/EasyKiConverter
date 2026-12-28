@@ -38,7 +38,8 @@ public:
         None,  // 无 CLI 模式，启动 GUI
         ConvertBom,  // 转换 BOM 表
         ConvertComponent,  // 转换单个元器件
-        ConvertBatch  // 批量转换
+        ConvertBatch,  // 批量转换
+        ConvertLibrary  // 转换符号库文件（格式导入 → IR → 目标库）
     };
 
     /**
@@ -283,6 +284,12 @@ public:
     QString inputFile() const;
 
     /**
+     * @brief 获取全部输入文件路径（库转换可指定多个 -i）。
+     * @return 输入文件路径列表，保持命令行顺序。
+     */
+    QStringList inputFiles() const;
+
+    /**
      * @brief 获取输出目录路径
      * @return 输出目录路径
      */
@@ -496,6 +503,7 @@ private:
     bool m_hasBomSubcommand = false;  ///< 是否出现 BOM 子命令。
     bool m_hasComponentSubcommand = false;  ///< 是否出现 component 子命令。
     bool m_hasBatchSubcommand = false;  ///< 是否出现 batch 子命令。
+    bool m_hasLibrarySubcommand = false;  ///< 是否出现 library 子命令。
     QJsonObject m_inputPlan;  ///< 已解析的输入计划。
 };
 

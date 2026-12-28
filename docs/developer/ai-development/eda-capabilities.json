@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "source_of_truth": "docs/developer/ai-development/eda-capabilities.json",
-  "verified_at": {"ref": "v3.1.14", "commit": "4ceeec67892e0427e5bd2ad5b1e11a816d9650c0"},
+  "verified_at": {"ref": "v3.1.16", "commit": "1c4ffa4d1"},
   "status_vocabulary": ["code-entry", "automated-tested", "structurally-validated", "commercial-eda-validated", "unknown", "not-applicable", "golden-tests", "ole-reader-tests", "reader-tests", "text-and-zip-tests", "text-tests", "cadstar-parser-tests", "parser-tests", "xml-readback-tests", "import-package-tests", "manifest-tests"],
   "status_dimensions": {
     "implementation": {"field": "code_entry", "present": "code-entry", "absent": "unknown"},
@@ -10,6 +10,13 @@
     "commercial_eda_validation": {"field": "commercial_eda_validation", "unknown_is_not_verified": true}
   },
   "artifacts": ["symbol", "footprint", "device-association", "model-3d", "board"],
+  "conversion_paths": {
+    "statement": "Any registered importer with a parse callback can feed any supported output through the shared IR (registered importer input -> supported output). This is not a claim of arbitrary-format or lossless conversion.",
+    "registered_parse_callbacks": ["kicad-symbol-lib"],
+    "registered_without_parse_callback": ["xpedition-hkp", "xpedition-symbol", "cadstar-ascii", "pcad-s-expression"],
+    "output_scope": "symbol-only for library convert; footprint library input is not implemented",
+    "commercial_eda_validation": "unknown"
+  },
   "formats": [
     {
       "id": "easyeda",
@@ -24,6 +31,15 @@
       "evidence": ["src/core/easyeda", "tests/unit/test_easyeda_importer_fixtures.cpp"]
     },
     {
+      "id": "kicad-symbol-lib",
+      "direction": "source",
+      "artifacts": {
+        "symbol": {"code_entry": "src/core/kicad/KicadSymbolParser.cpp", "automated_tests": ["tests/unit/test_kicad_symbol_parser.cpp", "tests/unit/test_library_import_service.cpp", "tests/unit/test_cli_converters.cpp"], "structural_validation": "golden-tests", "commercial_eda_validation": "unknown"}
+      },
+      "known_loss": "Derived symbols are simplified same-library expansions (not full KiCad extends semantics); alternate body styles are not imported; footprint library input is not implemented; commercial KiCad round-trip is not verified.",
+      "evidence": ["docs/developer/KICAD_SYMBOL_IMPORT.md", "src/core/kicad/KicadSymbolParser.cpp", "src/core/kicad/KicadSymbolConverter.cpp", "tests/unit/test_kicad_symbol_parser.cpp"]
+    },
+    {
       "id": "kicad",
       "direction": "target",
       "artifacts": {
@@ -32,8 +48,8 @@
         "device-association": {"code_entry": "src/core/kicad/ExporterSymbol.cpp", "automated_tests": ["tests/integration/test_fixture_to_kicad_export.cpp"], "structural_validation": "golden-tests", "commercial_eda_validation": "unknown"},
         "model-3d": {"code_entry": "src/core/kicad/Exporter3DModel.cpp", "automated_tests": ["tests/unit/test_exporter_3d_model.cpp"], "structural_validation": "unknown", "commercial_eda_validation": "unknown"}
       },
-      "known_loss": "Target-version application behavior is not proven by repository tests.",
-      "evidence": ["docs/developer/ARCHITECTURE.md", "tests/unit/test_kicad_exporter_golden.cpp"]
+      "known_loss": "Target-version application behavior is not proven by repository tests. Input path: any registered importer with a parse callback (currently kicad-symbol-lib) can feed this output via IR.",
+      "evidence": ["docs/developer/ARCHITECTURE.md", "docs/developer/KICAD_SYMBOL_IMPORT.md", "tests/unit/test_kicad_exporter_golden.cpp"]
     },
     {
       "id": "altium",

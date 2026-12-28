@@ -3,6 +3,7 @@
 #include "ExportProgress.h"
 
 #include <QMap>
+#include <QSet>
 #include <QSharedPointer>
 #include <QStringList>
 
@@ -70,10 +71,12 @@ struct ExportRunPlan {
  * @param options 当前导出选项
  * @param componentIds 用户选择的元件编号
  * @param cachedData 预加载得到的元件数据
+ * @param prebuiltSymbolIds 已提供预构建符号 IR 的元件编号集合；命中条目在仅符号导出时不要求 SymbolData
  * @return 不包含副作用的导出计划
  */
 ExportRunPlan buildExportRunPlan(const ExportOptions& options,
                                  const QStringList& componentIds,
-                                 const QMap<QString, QSharedPointer<ComponentData>>& cachedData);
+                                 const QMap<QString, QSharedPointer<ComponentData>>& cachedData,
+                                 const QSet<QString>& prebuiltSymbolIds = {});
 
 }  // namespace EasyKiConverter

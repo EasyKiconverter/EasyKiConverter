@@ -74,6 +74,12 @@ The main window contains the following main areas:
    - Detailed information view
    - File location links
 
+6. **Symbol Library Import Card**
+   - Input format selection (KiCad symbol library only today)
+   - Import button and status hints
+   - Import result list (symbol names, success/failure, and diagnostics)
+   - Selected symbols continue into the existing export flow
+
 ### Theme Switching
 
 Click the theme toggle button in the top right corner to switch between dark and light modes.
@@ -225,6 +231,9 @@ EasyKiConverter convert component C12345 --output /path/to/export
 # Batch convert
 EasyKiConverter convert batch --input components.txt --output /path/to/export
 
+# Library conversion (KiCad .kicad_sym -> target symbol library)
+EasyKiConverter convert library --input device.kicad_sym --output /path/to/export --target-format altium
+
 # Generate Shell completion scripts
 EasyKiConverter --completion bash
 EasyKiConverter --completion zsh
@@ -232,7 +241,7 @@ EasyKiConverter --completion zsh
 
 CLI mode supports offline batch export, suitable for automated workflows.
 
-For more CLI features, see the [CLI Usage Documentation](../CLI_USAGE.md).
+For more CLI features, see the [CLI Usage Documentation](../CLI_USAGE_en.md).
 
 ## Configuration Options
 
