@@ -207,6 +207,9 @@ void ImportSourceModel::relocalizeSources() {
         } else if (info.id == QLatin1String("xpedition-hkp")) {
             info.displayName = QStringLiteral("Xpedition HKP");
             info.description = QCoreApplication::translate("ImportSourceModel", ".hkp 封装/器件库");
+        } else if (info.id == QLatin1String("altium-schlib")) {
+            info.displayName = QStringLiteral("Altium SchLib");
+            info.description = QCoreApplication::translate("ImportSourceModel", ".SchLib 符号库");
         }
         // 其余注入目标保留调用方提供的显示文本。
     }
