@@ -223,34 +223,48 @@ TestCase {
 
     function test_realWorkspaceCardsAreMutuallyExclusive() {
         sourceModel.selectIndex(0);
+        var libraryReveal = findByName(workspace, "libraryImportReveal");
+        var listReveal = findByName(workspace, "componentListReveal");
         var libraryCard = findByName(workspace, "libraryImportCard");
         var listCard = findByName(workspace, "componentListCard");
         verify(libraryCard !== null, "real LibraryImportCard present");
         verify(listCard !== null, "real ComponentListCard present");
+        verify(libraryReveal !== null, "library reveal wrapper present");
+        verify(listReveal !== null, "list reveal wrapper present");
 
-        // EasyEDA 模式：元件列表可见，符号库导入隐藏。
-        verify(listCard.visible === true, "component list visible in easyeda mode");
-        verify(libraryCard.visible === false, "library card hidden in easyeda mode");
+        // EasyEDA 模式：元件列表展开，符号库导入收起（项目高度过渡）。
+        verify(listReveal.revealed === true, "component list revealed in easyeda mode");
+        verify(libraryReveal.revealed === false, "library card collapsed in easyeda mode");
+        tryCompare(listReveal, "visible", true);
+        tryVerify(function () {
+            return listReveal.Layout.preferredHeight > 0;
+        });
 
-        // KiCad 模式：符号库导入可见，元件列表隐藏。
+        // KiCad 模式：符号库导入展开，元件列表收起。
         sourceModel.selectIndex(1);
-        verify(listCard.visible === false, "component list hidden in library mode");
-        verify(libraryCard.visible === true, "library card visible in library mode");
+        verify(listReveal.revealed === false, "component list collapsed in library mode");
+        verify(libraryReveal.revealed === true, "library card revealed in library mode");
+        tryCompare(libraryReveal, "visible", true);
+        tryVerify(function () {
+            return libraryReveal.Layout.preferredHeight > 0;
+        });
     }
 
     function test_easyedaModeShowsInputAndComponentList() {
         sourceModel.selectIndex(0);
         verify(workspace.showComponentInput === true, "workspace exposes component mode");
         verify(workspace.showLibraryImport === false, "workspace hides library mode");
-        var listCard = findByName(workspace, "componentListCard");
-        tryCompare(listCard, "visible", true);
+        var listReveal = findByName(workspace, "componentListReveal");
+        var inputReveal = findByName(workspace, "easyedaInputReveal");
+        tryCompare(listReveal, "visible", true);
+        tryCompare(inputReveal, "visible", true);
     }
 
     function test_libraryModeShowsSymbolLibraryImport() {
         sourceModel.selectIndex(1);
         verify(workspace.showLibraryImport === true, "workspace exposes library mode");
-        var libraryCard = findByName(workspace, "libraryImportCard");
-        tryCompare(libraryCard, "visible", true);
+        var libraryReveal = findByName(workspace, "libraryImportReveal");
+        tryCompare(libraryReveal, "visible", true);
     }
 
     function test_exportStartFollowsInputTarget() {
@@ -344,10 +358,10 @@ TestCase {
         tryCompare(workspace, "showComponentInput", false);
         tryCompare(workspace, "showLibraryImport", false);
 
-        var libraryCard = findByName(workspace, "libraryImportCard");
-        var listCard = findByName(workspace, "componentListCard");
-        verify(listCard.visible === false, "component list hidden for unknown kind");
-        verify(libraryCard.visible === false, "library card hidden for unknown kind");
+        var libraryReveal = findByName(workspace, "libraryImportReveal");
+        var listReveal = findByName(workspace, "componentListReveal");
+        verify(listReveal.revealed === false, "component list collapsed for unknown kind");
+        verify(libraryReveal.revealed === false, "library card collapsed for unknown kind");
     }
 
     function test_emptySourceListShowsNoInputCards() {
@@ -358,10 +372,26 @@ TestCase {
         tryCompare(workspace, "showComponentInput", false);
         tryCompare(workspace, "showLibraryImport", false);
 
-        var libraryCard = findByName(workspace, "libraryImportCard");
-        var listCard = findByName(workspace, "componentListCard");
-        verify(listCard.visible === false, "component list hidden with empty source");
-        verify(libraryCard.visible === false, "library card hidden with empty source");
+        var libraryReveal = findByName(workspace, "libraryImportReveal");
+        var listReveal = findByName(workspace, "componentListReveal");
+        verify(listReveal.revealed === false, "component list collapsed with empty source");
+        verify(libraryReveal.revealed === false, "library card collapsed with empty source");
+    }
+
+    function test_cardRevealUsesProjectAnimationTokens() {
+        // 展开/收起容器必须挂接项目时长与缓动，而不是瞬时显隐。
+        var listReveal = findByName(workspace, "componentListReveal");
+        verify(listReveal !== null, "reveal wrapper present");
+        // preferredHeight 在 revealed 与 0 之间过渡，且容器裁剪收起内容。
+        verify(listReveal.clip === true, "reveal clips collapsed content");
+        sourceModel.selectIndex(0);
+        tryVerify(function () {
+            return listReveal.Layout.preferredHeight > 0;
+        });
+        sourceModel.selectIndex(1);
+        tryVerify(function () {
+            return listReveal.Layout.preferredHeight === 0;
+        }, 1000);
     }
 
     function test_componentAndLibraryJudgmentIsExclusive() {

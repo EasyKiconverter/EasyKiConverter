@@ -5,6 +5,7 @@ import EasyKiconverter_Cpp_Version.src.ui.qml.styles 1.0
 /**
  * 输入工作区：按输入目标切换真实卡片。
  * EasyEDA 在线元件 → 输入卡片 + 元件列表；文件库 → 符号库导入卡片。
+ * 卡片展开/收起沿用项目高度过渡方案（Layout.preferredHeight + clip + AppStyle.durations）。
  * 主窗口与集成测试共用本组件，避免复制可见性逻辑。
  */
 ColumnLayout {
@@ -31,33 +32,76 @@ ColumnLayout {
     readonly property bool showLibraryImport: importSourceModel ? importSourceModel.showLibraryImport : false
 
     // EasyEDA 元件输入（手动编号 / BOM）
-    EasyedaInputCard {
+    Item {
+        objectName: "easyedaInputReveal"
         Layout.fillWidth: true
-        visible: root.showComponentInput
-        componentListController: root.componentListController
-        onOpenBomFileDialog: root.openBomFileDialog()
+        clip: true
+        readonly property bool revealed: root.showComponentInput
+        Layout.preferredHeight: revealed ? easyedaInputCard.implicitHeight : 0
+        visible: Layout.preferredHeight > 0
+        Behavior on Layout.preferredHeight {
+            NumberAnimation {
+                duration: AppStyle.durations.fast
+                easing.type: AppStyle.easings.easeOut
+            }
+        }
+
+        EasyedaInputCard {
+            id: easyedaInputCard
+            width: parent.width
+            componentListController: root.componentListController
+            onOpenBomFileDialog: root.openBomFileDialog()
+        }
     }
 
     // 符号库导入
-    LibraryImportCard {
-        id: libraryImportCardItem
-        objectName: "libraryImportCard"
+    Item {
+        objectName: "libraryImportReveal"
         Layout.fillWidth: true
-        visible: root.showLibraryImport
-        importController: root.importController
-        exportSettingsController: root.exportSettingsController
-        exportProgressController: root.exportProgressController
-        onOpenImportFileDialog: root.openImportFileDialog()
+        clip: true
+        readonly property bool revealed: root.showLibraryImport
+        Layout.preferredHeight: revealed ? libraryImportCardItem.implicitHeight : 0
+        visible: Layout.preferredHeight > 0
+        Behavior on Layout.preferredHeight {
+            NumberAnimation {
+                duration: AppStyle.durations.fast
+                easing.type: AppStyle.easings.easeOut
+            }
+        }
+
+        LibraryImportCard {
+            id: libraryImportCardItem
+            objectName: "libraryImportCard"
+            width: parent.width
+            importController: root.importController
+            exportSettingsController: root.exportSettingsController
+            exportProgressController: root.exportProgressController
+            onOpenImportFileDialog: root.openImportFileDialog()
+        }
     }
 
     // 元件列表
-    ComponentListCard {
-        id: componentListCardItem
-        objectName: "componentListCard"
+    Item {
+        objectName: "componentListReveal"
         Layout.fillWidth: true
-        visible: root.showComponentInput
-        componentListController: root.componentListController
-        exportProgressController: root.exportProgressController
-        isExporting: root.exportProgressController ? root.exportProgressController.isExporting : false
+        clip: true
+        readonly property bool revealed: root.showComponentInput
+        Layout.preferredHeight: revealed ? componentListCardItem.implicitHeight : 0
+        visible: Layout.preferredHeight > 0
+        Behavior on Layout.preferredHeight {
+            NumberAnimation {
+                duration: AppStyle.durations.fast
+                easing.type: AppStyle.easings.easeOut
+            }
+        }
+
+        ComponentListCard {
+            id: componentListCardItem
+            objectName: "componentListCard"
+            width: parent.width
+            componentListController: root.componentListController
+            exportProgressController: root.exportProgressController
+            isExporting: root.exportProgressController ? root.exportProgressController.isExporting : false
+        }
     }
 }
