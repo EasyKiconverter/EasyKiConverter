@@ -407,4 +407,150 @@ TestCase {
         verify(workspace.showComponentInput === false);
         verify(workspace.showLibraryImport === true);
     }
+
+    function test_rapidInputTargetSwitchRecovers() {
+        // 快速 EasyEDA → KiCad → EasyEDA 切换，最终状态与高度均正确。
+        var inputReveal = findByName(workspace, "easyedaInputReveal");
+        var libraryReveal = findByName(workspace, "libraryImportReveal");
+        sourceModel.selectIndex(0);
+        sourceModel.selectIndex(1);
+        sourceModel.selectIndex(0);
+        verify(workspace.showComponentInput === true, "ends in component mode");
+        verify(workspace.showLibraryImport === false);
+        tryCompare(inputReveal, "enabled", true);
+        tryVerify(function () {
+            return inputReveal.Layout.preferredHeight > 0;
+        }, 1000);
+        tryVerify(function () {
+            return libraryReveal.Layout.preferredHeight === 0;
+        }, 1000);
+    }
+
+    function test_reexpandDuringCollapseAnimation() {
+        // 收起动画未完成时立即重新展开，最终保持展开。
+        var inputReveal = findByName(workspace, "easyedaInputReveal");
+        sourceModel.selectIndex(0);
+        tryVerify(function () {
+            return inputReveal.Layout.preferredHeight > 0;
+        });
+        sourceModel.selectIndex(1);
+        // 不等收起完成，立刻切回。
+        sourceModel.selectIndex(0);
+        verify(inputReveal.revealed === true, "re-revealed after reverse");
+        tryCompare(inputReveal, "enabled", true);
+        tryVerify(function () {
+            return inputReveal.Layout.preferredHeight > 0;
+        }, 1000);
+    }
+
+    function test_collapsedInputRejectsInteraction() {
+        // 收起后输入框不可用；展开后恢复正常。
+        var inputReveal = findByName(workspace, "easyedaInputReveal");
+        var inputField = findByName(workspace, "componentInputField");
+        verify(inputField !== null, "component input field present");
+
+        sourceModel.selectIndex(0);
+        tryCompare(inputReveal, "enabled", true);
+        tryCompare(inputField, "enabled", true);
+
+        // 收起动画开始后立即拒绝交互（enabled 随 revealed 立即变假）。
+        sourceModel.selectIndex(1);
+        compare(inputReveal.enabled, false, "reveal disabled while collapsing");
+        compare(inputField.enabled, false, "input field disabled while collapsing");
+
+        // 等待收起完成后仍不可用。
+        tryVerify(function () {
+            return inputReveal.Layout.preferredHeight === 0;
+        }, 1000);
+        compare(inputReveal.enabled, false);
+        compare(inputField.enabled, false);
+
+        // 重新展开后恢复交互。
+        sourceModel.selectIndex(0);
+        tryCompare(inputReveal, "enabled", true);
+        tryCompare(inputField, "enabled", true);
+    }
+
+    function test_inputFieldAcceptsInputWhenReopened() {
+        // 重新展开后输入框可正常聚焦并接受按键。
+        var inputField = findByName(workspace, "componentInputField");
+        sourceModel.selectIndex(1);
+        sourceModel.selectIndex(0);
+        tryCompare(inputField, "enabled", true);
+        tryVerify(function () {
+            return inputField.visible === true;
+        }, 1000);
+        inputField.forceActiveFocus();
+        verify(inputField.activeFocus === true, "input field can take focus when reopened");
+        inputField.text = "C2040";
+        compare(inputField.text, "C2040", "input field accepts text when reopened");
+        inputField.text = "";
+    }
+
+    function test_libraryHeightTracksImportResults() {
+        // 导入结果数量变化时外层高度跟随更新。
+        sourceModel.selectIndex(1);
+        var libraryReveal = findByName(workspace, "libraryImportReveal");
+        tryVerify(function () {
+            return libraryReveal.Layout.preferredHeight > 0;
+        }, 1000);
+        // emptyHeight：无结果时的高度。
+        var emptyHeight = libraryReveal.Layout.preferredHeight;
+        verify(emptyHeight > 0, "library card has base height");
+
+        importController.importResults = [{
+            "index": 0,
+            "name": "GOLDEN_SYMBOL",
+            "selected": true
+        }, {
+            "index": 1,
+            "name": "RESISTOR_SYM",
+            "selected": true
+        }];
+        importController.importedSymbolCount = 2;
+        importController.selectedCount = 2;
+        importController.statusMessage = "导入 2 个符号";
+
+        tryVerify(function () {
+            return libraryReveal.Layout.preferredHeight > emptyHeight;
+        }, 1000);
+    }
+
+    function test_collapseReachesZeroHeightAfterAnimation() {
+        // 展开 → 收起后高度最终归零，且动画结束后卡片不可交互。
+        var listReveal = findByName(workspace, "componentListReveal");
+        sourceModel.selectIndex(0);
+        tryVerify(function () {
+            return listReveal.Layout.preferredHeight > 0;
+        });
+        sourceModel.selectIndex(1);
+        tryVerify(function () {
+            return listReveal.Layout.preferredHeight === 0;
+        }, 1000);
+        compare(listReveal.enabled, false);
+        compare(listReveal.revealed, false);
+    }
+
+    function test_animatedCardsEndInCorrectState() {
+        // 动画结束后各输入目标卡片状态正确。
+        var inputReveal = findByName(workspace, "easyedaInputReveal");
+        var libraryReveal = findByName(workspace, "libraryImportReveal");
+        var listReveal = findByName(workspace, "componentListReveal");
+
+        sourceModel.selectIndex(1);
+        tryVerify(function () {
+            return libraryReveal.Layout.preferredHeight > 0 && listReveal.Layout.preferredHeight === 0 && inputReveal.Layout.preferredHeight === 0;
+        }, 1000);
+        compare(libraryReveal.enabled, true);
+        compare(inputReveal.enabled, false);
+        compare(listReveal.enabled, false);
+
+        sourceModel.selectIndex(0);
+        tryVerify(function () {
+            return inputReveal.Layout.preferredHeight > 0 && listReveal.Layout.preferredHeight > 0 && libraryReveal.Layout.preferredHeight === 0;
+        }, 1000);
+        compare(inputReveal.enabled, true);
+        compare(listReveal.enabled, true);
+        compare(libraryReveal.enabled, false);
+    }
 }

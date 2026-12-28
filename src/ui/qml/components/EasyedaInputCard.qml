@@ -116,7 +116,9 @@ Card {
                         placeholderTextColor: AppStyle.colors.textSecondary
                         Component.onCompleted: {
                             Qt.callLater(function () {
-                                forceActiveFocus();
+                                // 仅在卡片可交互时抢占焦点，避免隐藏/收起中的输入框偷走键盘焦点。
+                                if (componentInput.visible && componentInput.enabled && root.enabled)
+                                    forceActiveFocus();
                             });
                         }
                         background: Rectangle {

@@ -6,7 +6,7 @@ import EasyKiconverter_Cpp_Version.src.ui.qml.styles 1.0
  * 输入工作区：按输入目标切换真实卡片。
  * EasyEDA 在线元件 → 输入卡片 + 元件列表；文件库 → 符号库导入卡片。
  * 卡片展开/收起沿用项目高度过渡方案（Layout.preferredHeight + clip + AppStyle.durations）。
- * 主窗口与集成测试共用本组件，避免复制可见性逻辑。
+ * 收起动画期间通过 enabled 立即切断交互并释放焦点，主窗口与集成测试共用本组件。
  */
 ColumnLayout {
     id: root
@@ -32,11 +32,13 @@ ColumnLayout {
     readonly property bool showLibraryImport: importSourceModel ? importSourceModel.showLibraryImport : false
 
     // EasyEDA 元件输入（手动编号 / BOM）
-    Item {
+    // FocusScope + enabled：收起动画期间立即拒绝输入并释放键盘焦点。
+    FocusScope {
         objectName: "easyedaInputReveal"
         Layout.fillWidth: true
         clip: true
         readonly property bool revealed: root.showComponentInput
+        enabled: revealed
         Layout.preferredHeight: revealed ? easyedaInputCard.implicitHeight : 0
         visible: Layout.preferredHeight > 0
         Behavior on Layout.preferredHeight {
@@ -55,11 +57,12 @@ ColumnLayout {
     }
 
     // 符号库导入
-    Item {
+    FocusScope {
         objectName: "libraryImportReveal"
         Layout.fillWidth: true
         clip: true
         readonly property bool revealed: root.showLibraryImport
+        enabled: revealed
         Layout.preferredHeight: revealed ? libraryImportCardItem.implicitHeight : 0
         visible: Layout.preferredHeight > 0
         Behavior on Layout.preferredHeight {
@@ -81,11 +84,12 @@ ColumnLayout {
     }
 
     // 元件列表
-    Item {
+    FocusScope {
         objectName: "componentListReveal"
         Layout.fillWidth: true
         clip: true
         readonly property bool revealed: root.showComponentInput
+        enabled: revealed
         Layout.preferredHeight: revealed ? componentListCardItem.implicitHeight : 0
         visible: Layout.preferredHeight > 0
         Behavior on Layout.preferredHeight {
