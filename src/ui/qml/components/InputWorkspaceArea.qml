@@ -25,9 +25,9 @@ ColumnLayout {
     signal openBomFileDialog
     spacing: ResponsiveHelper.cardSpacing
 
-    /** 是否展示 EasyEDA 元件输入卡片。 */
-    readonly property bool showComponentInput: importSourceModel ? importSourceModel.showComponentInput : true
-    /** 是否展示符号库导入卡片。 */
+    /** 是否展示 EasyEDA 元件输入卡片；仅 component 类型为真。 */
+    readonly property bool showComponentInput: importSourceModel ? importSourceModel.showComponentInput : false
+    /** 是否展示符号库导入卡片；仅 library 类型为真。 */
     readonly property bool showLibraryImport: importSourceModel ? importSourceModel.showLibraryImport : false
 
     // EasyEDA 元件输入（手动编号 / BOM）

@@ -40,9 +40,9 @@ Item {
     // 交互状态
     // 输入目标内容类型：component=在线元件，library=文件库
     readonly property string inputContentKind: importSourceModel ? importSourceModel.currentContentKind : "component"
-    // 是否展示 EasyEDA 元件输入卡片（手动编号 / BOM）；与 ImportSourceModel 同源
-    readonly property bool showComponentInput: importSourceModel ? importSourceModel.showComponentInput : true
-    // 是否展示符号库导入卡片；与 ImportSourceModel 同源
+    // 是否展示 EasyEDA 元件输入卡片（手动编号 / BOM）；仅 component 类型为真
+    readonly property bool showComponentInput: importSourceModel ? importSourceModel.showComponentInput : false
+    // 是否展示符号库导入卡片；仅 library 类型为真
     readonly property bool showLibraryImport: importSourceModel ? importSourceModel.showLibraryImport : false
     // 滚动跟踪（用于 compact 模式下的 sticky bar）
     property bool compactScrolledPastThreshold: false

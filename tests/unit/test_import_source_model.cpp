@@ -222,6 +222,109 @@ private slots:
         languageManager->setLanguage(previousLanguage, true);
     }
 
+    /**
+     * @brief 验证 component / library / 未知 / 空列表下的类型判断边界。
+     */
+    void classifiesContentKindStrictly() {
+        // injected：显式类型与未知类型的混合列表。
+        const QVariantList injected = {
+            QVariantMap{{QStringLiteral("id"), QStringLiteral("comp-src")},
+                        {QStringLiteral("displayName"), QStringLiteral("Comp")},
+                        {QStringLiteral("contentKind"), QStringLiteral("component")}},
+            QVariantMap{{QStringLiteral("id"), QStringLiteral("lib-src")},
+                        {QStringLiteral("displayName"), QStringLiteral("Lib")},
+                        {QStringLiteral("contentKind"), QStringLiteral("library")}},
+            QVariantMap{{QStringLiteral("id"), QStringLiteral("mystery")},
+                        {QStringLiteral("displayName"), QStringLiteral("Mystery")},
+                        {QStringLiteral("contentKind"), QStringLiteral("unknown-kind")}},
+            QVariantMap{{QStringLiteral("id"), QStringLiteral("no-kind")},
+                        {QStringLiteral("displayName"), QStringLiteral("NoKind")},
+                        {QStringLiteral("contentKind"), QString()}},
+        };
+
+        // model：注入后的输入目标模型；未知显式类型被拒绝，空类型回退 library。
+        ImportSourceModel model;
+        model.setSources(injected);
+        // mystery 因未知 contentKind 被拒绝；no-kind 空串同样被拒绝（显式非法值）。
+        // 注意：缺字段时才回退 library，显式空串属非法。
+        QCOMPARE(model.availableSources().size(), 2);
+
+        model.setCurrentIndex(0);
+        QCOMPARE(model.currentContentKind(), QStringLiteral("component"));
+        QCOMPARE(model.showComponentInput(), true);
+        QCOMPARE(model.showLibraryImport(), false);
+
+        model.setCurrentIndex(1);
+        QCOMPARE(model.currentContentKind(), QStringLiteral("library"));
+        QCOMPARE(model.showComponentInput(), false);
+        QCOMPARE(model.showLibraryImport(), true);
+
+        // 未知类型不会映射到 EasyEDA。
+        for (const QVariant& item : model.availableSources()) {  // 当前输入格式元数据。
+            const QString kind = item.toMap().value(QStringLiteral("contentKind")).toString();  // 当前条目内容类型。
+            QVERIFY(kind == QLatin1String("component") || kind == QLatin1String("library"));
+        }
+    }
+
+    /**
+     * @brief 验证空来源列表不展示任何输入卡片。
+     */
+    void emptySourceListShowsNoInputCards() {
+        // model：注入空列表的输入目标模型。
+        ImportSourceModel model;
+        model.setSources({});
+        QCOMPARE(model.availableSources().size(), 0);
+        QCOMPARE(model.currentSourceId(), QString());
+        QCOMPARE(model.currentContentKind(), QString());
+        QCOMPARE(model.showComponentInput(), false);
+        QCOMPARE(model.showLibraryImport(), false);
+    }
+
+    /**
+     * @brief 验证缺少 contentKind 字段时按 library 兼容处理。
+     */
+    void missingContentKindDefaultsToLibrary() {
+        // injected：省略 contentKind 字段的注入列表。
+        const QVariantList injected = {
+            QVariantMap{{QStringLiteral("id"), QStringLiteral("legacy")},
+                        {QStringLiteral("displayName"), QStringLiteral("Legacy")},
+                        {QStringLiteral("extensions"), QVariantList{QStringLiteral(".legacy")}}},
+        };
+        // model：兼容旧字段的输入目标模型。
+        ImportSourceModel model;
+        model.setSources(injected);
+        QCOMPARE(model.availableSources().size(), 1);
+        QCOMPARE(model.currentContentKind(), QStringLiteral("library"));
+        QCOMPARE(model.showLibraryImport(), true);
+        QCOMPARE(model.showComponentInput(), false);
+    }
+
+    /**
+     * @brief 验证语言切换不改变类型判断。
+     */
+    void languageChangeKeepsContentKindJudgment() {
+        // model：默认输入目标模型。
+        ImportSourceModel model;
+        QCOMPARE(model.currentSourceId(), QStringLiteral("easyeda"));
+        QCOMPARE(model.showComponentInput(), true);
+
+        // languageManager：全局语言管理器。
+        EasyKiConverter::LanguageManager* languageManager = EasyKiConverter::LanguageManager::instance();
+        // previousLanguage：测试前语言，结束后恢复。
+        const QString previousLanguage = languageManager->currentLanguage();
+        languageManager->setLanguage(QStringLiteral("en"), true);
+        QCOMPARE(model.currentContentKind(), QStringLiteral("component"));
+        QCOMPARE(model.showComponentInput(), true);
+        QCOMPARE(model.showLibraryImport(), false);
+
+        model.setCurrentIndex(1);
+        languageManager->setLanguage(QStringLiteral("zh_CN"), true);
+        QCOMPARE(model.currentContentKind(), QStringLiteral("library"));
+        QCOMPARE(model.showComponentInput(), false);
+        QCOMPARE(model.showLibraryImport(), true);
+        languageManager->setLanguage(previousLanguage, true);
+    }
+
 private:
     // m_configDirectory：测试期间持久化配置使用的隔离目录。
     QTemporaryDir m_configDirectory;

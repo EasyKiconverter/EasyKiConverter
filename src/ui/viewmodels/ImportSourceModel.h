@@ -69,13 +69,13 @@ public:
 
     /**
      * @brief 判断当前输入目标是否展示 EasyEDA 元件输入卡片。
-     * @return 在线元件源返回 true，文件库源返回 false。
+     * @return 仅当内容类型为 component 时返回 true。
      */
     bool showComponentInput() const;
 
     /**
      * @brief 判断当前输入目标是否展示符号库导入卡片。
-     * @return 文件库源返回 true，在线元件源返回 false。
+     * @return 仅当内容类型为 library 时返回 true。
      */
     bool showLibraryImport() const;
 

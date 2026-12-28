@@ -88,15 +88,15 @@ QString ImportSourceModel::currentContentKind() const {
 
 /**
  * @brief 判断当前输入目标是否展示 EasyEDA 元件输入卡片。
- * @return 在线元件源返回 true，文件库源返回 false。
+ * @return 仅当内容类型为 component 时返回 true；library、空串或未知类型均返回 false。
  */
 bool ImportSourceModel::showComponentInput() const {
-    return currentContentKind() != QLatin1String("library");
+    return currentContentKind() == QLatin1String("component");
 }
 
 /**
  * @brief 判断当前输入目标是否展示符号库导入卡片。
- * @return 文件库源返回 true，在线元件源返回 false。
+ * @return 仅当内容类型为 library 时返回 true；component、空串或未知类型均返回 false。
  */
 bool ImportSourceModel::showLibraryImport() const {
     return currentContentKind() == QLatin1String("library");
@@ -173,6 +173,7 @@ void ImportSourceModel::relocalizeSources() {
 /**
  * @brief 以显式列表替换可用输入格式（测试或动态注入用）。
  * @param sources 每项含 id、displayName、extensions 字符串列表。
+ * @details contentKind 仅接受 component / library；缺失时按 library 兼容处理，未知值拒绝该条目。
  */
 void ImportSourceModel::setSources(const QVariantList& sources) {
     m_sources.clear();
@@ -183,6 +184,10 @@ void ImportSourceModel::setSources(const QVariantList& sources) {
         info.displayName = map.value(QStringLiteral("displayName")).toString();
         info.description = map.value(QStringLiteral("description")).toString();
         info.contentKind = map.value(QStringLiteral("contentKind"), QStringLiteral("library")).toString();
+        // 校验内容类型：仅允许 component / library，未知类型拒绝注入。
+        if (info.contentKind != QLatin1String("component") && info.contentKind != QLatin1String("library")) {
+            continue;
+        }
         const QVariantList extensionValues = map.value(QStringLiteral("extensions")).toList();  // 扩展名字段列表。
         for (const QVariant& extension : extensionValues) {  // 当前扩展名。
             info.extensions.append(extension.toString());

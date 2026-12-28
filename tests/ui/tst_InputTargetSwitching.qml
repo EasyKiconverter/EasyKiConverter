@@ -24,7 +24,7 @@ TestCase {
         property string currentDisplayName: "EasyEDA 元件"
         property string currentDescription: "LCSC 编号 / BOM 表在线获取"
         property string currentContentKind: "component"
-        property bool showComponentInput: currentContentKind !== "library"
+        property bool showComponentInput: currentContentKind === "component"
         property bool showLibraryImport: currentContentKind === "library"
         property var availableSources: [{
             "id": "easyeda",
@@ -41,7 +41,8 @@ TestCase {
             currentSourceId = availableSources[index].id;
             currentContentKind = availableSources[index].contentKind;
             currentDisplayName = availableSources[index].displayName;
-            showComponentInput = currentContentKind !== "library";
+            // 与 ImportSourceModel 判定一致：仅 component / library 为真。
+            showComponentInput = currentContentKind === "component";
             showLibraryImport = currentContentKind === "library";
         }
     }
@@ -333,5 +334,47 @@ TestCase {
 
         listController.componentCount = 1;
         tryCompare(startButton, "enabled", true);
+    }
+
+    function test_unknownContentKindShowsNoInputCards() {
+        // 未知 contentKind 不得映射到 EasyEDA 或符号库卡片。
+        sourceModel.currentContentKind = "unknown-kind";
+        sourceModel.showComponentInput = false;
+        sourceModel.showLibraryImport = false;
+        tryCompare(workspace, "showComponentInput", false);
+        tryCompare(workspace, "showLibraryImport", false);
+
+        var libraryCard = findByName(workspace, "libraryImportCard");
+        var listCard = findByName(workspace, "componentListCard");
+        verify(listCard.visible === false, "component list hidden for unknown kind");
+        verify(libraryCard.visible === false, "library card hidden for unknown kind");
+    }
+
+    function test_emptySourceListShowsNoInputCards() {
+        // 空来源 / 无有效目标时不展示错误输入卡片。
+        sourceModel.currentContentKind = "";
+        sourceModel.showComponentInput = false;
+        sourceModel.showLibraryImport = false;
+        tryCompare(workspace, "showComponentInput", false);
+        tryCompare(workspace, "showLibraryImport", false);
+
+        var libraryCard = findByName(workspace, "libraryImportCard");
+        var listCard = findByName(workspace, "componentListCard");
+        verify(listCard.visible === false, "component list hidden with empty source");
+        verify(libraryCard.visible === false, "library card hidden with empty source");
+    }
+
+    function test_componentAndLibraryJudgmentIsExclusive() {
+        sourceModel.currentContentKind = "component";
+        sourceModel.showComponentInput = sourceModel.currentContentKind === "component";
+        sourceModel.showLibraryImport = sourceModel.currentContentKind === "library";
+        verify(workspace.showComponentInput === true);
+        verify(workspace.showLibraryImport === false);
+
+        sourceModel.currentContentKind = "library";
+        sourceModel.showComponentInput = sourceModel.currentContentKind === "component";
+        sourceModel.showLibraryImport = sourceModel.currentContentKind === "library";
+        verify(workspace.showComponentInput === false);
+        verify(workspace.showLibraryImport === true);
     }
 }
