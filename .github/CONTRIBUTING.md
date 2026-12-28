@@ -82,14 +82,14 @@ git switch -c <topic-branch> --track upstream/<version-branch>
 - Service 层负责业务逻辑
 - Model 层负责数据存储
 
-详细的架构说明请参考：[架构文档](docs/developer/ARCHITECTURE.md)
+详细的架构说明请参考：[架构文档](../docs/developer/ARCHITECTURE.md)
 
 #### 测试要求
 
 - 为新功能添加单元测试
 - 确保所有测试通过
 - 测试覆盖率不得降低
-- 遵循测试指南：[测试指南](tests/TESTING_GUIDE.md)
+- 遵循测试指南：[测试指南](../docs/developer/TESTING_GUIDE.md)
 
 #### 提交流程
 
@@ -97,7 +97,7 @@ git switch -c <topic-branch> --track upstream/<version-branch>
 
 ```bash
 git add .
-git commit -m "feat(export): 修复封装解析"
+git commit -m "fix(export): 修复封装解析"
 ```
 
 2. **推送工作分支**：
@@ -108,39 +108,7 @@ git push origin <topic-branch>
 
 3. **在 GitHub 上创建 Pull Request**：目标分支选择创建工作分支时对应的 `<version-branch>`。
 
-使用 [Pull Request 模板](https://github.com/EasyKiconverter/EasyKiConverter/compare) 创建 PR。
-
-#### 提交信息规范
-
-使用语义化提交信息：
-
-- `feat:` 新功能
-- `fix:` Bug 修复
-- `docs:` 文档更新
-- `style:` 代码格式调整（不影响功能）
-- `refactor:` 重构（既不是新功能也不是 Bug 修复）
-- `perf:` 性能优化
-- `test:` 测试相关
-- `chore:` 构建过程或辅助工具的变动
-
-示例：
-
-```
-feat: add support for custom layer mapping
-
-- Implement LayerMapper class for EasyEDA to KiCad layer conversion
-- Add unit tests for layer mapping logic
-- Update documentation
-```
-
-#### Pull Request 要求
-
-- 清晰描述更改的目的和内容
-- 引用相关的 Issue（如果适用）
-- 确保所有测试通过
-- 更新相关文档
-- 保持代码风格一致
-- 确保与现有代码的兼容性
+提交信息沿用 Conventional Commits，例如 `fix(ui): 补齐符号库导入组件资源`。在 PR 中说明问题、行为变化、实际验证结果和未验证范围。小修复可合成一段，删去空章节。详见[贡献指南](../docs/developer/CONTRIBUTING.md)。
 
 ### 改进文档
 
@@ -154,15 +122,7 @@ feat: add support for custom layer mapping
 
 ## 代码审查
 
-所有提交的代码都需要经过代码审查。审查者会检查：
-
-- 代码质量和风格
-- 架构设计
-- 测试覆盖率
-- 文档完整性
-- 与现有代码的兼容性
-
-请耐心等待审查反馈，并根据反馈进行必要的修改。
+所有代码改动都需要审查。请说明问题的位置、触发条件和影响，区分阻塞问题、建议和待验证风险。作者应回应反馈并说明取舍。
 
 ## 行为准则
 
@@ -191,8 +151,8 @@ feat: add support for custom layer mapping
 
 ## 相关资源
 
-- [项目文档](docs/)
-- [构建指南](docs/developer/BUILD.md)
-- [架构文档](docs/developer/ARCHITECTURE.md)
-- [测试指南](tests/TESTING_GUIDE.md)
-- [用户手册](docs/user/USER_GUIDE.md)
+- [项目文档](../docs/)
+- [构建指南](../docs/developer/BUILD.md)
+- [架构文档](../docs/developer/ARCHITECTURE.md)
+- [测试指南](../docs/developer/TESTING_GUIDE.md)
+- [用户手册](../docs/user/USER_GUIDE.md)
