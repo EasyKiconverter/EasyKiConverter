@@ -71,6 +71,17 @@ QString ImportSourceModel::currentDescription() const {
 }
 
 /**
+ * @brief 获取当前输入目标的内容类型。
+ * @return "component" 表示在线元件源，"library" 表示文件库源，无有效选择时返回空字符串。
+ */
+QString ImportSourceModel::currentContentKind() const {
+    if (m_currentIndex >= 0 && m_currentIndex < m_sources.size()) {
+        return m_sources[m_currentIndex].contentKind;
+    }
+    return QString();
+}
+
+/**
  * @brief 获取当前输入格式对应的文件对话框过滤器。
  * @return 形如 "*.kicad_sym" 的过滤器列表，供 QML FileDialog 使用。
  */
@@ -97,14 +108,21 @@ QVariantList ImportSourceModel::availableSources() const {
 }
 
 /**
- * @brief 载入默认输入格式列表，并按持久化 ID 恢复上次选择。
- * @details 首期仅开放 KiCad 符号库；ID 与 ImporterRegistry 的 kicad-symbol-lib 一致。
+ * @brief 载入默认输入目标列表，并按持久化 ID 恢复上次选择。
+ * @details 默认开放 EasyEDA 在线元件与 KiCad 符号库；
+ *          文件库源 ID 与 ImporterRegistry 的 kicad-symbol-lib 一致。
  */
 void ImportSourceModel::loadSources() {
     m_sources = {
+        {QStringLiteral("easyeda"),
+         QStringLiteral("EasyEDA 元件"),
+         QStringLiteral("LCSC 编号 / BOM 表在线获取"),
+         QStringLiteral("component"),
+         {}},
         {QStringLiteral("kicad-symbol-lib"),
          QStringLiteral("KiCad Symbol Library"),
          QStringLiteral(".kicad_sym"),
+         QStringLiteral("library"),
          {QStringLiteral(".kicad_sym")}},
     };
     rebuildCache();
@@ -123,6 +141,7 @@ void ImportSourceModel::setSources(const QVariantList& sources) {
         info.id = map.value(QStringLiteral("id")).toString();
         info.displayName = map.value(QStringLiteral("displayName")).toString();
         info.description = map.value(QStringLiteral("description")).toString();
+        info.contentKind = map.value(QStringLiteral("contentKind"), QStringLiteral("library")).toString();
         const QVariantList extensionValues = map.value(QStringLiteral("extensions")).toList();  // 扩展名字段列表。
         for (const QVariant& extension : extensionValues) {  // 当前扩展名。
             info.extensions.append(extension.toString());
@@ -148,6 +167,7 @@ void ImportSourceModel::rebuildCache() {
         map[QStringLiteral("id")] = info.id;
         map[QStringLiteral("displayName")] = info.displayName;
         map[QStringLiteral("description")] = info.description;
+        map[QStringLiteral("contentKind")] = info.contentKind;
         QStringList filters;  // 当前格式的文件过滤器列表。
         for (const QString& extension : info.extensions) {  // 当前扩展名。
             filters.append(QStringLiteral("*%1").arg(extension));

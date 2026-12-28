@@ -16,25 +16,41 @@ private slots:
     void cleanup();
 
     /**
-     * @brief 验证默认列表暴露 KiCad 符号库输入格式与对应扩展名过滤器。
+     * @brief 验证默认列表暴露 EasyEDA 元件与 KiCad 符号库输入目标。
      */
-    void exposesDefaultKicadSource() {
+    void exposesDefaultSources() {
         // model：被测输入目标模型。
         ImportSourceModel model;
 
         // sources：可见输入格式集合。
         const QVariantList sources = model.availableSources();
-        QCOMPARE(sources.size(), 1);
-        QCOMPARE(sources.at(0).toMap().value(QStringLiteral("id")).toString(), QStringLiteral("kicad-symbol-lib"));
+        QCOMPARE(sources.size(), 2);
+        QCOMPARE(sources.at(0).toMap().value(QStringLiteral("id")).toString(), QStringLiteral("easyeda"));
+        QCOMPARE(sources.at(0).toMap().value(QStringLiteral("contentKind")).toString(), QStringLiteral("component"));
+        QCOMPARE(sources.at(1).toMap().value(QStringLiteral("id")).toString(), QStringLiteral("kicad-symbol-lib"));
+        QCOMPARE(sources.at(1).toMap().value(QStringLiteral("contentKind")).toString(), QStringLiteral("library"));
         QCOMPARE(model.currentIndex(), 0);
+        QCOMPARE(model.currentSourceId(), QStringLiteral("easyeda"));
+        QCOMPARE(model.currentContentKind(), QStringLiteral("component"));
+        QVERIFY(model.nameFilters().isEmpty());
+    }
+
+    /**
+     * @brief 验证文件库输入目标暴露扩展名过滤器与 library 内容类型。
+     */
+    void exposesKicadLibraryFilters() {
+        // model：被测输入目标模型。
+        ImportSourceModel model;
+        model.setCurrentIndex(1);
         QCOMPARE(model.currentSourceId(), QStringLiteral("kicad-symbol-lib"));
+        QCOMPARE(model.currentContentKind(), QStringLiteral("library"));
         QVERIFY(model.nameFilters().join(QLatin1Char(' ')).contains(QStringLiteral("*.kicad_sym")));
     }
 
     /**
-     * @brief 验证默认输入格式 ID 与 ImporterRegistry 中已挂接解析回调的导入器一致。
+     * @brief 验证文件库输入目标 ID 与 ImporterRegistry 中已挂接解析回调的导入器一致。
      */
-    void defaultSourceIdsMatchImporterRegistry() {
+    void librarySourceIdsMatchImporterRegistry() {
         // model：被测输入目标模型。
         ImportSourceModel model;
         // registryIds：注册表中已支持解析的导入器 ID 集合。
@@ -49,12 +65,14 @@ private slots:
             }
         }
 
-        // modelIds：模型暴露的输入格式 ID 集合。
-        QSet<QString> modelIds;
+        // libraryIds：模型暴露的文件库输入目标 ID 集合。
+        QSet<QString> libraryIds;
         for (const QVariant& item : model.availableSources()) {  // 当前输入格式元数据。
-            modelIds.insert(item.toMap().value(QStringLiteral("id")).toString());
+            if (item.toMap().value(QStringLiteral("contentKind")).toString() == QStringLiteral("library")) {
+                libraryIds.insert(item.toMap().value(QStringLiteral("id")).toString());
+            }
         }
-        QCOMPARE(modelIds, registryIds);
+        QCOMPARE(libraryIds, registryIds);
     }
 
     /**
