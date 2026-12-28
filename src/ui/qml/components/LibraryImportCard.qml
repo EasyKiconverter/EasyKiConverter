@@ -7,7 +7,6 @@ Card {
     id: libraryImportCard
     // 外部依赖
     property var importController
-    property var sourceModel
     property var exportSettingsController
     property var exportProgressController
     // 信号：请求打开库文件选择对话框
@@ -23,12 +22,6 @@ Card {
     readonly property bool isExporting: exportProgressController ? exportProgressController.isExporting : false
 
     title: qsTranslate("MainWindow", "符号库导入")
-
-    // 输入格式选择（风格对齐目标格式选择器）
-    ImportSourceSelector {
-        Layout.fillWidth: true
-        sourceModel: libraryImportCard.sourceModel
-    }
 
     // 导入按钮与状态提示
     RowLayout {

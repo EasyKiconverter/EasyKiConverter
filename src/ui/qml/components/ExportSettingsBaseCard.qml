@@ -14,6 +14,8 @@ Card {
     property var exportSettingsController
     /** @brief 导出目标模型（ExportTargetModel） */
     property var exportTargetModel
+    /** @brief 输入目标模型（ImportSourceModel） */
+    property var importSourceModel
     signal openOutputFolderDialog
     signal openCacheFolderDialog
     title: qsTranslate("MainWindow", "导出设置")
@@ -22,7 +24,13 @@ Card {
         width: parent.width
         spacing: AppStyle.spacing.lg
         anchors.margins: AppStyle.spacing.md
-        // ==================== 目标格式选择 ====================
+        // ==================== 输入目标选择 ====================
+        ImportSourceSelector {
+            Layout.fillWidth: true
+            sourceModel: baseCard.importSourceModel
+        }
+
+        // ==================== 导出目标选择 ====================
         TargetFormatSelector {
             Layout.fillWidth: true
             targetModel: baseCard.exportTargetModel

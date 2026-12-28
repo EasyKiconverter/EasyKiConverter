@@ -527,7 +527,7 @@ void ConfigService::setTargetFormatId(const QString& targetId) {
  */
 QString ConfigService::getImportSourceFormatId() const {
     QMutexLocker locker(&m_configMutex);  ///< 保护输入格式配置读取的互斥锁。
-    return m_config["importSourceFormatId"].toString(QStringLiteral("kicad-symbol-lib"));
+    return m_config["importSourceFormatId"].toString(QStringLiteral("easyeda"));
 }
 
 /**
@@ -677,7 +677,7 @@ void ConfigService::initializeDefaultConfig() {
     m_config["overwriteExistingFiles"] = false;
     m_config["exportMode"] = 0;  // 默认 0=追加模式
     m_config["targetFormatId"] = QStringLiteral("kicad");  // 默认目标格式为 KiCad。
-    m_config["importSourceFormatId"] = QStringLiteral("kicad-symbol-lib");  // 默认输入格式为 KiCad 符号库。
+    m_config["importSourceFormatId"] = QStringLiteral("easyeda");  // 默认输入目标为 EasyEDA 在线元件。
     m_config["weakNetworkSupport"] = false;
     m_config["darkMode"] = false;
     // 注意：debugMode 不在这里设置，因为它不应该保存在配置文件中

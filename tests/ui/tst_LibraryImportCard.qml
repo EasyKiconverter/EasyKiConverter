@@ -53,16 +53,6 @@ TestCase {
     }
 
     QtObject {
-        id: sourceModel
-        property int currentIndex: 0
-        property string currentDescription: ".kicad_sym"
-        property var availableSources: [{
-            "id": "kicad-symbol-lib",
-            "displayName": "KiCad Symbol Library"
-        }]
-    }
-
-    QtObject {
         id: settingsController
     }
 
@@ -70,7 +60,6 @@ TestCase {
         id: card
         width: parent.width
         importController: importController
-        sourceModel: sourceModel
         exportSettingsController: settingsController
     }
 

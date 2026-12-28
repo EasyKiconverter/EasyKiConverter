@@ -1,6 +1,9 @@
 #include "ImportSourceModel.h"
 
+#include "core/LanguageManager.h"
 #include "services/ConfigService.h"
+
+#include <QCoreApplication>
 
 namespace EasyKiConverter {
 
@@ -10,6 +13,8 @@ namespace EasyKiConverter {
  */
 ImportSourceModel::ImportSourceModel(QObject* parent) : QObject(parent) {
     loadSources();
+    // 语言切换仅刷新内置目标的显示文本，保留注入目标与当前选中。
+    connect(LanguageManager::instance(), &LanguageManager::languageChanged, this, [this]() { relocalizeSources(); });
 }
 
 /**
@@ -71,6 +76,33 @@ QString ImportSourceModel::currentDescription() const {
 }
 
 /**
+ * @brief 获取当前输入目标的内容类型。
+ * @return "component" 表示在线元件源，"library" 表示文件库源，无有效选择时返回空字符串。
+ */
+QString ImportSourceModel::currentContentKind() const {
+    if (m_currentIndex >= 0 && m_currentIndex < m_sources.size()) {
+        return m_sources[m_currentIndex].contentKind;
+    }
+    return QString();
+}
+
+/**
+ * @brief 判断当前输入目标是否展示 EasyEDA 元件输入卡片。
+ * @return 仅当内容类型为 component 时返回 true；library、空串或未知类型均返回 false。
+ */
+bool ImportSourceModel::showComponentInput() const {
+    return currentContentKind() == QLatin1String("component");
+}
+
+/**
+ * @brief 判断当前输入目标是否展示符号库导入卡片。
+ * @return 仅当内容类型为 library 时返回 true；component、空串或未知类型均返回 false。
+ */
+bool ImportSourceModel::showLibraryImport() const {
+    return currentContentKind() == QLatin1String("library");
+}
+
+/**
  * @brief 获取当前输入格式对应的文件对话框过滤器。
  * @return 形如 "*.kicad_sym" 的过滤器列表，供 QML FileDialog 使用。
  */
@@ -97,14 +129,21 @@ QVariantList ImportSourceModel::availableSources() const {
 }
 
 /**
- * @brief 载入默认输入格式列表，并按持久化 ID 恢复上次选择。
- * @details 首期仅开放 KiCad 符号库；ID 与 ImporterRegistry 的 kicad-symbol-lib 一致。
+ * @brief 载入默认输入目标列表，并按持久化 ID 恢复上次选择。
+ * @details 默认开放 EasyEDA 在线元件与 KiCad 符号库；
+ *          文件库源 ID 与 ImporterRegistry 的 kicad-symbol-lib 一致。
  */
 void ImportSourceModel::loadSources() {
     m_sources = {
+        {QStringLiteral("easyeda"),
+         QCoreApplication::translate("ImportSourceModel", "EasyEDA 元件"),
+         QCoreApplication::translate("ImportSourceModel", "LCSC 编号 / BOM 表在线获取"),
+         QStringLiteral("component"),
+         {}},
         {QStringLiteral("kicad-symbol-lib"),
          QStringLiteral("KiCad Symbol Library"),
-         QStringLiteral(".kicad_sym"),
+         QCoreApplication::translate("ImportSourceModel", ".kicad_sym 符号库文件"),
+         QStringLiteral("library"),
          {QStringLiteral(".kicad_sym")}},
     };
     rebuildCache();
@@ -112,8 +151,29 @@ void ImportSourceModel::loadSources() {
 }
 
 /**
+ * @brief 按当前语言刷新内置目标的显示名称与说明。
+ * @details 不重建列表、不改动注入目标与当前选中 ID；仅更新已知内置 ID 的可翻译文本。
+ */
+void ImportSourceModel::relocalizeSources() {
+    for (SourceInfo& info : m_sources) {  // 当前输入格式信息。
+        if (info.id == QLatin1String("easyeda")) {
+            info.displayName = QCoreApplication::translate("ImportSourceModel", "EasyEDA 元件");
+            info.description = QCoreApplication::translate("ImportSourceModel", "LCSC 编号 / BOM 表在线获取");
+        } else if (info.id == QLatin1String("kicad-symbol-lib")) {
+            info.displayName = QStringLiteral("KiCad Symbol Library");
+            info.description = QCoreApplication::translate("ImportSourceModel", ".kicad_sym 符号库文件");
+        }
+        // 其余注入目标保留调用方提供的显示文本。
+    }
+    rebuildCache();
+    emit availableSourcesChanged();
+    emit currentSourceChanged();
+}
+
+/**
  * @brief 以显式列表替换可用输入格式（测试或动态注入用）。
  * @param sources 每项含 id、displayName、extensions 字符串列表。
+ * @details contentKind 仅接受 component / library；缺失时按 library 兼容处理，未知值拒绝该条目。
  */
 void ImportSourceModel::setSources(const QVariantList& sources) {
     m_sources.clear();
@@ -123,6 +183,11 @@ void ImportSourceModel::setSources(const QVariantList& sources) {
         info.id = map.value(QStringLiteral("id")).toString();
         info.displayName = map.value(QStringLiteral("displayName")).toString();
         info.description = map.value(QStringLiteral("description")).toString();
+        info.contentKind = map.value(QStringLiteral("contentKind"), QStringLiteral("library")).toString();
+        // 校验内容类型：仅允许 component / library，未知类型拒绝注入。
+        if (info.contentKind != QLatin1String("component") && info.contentKind != QLatin1String("library")) {
+            continue;
+        }
         const QVariantList extensionValues = map.value(QStringLiteral("extensions")).toList();  // 扩展名字段列表。
         for (const QVariant& extension : extensionValues) {  // 当前扩展名。
             info.extensions.append(extension.toString());
@@ -148,6 +213,7 @@ void ImportSourceModel::rebuildCache() {
         map[QStringLiteral("id")] = info.id;
         map[QStringLiteral("displayName")] = info.displayName;
         map[QStringLiteral("description")] = info.description;
+        map[QStringLiteral("contentKind")] = info.contentKind;
         QStringList filters;  // 当前格式的文件过滤器列表。
         for (const QString& extension : info.extensions) {  // 当前扩展名。
             filters.append(QStringLiteral("*%1").arg(extension));
