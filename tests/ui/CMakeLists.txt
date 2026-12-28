@@ -19,6 +19,7 @@ set(QML_FILES
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/ComponentInputCard.qml
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/BomImportCard.qml
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/LibraryImportCard.qml
+    ${CMAKE_SOURCE_DIR}/src/ui/qml/components/FormatSelector.qml
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/ImportSourceSelector.qml
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/ComponentListCard.qml
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/ExportSettingsBaseCard.qml

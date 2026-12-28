@@ -15,6 +15,7 @@ Rectangle {
     readonly property var progressController: exportProgressViewModel
     readonly property var settingsController: exportSettingsViewModel
     readonly property var targetModel: exportTargetModel
+    readonly property var inputSourceModel: importSourceModel
     readonly property var listController: componentListViewModel
     readonly property bool isExporting: progressController ? progressController.isExporting : false
     readonly property int failureCount: progressController ? progressController.failureCount : 0
@@ -209,6 +210,7 @@ Rectangle {
                     Layout.fillWidth: true
                     exportSettingsController: root.settingsController
                     exportTargetModel: root.targetModel
+                    importSourceModel: root.inputSourceModel
                     onOpenOutputFolderDialog: root.requestOutputFolderDialog()
                     onOpenCacheFolderDialog: root.requestCacheFolderDialog()
                     opacity: root.collapsed ? 0 : 1

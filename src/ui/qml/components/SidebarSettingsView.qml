@@ -7,6 +7,7 @@ Item {
     id: root
     property var exportSettingsController
     property var exportTargetModel
+    property var importSourceModel
     signal openOutputFolderDialog
     signal openCacheFolderDialog
     implicitHeight: mainColumn.implicitHeight
@@ -14,7 +15,13 @@ Item {
         id: mainColumn
         width: parent.width
         spacing: AppStyle.spacing.lg
-        // ==================== 目标格式选择 ====================
+        // ==================== 输入目标选择 ====================
+        ImportSourceSelector {
+            Layout.fillWidth: true
+            sourceModel: root.importSourceModel
+        }
+
+        // ==================== 导出目标选择 ====================
         TargetFormatSelector {
             Layout.fillWidth: true
             targetModel: root.exportTargetModel
