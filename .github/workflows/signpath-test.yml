@@ -1,0 +1,15 @@
+name: SignPath Windows test
+on:
+  workflow_dispatch:
+
+# 默认分支只注册手动入口。选择版本分支后，GitHub 执行该分支的同名工作流。
+permissions: {}
+
+jobs:
+  select-version-branch:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Select a version branch with the signing test
+        run: |
+          echo "::error::当前分支只有运行入口。请在 Run workflow 中选择包含签名测试的版本分支，例如 v3.1.16。未提交签名请求。"
+          exit 1

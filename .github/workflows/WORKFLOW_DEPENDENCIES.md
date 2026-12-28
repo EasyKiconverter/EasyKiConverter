@@ -20,6 +20,7 @@
 - `pack-linux.yml` - Linux 打包
 - `pack-macos.yml` - macOS 打包
 - `pack-windows.yml` - Windows 打包
+- `signpath-test.yml` - Windows 测试签名手动入口，运行时选择包含测试流程的版本分支
 - `release-preflight.yml` - 同仓库版本分支或发布修复分支进入 master 前，只读验证安装包与校验和
 - `release.yml` - 汇总各平台打包产物并发布 GitHub Release
 - `deploy-docs.yml` - 文档部署
@@ -127,6 +128,7 @@ flowchart TD
 | pack-linux.yml | ✗ | ✗ | ✗ | ✗ | ✓ |
 | pack-macos.yml | ✗ | ✗ | ✗ | ✗ | ✓ |
 | pack-windows.yml | ✗ | ✗ | ✗ | ✗ | ✓ |
+| signpath-test.yml | ✗ | ✗ | ✗ | ✗ | ✓ |
 | nightly-release.yml | ✗ | ✗ | ✗ | ✓ | ✓ |
 | release-preflight.yml | ✗ | ✓ | ✗ | ✗ | ✗ |
 | release.yml | ✓ | ✗ | ✓ | ✗ | ✓ |
