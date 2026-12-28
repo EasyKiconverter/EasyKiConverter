@@ -17,6 +17,8 @@ Rectangle {
     readonly property var targetModel: exportTargetModel
     readonly property var inputSourceModel: importSourceModel
     readonly property var listController: componentListViewModel
+    // 在线元件源是否激活；库输入模式下隐藏 EasyEDA 专属导出操作。
+    readonly property bool easyedaSourceActive: !inputSourceModel || inputSourceModel.currentContentKind !== "library"
     readonly property bool isExporting: progressController ? progressController.isExporting : false
     readonly property int failureCount: progressController ? progressController.failureCount : 0
     readonly property bool hasCompletedExport: progressController ? progressController.hasCompletedExport : false
@@ -234,6 +236,7 @@ Rectangle {
                     exportSettingsController: root.settingsController
                     exportTargetModel: root.targetModel
                     componentListController: root.listController
+                    easyedaSourceActive: root.easyedaSourceActive
                 }
             }
         }

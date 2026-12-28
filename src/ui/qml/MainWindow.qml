@@ -17,6 +17,7 @@ Item {
     property var exportSettingsController: exportSettingsViewModel
     property var exportProgressController: exportProgressViewModel
     property var exportTargetController: exportTargetModel
+    property var importSourceController: importSourceModel
     property var themeController: themeSettingsViewModel
     property var updateChecker: updateCheckerService
     // 升级准备期间暂停工作区交互，更新中心本身仍可取消准备。
@@ -755,7 +756,7 @@ Item {
                             sourceComponent: ExportSettingsBaseCard {
                                 exportSettingsController: window.exportSettingsController
                                 exportTargetModel: window.exportTargetController
-                                importSourceModel: importSourceModel
+                                importSourceModel: window.importSourceController
                             }
                         }
 
@@ -782,6 +783,7 @@ Item {
                                 exportTargetModel: window.exportTargetController
                                 componentListController: window.componentListController
                                 currentLanguage: window.currentLanguage
+                                easyedaSourceActive: window.showComponentInput
                             }
                         }
 

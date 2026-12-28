@@ -10,6 +10,8 @@ ColumnLayout {
     property var exportSettingsController
     property var exportTargetModel
     property var componentListController
+    // 在线元件源是否激活；库输入模式下隐藏 EasyEDA 专属导出操作。
+    property bool easyedaSourceActive: true
     // 由宿主窗口传入语言版本标识，用于触发翻译文本重新计算。
     property string currentLanguage: ""
     property alias exportErrorDialog: errorDialog
@@ -63,10 +65,11 @@ ColumnLayout {
             }
         }
     }
-    // 导出按钮组
+    // 导出按钮组（仅在线元件源显示；库输入走导入卡片内导出）
     RowLayout {
         Layout.fillWidth: true
         spacing: AppStyle.spacing.md
+        visible: exportButtonsSection.easyedaSourceActive
         // "开始转换"或"重试"按钮
         ModernButton {
             id: exportButton
