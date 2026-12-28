@@ -7,6 +7,8 @@
 
 #include "ParseDiagnostics.h"
 #include "TextParsers.h"
+#include "core/ir/ComponentIR.h"
+#include "core/ir/FootprintIR.h"
 #include "core/ir/SymbolIR.h"
 
 #include <QList>
@@ -19,10 +21,13 @@ namespace EasyKiConverter::Parser {
 
 /**
  * @brief 一次导入解析的结果。
- * @details 结构错误时仍尽量返回已解析符号，诊断中保留错误细节。
+ * @details 结构错误时仍尽量返回已解析产物，诊断中保留错误细节。
+ *          产物覆盖符号、封装与完整组件，便于库格式互转时按目标能力导出。
  */
 struct ImportOutcome {
     QList<IR::SymbolComponentIR> symbols;  ///< 解析得到的符号 IR 列表，保持源文件顺序。
+    QList<IR::FootprintComponentIR> footprints;  ///< 解析得到的封装 IR 列表。
+    QList<IR::ComponentIR> components;  ///< 解析得到的完整组件 IR（含符号与封装关联）。
     SymbolDiagnosticsMap symbolDiagnostics;  ///< 按符号名归属的诊断映射（符号内字段错误归属到该符号）。
 };
 

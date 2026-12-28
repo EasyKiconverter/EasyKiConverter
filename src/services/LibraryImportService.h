@@ -7,6 +7,8 @@
  *          单文件失败不阻断其他文件，保持与 CLI 诊断机制一致的部分成功语义。
  */
 
+#include "core/ir/ComponentIR.h"
+#include "core/ir/FootprintIR.h"
 #include "core/ir/SymbolIR.h"
 #include "core/parser/ImporterRegistry.h"
 #include "core/parser/ParseDiagnostics.h"
@@ -24,9 +26,19 @@ struct LibraryImportFileResult {
     QString filePath;  ///< 输入文件路径。
     QString importerId;  ///< 命中的导入器 ID；未识别时为空。
     QList<IR::SymbolComponentIR> symbols;  ///< 本文件解析得到的符号 IR 列表。
+    QList<IR::FootprintComponentIR> footprints;  ///< 本文件解析得到的封装 IR 列表。
+    QList<IR::ComponentIR> components;  ///< 本文件解析得到的完整组件 IR。
     Parser::ParseDiagnostics diagnostics;  ///< 本文件解析诊断。
     Parser::SymbolDiagnosticsMap symbolDiagnostics;  ///< 按符号名归属的诊断映射（供上层按符号决策）。
-    bool ok = false;  ///< 本文件是否成功产出至少一个符号且未出现解析错误。
+    bool ok = false;  ///< 本文件是否成功产出产物且未出现解析错误。
+
+    /**
+     * @brief 判断是否产出任意可导出 IR。
+     * @return 符号、封装或组件任一非空时返回 true。
+     */
+    bool hasExportableIr() const {
+        return !symbols.isEmpty() || !footprints.isEmpty() || !components.isEmpty();
+    }
 };
 
 /**
@@ -34,15 +46,17 @@ struct LibraryImportFileResult {
  */
 struct LibraryImportResult {
     QList<IR::SymbolComponentIR> symbols;  ///< 全部成功文件的符号，保持输入顺序。
+    QList<IR::FootprintComponentIR> footprints;  ///< 全部成功文件的封装，保持输入顺序。
+    QList<IR::ComponentIR> components;  ///< 全部成功文件的完整组件，保持输入顺序。
     Parser::ParseDiagnostics diagnostics;  ///< 汇总诊断（含失败文件与无回调导入器提示）。
     QList<LibraryImportFileResult> files;  ///< 逐文件导入结果。
 
     /**
-     * @brief 判断是否至少导入到一个符号。
-     * @return 存在符号时返回 true。
+     * @brief 判断是否至少导入到一个可导出产物。
+     * @return 符号、封装或组件任一非空时返回 true。
      */
     bool hasSuccessfulImport() const {
-        return !symbols.isEmpty();
+        return !symbols.isEmpty() || !footprints.isEmpty() || !components.isEmpty();
     }
 };
 

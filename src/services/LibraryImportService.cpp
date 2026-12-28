@@ -1,7 +1,10 @@
 #include "LibraryImportService.h"
 
+#include "core/cadstar/CadstarAdapter.h"
 #include "core/kicad/KicadSymbolConverter.h"
 #include "core/kicad/KicadSymbolParser.h"
+#include "core/pcad/PcadAdapter.h"
+#include "core/xpedition/XpeditionSymbolAdapter.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -27,10 +30,63 @@ Parser::ImportOutcome parseKicadSymbolLibrary(const QString& fileName,
     return outcome;
 }
 
+/**
+ * @brief 将 Cadstar ASCII 库解析为符号、封装与组件 IR。
+ * @param fileName 源文件路径，写入诊断。
+ * @param content 原始文件字节。
+ * @param diagnostics 诊断接收器，可为空。
+ * @return 解析得到的符号、封装与组件 IR。
+ */
+Parser::ImportOutcome parseCadstarAsciiLibrary(const QString& fileName,
+                                               const QByteArray& content,
+                                               Parser::ParseDiagnostics* diagnostics) {
+    Parser::ImportOutcome outcome;  ///< 解析结果。
+    const Parser::CadstarLibrary library = Parser::CadstarParser::parseBytes(content, fileName);  ///< 格式模型。
+    const CadstarConversionResult converted = CadstarAdapter::toIR(library, diagnostics);  ///< IR 转换结果。
+    outcome.symbols = converted.symbols;
+    outcome.footprints = converted.footprints;
+    outcome.components = converted.components;
+    return outcome;
+}
+
+/**
+ * @brief 将 P-CAD ASCII PCB 解析为封装 IR 列表。
+ * @param fileName 源文件路径，写入诊断。
+ * @param content 原始文件字节。
+ * @param diagnostics 诊断接收器，可为空。
+ * @return 解析得到的封装 IR 列表。
+ */
+Parser::ImportOutcome parsePcadAsciiPcb(const QString& fileName,
+                                        const QByteArray& content,
+                                        Parser::ParseDiagnostics* diagnostics) {
+    Parser::ImportOutcome outcome;  ///< 解析结果。
+    const Parser::PcadBoard board = Parser::PcadParser::parseBytes(content, fileName);  ///< 格式模型。
+    const PcadConversionResult converted = PcadAdapter::toIR(board, diagnostics);  ///< IR 转换结果。
+    outcome.footprints = converted.footprints;
+    return outcome;
+}
+
+/**
+ * @brief 将 Xpedition 符号文件解析为符号 IR。
+ * @param fileName 源文件路径，写入诊断。
+ * @param content 原始文件字节。
+ * @param diagnostics 诊断接收器，可为空。
+ * @return 解析得到的符号 IR。
+ */
+Parser::ImportOutcome parseXpeditionSymbol(const QString& fileName,
+                                           const QByteArray& content,
+                                           Parser::ParseDiagnostics* diagnostics) {
+    Parser::ImportOutcome outcome;  ///< 解析结果。
+    const Parser::XpeditionSymbolDocument document =
+        Parser::XpeditionSymbolParser::parseBytes(content, fileName);  ///< 格式文档。
+    outcome.symbols.append(XpeditionSymbolAdapter::toIR(document, diagnostics));
+    return outcome;
+}
+
 }  // namespace
 
 /**
- * @brief 使用内置导入器注册表构造服务，并挂接 KiCad 解析回调。
+ * @brief 使用内置导入器注册表构造服务，并挂接内置解析回调。
  */
 LibraryImportService::LibraryImportService() : m_registry(&m_ownedRegistry) {
     m_ownedRegistry.registerBuiltInImporters();
@@ -52,11 +108,15 @@ LibraryImportService::LibraryImportService(Parser::ImporterRegistry* registry) {
 }
 
 /**
- * @brief 为注册表挂接内置解析回调（当前含 kicad-symbol-lib）。
+ * @brief 为注册表挂接内置解析回调。
+ * @details 当前覆盖 kicad-symbol-lib、cadstar-ascii、pcad-ascii-pcb 与 xpedition-symbol。
  * @param registry 目标注册表。
  */
 void LibraryImportService::attachBuiltinParseCallbacks(Parser::ImporterRegistry& registry) {
     registry.setParseCallback(QStringLiteral("kicad-symbol-lib"), &parseKicadSymbolLibrary);
+    registry.setParseCallback(QStringLiteral("cadstar-ascii"), &parseCadstarAsciiLibrary);
+    registry.setParseCallback(QStringLiteral("pcad-ascii-pcb"), &parsePcadAsciiPcb);
+    registry.setParseCallback(QStringLiteral("xpedition-symbol"), &parseXpeditionSymbol);
 }
 
 /**
@@ -105,8 +165,10 @@ LibraryImportFileResult LibraryImportService::importFile(const QString& filePath
 
     const Parser::ImportOutcome outcome = importer->parse(filePath, content, &fileResult.diagnostics);  ///< 解析结果。
     fileResult.symbols = outcome.symbols;
+    fileResult.footprints = outcome.footprints;
+    fileResult.components = outcome.components;
     fileResult.symbolDiagnostics = outcome.symbolDiagnostics;
-    fileResult.ok = !fileResult.diagnostics.hasErrors() && !outcome.symbols.isEmpty();
+    fileResult.ok = !fileResult.diagnostics.hasErrors() && fileResult.hasExportableIr();
     return fileResult;
 }
 
@@ -123,6 +185,12 @@ LibraryImportResult LibraryImportService::importFiles(const QStringList& filePat
         result.files.append(fileResult);
         for (const IR::SymbolComponentIR& symbol : fileResult.symbols) {  // 当前解析出的符号。
             result.symbols.append(symbol);
+        }
+        for (const IR::FootprintComponentIR& footprint : fileResult.footprints) {  // 当前解析出的封装。
+            result.footprints.append(footprint);
+        }
+        for (const IR::ComponentIR& component : fileResult.components) {  // 当前解析出的组件。
+            result.components.append(component);
         }
     }
     return result;

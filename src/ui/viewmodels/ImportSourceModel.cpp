@@ -130,8 +130,8 @@ QVariantList ImportSourceModel::availableSources() const {
 
 /**
  * @brief 载入默认输入目标列表，并按持久化 ID 恢复上次选择。
- * @details 默认开放 EasyEDA 在线元件与 KiCad 符号库；
- *          文件库源 ID 与 ImporterRegistry 的 kicad-symbol-lib 一致。
+ * @details 覆盖 EasyEDA 在线元件与已挂接解析回调的文件库源；
+ *          文件库源 ID 与 ImporterRegistry 注册 ID 一致。
  */
 void ImportSourceModel::loadSources() {
     m_sources = {
@@ -145,6 +145,21 @@ void ImportSourceModel::loadSources() {
          QCoreApplication::translate("ImportSourceModel", ".kicad_sym 符号库文件"),
          QStringLiteral("library"),
          {QStringLiteral(".kicad_sym")}},
+        {QStringLiteral("cadstar-ascii"),
+         QStringLiteral("CADSTAR ASCII"),
+         QCoreApplication::translate("ImportSourceModel", ".cpa 符号与封装库"),
+         QStringLiteral("library"),
+         {QStringLiteral(".cpa")}},
+        {QStringLiteral("pcad-ascii-pcb"),
+         QStringLiteral("P-CAD ASCII PCB"),
+         QCoreApplication::translate("ImportSourceModel", ".pcb 封装库"),
+         QStringLiteral("library"),
+         {QStringLiteral(".pcb")}},
+        {QStringLiteral("xpedition-symbol"),
+         QStringLiteral("Xpedition Symbol"),
+         QCoreApplication::translate("ImportSourceModel", ".sym.1 符号库"),
+         QStringLiteral("library"),
+         {QStringLiteral(".sym.1")}},
     };
     rebuildCache();
     restorePersistedSelection();
@@ -162,6 +177,15 @@ void ImportSourceModel::relocalizeSources() {
         } else if (info.id == QLatin1String("kicad-symbol-lib")) {
             info.displayName = QStringLiteral("KiCad Symbol Library");
             info.description = QCoreApplication::translate("ImportSourceModel", ".kicad_sym 符号库文件");
+        } else if (info.id == QLatin1String("cadstar-ascii")) {
+            info.displayName = QStringLiteral("CADSTAR ASCII");
+            info.description = QCoreApplication::translate("ImportSourceModel", ".cpa 符号与封装库");
+        } else if (info.id == QLatin1String("pcad-ascii-pcb")) {
+            info.displayName = QStringLiteral("P-CAD ASCII PCB");
+            info.description = QCoreApplication::translate("ImportSourceModel", ".pcb 封装库");
+        } else if (info.id == QLatin1String("xpedition-symbol")) {
+            info.displayName = QStringLiteral("Xpedition Symbol");
+            info.description = QCoreApplication::translate("ImportSourceModel", ".sym.1 符号库");
         }
         // 其余注入目标保留调用方提供的显示文本。
     }

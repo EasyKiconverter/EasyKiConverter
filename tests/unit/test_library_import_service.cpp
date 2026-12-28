@@ -321,6 +321,82 @@ private slots:
         QCOMPARE(result.symbols.size(), 1);
         QCOMPARE(result.symbols.first().name, QStringLiteral("CUSTOM_SYM"));
     }
+
+    /**
+     * @brief 验证 Cadstar ASCII 样本可导入符号、封装或组件 IR。
+     */
+    void importsCadstarAsciiLibrary() {
+        // cadstarPath：Cadstar 样本路径。
+        const QString cadstarPath = TestPaths::fixturePath(QStringLiteral("cadstar/Sample.lib"));
+        QVERIFY(QFileInfo::exists(cadstarPath));
+
+        // service：被测导入服务。
+        LibraryImportService service;
+        // result：单文件导入结果。
+        const LibraryImportFileResult result = service.importFile(cadstarPath);
+
+        QCOMPARE(result.importerId, QStringLiteral("cadstar-ascii"));
+        QVERIFY(result.ok);
+        QVERIFY(result.hasExportableIr());
+        QVERIFY(!result.symbols.isEmpty() || !result.footprints.isEmpty() || !result.components.isEmpty());
+        QVERIFY(!result.diagnostics.hasErrors());
+    }
+
+    /**
+     * @brief 验证 P-CAD ASCII PCB 样本可导入封装 IR。
+     */
+    void importsPcadAsciiPcb() {
+        // pcadPath：P-CAD 样本路径。
+        const QString pcadPath = TestPaths::fixturePath(QStringLiteral("pcad/Sample.pcb"));
+        QVERIFY(QFileInfo::exists(pcadPath));
+
+        // service：被测导入服务。
+        LibraryImportService service;
+        // result：单文件导入结果。
+        const LibraryImportFileResult result = service.importFile(pcadPath);
+
+        QCOMPARE(result.importerId, QStringLiteral("pcad-ascii-pcb"));
+        QVERIFY(result.ok);
+        QVERIFY(!result.footprints.isEmpty());
+        QVERIFY(result.symbols.isEmpty());
+    }
+
+    /**
+     * @brief 验证 Xpedition 符号样本可导入符号 IR。
+     */
+    void importsXpeditionSymbol() {
+        // xpeditionPath：Xpedition 符号样本路径。
+        const QString xpeditionPath = TestPaths::fixturePath(QStringLiteral("xpedition/Sample.SYM.1"));
+        QVERIFY(QFileInfo::exists(xpeditionPath));
+
+        // service：被测导入服务。
+        LibraryImportService service;
+        // result：单文件导入结果。
+        const LibraryImportFileResult result = service.importFile(xpeditionPath);
+
+        QCOMPARE(result.importerId, QStringLiteral("xpedition-symbol"));
+        QVERIFY(result.ok);
+        QVERIFY(!result.symbols.isEmpty());
+    }
+
+    /**
+     * @brief 验证多格式混导时符号、封装与组件结果均被汇总。
+     */
+    void aggregatesMixedFormatIr() {
+        // service：被测导入服务。
+        LibraryImportService service;
+        // result：多格式批量导入结果。
+        const LibraryImportResult result =
+            service.importFiles({TestPaths::fixturePath(QStringLiteral("cadstar/Sample.lib")),
+                                 TestPaths::fixturePath(QStringLiteral("pcad/Sample.pcb")),
+                                 TestPaths::fixturePath(QStringLiteral("xpedition/Sample.SYM.1"))});
+
+        QCOMPARE(result.files.size(), 3);
+        QVERIFY(result.hasSuccessfulImport());
+        // pcad 产出封装，xpedition/cadstar 产出符号。
+        QVERIFY(!result.footprints.isEmpty());
+        QVERIFY(!result.symbols.isEmpty());
+    }
 };
 
 QTEST_GUILESS_MAIN(TestLibraryImportService)
