@@ -165,6 +165,11 @@ void ImportSourceModel::loadSources() {
          QCoreApplication::translate("ImportSourceModel", ".kicad_mod 封装文件"),
          QStringLiteral("library"),
          {QStringLiteral(".kicad_mod")}},
+        {QStringLiteral("xpedition-hkp"),
+         QStringLiteral("Xpedition HKP"),
+         QCoreApplication::translate("ImportSourceModel", ".hkp 封装/器件库"),
+         QStringLiteral("library"),
+         {QStringLiteral(".psk.hkp"), QStringLiteral(".cel.hkp"), QStringLiteral(".pdb.hkp")}},
     };
     rebuildCache();
     restorePersistedSelection();
@@ -194,6 +199,9 @@ void ImportSourceModel::relocalizeSources() {
         } else if (info.id == QLatin1String("kicad-footprint")) {
             info.displayName = QStringLiteral("KiCad Footprint");
             info.description = QCoreApplication::translate("ImportSourceModel", ".kicad_mod 封装文件");
+        } else if (info.id == QLatin1String("xpedition-hkp")) {
+            info.displayName = QStringLiteral("Xpedition HKP");
+            info.description = QCoreApplication::translate("ImportSourceModel", ".hkp 封装/器件库");
         }
         // 其余注入目标保留调用方提供的显示文本。
     }

@@ -256,20 +256,27 @@ private slots:
      * @brief 验证 importerWithoutParseCallbackReportsUnsupported 测试场景。
      */
     void importerWithoutParseCallbackReportsUnsupported() {
+        // registry：仅注册探测器、不挂解析回调的导入器集合。
+        Parser::ImporterRegistry registry;
+        QVERIFY(registry.registerImporter({QStringLiteral("det-only"),
+                                           QStringLiteral("Detect Only"),
+                                           DetectedFormat::TinyCadXml,
+                                           {QStringLiteral(".dsn")},
+                                           [](const QString&, const QByteArray&) { return true; }}));
+
         // tempDir：测试临时目录。
         QTemporaryDir tempDir;
         QVERIFY(tempDir.isValid());
+        // path：可探测但不可解析的输入。
+        const QString path = writeTempFile(tempDir, QStringLiteral("device.dsn"), QByteArrayLiteral("<TinyCAD/>\n"));
 
-        // path：HKP 风格输入（内置 xpedition-hkp 暂无解析回调）。
-        const QString path =
-            writeTempFile(tempDir, QStringLiteral("device.pdb.hkp"), QByteArrayLiteral(".FILETYPE ASCII_PDB\n"));
-
-        // service：被测导入服务（内置注册表）。
-        LibraryImportService service;
+        // service：绑定无解析回调注册表的导入服务。
+        Parser::ImporterRegistry* registryPtr = std::addressof(registry);  ///< 注册表指针。
+        LibraryImportService service(registryPtr);
         // result：单文件导入结果。
         const LibraryImportFileResult result = service.importFile(path);
 
-        QCOMPARE(result.importerId, QStringLiteral("xpedition-hkp"));
+        QCOMPARE(result.importerId, QStringLiteral("det-only"));
         QVERIFY(!result.ok);
         QVERIFY(result.symbols.isEmpty());
         QVERIFY(result.diagnostics.hasErrors());
@@ -396,6 +403,24 @@ private slots:
         QVERIFY(result.ok);
         QCOMPARE(result.footprints.size(), 1);
         QCOMPARE(result.footprints.first().name, QStringLiteral("GOLDEN_FOOTPRINT"));
+    }
+
+    /**
+     * @brief 验证 Xpedition HKP 样本可导入封装 IR。
+     */
+    void importsXpeditionHkpLibrary() {
+        // hkpPath：HKP 样本路径。
+        const QString hkpPath = TestPaths::fixturePath(QStringLiteral("xpedition/Sample.CEL.HKP"));
+        QVERIFY(QFileInfo::exists(hkpPath));
+
+        // service：被测导入服务。
+        LibraryImportService service;
+        // result：单文件导入结果。
+        const LibraryImportFileResult result = service.importFile(hkpPath);
+
+        QCOMPARE(result.importerId, QStringLiteral("xpedition-hkp"));
+        QVERIFY(result.ok);
+        QVERIFY(!result.footprints.isEmpty());
     }
 
     /**

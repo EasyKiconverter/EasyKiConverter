@@ -26,7 +26,7 @@ private slots:
 
         // sources：可见输入格式集合。
         const QVariantList sources = model.availableSources();
-        QCOMPARE(sources.size(), 6);
+        QCOMPARE(sources.size(), 7);
         QCOMPARE(sources.at(0).toMap().value(QStringLiteral("id")).toString(), QStringLiteral("easyeda"));
         QCOMPARE(sources.at(0).toMap().value(QStringLiteral("contentKind")).toString(), QStringLiteral("component"));
         QCOMPARE(sources.at(1).toMap().value(QStringLiteral("id")).toString(), QStringLiteral("kicad-symbol-lib"));
@@ -35,6 +35,7 @@ private slots:
         QCOMPARE(sources.at(3).toMap().value(QStringLiteral("id")).toString(), QStringLiteral("pcad-ascii-pcb"));
         QCOMPARE(sources.at(4).toMap().value(QStringLiteral("id")).toString(), QStringLiteral("xpedition-symbol"));
         QCOMPARE(sources.at(5).toMap().value(QStringLiteral("id")).toString(), QStringLiteral("kicad-footprint"));
+        QCOMPARE(sources.at(6).toMap().value(QStringLiteral("id")).toString(), QStringLiteral("xpedition-hkp"));
         QCOMPARE(model.currentIndex(), 0);
         QCOMPARE(model.currentSourceId(), QStringLiteral("easyeda"));
         QCOMPARE(model.currentContentKind(), QStringLiteral("component"));
@@ -206,7 +207,7 @@ private slots:
         languageManager->setLanguage(QStringLiteral("en"), true);
         // sourcesEn：英文下的输入目标列表。
         const QVariantList sourcesEn = model.availableSources();
-        QCOMPARE(sourcesEn.size(), 6);
+        QCOMPARE(sourcesEn.size(), 7);
         QCOMPARE(sourcesEn.at(0).toMap().value(QStringLiteral("id")).toString(), QStringLiteral("easyeda"));
         QCOMPARE(sourcesEn.at(1).toMap().value(QStringLiteral("id")).toString(), QStringLiteral("kicad-symbol-lib"));
         QVERIFY(!sourcesEn.at(0).toMap().value(QStringLiteral("displayName")).toString().isEmpty());
@@ -217,7 +218,7 @@ private slots:
         languageManager->setLanguage(QStringLiteral("zh_CN"), true);
         // sourcesZh：中文下的输入目标列表。
         const QVariantList sourcesZh = model.availableSources();
-        QCOMPARE(sourcesZh.size(), 6);
+        QCOMPARE(sourcesZh.size(), 7);
         QCOMPARE(sourcesZh.at(0).toMap().value(QStringLiteral("displayName")).toString(),
                  QStringLiteral("EasyEDA 元件"));
         QCOMPARE(model.currentSourceId(), QStringLiteral("easyeda"));

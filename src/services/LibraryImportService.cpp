@@ -5,6 +5,7 @@
 #include "core/kicad/KicadSymbolConverter.h"
 #include "core/kicad/KicadSymbolParser.h"
 #include "core/pcad/PcadAdapter.h"
+#include "core/xpedition/XpeditionHkpAdapter.h"
 #include "core/xpedition/XpeditionSymbolAdapter.h"
 
 #include <QFile>
@@ -104,6 +105,36 @@ Parser::ImportOutcome parseKicadFootprint(const QString& fileName,
     return outcome;
 }
 
+/**
+ * @brief 将 Xpedition HKP 组合库解析为封装与组件 IR。
+ * @details 无关联符号时仅输出 Cell 封装，器件关联失败写入诊断。
+ * @param fileName 源文件路径，写入诊断。
+ * @param content 原始文件字节。
+ * @param diagnostics 诊断接收器，可为空。
+ * @return 解析得到的封装与组件 IR。
+ */
+Parser::ImportOutcome parseXpeditionHkpLibrary(const QString& fileName,
+                                               const QByteArray& content,
+                                               Parser::ParseDiagnostics* diagnostics) {
+    Parser::ImportOutcome outcome;  ///< 解析结果。
+    const Parser::XpeditionHkpDocument document =
+        Parser::XpeditionHkpReader::parseBytes(content, fileName);  ///< 格式文档。
+    Parser::ParseDiagnostics conversionDiagnostics;  ///< 转换诊断（符号关联缺失降级为警告）。
+    // 单文件导入不提供关联符号；Cell 封装仍可导出，器件关联失败记警告。
+    const XpeditionHkpConversionResult converted =
+        XpeditionHkpAdapter::toIR(document, {}, &conversionDiagnostics);  ///< IR 转换结果。
+    outcome.footprints = converted.footprints;
+    outcome.components = converted.components;
+    if (diagnostics) {
+        for (const Parser::ParseDiagnostic& item : conversionDiagnostics.items()) {  // 当前转换诊断。
+            const Parser::ParseSeverity severity =  ///< 有封装产出时符号关联缺失降级为警告。
+                outcome.footprints.isEmpty() ? item.severity : Parser::ParseSeverity::Warning;
+            diagnostics->add(severity, item.scope, item.message, item.entity, item.line);
+        }
+    }
+    return outcome;
+}
+
 }  // namespace
 
 /**
@@ -139,6 +170,7 @@ void LibraryImportService::attachBuiltinParseCallbacks(Parser::ImporterRegistry&
     registry.setParseCallback(QStringLiteral("pcad-ascii-pcb"), &parsePcadAsciiPcb);
     registry.setParseCallback(QStringLiteral("xpedition-symbol"), &parseXpeditionSymbol);
     registry.setParseCallback(QStringLiteral("kicad-footprint"), &parseKicadFootprint);
+    registry.setParseCallback(QStringLiteral("xpedition-hkp"), &parseXpeditionHkpLibrary);
 }
 
 /**
