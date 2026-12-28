@@ -7,6 +7,7 @@
  *          单文件失败不阻断其他文件，界面保留部分成功语义。
  */
 
+#include "core/ir/FootprintIR.h"
 #include "core/ir/SymbolIR.h"
 #include "core/parser/ParseDiagnostics.h"
 #include "services/ImportEntryIdentity.h"
@@ -35,6 +36,7 @@ class ExportProgressViewModel;
 struct LibraryImportExportPlan {
     QStringList componentIds;  ///< 导出阶段使用的内部任务 ID 列表。
     QMap<QString, IR::SymbolComponentIR> prebuiltIrs;  ///< 内部任务 ID 到预构建符号 IR（目标名）的映射。
+    QMap<QString, IR::FootprintComponentIR> prebuiltFootprintIrs;  ///< 内部任务 ID 到预构建封装 IR 的映射。
     QMap<QString, QSharedPointer<ComponentData>> cachedData;  ///< 内部任务 ID 到展示元数据条目的映射。
     QList<ImportEntryRename> renames;  ///< 目标名重命名记录（同名冲突唯一化时产生）。
 
@@ -53,6 +55,7 @@ struct LibraryImportExportPlan {
     PrebuiltSymbolTaskContext prebuiltTaskContext() const {
         PrebuiltSymbolTaskContext context;  ///< 待返回的任务上下文。
         context.symbolIrs = prebuiltIrs;
+        context.footprintIrs = prebuiltFootprintIrs;
         context.metadataEntries = cachedData;
         return context;
     }
@@ -235,6 +238,7 @@ private:
     };
 
     QList<SymbolRow> m_symbolRows;  ///< 最近一次导入的符号行。
+    QMap<QString, IR::FootprintComponentIR> m_prebuiltFootprints;  ///< 最近一次导入的预构建封装 IR。
     QList<ImportEntryRename> m_renameRecords;  ///< 最近一次导入的目标名重命名记录。
     QVariantList m_importResultsCache;  ///< 界面符号结果缓存。
     QVariantList m_fileResultsCache;  ///< 界面文件结果缓存。

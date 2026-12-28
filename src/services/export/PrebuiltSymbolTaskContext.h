@@ -7,6 +7,7 @@
  *          普通导出任务未传上下文时从空映射开始，不可能继承上一任务的残留。
  */
 
+#include "core/ir/FootprintIR.h"
 #include "core/ir/SymbolIR.h"
 
 #include <QMap>
@@ -19,11 +20,12 @@ class ComponentData;
 
 /**
  * @brief 本地导入预构建条目的任务上下文。
- * @details 以内部任务 ID 为键，携带预构建符号 IR 与展示元数据；
+ * @details 以内部任务 ID 为键，携带预构建符号/封装 IR 与展示元数据；
  *          展示名保留原始符号名，目标符号名由 IR.name 承载。
  */
 struct PrebuiltSymbolTaskContext {
     QMap<QString, IR::SymbolComponentIR> symbolIrs;  ///< 内部任务 ID 到预构建符号 IR 的映射。
+    QMap<QString, IR::FootprintComponentIR> footprintIrs;  ///< 内部任务 ID 到预构建封装 IR 的映射。
     QMap<QString, QSharedPointer<ComponentData>> metadataEntries;  ///< 内部任务 ID 到展示元数据条目的映射。
 
     /**
@@ -31,7 +33,7 @@ struct PrebuiltSymbolTaskContext {
      * @return 无预构建条目时返回 true。
      */
     bool isEmpty() const {
-        return symbolIrs.isEmpty();
+        return symbolIrs.isEmpty() && footprintIrs.isEmpty();
     }
 
     /**
@@ -42,9 +44,13 @@ struct PrebuiltSymbolTaskContext {
     PrebuiltSymbolTaskContext filtered(const QStringList& taskIds) const {
         PrebuiltSymbolTaskContext subset;  ///< 过滤后的任务上下文副本。
         for (const QString& taskId : taskIds) {  // 当前需要保留的内部任务 ID。
-            const auto irIt = symbolIrs.constFind(taskId);  ///< 预构建符号 IR 查找结果。
-            if (irIt != symbolIrs.constEnd()) {
-                subset.symbolIrs.insert(taskId, irIt.value());
+            const auto symbolIt = symbolIrs.constFind(taskId);  ///< 预构建符号 IR 查找结果。
+            if (symbolIt != symbolIrs.constEnd()) {
+                subset.symbolIrs.insert(taskId, symbolIt.value());
+            }
+            const auto footprintIt = footprintIrs.constFind(taskId);  ///< 预构建封装 IR 查找结果。
+            if (footprintIt != footprintIrs.constEnd()) {
+                subset.footprintIrs.insert(taskId, footprintIt.value());
             }
             const auto metaIt = metadataEntries.constFind(taskId);  ///< 展示元数据条目查找结果。
             if (metaIt != metadataEntries.constEnd()) {

@@ -246,7 +246,12 @@ void ParallelExportService::startPreload(const QStringList& componentIds,
     QStringList networkComponentIds;  ///< 仍需按 EasyEDA 常规流程获取的元器件编号。
     for (const QString& componentId : m_componentIds) {  // 当前任务条目编号。
         const auto prebuiltIt = m_prebuiltTaskContext.symbolIrs.constFind(componentId);  ///< 预构建符号 IR 查找结果。
-        if (prebuiltIt == m_prebuiltTaskContext.symbolIrs.constEnd()) {
+        const auto prebuiltFpIt =
+            m_prebuiltTaskContext.footprintIrs.constFind(componentId);  ///< 预构建封装 IR 查找结果。
+        const bool hasPrebuiltSymbol = prebuiltIt != m_prebuiltTaskContext.symbolIrs.constEnd();  ///< 是否已有预构建符号 IR。
+        const bool hasPrebuiltFootprint =
+            prebuiltFpIt != m_prebuiltTaskContext.footprintIrs.constEnd();  ///< 是否已有预构建封装 IR。
+        if (!hasPrebuiltSymbol && !hasPrebuiltFootprint) {
             networkComponentIds.append(componentId);
             continue;
         }
@@ -256,8 +261,10 @@ void ParallelExportService::startPreload(const QStringList& componentIds,
         const auto displayIt = m_prebuiltTaskContext.metadataEntries.constFind(componentId);  ///< 展示元数据条目。
         if (displayIt != m_prebuiltTaskContext.metadataEntries.constEnd() && displayIt.value()) {
             entry->setName(displayIt.value()->name());
-        } else {
+        } else if (hasPrebuiltSymbol) {
             entry->setName(prebuiltIt.value().name);
+        } else {
+            entry->setName(prebuiltFpIt.value().name);
         }
         m_cachedData.insert(componentId, entry);
         ++m_prebuiltPreloadCount;

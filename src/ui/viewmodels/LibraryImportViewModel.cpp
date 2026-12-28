@@ -207,6 +207,7 @@ void LibraryImportViewModel::importFiles(const QStringList& filePaths) {
     const LibraryImportResult result = m_service->importFiles(normalizedPaths);  ///< 导入汇总结果。
 
     m_symbolRows.clear();
+    m_prebuiltFootprints.clear();
     m_importResultsCache.clear();
     m_fileResultsCache.clear();
     m_diagnosticsCache.clear();
@@ -255,6 +256,28 @@ void LibraryImportViewModel::importFiles(const QStringList& filePaths) {
                         .arg(symbol.name, identity.targetName, identity.taskId);
                 renameDiagnostics.append(renameItem);
             }
+            ++symbolIndex;
+        }
+
+        // 文件库封装产物同样进入导出计划，支持封装格式互转。
+        for (const IR::FootprintComponentIR& footprint : fileResult.footprints) {  // 当前文件解析出的封装。
+            const ImportEntryIdentity identity = identityAllocator.allocateNext(footprint.name);  ///< 当前封装身份。
+            SymbolRow row;  ///< 当前封装行（复用符号行载体）。
+            row.symbolName = footprint.name;
+            row.ir.name = identity.targetName;
+            row.selected = true;
+            row.sourceFile = fileResult.filePath;
+            row.taskId = identity.taskId;
+            m_symbolRows.append(row);
+            m_prebuiltFootprints.insert(identity.taskId, footprint);
+            QVariantMap item;  ///< 当前封装的界面条目。
+            item[QStringLiteral("index")] = symbolIndex;
+            item[QStringLiteral("name")] = footprint.name;
+            item[QStringLiteral("componentId")] = identity.taskId;
+            item[QStringLiteral("sourceFile")] = fileResult.filePath;
+            item[QStringLiteral("selected")] = true;
+            item[QStringLiteral("diagnostics")] = QVariantList();
+            m_importResultsCache.append(item);
             ++symbolIndex;
         }
 
@@ -383,6 +406,9 @@ LibraryImportExportPlan LibraryImportViewModel::buildExportPlan() const {
         entry->setName(row.symbolName);
         plan.cachedData.insert(taskId, entry);
         plan.prebuiltIrs.insert(taskId, row.ir);
+        if (m_prebuiltFootprints.contains(taskId)) {
+            plan.prebuiltFootprintIrs.insert(taskId, m_prebuiltFootprints.value(taskId));
+        }
         plan.componentIds.append(taskId);
     }
     for (const ImportEntryRename& rename : m_renameRecords) {  // 当前目标名重命名记录。
@@ -415,9 +441,9 @@ void LibraryImportViewModel::startExportSelected(QObject* exportSettingsViewMode
     if (settings) {
         options = ExportOptionsBuilder::build(*settings);
     }
-    // 导入链路当前只提供符号 IR，强制仅符号导出，避免无封装数据被判定为缺失。
-    options.exportSymbol = true;
-    options.exportFootprint = false;
+    // 有预构建符号时导出符号；有预构建封装时导出封装。
+    options.exportSymbol = !plan.prebuiltIrs.isEmpty();
+    options.exportFootprint = !plan.prebuiltFootprintIrs.isEmpty();
     options.exportModel3D = false;
     options.exportPreviewImages = false;
     options.exportDatasheet = false;

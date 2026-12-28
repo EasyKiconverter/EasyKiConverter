@@ -248,6 +248,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
     const uint64_t gen = ComponentCacheService::instance()->currentGeneration();  ///< 当前缓存代次。
 
     QList<FootprintData> footprintList;  ///< 已收集的封装数据列表。
+    QList<IR::FootprintComponentIR> prebuiltFootprintList;  ///< 已收集的预构建封装 IR 列表。
     QList<IR::ComponentIR> componentIrList;  ///< 已收集的组合器件 IR 列表。
     QList<IR::SymbolComponentIR> symbolList;  ///< 已收集的符号 IR 列表。
     QStringList collectedIds;  ///< 已成功收集数据的元器件编号。
@@ -332,7 +333,9 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         }
 
         QSharedPointer<ComponentData> data = it.value();  ///< 当前元器件缓存数据。
-        const bool hasPrebuiltIr = m_prebuiltSymbolIrs.contains(componentId);  ///< 是否已有预构建符号 IR。
+        const bool hasPrebuiltSymbolIr = m_prebuiltSymbolIrs.contains(componentId);  ///< 是否已有预构建符号 IR。
+        const bool hasPrebuiltFootprintIr = m_prebuiltFootprintIrs.contains(componentId);  ///< 是否已有预构建封装 IR。
+        const bool hasPrebuiltIr = hasPrebuiltSymbolIr || hasPrebuiltFootprintIr;  ///< 是否已有预构建 IR。
 
         const bool combinedTarget =  // 是否为需要组合符号和封装输出的目标格式。
             m_options.targetFormat == TargetEdaFormat::Eagle || m_options.targetFormat == TargetEdaFormat::Cadstar ||
@@ -341,7 +344,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         const bool needsSymbol = combinedTarget && m_options.exportSymbol;  ///< 当前任务是否需要符号数据。
         const bool needsFootprint =
             m_options.exportFootprint || m_options.exportModel3D;  ///< 当前任务是否需要封装数据。
-        if (needsSymbol && !data->symbolData() && !hasPrebuiltIr) {
+        if (needsSymbol && !data->symbolData() && !hasPrebuiltSymbolIr) {
             qWarning() << "FootprintExportStage: No symbol data for component:" << componentId;
             failedIds.append(componentId);
             ExportItemStatus status;  ///< 当前元器件的封装数据缺失状态。
@@ -351,7 +354,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
             publishEmbeddedModelFailure(componentId, QStringLiteral("No symbol data"));
             continue;
         }
-        if (needsFootprint && !data->footprintData()) {
+        if (needsFootprint && !data->footprintData() && !hasPrebuiltFootprintIr) {
             qWarning() << "FootprintExportStage: No footprint data for component:" << componentId;
             failedIds.append(componentId);
             ExportItemStatus status;  ///< 当前元器件的封装数据缺失状态。
@@ -399,8 +402,9 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
                 }
             }
         }
-        if (combinedTarget && (data->symbolData() || hasPrebuiltIr)) {
-            const auto prebuiltIt = m_prebuiltSymbolIrs.constFind(componentId);  ///< 预构建 IR 查找结果。
+        if (combinedTarget && (data->symbolData() || hasPrebuiltSymbolIr)) {
+            const auto prebuiltIt = m_prebuiltSymbolIrs.constFind(componentId);  ///< 预构建符号 IR 查找结果。
+            const auto prebuiltFpIt = m_prebuiltFootprintIrs.constFind(componentId);  ///< 预构建封装 IR 查找结果。
             if (prebuiltIt != m_prebuiltSymbolIrs.constEnd()) {
                 // 导入链路已提供 IR，跳过 toSymbolIR，保持源 IR 原样进入导出器。
                 symbolList.append(prebuiltIt.value());
@@ -408,8 +412,11 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
                 IR::ComponentIR componentIr;  ///< 预构建符号对应的组合 IR。
                 componentIr.name = prebuiltIt.value().name;
                 componentIr.symbol = prebuiltIt.value();
-                if (data->footprintData())
+                if (prebuiltFpIt != m_prebuiltFootprintIrs.constEnd()) {
+                    componentIr.footprint = prebuiltFpIt.value();
+                } else if (data->footprintData()) {
                     componentIr.footprint = IR::toFootprintIR(footprint);
+                }
                 componentIrList.append(componentIr);
             } else {
                 // 组合库必须使用完成 STEP 准备后的封装副本，否则模型准备结果会在重新转换组件时丢失。
@@ -418,6 +425,12 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
                     componentIr.footprint = IR::toFootprintIR(footprint);
                 componentIrList.append(componentIr);
                 symbolList.append(IR::toSymbolIR(*data->symbolData()));
+            }
+        }
+        if (hasPrebuiltFootprintIr) {
+            const auto prebuiltFp = m_prebuiltFootprintIrs.constFind(componentId);  ///< 预构建封装 IR。
+            if (prebuiltFp != m_prebuiltFootprintIrs.constEnd()) {
+                prebuiltFootprintList.append(prebuiltFp.value());
             }
         }
         collectedIds.append(componentId);
@@ -773,7 +786,10 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         QString libraryKeywords = m_options.footprintLibraryKeywords;  ///< 封装库关键词。
         // 转换旧类型列表到 IR 类型
         QList<IR::FootprintComponentIR> irFootprintList;  ///< 转换后的封装 IR 列表。
-        irFootprintList.reserve(footprintList.size());
+        irFootprintList.reserve(footprintList.size() + prebuiltFootprintList.size());
+        for (const IR::FootprintComponentIR& prebuilt : prebuiltFootprintList) {  // 预构建封装 IR。
+            irFootprintList.append(prebuilt);
+        }
         for (const FootprintData& fd : footprintList) {  // 当前封装数据。
             const IR::FootprintComponentIR footprint = IR::toFootprintIR(fd);  ///< 当前封装的中间表示。
             if (m_options.targetFormat == TargetEdaFormat::KiCad && !m_options.overwriteExistingFiles &&

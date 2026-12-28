@@ -165,6 +165,7 @@ void ExportStageLaunchCoordinator::start(ParallelExportService& owner) {
         stage->setOptions(owner.m_options);
         stage->setAltiumFootprintNames(altiumNames);
         stage->setPrebuiltSymbolIrs(owner.m_prebuiltTaskContext.symbolIrs);
+        stage->setPrebuiltFootprintIrs(owner.m_prebuiltTaskContext.footprintIrs);
         owner.registerStageAndStart(
             stage,
             plan.symbolOnlyCombinedLibrary ? QStringLiteral("Symbol") : QStringLiteral("Footprint"),
