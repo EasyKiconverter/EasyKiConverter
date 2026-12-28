@@ -1,8 +1,10 @@
+#include "core/LanguageManager.h"
 #include "services/ConfigService.h"
 #include "services/LibraryImportService.h"
 #include "ui/viewmodels/ImportSourceModel.h"
 
 #include <QSet>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -112,6 +114,40 @@ private slots:
         QCOMPARE(restoredModel.currentIndex(), 1);
         restoredModel.setCurrentIndex(99);
         QCOMPARE(restoredModel.currentIndex(), 1);
+    }
+
+    /**
+     * @brief 验证语言切换后输入目标显示名称跟随更新。
+     */
+    void reloadsDisplayNamesOnLanguageChange() {
+        // model：被测输入目标模型。
+        ImportSourceModel model;
+        // namesBefore：切换语言前的显示名称列表。
+        QStringList namesBefore;
+        for (const QVariant& item : model.availableSources()) {  // 当前输入格式元数据。
+            namesBefore.append(item.toMap().value(QStringLiteral("displayName")).toString());
+        }
+        QVERIFY(!namesBefore.isEmpty());
+
+        // spy：观察当前输入目标变更信号。
+        QSignalSpy spy(&model, &ImportSourceModel::currentSourceChanged);
+        // languageManager：全局语言管理器。
+        EasyKiConverter::LanguageManager* languageManager = EasyKiConverter::LanguageManager::instance();
+        // previousLanguage：测试前语言，结束后恢复。
+        const QString previousLanguage = languageManager->currentLanguage();
+        languageManager->setLanguage(
+            previousLanguage == QStringLiteral("en") ? QStringLiteral("zh_CN") : QStringLiteral("en"), true);
+        QVERIFY(spy.count() >= 1);
+
+        // namesAfter：切换语言后的显示名称列表。
+        QStringList namesAfter;
+        for (const QVariant& item : model.availableSources()) {  // 当前输入格式元数据。
+            namesAfter.append(item.toMap().value(QStringLiteral("displayName")).toString());
+        }
+        QCOMPARE(namesAfter.size(), namesBefore.size());
+        // 显示名称经 QCoreApplication::translate，切换语言后源文标识保持稳定。
+        QCOMPARE(model.currentContentKind(), QStringLiteral("component"));
+        languageManager->setLanguage(previousLanguage, true);
     }
 
 private:

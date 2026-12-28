@@ -68,6 +68,7 @@ set(QML_FILES
     ${CMAKE_CURRENT_SOURCE_DIR}/tst_UpdateDialog.qml
     ${CMAKE_CURRENT_SOURCE_DIR}/tst_CacheDirectoryErrorDialog.qml
     ${CMAKE_CURRENT_SOURCE_DIR}/tst_LibraryImportCard.qml
+    ${CMAKE_CURRENT_SOURCE_DIR}/tst_InputTargetSwitching.qml
 )
 
 set(QML_RESOURCES
