@@ -387,6 +387,8 @@ DetectedFormat FormatDetector::detect(const QString& fileName, const QByteArray&
         return DetectedFormat::KicadSymbolLib;
     if (lowerName.endsWith(QStringLiteral(".kicad_mod")) && lowerHead.contains("(footprint"))
         return DetectedFormat::KicadFootprint;
+    if (lowerName.endsWith(QStringLiteral(".schlib")) && head.startsWith(QByteArrayLiteral("\xD0\xCF\x11\xE0")))
+        return DetectedFormat::AltiumSchLib;
     if (lowerName.endsWith(QStringLiteral(".json")) && head.startsWith('{'))
         return DetectedFormat::EasyedaJson;
     if (lowerName.endsWith(QStringLiteral(".dsn")) || lowerHead.contains("<tinycad"))

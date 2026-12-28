@@ -139,7 +139,8 @@ enum class DetectedFormat {
     TinyCadXml,
     GedaLegacy,
     KicadSymbolLib,
-    KicadFootprint
+    KicadFootprint,
+    AltiumSchLib
 };
 
 /**

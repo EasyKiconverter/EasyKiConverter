@@ -66,6 +66,13 @@ bool ImporterRegistry::registerBuiltInImporters() {
          [](const QString& fileName, const QByteArray& content) {
              return FormatDetector::detect(fileName, content) == DetectedFormat::KicadFootprint;
          }},
+        {QStringLiteral("altium-schlib"),
+         QStringLiteral("Altium SchLib"),
+         DetectedFormat::AltiumSchLib,
+         {QStringLiteral(".SchLib")},
+         [](const QString& fileName, const QByteArray& content) {
+             return FormatDetector::detect(fileName, content) == DetectedFormat::AltiumSchLib;
+         }},
     };
 
     bool success = true;  // 内置导入器是否全部注册成功或已存在。

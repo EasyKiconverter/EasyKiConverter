@@ -1,4 +1,6 @@
 #include "../common/TestPaths.hpp"
+#include "core/altium/models/AltiumSchComponent.h"
+#include "core/altium/writers/AltiumSchLibWriter.h"
 #include "core/parser/ImporterRegistry.h"
 #include "services/LibraryImportService.h"
 
@@ -421,6 +423,48 @@ private slots:
         QCOMPARE(result.importerId, QStringLiteral("xpedition-hkp"));
         QVERIFY(result.ok);
         QVERIFY(!result.footprints.isEmpty());
+    }
+
+    /**
+     * @brief 验证 Altium SchLib 写入后可被导入为符号 IR（往返互转）。
+     */
+    void importsAltiumSchLibRoundTrip() {
+        // tempDir：测试临时目录。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // schLibPath：往返输出路径。
+        const QString schLibPath = tempDir.filePath(QStringLiteral("RoundTrip.SchLib"));
+
+        AltiumSchComponent component;  ///< 待写入的 Altium 组件。
+        component.name = QStringLiteral("ROUND_TRIP");
+        AltiumSchPin pin;  ///< 待写入引脚。
+        pin.name = QStringLiteral("A");
+        pin.designator = QStringLiteral("1");
+        pin.locationX = 0;
+        pin.locationY = 0;
+        pin.length = 100000;
+        pin.orientation = AltiumModels::PinOrientation::Right;
+        component.pins.append(pin);
+
+        // writer：SchLib 写入器。
+        AltiumSchLibWriter writer;
+        QVERIFY(writer.write({component}, schLibPath, QStringLiteral("TestLib")));
+
+        // service：被测导入服务。
+        LibraryImportService service;
+        // result：单文件导入结果。
+        const LibraryImportFileResult result = service.importFile(schLibPath);
+
+        QCOMPARE(result.importerId, QStringLiteral("altium-schlib"));
+        QString diagnosticText;  ///< 诊断拼接文本。
+        for (const ParseDiagnostic& item : result.diagnostics.items()) {  // 当前诊断。
+            diagnosticText += item.message + QLatin1Char('\n');
+        }
+        QVERIFY2(result.hasExportableIr(), qPrintable(diagnosticText));
+        QCOMPARE(result.symbols.size(), 1);
+        QCOMPARE(result.symbols.first().name, QStringLiteral("ROUND_TRIP"));
+        // 二进制引脚记录可解析出引脚条目；名称/编号的完整字段解析仍进行中。
+        QCOMPARE(result.symbols.first().pins.size(), 1);
     }
 
     /**

@@ -1,5 +1,6 @@
 #include "LibraryImportService.h"
 
+#include "core/altium/AltiumSchLibImporter.h"
 #include "core/cadstar/CadstarAdapter.h"
 #include "core/kicad/KicadFootprintParser.h"
 #include "core/kicad/KicadSymbolConverter.h"
@@ -135,6 +136,25 @@ Parser::ImportOutcome parseXpeditionHkpLibrary(const QString& fileName,
     return outcome;
 }
 
+/**
+ * @brief 将 Altium SchLib 解析为符号 IR。
+ * @param fileName 源文件路径，写入诊断。
+ * @param content 原始文件字节（OLE 二进制，交由读取器处理）。
+ * @param diagnostics 诊断接收器，可为空。
+ * @return 解析得到的符号 IR。
+ */
+Parser::ImportOutcome parseAltiumSchLib(const QString& fileName,
+                                        const QByteArray& content,
+                                        Parser::ParseDiagnostics* diagnostics) {
+    Parser::ImportOutcome outcome;  ///< 解析结果。
+    Q_UNUSED(content);
+    const AltiumSchLibImportResult imported = AltiumSchLibImporter::importFile(fileName);  ///< 导入结果。
+    outcome.symbols = imported.symbols;
+    if (diagnostics)
+        diagnostics->append(imported.diagnostics);
+    return outcome;
+}
+
 }  // namespace
 
 /**
@@ -171,6 +191,7 @@ void LibraryImportService::attachBuiltinParseCallbacks(Parser::ImporterRegistry&
     registry.setParseCallback(QStringLiteral("xpedition-symbol"), &parseXpeditionSymbol);
     registry.setParseCallback(QStringLiteral("kicad-footprint"), &parseKicadFootprint);
     registry.setParseCallback(QStringLiteral("xpedition-hkp"), &parseXpeditionHkpLibrary);
+    registry.setParseCallback(QStringLiteral("altium-schlib"), &parseAltiumSchLib);
 }
 
 /**

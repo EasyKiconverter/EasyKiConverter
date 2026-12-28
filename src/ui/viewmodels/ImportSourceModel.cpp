@@ -170,6 +170,11 @@ void ImportSourceModel::loadSources() {
          QCoreApplication::translate("ImportSourceModel", ".hkp 封装/器件库"),
          QStringLiteral("library"),
          {QStringLiteral(".psk.hkp"), QStringLiteral(".cel.hkp"), QStringLiteral(".pdb.hkp")}},
+        {QStringLiteral("altium-schlib"),
+         QStringLiteral("Altium SchLib"),
+         QCoreApplication::translate("ImportSourceModel", ".SchLib 符号库"),
+         QStringLiteral("library"),
+         {QStringLiteral(".SchLib")}},
     };
     rebuildCache();
     restorePersistedSelection();
