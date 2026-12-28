@@ -1,6 +1,9 @@
 #include "ImportSourceModel.h"
 
+#include "core/LanguageManager.h"
 #include "services/ConfigService.h"
+
+#include <QCoreApplication>
 
 namespace EasyKiConverter {
 
@@ -10,6 +13,12 @@ namespace EasyKiConverter {
  */
 ImportSourceModel::ImportSourceModel(QObject* parent) : QObject(parent) {
     loadSources();
+    // 语言切换后重载显示名称，保证下拉框动态跟随中英文。
+    connect(LanguageManager::instance(), &LanguageManager::languageChanged, this, [this]() {
+        loadSources();
+        emit availableSourcesChanged();
+        emit currentSourceChanged();
+    });
 }
 
 /**
@@ -115,13 +124,13 @@ QVariantList ImportSourceModel::availableSources() const {
 void ImportSourceModel::loadSources() {
     m_sources = {
         {QStringLiteral("easyeda"),
-         QStringLiteral("EasyEDA 元件"),
-         QStringLiteral("LCSC 编号 / BOM 表在线获取"),
+         QCoreApplication::translate("ImportSourceModel", "EasyEDA 元件"),
+         QCoreApplication::translate("ImportSourceModel", "LCSC 编号 / BOM 表在线获取"),
          QStringLiteral("component"),
          {}},
         {QStringLiteral("kicad-symbol-lib"),
          QStringLiteral("KiCad Symbol Library"),
-         QStringLiteral(".kicad_sym"),
+         QCoreApplication::translate("ImportSourceModel", ".kicad_sym 符号库文件"),
          QStringLiteral("library"),
          {QStringLiteral(".kicad_sym")}},
     };
