@@ -38,6 +38,12 @@ Item {
     property bool sidebarCollapsed: false
     // 交互状态
     property int inputMode: 0  // 0=单个, 1=BOM
+    // 输入目标内容类型：component=在线元件，library=文件库
+    readonly property string inputContentKind: importSourceModel ? importSourceModel.currentContentKind : "component"
+    // 是否展示 EasyEDA 元件输入卡片（手动编号 / BOM）
+    readonly property bool showComponentInput: inputContentKind !== "library"
+    // 是否展示符号库导入卡片
+    readonly property bool showLibraryImport: inputContentKind === "library"
     // 滚动跟踪（用于 compact 模式下的 sticky bar）
     property bool compactScrolledPastThreshold: false
     // 紧凑布局中悬浮进度栏的当前透明度。
@@ -410,9 +416,10 @@ Item {
                             onOpenCenter: updateDialog.openCenter()
                         }
 
-                        // ==================== 元器件添加方式 ====================
+                        // ==================== 元器件添加方式（输入目标=在线元件） ====================
                         Card {
                             Layout.fillWidth: true
+                            visible: window.showComponentInput
                             title: qsTranslate("MainWindow", "元器件添加方式")
                             ColumnLayout {
                                 width: parent.width
@@ -698,22 +705,22 @@ Item {
                             }
                         }
 
-                        // 符号库导入卡片（输入目标选择 + 导入结果）
+                        // 符号库导入卡片（输入目标=文件库）
                         LibraryImportCard {
                             id: libraryImportCardItem
                             Layout.fillWidth: true
+                            visible: window.showLibraryImport
                             importController: libraryImportViewModel
-                            sourceModel: importSourceModel
                             exportSettingsController: window.exportSettingsController
                             exportProgressController: window.exportProgressController
                             onOpenImportFileDialog: libraryImportFileDialog.open()
                         }
 
-                        // 元件列表卡片
-                        // 元件列表卡片
+                        // 元件列表卡片（输入目标=在线元件）
                         ComponentListCard {
                             id: componentListCardItem
                             Layout.fillWidth: true
+                            visible: window.showComponentInput
                             componentListController: window.componentListController
                             exportProgressController: window.exportProgressController
                             isExporting: window.exportProgressController ? window.exportProgressController.isExporting : false
@@ -748,6 +755,7 @@ Item {
                             sourceComponent: ExportSettingsBaseCard {
                                 exportSettingsController: window.exportSettingsController
                                 exportTargetModel: window.exportTargetController
+                                importSourceModel: importSourceModel
                             }
                         }
 
