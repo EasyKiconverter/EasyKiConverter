@@ -236,18 +236,14 @@ TestCase {
         verify(listReveal.revealed === true, "component list revealed in easyeda mode");
         verify(libraryReveal.revealed === false, "library card collapsed in easyeda mode");
         tryCompare(listReveal, "visible", true);
-        tryVerify(function () {
-            return listReveal.Layout.preferredHeight > 0;
-        });
+        waitExpanded(listReveal);
 
         // KiCad 模式：符号库导入展开，元件列表收起。
         sourceModel.selectIndex(1);
         verify(listReveal.revealed === false, "component list collapsed in library mode");
         verify(libraryReveal.revealed === true, "library card revealed in library mode");
         tryCompare(libraryReveal, "visible", true);
-        tryVerify(function () {
-            return libraryReveal.Layout.preferredHeight > 0;
-        });
+        waitExpanded(libraryReveal);
     }
 
     function test_easyedaModeShowsInputAndComponentList() {
@@ -378,20 +374,67 @@ TestCase {
         verify(libraryReveal.revealed === false, "library card collapsed with empty source");
     }
 
+    // 高度断言容差（像素），避免浮点严格相等误判。
+    readonly property real heightEpsilon: 0.5
+
+    /** 通过真实键盘事件向当前焦点控件输入文本。 */
+    function typeText(text) {
+        var keys = {
+            "0": Qt.Key_0, "1": Qt.Key_1, "2": Qt.Key_2, "3": Qt.Key_3, "4": Qt.Key_4,
+            "5": Qt.Key_5, "6": Qt.Key_6, "7": Qt.Key_7, "8": Qt.Key_8, "9": Qt.Key_9,
+            "A": Qt.Key_A, "B": Qt.Key_B, "C": Qt.Key_C, "D": Qt.Key_D, "E": Qt.Key_E,
+            "F": Qt.Key_F, "G": Qt.Key_G, "H": Qt.Key_H, "I": Qt.Key_I, "J": Qt.Key_J,
+            "K": Qt.Key_K, "L": Qt.Key_L, "M": Qt.Key_M, "N": Qt.Key_N, "O": Qt.Key_O,
+            "P": Qt.Key_P, "Q": Qt.Key_Q, "R": Qt.Key_R, "S": Qt.Key_S, "T": Qt.Key_T,
+            "U": Qt.Key_U, "V": Qt.Key_V, "W": Qt.Key_W, "X": Qt.Key_X, "Y": Qt.Key_Y,
+            "Z": Qt.Key_Z
+        };
+        for (var i = 0; i < text.length; ++i) {
+            var ch = text.charAt(i).toUpperCase();
+            var key = keys[ch];
+            verify(key !== undefined, "unsupported test character: " + ch);
+            keyClick(key);
+        }
+    }
+
+    /** 判断高度是否视为收起（接近 0）。 */
+    function isCollapsedHeight(h) {
+        return Math.abs(h) < heightEpsilon;
+    }
+
+    /** 判断高度是否视为展开（明显大于 0）。 */
+    function isExpandedHeight(h) {
+        return h > heightEpsilon;
+    }
+
+    /** 判断两高度是否接近（布局 preferredHeight 与实际 height 对齐）。 */
+    function heightsAgree(a, b) {
+        return Math.abs(a - b) < 1.0;
+    }
+
+    /** 等待展开容器同时满足实际 height 与 preferredHeight 的预期。 */
+    function waitExpanded(reveal) {
+        tryVerify(function () {
+            return isExpandedHeight(reveal.height) && isExpandedHeight(reveal.Layout.preferredHeight) && heightsAgree(reveal.height, reveal.Layout.preferredHeight);
+        }, 1500);
+    }
+
+    /** 等待展开容器实际 height 与 preferredHeight 均收起。 */
+    function waitCollapsed(reveal) {
+        tryVerify(function () {
+            return isCollapsedHeight(reveal.height) && isCollapsedHeight(reveal.Layout.preferredHeight);
+        }, 1500);
+    }
+
     function test_cardRevealUsesProjectAnimationTokens() {
-        // 展开/收起容器必须挂接项目时长与缓动，而不是瞬时显隐。
+        // 展开/收起容器必须挂接项目时长与缓动，且实际 height 跟随 preferredHeight。
         var listReveal = findByName(workspace, "componentListReveal");
         verify(listReveal !== null, "reveal wrapper present");
-        // preferredHeight 在 revealed 与 0 之间过渡，且容器裁剪收起内容。
         verify(listReveal.clip === true, "reveal clips collapsed content");
         sourceModel.selectIndex(0);
-        tryVerify(function () {
-            return listReveal.Layout.preferredHeight > 0;
-        });
+        waitExpanded(listReveal);
         sourceModel.selectIndex(1);
-        tryVerify(function () {
-            return listReveal.Layout.preferredHeight === 0;
-        }, 1000);
+        waitCollapsed(listReveal);
     }
 
     function test_componentAndLibraryJudgmentIsExclusive() {
@@ -409,7 +452,7 @@ TestCase {
     }
 
     function test_rapidInputTargetSwitchRecovers() {
-        // 快速 EasyEDA → KiCad → EasyEDA 切换，最终状态与高度均正确。
+        // 快速 EasyEDA → KiCad → EasyEDA 切换，实际高度与启用状态均正确。
         var inputReveal = findByName(workspace, "easyedaInputReveal");
         var libraryReveal = findByName(workspace, "libraryImportReveal");
         sourceModel.selectIndex(0);
@@ -418,29 +461,21 @@ TestCase {
         verify(workspace.showComponentInput === true, "ends in component mode");
         verify(workspace.showLibraryImport === false);
         tryCompare(inputReveal, "enabled", true);
-        tryVerify(function () {
-            return inputReveal.Layout.preferredHeight > 0;
-        }, 1000);
-        tryVerify(function () {
-            return libraryReveal.Layout.preferredHeight === 0;
-        }, 1000);
+        waitExpanded(inputReveal);
+        waitCollapsed(libraryReveal);
     }
 
     function test_reexpandDuringCollapseAnimation() {
-        // 收起动画未完成时立即重新展开，最终保持展开。
+        // 收起动画未完成时立即重新展开，最终实际高度保持展开。
         var inputReveal = findByName(workspace, "easyedaInputReveal");
         sourceModel.selectIndex(0);
-        tryVerify(function () {
-            return inputReveal.Layout.preferredHeight > 0;
-        });
+        waitExpanded(inputReveal);
         sourceModel.selectIndex(1);
         // 不等收起完成，立刻切回。
         sourceModel.selectIndex(0);
         verify(inputReveal.revealed === true, "re-revealed after reverse");
         tryCompare(inputReveal, "enabled", true);
-        tryVerify(function () {
-            return inputReveal.Layout.preferredHeight > 0;
-        }, 1000);
+        waitExpanded(inputReveal);
     }
 
     function test_collapsedInputRejectsInteraction() {
@@ -458,10 +493,8 @@ TestCase {
         compare(inputReveal.enabled, false, "reveal disabled while collapsing");
         compare(inputField.enabled, false, "input field disabled while collapsing");
 
-        // 等待收起完成后仍不可用。
-        tryVerify(function () {
-            return inputReveal.Layout.preferredHeight === 0;
-        }, 1000);
+        // 等待收起完成后仍不可用，且实际高度归零。
+        waitCollapsed(inputReveal);
         compare(inputReveal.enabled, false);
         compare(inputField.enabled, false);
 
@@ -471,32 +504,63 @@ TestCase {
         tryCompare(inputField, "enabled", true);
     }
 
-    function test_inputFieldAcceptsInputWhenReopened() {
-        // 重新展开后输入框可正常聚焦并接受按键。
+    function test_keyboardFocusAndInputLifecycle() {
+        // 真实键盘事件覆盖：获得焦点 → 切换丢焦点 → 收起中无法键入 → 重开后可键入。
+        var inputReveal = findByName(workspace, "easyedaInputReveal");
         var inputField = findByName(workspace, "componentInputField");
-        sourceModel.selectIndex(1);
+        verify(inputField !== null, "component input field present");
+
+        // 1. EasyEDA 模式输入框获得焦点（点击进入，模拟真实用户）。
         sourceModel.selectIndex(0);
+        waitExpanded(inputReveal);
         tryCompare(inputField, "enabled", true);
         tryVerify(function () {
-            return inputField.visible === true;
+            return inputField.width > 0 && inputField.height > 0;
         }, 1000);
-        inputField.forceActiveFocus();
-        verify(inputField.activeFocus === true, "input field can take focus when reopened");
-        inputField.text = "C2040";
-        compare(inputField.text, "C2040", "input field accepts text when reopened");
+        mouseClick(inputField, inputField.width / 2, inputField.height / 2);
+        if (!inputField.activeFocus)
+            inputField.forceActiveFocus();
+        verify(inputField.activeFocus === true, "input field takes focus in easyeda mode");
+
+        // 2. 真实键盘输入（离屏按键文本为小写，与 Qt 键事件生成一致）。
         inputField.text = "";
+        typeText("c2040");
+        compare(inputField.text, "c2040", "real key events type into focused field");
+
+        // 3. 切换到 KiCad 后，原输入框不再持有活动焦点。
+        sourceModel.selectIndex(1);
+        tryVerify(function () {
+            return !inputField.activeFocus;
+        }, 1000);
+        verify(inputReveal.enabled === false, "easyeda reveal disabled after switch");
+
+        // 4. 收起期间无法通过键盘修改内容。
+        inputField.forceActiveFocus();
+        verify(inputField.activeFocus === false || inputField.enabled === false, "cannot focus disabled input");
+        typeText("xyz");
+        compare(inputField.text, "c2040", "collapse does not accept keyboard edits");
+        waitCollapsed(inputReveal);
+
+        // 5. 切回 EasyEDA 后重新聚焦并键入。
+        sourceModel.selectIndex(0);
+        waitExpanded(inputReveal);
+        tryCompare(inputField, "enabled", true);
+        inputField.forceActiveFocus();
+        verify(inputField.activeFocus === true, "input regains focus after reopen");
+        // 清空后键入新值。
+        inputField.selectAll();
+        typeText("r1001");
+        compare(inputField.text, "r1001", "real key events type after reopen");
     }
 
     function test_libraryHeightTracksImportResults() {
-        // 导入结果数量变化时外层高度跟随更新。
+        // 导入结果数量变化时实际高度跟随更新。
         sourceModel.selectIndex(1);
         var libraryReveal = findByName(workspace, "libraryImportReveal");
-        tryVerify(function () {
-            return libraryReveal.Layout.preferredHeight > 0;
-        }, 1000);
-        // emptyHeight：无结果时的高度。
-        var emptyHeight = libraryReveal.Layout.preferredHeight;
-        verify(emptyHeight > 0, "library card has base height");
+        waitExpanded(libraryReveal);
+        // emptyHeight：无结果时的实际高度。
+        var emptyHeight = libraryReveal.height;
+        verify(isExpandedHeight(emptyHeight), "library card has base height");
 
         importController.importResults = [{
             "index": 0,
@@ -512,45 +576,45 @@ TestCase {
         importController.statusMessage = "导入 2 个符号";
 
         tryVerify(function () {
-            return libraryReveal.Layout.preferredHeight > emptyHeight;
-        }, 1000);
+            return libraryReveal.height > emptyHeight + heightEpsilon && isExpandedHeight(libraryReveal.Layout.preferredHeight);
+        }, 1500);
     }
 
     function test_collapseReachesZeroHeightAfterAnimation() {
-        // 展开 → 收起后高度最终归零，且动画结束后卡片不可交互。
+        // 展开 → 收起后实际 height 与 preferredHeight 均归零，且不可交互。
         var listReveal = findByName(workspace, "componentListReveal");
         sourceModel.selectIndex(0);
-        tryVerify(function () {
-            return listReveal.Layout.preferredHeight > 0;
-        });
+        waitExpanded(listReveal);
         sourceModel.selectIndex(1);
-        tryVerify(function () {
-            return listReveal.Layout.preferredHeight === 0;
-        }, 1000);
+        waitCollapsed(listReveal);
         compare(listReveal.enabled, false);
         compare(listReveal.revealed, false);
     }
 
     function test_animatedCardsEndInCorrectState() {
-        // 动画结束后各输入目标卡片状态正确。
+        // 动画结束后各输入目标卡片实际高度与启用状态正确，无高度残留。
         var inputReveal = findByName(workspace, "easyedaInputReveal");
         var libraryReveal = findByName(workspace, "libraryImportReveal");
         var listReveal = findByName(workspace, "componentListReveal");
 
         sourceModel.selectIndex(1);
-        tryVerify(function () {
-            return libraryReveal.Layout.preferredHeight > 0 && listReveal.Layout.preferredHeight === 0 && inputReveal.Layout.preferredHeight === 0;
-        }, 1000);
+        waitExpanded(libraryReveal);
+        waitCollapsed(inputReveal);
+        waitCollapsed(listReveal);
         compare(libraryReveal.enabled, true);
         compare(inputReveal.enabled, false);
         compare(listReveal.enabled, false);
+        // 收起卡片无高度残留。
+        verify(isCollapsedHeight(inputReveal.height), "no residual height on collapsed input");
+        verify(isCollapsedHeight(listReveal.height), "no residual height on collapsed list");
 
         sourceModel.selectIndex(0);
-        tryVerify(function () {
-            return inputReveal.Layout.preferredHeight > 0 && listReveal.Layout.preferredHeight > 0 && libraryReveal.Layout.preferredHeight === 0;
-        }, 1000);
+        waitExpanded(inputReveal);
+        waitExpanded(listReveal);
+        waitCollapsed(libraryReveal);
         compare(inputReveal.enabled, true);
         compare(listReveal.enabled, true);
         compare(libraryReveal.enabled, false);
+        verify(isCollapsedHeight(libraryReveal.height), "no residual height on collapsed library card");
     }
 }
