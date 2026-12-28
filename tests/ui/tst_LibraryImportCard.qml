@@ -175,7 +175,15 @@ TestCase {
         verify(selectAll !== null, "select all checkbox should be discoverable");
         verify(selectAll.checked === true, "select all checked while all selected");
 
-        mouseClick(selectAll, 10, selectAll.height / 2);
+        // 结果列表刷新时卡片会展开，等全选框脱离裁剪区域后再点击。
+        tryVerify(function () {
+            for (var item = selectAll.parent; item; item = item.parent) {
+                if (item.clip && !item.contains(selectAll.mapToItem(item, selectAll.width / 2, selectAll.height / 2)))
+                    return false;
+            }
+            return selectAll.width > 0 && selectAll.height > 0;
+        });
+        mouseClick(selectAll, selectAll.width / 2, selectAll.height / 2);
         compare(importController.selectAllCalls, 1);
         compare(importController.selectedCount, 0);
 
