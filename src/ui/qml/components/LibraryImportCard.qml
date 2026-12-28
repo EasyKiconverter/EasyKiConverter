@@ -236,7 +236,7 @@ Card {
         ModernButton {
             objectName: "libraryExportButton"
             text: qsTranslate("MainWindow", "导出所选符号")
-            iconName: "export"
+            iconName: "play"
             enabled: libraryImportCard.selectedCount > 0 && !libraryImportCard.isExporting
             onClicked: {
                 if (libraryImportCard.importController)
