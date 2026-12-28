@@ -138,7 +138,8 @@ enum class DetectedFormat {
     PcadSExpression,
     TinyCadXml,
     GedaLegacy,
-    KicadSymbolLib
+    KicadSymbolLib,
+    KicadFootprint
 };
 
 /**

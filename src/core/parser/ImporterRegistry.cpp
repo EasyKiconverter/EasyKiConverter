@@ -59,6 +59,13 @@ bool ImporterRegistry::registerBuiltInImporters() {
          [](const QString& fileName, const QByteArray& content) {
              return FormatDetector::detect(fileName, content) == DetectedFormat::KicadSymbolLib;
          }},
+        {QStringLiteral("kicad-footprint"),
+         QStringLiteral("KiCad Footprint"),
+         DetectedFormat::KicadFootprint,
+         {QStringLiteral(".kicad_mod")},
+         [](const QString& fileName, const QByteArray& content) {
+             return FormatDetector::detect(fileName, content) == DetectedFormat::KicadFootprint;
+         }},
     };
 
     bool success = true;  // 内置导入器是否全部注册成功或已存在。

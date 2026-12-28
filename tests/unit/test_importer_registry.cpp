@@ -39,9 +39,9 @@ private slots:
         // registry：导入器注册表。
         ImporterRegistry registry;
         QVERIFY(registry.registerBuiltInImporters());
-        QCOMPARE(registry.importers().size(), 5);
+        QCOMPARE(registry.importers().size(), 6);
         QVERIFY(registry.registerBuiltInImporters());
-        QCOMPARE(registry.importers().size(), 5);
+        QCOMPARE(registry.importers().size(), 6);
 
         const ImporterDescriptor* pcad =
             registry.detect(QStringLiteral("board.pcb"), QByteArrayLiteral("(ACCEL_ASCII \"board\""));

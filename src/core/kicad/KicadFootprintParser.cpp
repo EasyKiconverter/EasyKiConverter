@@ -1,0 +1,527 @@
+#include "KicadFootprintParser.h"
+
+#include "core/parser/TextParsers.h"
+
+#include <QFileInfo>
+#include <QList>
+#include <QStringList>
+
+#include <cmath>
+
+namespace EasyKiConverter::Parser {
+
+namespace {
+
+/**
+ * @brief 查找关键字匹配的列表子节点。
+ * @param node 父 S 表达式节点。
+ * @param keyword 子节点关键字。
+ * @return 命中的子节点指针；不存在时返回空指针。
+ */
+const SExpressionNode* findListChild(const SExpressionNode& node, const QString& keyword) {
+    for (const SExpressionNode& child : node.children) {  ///< 遍历当前节点的子节点。
+        if (child.isList() && child.atom == keyword)
+            return &child;
+    }
+    return nullptr;
+}
+
+/**
+ * @brief 收集列表节点中的标量子节点文本。
+ * @param node 待收集的 S-expression 列表节点。
+ * @return 按源顺序排列的标量文本。
+ */
+QStringList scalarArgs(const SExpressionNode& node) {
+    QStringList args;  ///< 收集到的标量参数列表。
+    for (const SExpressionNode& child : node.children) {  ///< 遍历当前节点的子节点。
+        if (!child.isList())
+            args.append(child.atom);
+    }
+    return args;
+}
+
+/**
+ * @brief 严格解析双精度参数，失败时写诊断。
+ * @param text 参数原文。
+ * @param diagnostics 诊断接收器。
+ * @param field 字段名。
+ * @param line 行号。
+ * @return 解析值；非法返回 0。
+ */
+double parseNum(const QString& text, ParseDiagnostics* diagnostics, const QString& field, int line) {
+    return StrictNumberParser::parseDouble(text, diagnostics, field, line);
+}
+
+/**
+ * @brief 解析 (at x y [angle]) 为二维点与角度。
+ * @param atNode at 节点。
+ * @param x 输出 X 坐标（mm）。
+ * @param y 输出 Y 坐标（mm）。
+ * @param angle 输出角度（度）。
+ * @param diagnostics 诊断接收器。
+ */
+void parseAtNode(const SExpressionNode& atNode, double& x, double& y, double& angle, ParseDiagnostics* diagnostics) {
+    const QStringList args = scalarArgs(atNode);  ///< at 参数列表。
+    if (args.size() >= 2) {
+        x = parseNum(args.at(0), diagnostics, QStringLiteral("at.x"), atNode.line);
+        y = parseNum(args.at(1), diagnostics, QStringLiteral("at.y"), atNode.line);
+    }
+    if (args.size() >= 3)
+        angle = parseNum(args.at(2), diagnostics, QStringLiteral("at.angle"), atNode.line);
+}
+
+/**
+ * @brief 将 KiCad 层名映射为 IR 层类型。
+ * @param layerName KiCad 层名。
+ * @return IR 层类型；未知层回退到顶层丝印。
+ */
+IR::LayerType toLayerType(const QString& layerName) {
+    if (layerName == QLatin1String("F.Cu") || layerName.startsWith(QLatin1String("F.Cu.")))
+        return IR::LayerType::TopCopper;
+    if (layerName == QLatin1String("B.Cu") || layerName.startsWith(QLatin1String("B.Cu.")))
+        return IR::LayerType::BottomCopper;
+    if (layerName == QLatin1String("F.SilkS"))
+        return IR::LayerType::TopSilk;
+    if (layerName == QLatin1String("B.SilkS"))
+        return IR::LayerType::BottomSilk;
+    if (layerName == QLatin1String("F.Paste"))
+        return IR::LayerType::TopPaste;
+    if (layerName == QLatin1String("B.Paste"))
+        return IR::LayerType::BottomPaste;
+    if (layerName == QLatin1String("F.Mask"))
+        return IR::LayerType::TopMask;
+    if (layerName == QLatin1String("B.Mask"))
+        return IR::LayerType::BottomMask;
+    if (layerName == QLatin1String("F.Fab"))
+        return IR::LayerType::TopAssembly;
+    if (layerName == QLatin1String("B.Fab"))
+        return IR::LayerType::BottomAssembly;
+    if (layerName == QLatin1String("F.CrtYd"))
+        return IR::LayerType::TopOverlay;
+    if (layerName == QLatin1String("B.CrtYd"))
+        return IR::LayerType::BottomOverlay;
+    return IR::LayerType::TopSilk;
+}
+
+/**
+ * @brief 将焊盘形状 token 映射为 IR 枚举。
+ * @param shapeToken 形状 token。
+ * @return IR 焊盘形状。
+ */
+IR::PadShape toPadShape(const QString& shapeToken) {
+    if (shapeToken == QLatin1String("circle"))
+        return IR::PadShape::Ellipse;
+    if (shapeToken == QLatin1String("oval"))
+        return IR::PadShape::Oval;
+    if (shapeToken == QLatin1String("roundrect"))
+        return IR::PadShape::RoundRect;
+    if (shapeToken == QLatin1String("custom"))
+        return IR::PadShape::Polygon;
+    return IR::PadShape::Rect;
+}
+
+/**
+ * @brief 解析 (fp_line ...) 走线。
+ * @param node fp_line 节点。
+ * @param footprint 输出封装。
+ * @param diagnostics 诊断接收器。
+ */
+void parseFpLineNode(const SExpressionNode& node, IR::FootprintComponentIR& footprint, ParseDiagnostics* diagnostics) {
+    const SExpressionNode* startNode = findListChild(node, QStringLiteral("start"));  ///< start 子节点。
+    const SExpressionNode* endNode = findListChild(node, QStringLiteral("end"));  ///< end 子节点。
+    const SExpressionNode* strokeNode = findListChild(node, QStringLiteral("stroke"));  ///< stroke 子节点。
+    const SExpressionNode* layerNode = findListChild(node, QStringLiteral("layer"));  ///< layer 子节点。
+
+    IR::FootprintTrackIR track;  ///< 走线 IR。
+    double sx = 0.0;  ///< 起点 X。
+    double sy = 0.0;  ///< 起点 Y。
+    double ex = 0.0;  ///< 终点 X。
+    double ey = 0.0;  ///< 终点 Y。
+    if (startNode) {
+        const QStringList args = scalarArgs(*startNode);  ///< start 参数。
+        if (args.size() >= 2) {
+            sx = parseNum(args.at(0), diagnostics, QStringLiteral("fp_line.start"), startNode->line);
+            sy = parseNum(args.at(1), diagnostics, QStringLiteral("fp_line.start"), startNode->line);
+        }
+    }
+    if (endNode) {
+        const QStringList args = scalarArgs(*endNode);  ///< end 参数。
+        if (args.size() >= 2) {
+            ex = parseNum(args.at(0), diagnostics, QStringLiteral("fp_line.end"), endNode->line);
+            ey = parseNum(args.at(1), diagnostics, QStringLiteral("fp_line.end"), endNode->line);
+        }
+    }
+    track.points = {QPointF(sx, sy), QPointF(ex, ey)};
+    if (strokeNode) {
+        const SExpressionNode* widthNode = findListChild(*strokeNode, QStringLiteral("width"));  ///< width 子节点。
+        if (widthNode) {
+            const QStringList widthArgs = scalarArgs(*widthNode);  ///< width 参数。
+            if (!widthArgs.isEmpty())
+                track.width =
+                    parseNum(widthArgs.first(), diagnostics, QStringLiteral("fp_line.width"), widthNode->line);
+        }
+    }
+    if (layerNode) {
+        const QStringList layerArgs = scalarArgs(*layerNode);  ///< layer 参数。
+        if (!layerArgs.isEmpty())
+            track.layer = toLayerType(layerArgs.first());
+    }
+    footprint.tracks.append(track);
+}
+
+/**
+ * @brief 解析 (fp_rect ...) 矩形。
+ * @param node fp_rect 节点。
+ * @param footprint 输出封装。
+ * @param diagnostics 诊断接收器。
+ */
+void parseFpRectNode(const SExpressionNode& node, IR::FootprintComponentIR& footprint, ParseDiagnostics* diagnostics) {
+    const SExpressionNode* startNode = findListChild(node, QStringLiteral("start"));  ///< start 子节点。
+    const SExpressionNode* endNode = findListChild(node, QStringLiteral("end"));  ///< end 子节点。
+    const SExpressionNode* strokeNode = findListChild(node, QStringLiteral("stroke"));  ///< stroke 子节点。
+    const SExpressionNode* layerNode = findListChild(node, QStringLiteral("layer"));  ///< layer 子节点。
+
+    double sx = 0.0;  ///< 起点 X。
+    double sy = 0.0;  ///< 起点 Y。
+    double ex = 0.0;  ///< 终点 X。
+    double ey = 0.0;  ///< 终点 Y。
+    if (startNode) {
+        const QStringList args = scalarArgs(*startNode);  ///< start 参数。
+        if (args.size() >= 2) {
+            sx = parseNum(args.at(0), diagnostics, QStringLiteral("fp_rect.start"), startNode->line);
+            sy = parseNum(args.at(1), diagnostics, QStringLiteral("fp_rect.start"), startNode->line);
+        }
+    }
+    if (endNode) {
+        const QStringList args = scalarArgs(*endNode);  ///< end 参数。
+        if (args.size() >= 2) {
+            ex = parseNum(args.at(0), diagnostics, QStringLiteral("fp_rect.end"), endNode->line);
+            ey = parseNum(args.at(1), diagnostics, QStringLiteral("fp_rect.end"), endNode->line);
+        }
+    }
+
+    IR::FootprintRectangleIR rect;  ///< 矩形 IR。
+    rect.bounds = QRectF(QPointF(std::min(sx, ex), std::min(sy, ey)), QPointF(std::max(sx, ex), std::max(sy, ey)));
+    if (strokeNode) {
+        const SExpressionNode* widthNode = findListChild(*strokeNode, QStringLiteral("width"));  ///< width 子节点。
+        if (widthNode) {
+            const QStringList widthArgs = scalarArgs(*widthNode);  ///< width 参数。
+            if (!widthArgs.isEmpty())
+                rect.strokeWidth =
+                    parseNum(widthArgs.first(), diagnostics, QStringLiteral("fp_rect.width"), widthNode->line);
+        }
+    }
+    if (layerNode) {
+        const QStringList layerArgs = scalarArgs(*layerNode);  ///< layer 参数。
+        if (!layerArgs.isEmpty())
+            rect.layer = toLayerType(layerArgs.first());
+    }
+    footprint.rectangles.append(rect);
+}
+
+/**
+ * @brief 解析 (fp_circle ...) 圆。
+ * @param node fp_circle 节点。
+ * @param footprint 输出封装。
+ * @param diagnostics 诊断接收器。
+ */
+void parseFpCircleNode(const SExpressionNode& node,
+                       IR::FootprintComponentIR& footprint,
+                       ParseDiagnostics* diagnostics) {
+    const SExpressionNode* centerNode = findListChild(node, QStringLiteral("center"));  ///< center 子节点。
+    const SExpressionNode* endNode = findListChild(node, QStringLiteral("end"));  ///< end 子节点。
+    const SExpressionNode* strokeNode = findListChild(node, QStringLiteral("stroke"));  ///< stroke 子节点。
+    const SExpressionNode* layerNode = findListChild(node, QStringLiteral("layer"));  ///< layer 子节点。
+
+    double cx = 0.0;  ///< 圆心 X。
+    double cy = 0.0;  ///< 圆心 Y。
+    double ex = 0.0;  ///< 圆周点 X。
+    double ey = 0.0;  ///< 圆周点 Y。
+    if (centerNode) {
+        const QStringList args = scalarArgs(*centerNode);  ///< center 参数。
+        if (args.size() >= 2) {
+            cx = parseNum(args.at(0), diagnostics, QStringLiteral("fp_circle.center"), centerNode->line);
+            cy = parseNum(args.at(1), diagnostics, QStringLiteral("fp_circle.center"), centerNode->line);
+        }
+    }
+    if (endNode) {
+        const QStringList args = scalarArgs(*endNode);  ///< end 参数。
+        if (args.size() >= 2) {
+            ex = parseNum(args.at(0), diagnostics, QStringLiteral("fp_circle.end"), endNode->line);
+            ey = parseNum(args.at(1), diagnostics, QStringLiteral("fp_circle.end"), endNode->line);
+        }
+    }
+
+    IR::FootprintCircleIR circle;  ///< 圆 IR。
+    circle.center = QPointF(cx, cy);
+    circle.radius = std::hypot(ex - cx, ey - cy);
+    if (strokeNode) {
+        const SExpressionNode* widthNode = findListChild(*strokeNode, QStringLiteral("width"));  ///< width 子节点。
+        if (widthNode) {
+            const QStringList widthArgs = scalarArgs(*widthNode);  ///< width 参数。
+            if (!widthArgs.isEmpty())
+                circle.strokeWidth =
+                    parseNum(widthArgs.first(), diagnostics, QStringLiteral("fp_circle.width"), widthNode->line);
+        }
+    }
+    if (layerNode) {
+        const QStringList layerArgs = scalarArgs(*layerNode);  ///< layer 参数。
+        if (!layerArgs.isEmpty())
+            circle.layer = toLayerType(layerArgs.first());
+    }
+    footprint.circles.append(circle);
+}
+
+/**
+ * @brief 解析 (fp_text ...) 文本。
+ * @param node fp_text 节点。
+ * @param footprint 输出封装。
+ * @param diagnostics 诊断接收器。
+ */
+void parseFpTextNode(const SExpressionNode& node, IR::FootprintComponentIR& footprint, ParseDiagnostics* diagnostics) {
+    const QStringList scalars = scalarArgs(node);  ///< 标量：type 与文本。
+    IR::FootprintTextIR text;  ///< 文本 IR。
+    QString textType;  ///< reference/value/user。
+    if (scalars.size() >= 2) {
+        textType = scalars.at(0);
+        text.text = scalars.at(1);
+    }
+    text.isFabrication = textType == QLatin1String("value");
+    text.isDisplayed = true;
+
+    const SExpressionNode* atNode = findListChild(node, QStringLiteral("at"));  ///< at 子节点。
+    double x = 0.0;  ///< 位置 X。
+    double y = 0.0;  ///< 位置 Y。
+    double angle = 0.0;  ///< 旋转角。
+    if (atNode)
+        parseAtNode(*atNode, x, y, angle, diagnostics);
+    text.position = QPointF(x, y);
+    text.rotation = angle;
+
+    const SExpressionNode* layerNode = findListChild(node, QStringLiteral("layer"));  ///< layer 子节点。
+    if (layerNode) {
+        const QStringList layerArgs = scalarArgs(*layerNode);  ///< layer 参数。
+        if (!layerArgs.isEmpty())
+            text.layer = toLayerType(layerArgs.first());
+    }
+
+    const SExpressionNode* effectsNode = findListChild(node, QStringLiteral("effects"));  ///< effects 子节点。
+    if (effectsNode) {
+        const SExpressionNode* fontNode = findListChild(*effectsNode, QStringLiteral("font"));  ///< font 子节点。
+        if (fontNode) {
+            const SExpressionNode* sizeNode = findListChild(*fontNode, QStringLiteral("size"));  ///< size 子节点。
+            if (sizeNode) {
+                const QStringList sizeArgs = scalarArgs(*sizeNode);  ///< size 参数。
+                if (!sizeArgs.isEmpty())
+                    text.fontSize =
+                        parseNum(sizeArgs.first(), diagnostics, QStringLiteral("fp_text.size"), sizeNode->line);
+            }
+            const SExpressionNode* thicknessNode =
+                findListChild(*fontNode, QStringLiteral("thickness"));  ///< thickness 子节点。
+            if (thicknessNode) {
+                const QStringList thicknessArgs = scalarArgs(*thicknessNode);  ///< thickness 参数。
+                if (!thicknessArgs.isEmpty())
+                    text.strokeWidth = parseNum(
+                        thicknessArgs.first(), diagnostics, QStringLiteral("fp_text.thickness"), thicknessNode->line);
+            }
+        }
+    }
+    footprint.texts.append(text);
+}
+
+/**
+ * @brief 解析 (pad ...) 焊盘。
+ * @param node pad 节点。
+ * @param footprint 输出封装。
+ * @param diagnostics 诊断接收器。
+ */
+void parsePadNode(const SExpressionNode& node, IR::FootprintComponentIR& footprint, ParseDiagnostics* diagnostics) {
+    const QStringList scalars = scalarArgs(node);  ///< 标量：number type shape。
+    IR::FootprintPadIR pad;  ///< 焊盘 IR。
+    if (scalars.size() >= 3) {
+        pad.number = scalars.at(0);
+        const QString typeToken = scalars.at(1);  ///< smd/thru_hole/np_thru_hole。
+        const QString shapeToken = scalars.at(2);  ///< rect/circle/oval/roundrect。
+        if (typeToken == QLatin1String("thru_hole"))
+            pad.padType = IR::PadType::ThroughHole;
+        else if (typeToken == QLatin1String("np_thru_hole")) {
+            pad.padType = IR::PadType::ThroughHole;
+            pad.isPlated = false;
+        } else {
+            pad.padType = IR::PadType::Smd;
+        }
+        pad.shape = toPadShape(shapeToken);
+    }
+
+    const SExpressionNode* atNode = findListChild(node, QStringLiteral("at"));  ///< at 子节点。
+    double x = 0.0;  ///< 焊盘 X。
+    double y = 0.0;  ///< 焊盘 Y。
+    double angle = 0.0;  ///< 焊盘旋转。
+    if (atNode)
+        parseAtNode(*atNode, x, y, angle, diagnostics);
+    pad.position = QPointF(x, y);
+    pad.rotation = angle;
+
+    const SExpressionNode* sizeNode = findListChild(node, QStringLiteral("size"));  ///< size 子节点。
+    if (sizeNode) {
+        const QStringList sizeArgs = scalarArgs(*sizeNode);  ///< size 参数。
+        if (sizeArgs.size() >= 2) {
+            pad.size = QSizeF(parseNum(sizeArgs.at(0), diagnostics, QStringLiteral("pad.size"), sizeNode->line),
+                              parseNum(sizeArgs.at(1), diagnostics, QStringLiteral("pad.size"), sizeNode->line));
+        }
+    }
+
+    const SExpressionNode* drillNode = findListChild(node, QStringLiteral("drill"));  ///< drill 子节点。
+    if (drillNode) {
+        const QStringList drillArgs = scalarArgs(*drillNode);  ///< drill 参数。
+        if (!drillArgs.isEmpty()) {
+            if (drillArgs.first() == QLatin1String("oval") && drillArgs.size() >= 3) {
+                pad.holeSize = parseNum(drillArgs.at(1), diagnostics, QStringLiteral("pad.drill"), drillNode->line);
+                pad.holeLength = parseNum(drillArgs.at(2), diagnostics, QStringLiteral("pad.drill"), drillNode->line);
+            } else {
+                pad.holeSize = parseNum(drillArgs.first(), diagnostics, QStringLiteral("pad.drill"), drillNode->line);
+            }
+        }
+    }
+
+    const SExpressionNode* layersNode = findListChild(node, QStringLiteral("layers"));  ///< layers 子节点。
+    if (layersNode) {
+        const QStringList layerArgs = scalarArgs(*layersNode);  ///< layers 参数。
+        if (!layerArgs.isEmpty()) {
+            const QString firstLayer = layerArgs.first();  ///< 首层名。
+            pad.layer = toLayerType(firstLayer);
+            pad.solderMaskEnabled =
+                layerArgs.contains(QLatin1String("*.Mask")) || firstLayer.contains(QLatin1String("Mask"));
+            pad.pasteMaskEnabled =
+                layerArgs.contains(QLatin1String("*.Paste")) || firstLayer.contains(QLatin1String("Paste"));
+        }
+    }
+
+    footprint.pads.append(pad);
+}
+
+/**
+ * @brief 解析 (model ...) 三维模型关联。
+ * @param node model 节点。
+ * @param footprint 输出封装。
+ * @param modelDir 三维模型根目录，用于后续文件解析；本函数仅记录相对名。
+ * @param diagnostics 诊断接收器。
+ */
+void parseModelNode(const SExpressionNode& node,
+                    IR::FootprintComponentIR& footprint,
+                    const QString& modelDir,
+                    ParseDiagnostics* diagnostics) {
+    IR::Model3DIR model;  ///< 三维模型 IR。
+    const QStringList scalars = scalarArgs(node);  ///< 模型路径标量。
+    QString path;  ///< 模型路径原文。
+    if (!scalars.isEmpty())
+        path = scalars.first();
+    model.setName(QFileInfo(path).fileName());
+
+    const SExpressionNode* offsetNode = findListChild(node, QStringLiteral("offset"));  ///< offset 子节点。
+    if (offsetNode) {
+        const SExpressionNode* xyzNode = findListChild(*offsetNode, QStringLiteral("xyz"));  ///< xyz 子节点。
+        if (xyzNode) {
+            const QStringList xyzArgs = scalarArgs(*xyzNode);  ///< xyz 参数。
+            if (xyzArgs.size() >= 3) {
+                model.setTranslation(
+                    {parseNum(xyzArgs.at(0), diagnostics, QStringLiteral("model.offset"), xyzNode->line),
+                     parseNum(xyzArgs.at(1), diagnostics, QStringLiteral("model.offset"), xyzNode->line),
+                     parseNum(xyzArgs.at(2), diagnostics, QStringLiteral("model.offset"), xyzNode->line)});
+            }
+        }
+    }
+    const SExpressionNode* rotateNode = findListChild(node, QStringLiteral("rotate"));  ///< rotate 子节点。
+    if (rotateNode) {
+        const SExpressionNode* xyzNode = findListChild(*rotateNode, QStringLiteral("xyz"));  ///< xyz 子节点。
+        if (xyzNode) {
+            const QStringList xyzArgs = scalarArgs(*xyzNode);  ///< xyz 参数。
+            if (xyzArgs.size() >= 3) {
+                model.setRotation(
+                    {parseNum(xyzArgs.at(0), diagnostics, QStringLiteral("model.rotate"), xyzNode->line),
+                     parseNum(xyzArgs.at(1), diagnostics, QStringLiteral("model.rotate"), xyzNode->line),
+                     parseNum(xyzArgs.at(2), diagnostics, QStringLiteral("model.rotate"), xyzNode->line)});
+            }
+        }
+    }
+
+    // 记录解析上下文：modelDir 供上层解析实际 STEP/WRL 文件。
+    Q_UNUSED(modelDir);
+    footprint.models3d.append(model);
+}
+
+}  // namespace
+
+/**
+ * @brief 从内存文本解析封装。
+ * @param content UTF-8 或 ASCII 封装文本。
+ * @param filePath 可选源文件路径，写入诊断。
+ * @return 封装 IR 与诊断。
+ */
+KicadFootprintDocument KicadFootprintParser::parse(const QString& content, const QString& filePath) {
+    KicadFootprintDocument document;  ///< 解析结果。
+    document.diagnostics.setFilePath(filePath);
+    if (content.trimmed().isEmpty()) {
+        document.diagnostics.add(ParseSeverity::Error, ParseScope::File, QStringLiteral("封装文件内容为空"));
+        return document;
+    }
+
+    const QList<SExpressionNode> roots = SExpressionParser::parse(content, &document.diagnostics);  ///< 根节点列表。
+    const SExpressionNode* root = nullptr;  ///< footprint 根节点。
+    for (const SExpressionNode& node : roots) {
+        if (node.isList() && node.atom == QStringLiteral("footprint")) {
+            root = &node;
+            break;
+        }
+    }
+    if (!root) {
+        document.diagnostics.add(ParseSeverity::Error, ParseScope::File, QStringLiteral("未找到 footprint 根节点"));
+        return document;
+    }
+    document.recognized = true;
+
+    const QStringList rootScalars = scalarArgs(*root);  ///< 根标量（封装名，可能带库前缀）。
+    QString rawName;  ///< 原始封装名。
+    if (!rootScalars.isEmpty())
+        rawName = rootScalars.first();
+    // 去掉 lib:name 中的库前缀。
+    const int colonIndex = rawName.lastIndexOf(QLatin1Char(':'));  ///< 库前缀分隔符位置。
+    document.footprint.name = colonIndex >= 0 ? rawName.mid(colonIndex + 1) : rawName;
+
+    const SExpressionNode* descrNode = findListChild(*root, QStringLiteral("descr"));  ///< descr 子节点。
+    if (descrNode) {
+        const QStringList descrArgs = scalarArgs(*descrNode);  ///< descr 参数。
+        if (!descrArgs.isEmpty())
+            document.footprint.description = descrArgs.first();
+    }
+
+    for (const SExpressionNode& child : root->children) {  ///< 遍历封装子节点。
+        if (!child.isList())
+            continue;
+        if (child.atom == QStringLiteral("pad"))
+            parsePadNode(child, document.footprint, &document.diagnostics);
+        else if (child.atom == QStringLiteral("fp_line"))
+            parseFpLineNode(child, document.footprint, &document.diagnostics);
+        else if (child.atom == QStringLiteral("fp_rect"))
+            parseFpRectNode(child, document.footprint, &document.diagnostics);
+        else if (child.atom == QStringLiteral("fp_circle"))
+            parseFpCircleNode(child, document.footprint, &document.diagnostics);
+        else if (child.atom == QStringLiteral("fp_text"))
+            parseFpTextNode(child, document.footprint, &document.diagnostics);
+        else if (child.atom == QStringLiteral("model"))
+            parseModelNode(child, document.footprint, filePath, &document.diagnostics);
+    }
+    return document;
+}
+
+/**
+ * @brief 从原始字节检测编码后解析封装。
+ * @param data 原始文件字节。
+ * @param filePath 可选源文件路径。
+ * @return 封装 IR 与诊断。
+ */
+KicadFootprintDocument KicadFootprintParser::parseBytes(const QByteArray& data, const QString& filePath) {
+    return parse(QString::fromUtf8(data), filePath);
+}
+
+}  // namespace EasyKiConverter::Parser

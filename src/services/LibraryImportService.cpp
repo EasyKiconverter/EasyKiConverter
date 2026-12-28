@@ -1,6 +1,7 @@
 #include "LibraryImportService.h"
 
 #include "core/cadstar/CadstarAdapter.h"
+#include "core/kicad/KicadFootprintParser.h"
 #include "core/kicad/KicadSymbolConverter.h"
 #include "core/kicad/KicadSymbolParser.h"
 #include "core/pcad/PcadAdapter.h"
@@ -83,6 +84,26 @@ Parser::ImportOutcome parseXpeditionSymbol(const QString& fileName,
     return outcome;
 }
 
+/**
+ * @brief 将 KiCad 封装文件解析为封装 IR。
+ * @param fileName 源文件路径，写入诊断。
+ * @param content 原始文件字节。
+ * @param diagnostics 诊断接收器，可为空。
+ * @return 解析得到的封装 IR。
+ */
+Parser::ImportOutcome parseKicadFootprint(const QString& fileName,
+                                          const QByteArray& content,
+                                          Parser::ParseDiagnostics* diagnostics) {
+    Parser::ImportOutcome outcome;  ///< 解析结果。
+    Parser::KicadFootprintDocument document =
+        Parser::KicadFootprintParser::parseBytes(content, fileName);  ///< 格式文档。
+    if (diagnostics)
+        diagnostics->append(document.diagnostics);
+    if (document.recognized)
+        outcome.footprints.append(document.footprint);
+    return outcome;
+}
+
 }  // namespace
 
 /**
@@ -117,6 +138,7 @@ void LibraryImportService::attachBuiltinParseCallbacks(Parser::ImporterRegistry&
     registry.setParseCallback(QStringLiteral("cadstar-ascii"), &parseCadstarAsciiLibrary);
     registry.setParseCallback(QStringLiteral("pcad-ascii-pcb"), &parsePcadAsciiPcb);
     registry.setParseCallback(QStringLiteral("xpedition-symbol"), &parseXpeditionSymbol);
+    registry.setParseCallback(QStringLiteral("kicad-footprint"), &parseKicadFootprint);
 }
 
 /**

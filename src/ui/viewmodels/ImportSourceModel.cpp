@@ -160,6 +160,11 @@ void ImportSourceModel::loadSources() {
          QCoreApplication::translate("ImportSourceModel", ".sym.1 符号库"),
          QStringLiteral("library"),
          {QStringLiteral(".sym.1")}},
+        {QStringLiteral("kicad-footprint"),
+         QStringLiteral("KiCad Footprint"),
+         QCoreApplication::translate("ImportSourceModel", ".kicad_mod 封装文件"),
+         QStringLiteral("library"),
+         {QStringLiteral(".kicad_mod")}},
     };
     rebuildCache();
     restorePersistedSelection();
@@ -186,6 +191,9 @@ void ImportSourceModel::relocalizeSources() {
         } else if (info.id == QLatin1String("xpedition-symbol")) {
             info.displayName = QStringLiteral("Xpedition Symbol");
             info.description = QCoreApplication::translate("ImportSourceModel", ".sym.1 符号库");
+        } else if (info.id == QLatin1String("kicad-footprint")) {
+            info.displayName = QStringLiteral("KiCad Footprint");
+            info.description = QCoreApplication::translate("ImportSourceModel", ".kicad_mod 封装文件");
         }
         // 其余注入目标保留调用方提供的显示文本。
     }

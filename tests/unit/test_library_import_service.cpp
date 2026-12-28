@@ -380,6 +380,25 @@ private slots:
     }
 
     /**
+     * @brief 验证 KiCad 封装文件可导入封装 IR。
+     */
+    void importsKicadFootprintFile() {
+        // goldenPath：黄金封装样本路径。
+        const QString goldenPath = TestPaths::goldenPath(QStringLiteral("kicad/golden_footprint.kicad_mod"));
+        QVERIFY(QFileInfo::exists(goldenPath));
+
+        // service：被测导入服务。
+        LibraryImportService service;
+        // result：单文件导入结果。
+        const LibraryImportFileResult result = service.importFile(goldenPath);
+
+        QCOMPARE(result.importerId, QStringLiteral("kicad-footprint"));
+        QVERIFY(result.ok);
+        QCOMPARE(result.footprints.size(), 1);
+        QCOMPARE(result.footprints.first().name, QStringLiteral("GOLDEN_FOOTPRINT"));
+    }
+
+    /**
      * @brief 验证多格式混导时符号、封装与组件结果均被汇总。
      */
     void aggregatesMixedFormatIr() {
