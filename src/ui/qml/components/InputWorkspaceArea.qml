@@ -43,7 +43,7 @@ ColumnLayout {
         visible: Layout.preferredHeight > 0
         Behavior on Layout.preferredHeight {
             NumberAnimation {
-                duration: AppStyle.durations.normal
+                duration: AppStyle.durations.slow
                 easing.type: AppStyle.easings.easeOut
             }
         }
@@ -67,7 +67,7 @@ ColumnLayout {
         visible: Layout.preferredHeight > 0
         Behavior on Layout.preferredHeight {
             NumberAnimation {
-                duration: AppStyle.durations.normal
+                duration: AppStyle.durations.slow
                 easing.type: AppStyle.easings.easeOut
             }
         }
@@ -94,7 +94,7 @@ ColumnLayout {
         visible: Layout.preferredHeight > 0
         Behavior on Layout.preferredHeight {
             NumberAnimation {
-                duration: AppStyle.durations.normal
+                duration: AppStyle.durations.slow
                 easing.type: AppStyle.easings.easeOut
             }
         }
