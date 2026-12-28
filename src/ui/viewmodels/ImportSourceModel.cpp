@@ -13,12 +13,8 @@ namespace EasyKiConverter {
  */
 ImportSourceModel::ImportSourceModel(QObject* parent) : QObject(parent) {
     loadSources();
-    // 语言切换后重载显示名称，保证下拉框动态跟随中英文。
-    connect(LanguageManager::instance(), &LanguageManager::languageChanged, this, [this]() {
-        loadSources();
-        emit availableSourcesChanged();
-        emit currentSourceChanged();
-    });
+    // 语言切换仅刷新内置目标的显示文本，保留注入目标与当前选中。
+    connect(LanguageManager::instance(), &LanguageManager::languageChanged, this, [this]() { relocalizeSources(); });
 }
 
 /**
@@ -91,6 +87,22 @@ QString ImportSourceModel::currentContentKind() const {
 }
 
 /**
+ * @brief 判断当前输入目标是否展示 EasyEDA 元件输入卡片。
+ * @return 在线元件源返回 true，文件库源返回 false。
+ */
+bool ImportSourceModel::showComponentInput() const {
+    return currentContentKind() != QLatin1String("library");
+}
+
+/**
+ * @brief 判断当前输入目标是否展示符号库导入卡片。
+ * @return 文件库源返回 true，在线元件源返回 false。
+ */
+bool ImportSourceModel::showLibraryImport() const {
+    return currentContentKind() == QLatin1String("library");
+}
+
+/**
  * @brief 获取当前输入格式对应的文件对话框过滤器。
  * @return 形如 "*.kicad_sym" 的过滤器列表，供 QML FileDialog 使用。
  */
@@ -136,6 +148,26 @@ void ImportSourceModel::loadSources() {
     };
     rebuildCache();
     restorePersistedSelection();
+}
+
+/**
+ * @brief 按当前语言刷新内置目标的显示名称与说明。
+ * @details 不重建列表、不改动注入目标与当前选中 ID；仅更新已知内置 ID 的可翻译文本。
+ */
+void ImportSourceModel::relocalizeSources() {
+    for (SourceInfo& info : m_sources) {  // 当前输入格式信息。
+        if (info.id == QLatin1String("easyeda")) {
+            info.displayName = QCoreApplication::translate("ImportSourceModel", "EasyEDA 元件");
+            info.description = QCoreApplication::translate("ImportSourceModel", "LCSC 编号 / BOM 表在线获取");
+        } else if (info.id == QLatin1String("kicad-symbol-lib")) {
+            info.displayName = QStringLiteral("KiCad Symbol Library");
+            info.description = QCoreApplication::translate("ImportSourceModel", ".kicad_sym 符号库文件");
+        }
+        // 其余注入目标保留调用方提供的显示文本。
+    }
+    rebuildCache();
+    emit availableSourcesChanged();
+    emit currentSourceChanged();
 }
 
 /**

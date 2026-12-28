@@ -24,10 +24,11 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true
             spacing: AppStyle.spacing.md
-            visible: root.easyedaSourceActive
+            // 开始导出属 EasyEDA 专属入口；取消不随输入目标隐藏。
             ModernButton {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 44
+                visible: root.easyedaSourceActive
                 text: {
                     if (root.isExporting)
                         return qsTranslate("MainWindow", "导出中");

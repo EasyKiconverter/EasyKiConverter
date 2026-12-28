@@ -21,6 +21,8 @@ set(QML_FILES
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/LibraryImportCard.qml
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/FormatSelector.qml
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/ImportSourceSelector.qml
+    ${CMAKE_SOURCE_DIR}/src/ui/qml/components/EasyedaInputCard.qml
+    ${CMAKE_SOURCE_DIR}/src/ui/qml/components/InputWorkspaceArea.qml
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/ComponentListCard.qml
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/ExportSettingsBaseCard.qml
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/KiCadSettingsCard.qml

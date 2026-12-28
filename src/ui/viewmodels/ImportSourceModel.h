@@ -19,6 +19,8 @@ class ImportSourceModel : public QObject {
     Q_PROPERTY(QString currentDisplayName READ currentDisplayName NOTIFY currentSourceChanged)
     Q_PROPERTY(QString currentDescription READ currentDescription NOTIFY currentSourceChanged)
     Q_PROPERTY(QString currentContentKind READ currentContentKind NOTIFY currentSourceChanged)
+    Q_PROPERTY(bool showComponentInput READ showComponentInput NOTIFY currentSourceChanged)
+    Q_PROPERTY(bool showLibraryImport READ showLibraryImport NOTIFY currentSourceChanged)
     Q_PROPERTY(QStringList nameFilters READ nameFilters NOTIFY currentSourceChanged)
     Q_PROPERTY(QVariantList availableSources READ availableSources NOTIFY availableSourcesChanged)
 
@@ -64,6 +66,18 @@ public:
      * @return "component" 表示在线元件源，"library" 表示文件库源，无有效选择时返回空字符串。
      */
     QString currentContentKind() const;
+
+    /**
+     * @brief 判断当前输入目标是否展示 EasyEDA 元件输入卡片。
+     * @return 在线元件源返回 true，文件库源返回 false。
+     */
+    bool showComponentInput() const;
+
+    /**
+     * @brief 判断当前输入目标是否展示符号库导入卡片。
+     * @return 文件库源返回 true，在线元件源返回 false。
+     */
+    bool showLibraryImport() const;
 
     /**
      * @brief 获取当前输入格式对应的文件对话框过滤器。
@@ -115,6 +129,12 @@ private:
      * @brief 重建 QML 可用输入格式缓存。
      */
     void rebuildCache();
+
+    /**
+     * @brief 按当前语言刷新内置目标的显示名称与说明。
+     * @details 不重建列表、不改动注入目标与当前选中 ID。
+     */
+    void relocalizeSources();
 
     /**
      * @brief 恢复持久化选择，找不到时回退到第一个可用格式。

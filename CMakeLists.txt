@@ -236,6 +236,8 @@ set(QML_FILES
     src/ui/qml/components/BomImportCard.qml
     src/ui/qml/components/FormatSelector.qml
     src/ui/qml/components/ImportSourceSelector.qml
+    src/ui/qml/components/EasyedaInputCard.qml
+    src/ui/qml/components/InputWorkspaceArea.qml
     src/ui/qml/components/LibraryImportCard.qml
     src/ui/qml/components/ComponentListCard.qml
     src/ui/qml/components/ComponentToolbar.qml

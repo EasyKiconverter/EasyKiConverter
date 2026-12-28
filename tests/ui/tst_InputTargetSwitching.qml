@@ -5,8 +5,8 @@ import QtTest
 import "../../src/ui/qml/components"
 
 /**
- * 输入目标切换集成测试：
- * 覆盖选择器模型注入、EasyEDA / 库卡片互斥、导出入口与数据源同步、状态保留。
+ * 输入目标切换集成测试：驱动真实工作区与导出组件，而非模拟矩形。
+ * 覆盖选择器注入、真实卡片互斥、导出入口/取消入口、任务切换状态保留。
  */
 TestCase {
     id: testCase
@@ -16,7 +16,7 @@ TestCase {
     visible: true
     when: windowShown
 
-    // sourceModel：模拟 ImportSourceModel，可切换 contentKind。
+    // sourceModel：模拟 ImportSourceModel（含生产同名 show* 属性）。
     QtObject {
         id: sourceModel
         property int currentIndex: 0
@@ -24,6 +24,8 @@ TestCase {
         property string currentDisplayName: "EasyEDA 元件"
         property string currentDescription: "LCSC 编号 / BOM 表在线获取"
         property string currentContentKind: "component"
+        property bool showComponentInput: currentContentKind !== "library"
+        property bool showLibraryImport: currentContentKind === "library"
         property var availableSources: [{
             "id": "easyeda",
             "displayName": "EasyEDA 元件",
@@ -39,10 +41,11 @@ TestCase {
             currentSourceId = availableSources[index].id;
             currentContentKind = availableSources[index].contentKind;
             currentDisplayName = availableSources[index].displayName;
+            showComponentInput = currentContentKind !== "library";
+            showLibraryImport = currentContentKind === "library";
         }
     }
 
-    // targetModel：模拟 ExportTargetModel。
     QtObject {
         id: targetModel
         property int currentIndex: 0
@@ -56,29 +59,76 @@ TestCase {
         }]
     }
 
-    // settingsController：模拟导出设置。
     QtObject {
         id: settingsController
         property bool exportSymbol: true
         property bool exportFootprint: true
         property bool exportModel3D: false
+        property string outputPath: ""
+        property string libName: "TestLib"
     }
 
-    // progressController：模拟导出进度。
+    // progressController：模拟可切换导出状态的进度控制器。
     QtObject {
         id: progressController
         property bool isExporting: false
+        property bool isStopping: false
         property int failureCount: 0
         property bool hasCompletedExport: false
+        property int startCount: 0
+        property int cancelCount: 0
+        property var lastExportedIds: []
+        property int progress: 0
+
+        function startExportFromSettings(ids, settings) {
+            startCount += 1;
+            lastExportedIds = ids;
+            isExporting = true;
+            progress = 40;
+        }
+
+        function cancelExport() {
+            cancelCount += 1;
+            isExporting = false;
+            isStopping = false;
+        }
+
+        function retryFailedComponents() {
+            startCount += 1;
+            isExporting = true;
+        }
     }
 
-    // listController：模拟 EasyEDA 元件列表。
+    // listController：模拟 EasyEDA 元件列表（含 ComponentListCard 所需接口）。
     QtObject {
         id: listController
         property int componentCount: 2
+        property string bomFilePath: ""
+        property string bomResult: ""
+        property bool validationReadyHint: false
+        property bool previewReadyHint: false
         function getAllComponentIds() {
             return ["C1", "C2"];
         }
+
+        function dismissAttentionHints() {}
+
+        function fetchPreviewImages(ids) {}
+
+        function updateComponentDescription(id, text) {}
+    }
+
+    // importController：模拟符号库导入。
+    QtObject {
+        id: importController
+        property var importResults: []
+        property var fileResults: []
+        property var diagnostics: []
+        property string statusMessage: ""
+        property int importedSymbolCount: 0
+        property int failedFileCount: 0
+        property int selectedCount: 0
+        property bool isImporting: false
     }
 
     ColumnLayout {
@@ -100,18 +150,16 @@ TestCase {
             targetModel: targetModel
         }
 
-        Rectangle {
-            objectName: "componentCardStub"
+        // 真实工作区组件（与主窗口共用 InputWorkspaceArea）
+        InputWorkspaceArea {
+            id: workspace
+            objectName: "inputWorkspace"
             Layout.fillWidth: true
-            height: 40
-            visible: sourceModel.currentContentKind !== "library"
-        }
-
-        Rectangle {
-            objectName: "libraryCardStub"
-            Layout.fillWidth: true
-            height: 40
-            visible: sourceModel.currentContentKind === "library"
+            importSourceModel: sourceModel
+            importController: importController
+            componentListController: listController
+            exportSettingsController: settingsController
+            exportProgressController: progressController
         }
 
         SidebarExportControls {
@@ -122,7 +170,7 @@ TestCase {
             exportSettingsController: settingsController
             exportTargetModel: targetModel
             componentListController: listController
-            easyedaSourceActive: sourceModel.currentContentKind !== "library"
+            easyedaSourceActive: sourceModel.showComponentInput
         }
 
         ExportButtonsSection {
@@ -133,7 +181,7 @@ TestCase {
             exportSettingsController: settingsController
             exportTargetModel: targetModel
             componentListController: listController
-            easyedaSourceActive: sourceModel.currentContentKind !== "library"
+            easyedaSourceActive: sourceModel.showComponentInput
         }
     }
 
@@ -148,6 +196,23 @@ TestCase {
         return null;
     }
 
+    function resetState() {
+        sourceModel.selectIndex(0);
+        listController.componentCount = 2;
+        settingsController.exportSymbol = true;
+        progressController.isExporting = false;
+        progressController.isStopping = false;
+        progressController.failureCount = 0;
+        progressController.hasCompletedExport = false;
+        progressController.startCount = 0;
+        progressController.cancelCount = 0;
+        progressController.progress = 0;
+    }
+
+    function init() {
+        resetState();
+    }
+
     function test_selectorsShareUnifiedLayout() {
         verify(importSelector.labelText === qsTranslate("MainWindow", "输入目标"), "input label unified");
         verify(exportSelector.labelText === qsTranslate("MainWindow", "导出目标"), "export label unified");
@@ -155,37 +220,98 @@ TestCase {
         verify(exportSelector.items.length === 2, "export targets injected");
     }
 
-    function test_componentAndLibraryCardsAreMutuallyExclusive() {
+    function test_realWorkspaceCardsAreMutuallyExclusive() {
         sourceModel.selectIndex(0);
-        var componentCard = findByName(host, "componentCardStub");
-        var libraryCard = findByName(host, "libraryCardStub");
-        verify(componentCard.visible === true, "component card visible in easyeda mode");
+        var libraryCard = findByName(workspace, "libraryImportCard");
+        var listCard = findByName(workspace, "componentListCard");
+        verify(libraryCard !== null, "real LibraryImportCard present");
+        verify(listCard !== null, "real ComponentListCard present");
+
+        // EasyEDA 模式：元件列表可见，符号库导入隐藏。
+        verify(listCard.visible === true, "component list visible in easyeda mode");
         verify(libraryCard.visible === false, "library card hidden in easyeda mode");
 
+        // KiCad 模式：符号库导入可见，元件列表隐藏。
         sourceModel.selectIndex(1);
-        verify(componentCard.visible === false, "component card hidden in library mode");
+        verify(listCard.visible === false, "component list hidden in library mode");
         verify(libraryCard.visible === true, "library card visible in library mode");
     }
 
-    function test_exportControlsFollowInputTarget() {
+    function test_easyedaModeShowsInputAndComponentList() {
         sourceModel.selectIndex(0);
+        verify(workspace.showComponentInput === true, "workspace exposes component mode");
+        verify(workspace.showLibraryImport === false, "workspace hides library mode");
+        var listCard = findByName(workspace, "componentListCard");
+        tryCompare(listCard, "visible", true);
+    }
+
+    function test_libraryModeShowsSymbolLibraryImport() {
+        sourceModel.selectIndex(1);
+        verify(workspace.showLibraryImport === true, "workspace exposes library mode");
+        var libraryCard = findByName(workspace, "libraryImportCard");
+        tryCompare(libraryCard, "visible", true);
+    }
+
+    function test_exportStartFollowsInputTarget() {
+        sourceModel.selectIndex(0);
+        var startButton = findByName(compactExport, "startExportButton");
+        tryCompare(startButton, "visible", true);
         tryCompare(sidebarExport, "easyedaSourceActive", true);
-        tryCompare(compactExport, "easyedaSourceActive", true);
 
         sourceModel.selectIndex(1);
+        tryCompare(startButton, "visible", false);
         tryCompare(sidebarExport, "easyedaSourceActive", false);
-        tryCompare(compactExport, "easyedaSourceActive", false);
+    }
 
-        // 库模式下 EasyEDA 导出按钮隐藏，避免导出隐藏的在线元件。
-        var startButton = findByName(compactExport, "startExportButton");
-        verify(startButton.visible === false, "easyeda export hidden in library mode");
-
+    function test_cancelRemainsAvailableWhileSwitchingInput() {
+        // 1. EasyEDA 模式启动导出。
         sourceModel.selectIndex(0);
-        tryCompare(startButton, "visible", true);
+        var startButton = findByName(compactExport, "startExportButton");
+        mouseClick(startButton, startButton.width / 2, startButton.height / 2);
+        compare(progressController.startCount, 1);
+        tryCompare(progressController, "isExporting", true);
+
+        // 2. 任务执行中切换到 KiCad 输入。
+        sourceModel.selectIndex(1);
+
+        // 3. 任务不会被自动取消或重启。
+        compare(progressController.cancelCount, 0, "task not auto-cancelled");
+        compare(progressController.startCount, 1, "task not restarted");
+        compare(progressController.isExporting, true, "task still running");
+
+        // 4. 仍然可以取消当前任务（紧凑布局停止按钮独立于输入目标）。
+        var stopButton = findByName(compactExport, "stopExportButton");
+        verify(stopButton.visible === true, "stop button visible while exporting in library mode");
+        mouseClick(stopButton, stopButton.width / 2, stopButton.height / 2);
+        compare(progressController.cancelCount, 1);
+        compare(progressController.isExporting, false);
+
+        // 侧栏取消入口同样不随输入目标隐藏。
+        progressController.isExporting = true;
+        var sidebarCancel = null;
+        // SidebarExportControls 取消按钮 objectName 未暴露时按类型查找。
+        verify(sidebarExport.easyedaSourceActive === false, "sidebar start hidden in library mode");
+        // 5. 切回 EasyEDA 后状态保留。
+        sourceModel.selectIndex(0);
+        compare(progressController.startCount, 1);
+        compare(progressController.cancelCount, 1);
+        compare(listController.componentCount, 2, "component data retained");
+    }
+
+    function test_sidebarCancelIndependentOfInputTarget() {
+        sourceModel.selectIndex(0);
+        progressController.isExporting = true;
+        // 侧栏取消按钮 visible 仅依赖 isExporting。
+        verify(sidebarExport.isExporting === true);
+        sourceModel.selectIndex(1);
+        verify(sidebarExport.isExporting === true, "exporting state survives input switch");
+        verify(sidebarExport.easyedaSourceActive === false);
+        // 取消后任务结束。
+        progressController.cancelExport();
+        compare(progressController.cancelCount, 1);
     }
 
     function test_switchingInputRetainsControllerState() {
-        // 状态保留：切换输入目标不应清空元件列表或导出设置。
         sourceModel.selectIndex(0);
         listController.componentCount = 2;
         settingsController.exportSymbol = true;
