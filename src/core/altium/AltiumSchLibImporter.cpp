@@ -1,5 +1,6 @@
 #include "AltiumSchLibImporter.h"
 
+#include "AltiumSchGraphicImporter.h"
 #include "core/altium/readers/AltiumSchLibReader.h"
 #include "core/altium/utils/AltiumBinaryReader.h"
 #include "core/altium/utils/AltiumConstants.h"
@@ -315,6 +316,8 @@ AltiumSchLibImportResult AltiumSchLibImporter::importFile(const QString& filePat
                 info.name);
             continue;
         }
+        symbol.preserveLogicalOrigin = true;
+        AltiumSchGraphicImporter graphics(symbol, result.diagnostics);  ///< 与引脚共用原始记录顺序。
         bool damaged = false;  ///< 禁止将部分引脚丢失的组件暴露为可用符号。
         for (const AltiumSchLibReader::Record& record : records) {  // 当前记录。
             if (!record.hasParameters &&
@@ -326,8 +329,13 @@ AltiumSchLibImportResult AltiumSchLibImporter::importFile(const QString& filePat
                 damaged = true;
                 break;
             }
-            if (record.recordType != 2)
+            if (record.recordType != 2) {
+                if (!graphics.append(record)) {
+                    damaged = true;
+                    break;
+                }
                 continue;
+            }
             if (record.ownerPartDisplayMode > 0) {
                 result.diagnostics.add(
                     Parser::ParseSeverity::Error,
@@ -347,6 +355,7 @@ AltiumSchLibImportResult AltiumSchLibImporter::importFile(const QString& filePat
             // 读取器已按组件目录校验上界，公共部件不占用 IR 单元编号。
             pin->commonToAllParts = record.ownerPartId <= 0;
             pin->partIndex = qMax(0, record.ownerPartId - 1);
+            graphics.order("P", pin->commonToAllParts ? -1 : pin->partIndex);
             symbol.pins.append(*pin);
         }
         if (damaged)

@@ -759,6 +759,65 @@ private slots:
     }
 
     /**
+     * @brief 矩形、圆角矩形、线段和闭合图形必须按记录顺序导入。
+     */
+    void schBodyGeometry() {
+        QTemporaryDir root;  ///< 独立图形库。
+        QVERIFY(root.isValid());
+        const QString path = root.filePath("Shapes.SchLib");  ///< 混合图元记录。
+        QByteArray records;  ///< 包含负坐标和分数格。
+        AltiumBinaryWriter text(records);  ///< 记录字段写入器。
+        for (const auto& type : QStringList{"14", "13", "10"}) {  // 共用相同起止点，核对类型区分。
+            text.writeCStringParameterBlock({{"RECORD", type},
+                                             {"OWNERPARTID", "1"},
+                                             {"Location.X", "-10"},
+                                             {"Location.X_FRAC", "-50000"},
+                                             {"Location.Y", "20"},
+                                             {"Corner.X", "10"},
+                                             {"Corner.Y", "25"},
+                                             {"CornerXRadius", "1"},
+                                             {"CornerYRadius", "2"},
+                                             {"LineWidth", "2"},
+                                             {"LineStyleExt", "1"},
+                                             {"Color", "197121"},
+                                             {"AreaColor", "255"},
+                                             {"IsSolid", "T"}});
+        }
+        for (const auto& type : QStringList{"6", "7"}) {  // 原点省略坐标值。
+            text.writeCStringParameterBlock({{"RECORD", type},
+                                             {"OWNERPARTID", "1"},
+                                             {"LocationCount", "3"},
+                                             {"X2", "5"},
+                                             {"Y3", "4"},
+                                             {"IsSolid", "T"}});
+        }
+        QVERIFY(writePinLibrary(path, records));
+        const auto result = AltiumSchLibImporter::importFile(path);  ///< 回读实体。
+        QVERIFY(!result.diagnostics.hasErrors());
+        QCOMPARE(result.symbols.size(), 1);
+        const auto& symbol = result.symbols.first();  ///< 逐项验证关键字段，防止仅保留引脚。
+        QCOMPARE(symbol.rectangles.size(), 2);
+        QCOMPARE(symbol.polylines.size(), 2);
+        QCOMPARE(symbol.polygons.size(), 1);
+        const auto& rect = symbol.rectangles.first();  ///< 普通矩形。
+        QCOMPARE(rect.x0, -2.667);
+        QCOMPARE(rect.y1, 6.35);
+        QCOMPARE(rect.strokeColor, QColor(1, 2, 3));
+        QCOMPARE(rect.strokeWidth, 0.1016);
+        QCOMPARE(rect.strokeStyle, IR::StrokeStyle::Dashed);
+        QVERIFY(rect.isFilled);
+        QCOMPARE(rect.fillColor, QColor(255, 0, 0));
+        QCOMPARE(symbol.rectangles.last().cornerRadiusY, 0.508);
+        QCOMPARE(symbol.polylines.first().points, QList<QPointF>({{-2.667, 5.08}, {2.54, 6.35}}));
+        QCOMPARE(symbol.polygons.first().points, QList<QPointF>({{0, 0}, {1.27, 0}, {0, 1.016}}));
+        QCOMPARE(symbol.polylines.last().points, symbol.polygons.first().points);
+        QCOMPARE(symbol.graphicOrder.size(), 5);
+        QCOMPARE(symbol.graphicOrder.at(1).type, QString("PL"));
+        QCOMPARE(symbol.graphicOrder.at(2).index, 1);
+        QVERIFY(symbol.preserveLogicalOrigin);
+    }
+
+    /**
      * @brief 验证 Altium SchLib 写入后可被导入为符号 IR（往返互转）。
      */
     void importsAltiumSchLibRoundTrip() {
