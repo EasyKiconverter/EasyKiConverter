@@ -67,11 +67,23 @@ TestCase {
     // 真实标题栏 + 网速控件。
     TitleBar {
         id: titleBar
+        y: 0
         width: 860
         height: 40
         appVersion: "3.1.16"
         networkStatsController: networkStatsController
     }
+
+    // 窄窗口 + 长 Nightly 版本号，用于边界校验；与 titleBar 错开避免事件互相拦截。
+    TitleBar {
+        id: narrowTitleBar
+        y: 60
+        width: 320
+        height: 40
+        appVersion: "3.1.16-dev.20261229.1801+git.bcebc3c647ad"
+        networkStatsController: networkStatsController
+    }
+
 
     function test_standaloneTipUsesAppStyleSurface() {
         AppStyle.isDarkMode = false;
@@ -123,32 +135,56 @@ TestCase {
         verify(speed.visible === true, "speed visible when stats controller present");
         var speedMouse = findByName(titleBar, "speedMouseArea");
         verify(speedMouse !== null, "speed mouse area must exist");
+        var tip = findTooltipFor(speed);
+        verify(tip !== null, "themed tooltip attached");
+        var showCount = 0;
+        var onVisibleChanged = function () {
+            if (tip.visible)
+                showCount += 1;
+        };
+        tip.visibleChanged.connect(onVisibleChanged);
 
-        // 真实悬停进入网速区域。
+        // 真实悬停进入网速区域，记录从移入到可见的实际耗时。
+        var startedAt = Date.now();
         hoverItem(speed);
         tryVerify(function () {
-            return findTooltipFor(speed) !== null && findTooltipFor(speed).visible === true;
-        }, 1500);
-        var tip = findTooltipFor(speed);
-        verify(tip !== null && tip.visible === true);
+            return tip.visible === true;
+        }, 2000);
+        var elapsed = Date.now() - startedAt;
+        console.log("speed-tooltip show elapsed=" + elapsed + "ms showCount=" + showCount);
+        verify(tip.visible === true);
+        // 只允许一层 500ms 延迟；若叠加成 1000ms 会在此失败。
+        verify(elapsed >= 350, "tooltip must honor hover delay, elapsed=" + elapsed);
+        verify(elapsed < 900, "tooltip must not double-wait hover delay, elapsed=" + elapsed);
         compare(tip.text, qsTr("显示 EasyKiConverter 自身的下载速度。0 B/s 也可能表示正在读取缓存、转换模型或写入文件。"));
         verify(Qt.colorEqual(tip.background.color, AppStyle.colors.surface), "themed surface");
         verify(Qt.colorEqual(tip.contentItem.color, AppStyle.colors.textPrimary), "themed text");
         compare(tip.hoverDelay, 500);
+        compare(showCount, 1, "tooltip shown exactly once per hover");
 
         // 移出后提示隐藏。
         leaveItem(speed);
         tryCompare(tip, "visible", false);
+        tip.visibleChanged.disconnect(onVisibleChanged);
     }
 
     function test_rapidHoverDoesNotStick() {
         var speed = findByName(titleBar, "networkDownloadSpeed");
         var tip = findTooltipFor(speed);
         verify(tip !== null);
-        // 快速进入后立刻离开，不应残留可见提示。
+        // 快速进入后立刻离开：观察时间必须超过原定显示延迟，全程不得出现提示。
         hoverItem(speed);
         leaveItem(speed);
-        wait(200);
+        var sawVisible = false;
+        var deadline = Date.now() + tip.hoverDelay + 300;
+        while (Date.now() < deadline) {
+            if (tip.visible) {
+                sawVisible = true;
+                break;
+            }
+            wait(20);
+        }
+        verify(!sawVisible, "rapid leave must cancel pending tooltip, sawVisible=" + sawVisible);
         verify(tip.visible === false, "tooltip must not stick after rapid leave");
     }
 
@@ -179,14 +215,27 @@ TestCase {
     }
 
     function test_tooltipStaysWithinWindow() {
-        var speed = findByName(titleBar, "networkDownloadSpeed");
+        // 窄标题栏 + 长版本号，映射到窗口坐标后校验左右边界。
+        var speed = findByName(narrowTitleBar, "networkDownloadSpeed");
+        verify(speed !== null, "narrow speed text must exist");
         var tip = findTooltipFor(speed);
+        verify(tip !== null);
         hoverItem(speed);
         tryVerify(function () {
             return tip && tip.visible;
-        }, 1500);
-        verify(tip.x >= 0, "tooltip must not overflow left edge, x=" + tip.x);
-        verify(tip.x + tip.width <= titleBar.width + 2, "tooltip must stay within title bar width, right=" + (tip.x + tip.width) + " barW=" + titleBar.width);
+        }, 2000);
+        // Popup 不是 Item，用 contentItem 映射到窗口坐标。
+        var topLeft = tip.contentItem.mapToItem(testCase, -tip.leftPadding, -tip.topPadding);
+        var bottomRight = tip.contentItem.mapToItem(testCase, tip.width - tip.leftPadding, tip.height - tip.topPadding);
+        var left = Math.min(topLeft.x, bottomRight.x);
+        var right = Math.max(topLeft.x, bottomRight.x);
+        var top = Math.min(topLeft.y, bottomRight.y);
+        var bottom = Math.max(topLeft.y, bottomRight.y);
+        console.log("tooltip bounds left=" + left + " right=" + right + " top=" + top + " bottom=" + bottom + " window=" + testCase.width + "x" + testCase.height);
+        verify(left >= -2, "tooltip must not overflow window left edge, left=" + left);
+        verify(right <= testCase.width + 2, "tooltip must not overflow window right edge, right=" + right + " windowW=" + testCase.width);
+        verify(top >= -2, "tooltip must not overflow window top edge, top=" + top);
+        verify(tip.contentItem.width <= tip.maxTextWidth + 1, "text width must wrap within max width");
         leaveItem(speed);
     }
 

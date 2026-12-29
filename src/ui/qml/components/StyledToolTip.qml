@@ -22,27 +22,15 @@ ToolTip {
     property real offsetX: 0
     /** 提示相对锚定控件的垂直偏移；默认显示在控件下方，避免顶部窗口边缘裁剪。 */
     property real offsetY: 6
-    visible: false
+    // 延迟只由 ToolTip.delay 负责：open() 会按 delay 显示，避免再叠加 Timer。
     delay: hoverDelay
     timeout: -1
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside | Popup.CloseOnReleaseOutside
-    // 显式控制延迟显示：快速移出不会弹出提示。
     onHoveredChanged: {
-        if (hovered) {
-            hoverDelayTimer.restart();
-        } else {
-            hoverDelayTimer.stop();
+        if (hovered)
+            styledToolTip.open();
+        else
             styledToolTip.close();
-        }
-    }
-    Timer {
-        id: hoverDelayTimer
-        interval: styledToolTip.hoverDelay
-        repeat: false
-        onTriggered: {
-            if (styledToolTip.hovered)
-                styledToolTip.open();
-        }
     }
 
     /** 计算提示框水平位置，尽量保持在父项下方居中。 */
