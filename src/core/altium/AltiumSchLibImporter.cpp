@@ -2,11 +2,11 @@
 
 #include "core/altium/readers/AltiumSchLibReader.h"
 #include "core/altium/utils/AltiumBinaryReader.h"
-#include "core/altium/utils/AltiumCoord.h"
+#include "core/altium/utils/AltiumConstants.h"
 
 #include <QFileInfo>
 
-#include <cmath>
+#include <optional>
 
 namespace EasyKiConverter {
 
@@ -66,7 +66,8 @@ QString paramValue(const QMap<QString, QString>& parameters, const QString& key)
  * @param diagnostics 诊断接收器。
  * @return 引脚 IR；非引脚记录返回空。
  */
-IR::SymbolPinIR convertPinRecord(const AltiumSchLibReader::Record& record, Parser::ParseDiagnostics* diagnostics) {
+std::optional<IR::SymbolPinIR> convertPinRecord(const AltiumSchLibReader::Record& record,
+                                                Parser::ParseDiagnostics* diagnostics) {
     IR::SymbolPinIR pin;  ///< 引脚 IR。
     pin.name = paramValue(record.parameters, QStringLiteral("NAME"));
     pin.designator = paramValue(record.parameters, QStringLiteral("DESIGNATOR"));
@@ -90,7 +91,7 @@ IR::SymbolPinIR convertPinRecord(const AltiumSchLibReader::Record& record, Parse
     if (!valid || flags < -1 || flags > 255 || orientation < 0 || orientation > 3 || length <= 0) {
         diagnostics->add(
             Parser::ParseSeverity::Error, Parser::ParseScope::Field, QStringLiteral("Altium 引脚几何参数非法"));
-        return pin;
+        return std::nullopt;
     }
     setPinGeometry(pin, body, length, orientation);
     return pin;
@@ -102,49 +103,56 @@ IR::SymbolPinIR convertPinRecord(const AltiumSchLibReader::Record& record, Parse
  * @param diagnostics 诊断接收器。
  * @return 引脚 IR。
  */
-IR::SymbolPinIR convertBinaryPinPayload(const QByteArray& payload, Parser::ParseDiagnostics* diagnostics) {
+std::optional<IR::SymbolPinIR> convertBinaryPinPayload(const QByteArray& payload,
+                                                       Parser::ParseDiagnostics* diagnostics) {
     IR::SymbolPinIR pin;  ///< 引脚 IR。
     AltiumBinaryReader reader(payload);  ///< 二进制读取器。
     int32_t recordType = 0;  ///< 记录类型。
     uint8_t unknown = 0;  ///< 未知字节。
     int16_t ownerPartId = 0;  ///< 部件归属。
-    if (!reader.readInt32(&recordType) || !reader.readUInt8(&unknown) || !reader.readInt16(&ownerPartId)) {
+    if (!reader.readInt32(&recordType) || recordType != 2 || !reader.readUInt8(&unknown) ||
+        !reader.readInt16(&ownerPartId)) {
         if (diagnostics)
-            diagnostics->add(
-                Parser::ParseSeverity::Error, Parser::ParseScope::Field, QStringLiteral("Altium 二进制引脚头截断"));
-        return pin;
+            diagnostics->add(Parser::ParseSeverity::Error,
+                             Parser::ParseScope::Field,
+                             QStringLiteral("Altium 二进制引脚头截断或类型无效"));
+        return std::nullopt;
     }
     uint8_t displayMode = 0;  ///< 显示模式。
     uint8_t innerEdge = 0;  ///< 内缘装饰。
     uint8_t outerEdge = 0;  ///< 外缘装饰。
     uint8_t inside = 0;  ///< 内部装饰。
     uint8_t outside = 0;  ///< 外部装饰。
-    reader.readUInt8(&displayMode);
-    reader.readUInt8(&innerEdge);
-    reader.readUInt8(&outerEdge);
-    reader.readUInt8(&inside);
-    reader.readUInt8(&outside);
     QString description;  ///< 描述短串。
-    reader.readPascalShortString(&description);
     uint8_t formalType = 0;  ///< 形式类型。
     uint8_t electricalType = 0;  ///< 电气类型。
     uint8_t conglomerate = 0;  ///< 组合标志（方向与显示位）。
-    reader.readUInt8(&formalType);
-    reader.readUInt8(&electricalType);
-    reader.readUInt8(&conglomerate);
     int16_t lengthDxp = 0;  ///< 引脚长度 DXP。
     int16_t locationX = 0;  ///< 主体端 X DXP。
     int16_t locationY = 0;  ///< 主体端 Y DXP。
-    reader.readInt16(&lengthDxp);
-    reader.readInt16(&locationX);
-    reader.readInt16(&locationY);
     uint32_t color = 0;  ///< 颜色。
-    reader.readUInt32(&color);
     QString name;  ///< 引脚名称。
     QString designator;  ///< 引脚编号。
-    reader.readPascalShortString(&name);
-    reader.readPascalShortString(&designator);
 
+    QString swapGroup;  ///< 交换分组短串。
+    QString sequence;  ///< 部件和顺序短串。
+    QString defaultValue;  ///< 部分版本在记录结尾附带默认值。
+    if (!reader.readUInt8(&displayMode) || !reader.readUInt8(&innerEdge) || !reader.readUInt8(&outerEdge) ||
+        !reader.readUInt8(&inside) || !reader.readUInt8(&outside) || !reader.readPascalShortString(&description) ||
+        !reader.readUInt8(&formalType) || !reader.readUInt8(&electricalType) || !reader.readUInt8(&conglomerate) ||
+        !reader.readInt16(&lengthDxp) || !reader.readInt16(&locationX) || !reader.readInt16(&locationY) ||
+        !reader.readUInt32(&color) || !reader.readPascalShortString(&name) ||
+        !reader.readPascalShortString(&designator) || !reader.readPascalShortString(&swapGroup) ||
+        !reader.readPascalShortString(&sequence) ||
+        (reader.remaining() > 0 && !reader.readPascalShortString(&defaultValue)) || reader.remaining() != 0 ||
+        lengthDxp <= 0) {
+        diagnostics->add(Parser::ParseSeverity::Error,
+                         Parser::ParseScope::Field,
+                         QStringLiteral("Altium 二进制引脚字段或长度无效，偏移 %1：%2")
+                             .arg(reader.position())
+                             .arg(reader.errorString()));
+        return std::nullopt;
+    }
     pin.name = name;
     pin.designator = designator;
     setPinGeometry(pin, QPointF(locationX * 0.254, locationY * 0.254), lengthDxp * 0.254, conglomerate & 0x03);
@@ -191,21 +199,38 @@ AltiumSchLibImportResult AltiumSchLibImporter::importFile(const QString& filePat
         QVector<AltiumSchLibReader::Record> records;  ///< 组件记录。
         if (!reader.readComponentRecords(info.name, &records)) {
             // 读取失败不得静默输出残缺符号；记 Error 并跳过该组件。
-            result.diagnostics.add(Parser::ParseSeverity::Error,
-                                   Parser::ParseScope::Symbol,
-                                   QStringLiteral("Altium 组件 %1 记录读取失败，已跳过").arg(info.name),
-                                   info.name);
+            result.diagnostics.add(
+                Parser::ParseSeverity::Error,
+                Parser::ParseScope::Symbol,
+                QStringLiteral("Altium 组件 %1 记录读取失败，已跳过：%2").arg(info.name, reader.errorString()),
+                info.name);
             continue;
         }
+        bool damaged = false;  ///< 禁止将部分引脚丢失的组件暴露为可用符号。
         for (const AltiumSchLibReader::Record& record : records) {  // 当前记录。
-            if (record.recordType == 2) {
-                if (record.hasParameters) {
-                    symbol.pins.append(convertPinRecord(record, &result.diagnostics));
-                } else {
-                    symbol.pins.append(convertBinaryPinPayload(record.payload, &result.diagnostics));
-                }
+            if (!record.hasParameters &&
+                (record.flags == AltiumConstants::SCH_BLOCK_FLAG_BINARY_PIN) != (record.recordType == 2)) {
+                result.diagnostics.add(Parser::ParseSeverity::Error,
+                                       Parser::ParseScope::Symbol,
+                                       QStringLiteral("Altium 二进制引脚块标志与记录类型不匹配"),
+                                       info.name);
+                damaged = true;
+                break;
             }
+            if (record.recordType != 2)
+                continue;
+            const auto pin =
+                record.hasParameters
+                    ? convertPinRecord(record, &result.diagnostics)
+                    : convertBinaryPinPayload(record.payload, &result.diagnostics);  ///< 完整校验后才接收该引脚。
+            if (!pin) {
+                damaged = true;
+                break;
+            }
+            symbol.pins.append(*pin);
         }
+        if (damaged)
+            continue;
         if (symbol.pins.isEmpty()) {
             result.diagnostics.add(Parser::ParseSeverity::Warning,
                                    Parser::ParseScope::Symbol,

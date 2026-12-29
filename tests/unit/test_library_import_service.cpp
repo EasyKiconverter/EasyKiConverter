@@ -568,6 +568,61 @@ private slots:
     }
 
     /**
+     * @brief 每个必需字段截断都必须拒绝整个组件，允许省略末尾的默认值。
+     */
+    void schBinaryPinBoundaries() {
+        QTemporaryDir root;  ///< 限制损坏样本的生命周期。
+        QVERIFY(root.isValid());
+        const QString path = root.filePath("Bounds.SchLib");  ///< 原始引脚记录所在库。
+        QByteArray payload;  ///< 不含块长度和标志的记录。
+        AltiumBinaryWriter pin(payload);  ///< 按引脚字段逐项编码。
+        pin.writeInt32(2);
+        pin.writeUInt8(0);
+        pin.writeInt16(1);
+        pin.writeBytes(QByteArray(5, 0));
+        pin.writePascalShortString("note");
+        pin.writeUInt8(1);
+        pin.writeUInt8(4);
+        pin.writeUInt8(24);
+        pin.writeInt16(10);
+        pin.writeInt16(-10);
+        pin.writeInt16(10);
+        pin.writeUInt32(0);
+        pin.writePascalShortString("CLK");
+        pin.writePascalShortString("12");
+        pin.writePascalShortString("group");
+        pin.writePascalShortString("part");
+        const auto check = [&](const QByteArray& bytes, bool accepted) {  // 载荷及预期组件可用性。
+            QByteArray records;  ///< 独立块头使截断发生在字段内。
+            AltiumBinaryWriter block(records);  ///< 保留外层长度一致性。
+            block.beginBlock(1);
+            block.writeBytes(bytes);
+            block.endBlock();
+            QVERIFY(writePinLibrary(path, records));
+            const auto result = AltiumSchLibImporter::importFile(path);  ///< 实际导入诊断。
+            QVERIFY(result.recognized);
+            QCOMPARE(result.diagnostics.hasErrors(), !accepted);
+            QCOMPARE(result.symbols.size(), accepted ? 1 : 0);
+            if (accepted)
+                QCOMPARE(result.symbols.first().pins.first().designator, QString("12"));
+        };
+        check(payload, true);
+        for (int size = 0; size < payload.size(); ++size) {  // 所有必需字段的截断位置。
+            check(payload.left(size), false);
+            if (QTest::currentTestFailed())
+                return;
+        }
+        pin.writePascalShortString("optional");
+        check(payload, true);
+        check(payload.chopped(1), false);
+        for (const int offset : {0, 12, 20, 30}) {  // 记录类型、描述长度、引脚长度和名称长度。
+            QByteArray corrupt = payload;  ///< 保留其余字段的损坏记录。
+            corrupt[offset] = offset == 20 ? 0 : char(255);
+            check(corrupt, false);
+        }
+    }
+
+    /**
      * @brief 验证 Altium SchLib 写入后可被导入为符号 IR（往返互转）。
      */
     void importsAltiumSchLibRoundTrip() {
