@@ -3338,7 +3338,7 @@ private slots:
             EasyKiConverter::Test::TestPaths::goldenPath(QStringLiteral("kicad/golden_multi_component_lib.kicad_sym"));
         QVERIFY(QFileInfo::exists(inputPath));
 
-        auto* parser = makeParser({"easykiconverter",
+        auto* parser = makeParser({"easykiconverter",  ///< 命令行解析器。
                                    "convert",
                                    "library",
                                    "-i",
@@ -3372,6 +3372,87 @@ private slots:
         QVERIFY(content.contains(QStringLiteral("CAPACITOR_0402")));
         QVERIFY(content.contains(QStringLiteral("INDUCTOR_0603")));
 
+        delete parser;
+    }
+
+    /**
+     * @brief 验证 convert library 对纯封装输入生成目标封装库。
+     */
+    void libraryConverterExportsFootprintOnlyInput() {
+        // outDir：测试输出目录。
+        QTemporaryDir outDir;
+        QVERIFY(outDir.isValid());
+        // inputPath：KiCad 封装样本。
+        const QString inputPath =
+            EasyKiConverter::Test::TestPaths::goldenPath(QStringLiteral("kicad/golden_footprint.kicad_mod"));
+        QVERIFY(QFileInfo::exists(inputPath));
+
+        auto* parser = makeParser({"easykiconverter",
+                                   "convert",
+                                   "library",
+                                   "-i",
+                                   inputPath,
+                                   "-o",
+                                   outDir.path(),
+                                   "--lib-name",
+                                   "FootLib",
+                                   "--target-format",
+                                   "kicad"});
+        QVERIFY(parser->parse());
+        QVERIFY(parser->validate());
+        CliConverter converter(*parser);  ///< 库转换执行器。
+        QVERIFY(converter.execute());
+        // json：封装计数与产物。
+        const QJsonObject json = converter.jsonResult();  ///< 机器可读结果。
+        QCOMPARE(json.value(QStringLiteral("footprint_count")).toInt(), 1);
+        QCOMPARE(json.value(QStringLiteral("symbol_count")).toInt(), 0);
+        // footprintDir：KiCad 封装输出目录。
+        const QString footprintDir = outDir.filePath(QStringLiteral("FootLib.pretty"));
+        const bool hasFootprintOutput =  ///< 是否生成封装产物。
+            QFileInfo::exists(footprintDir) ||
+            QFileInfo::exists(outDir.filePath(QStringLiteral("FootLib.kicad_mod"))) ||
+            !QDir(outDir.path()).entryList(QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot).isEmpty();
+        QVERIFY(hasFootprintOutput);
+        delete parser;
+    }
+
+    /**
+     * @brief 验证 convert library 混合符号与封装批次两种产物均可导出。
+     */
+    void libraryConverterExportsMixedSymbolFootprintBatch() {
+        // outDir：测试输出目录。
+        QTemporaryDir outDir;
+        QVERIFY(outDir.isValid());
+        // symPath：符号样本。
+        const QString symPath =
+            EasyKiConverter::Test::TestPaths::goldenPath(QStringLiteral("kicad/golden_symbol_library.kicad_sym"));
+        // fpPath：封装样本。
+        const QString fpPath =
+            EasyKiConverter::Test::TestPaths::goldenPath(QStringLiteral("kicad/golden_footprint.kicad_mod"));
+        QVERIFY(QFileInfo::exists(symPath));
+        QVERIFY(QFileInfo::exists(fpPath));
+
+        auto* parser = makeParser({"easykiconverter",  ///< 命令行解析器。
+                                   "convert",
+                                   "library",
+                                   "-i",
+                                   symPath,
+                                   "-i",
+                                   fpPath,
+                                   "-o",
+                                   outDir.path(),
+                                   "--lib-name",
+                                   "MixedLib",
+                                   "--target-format",
+                                   "kicad"});
+        QVERIFY(parser->parse());
+        QVERIFY(parser->validate());
+        CliConverter converter(*parser);
+        QVERIFY(converter.execute());
+        const QJsonObject json = converter.jsonResult();
+        QCOMPARE(json.value(QStringLiteral("symbol_count")).toInt(), 1);
+        QCOMPARE(json.value(QStringLiteral("footprint_count")).toInt(), 1);
+        QVERIFY(QFileInfo::exists(outDir.filePath(QStringLiteral("MixedLib.kicad_sym"))));
         delete parser;
     }
 
