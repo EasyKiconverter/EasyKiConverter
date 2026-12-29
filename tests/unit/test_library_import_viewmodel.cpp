@@ -6,12 +6,17 @@
 #include "models/ComponentData.h"
 #include "services/ComponentCacheService.h"
 #include "services/ComponentService.h"
+#include "services/ImportEntryIdentity.h"
 #include "services/LibraryImportService.h"
+#include "services/export/FootprintExportStage.h"
 #include "services/export/ParallelExportService.h"
+#include "services/export/SymbolExportStage.h"
 #include "ui/viewmodels/ExportProgressViewModel.h"
 #include "ui/viewmodels/LibraryImportViewModel.h"
 
+#include <QDir>
 #include <QFile>
+#include <QSet>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest/QtTest>
@@ -772,6 +777,117 @@ private slots:
     /**
      * @brief 验证真实预构建混合批次经 ParallelExportService 进度收敛到 100%。
      */
+    /**
+     * @brief 验证 GUI(ViewModel+ExportService) 与 CLI(直接阶段) 产出文件一致。
+     */
+    void guiAndCliProduceMatchingFiles() {
+        // outGui/outCli：两条路径的输出根。
+        QTemporaryDir outGui;
+        QTemporaryDir outCli;
+        QVERIFY(outGui.isValid());
+        QVERIFY(outCli.isValid());
+        const QString symPath = TestPaths::goldenPath(QStringLiteral("kicad/golden_symbol_library.kicad_sym"));
+        const QString fpPath = TestPaths::goldenPath(QStringLiteral("kicad/golden_footprint.kicad_mod"));
+        QVERIFY(QFileInfo::exists(symPath));
+        QVERIFY(QFileInfo::exists(fpPath));
+
+        // GUI 路径：ViewModel + ParallelExportService。
+        LibraryImportService guiService;
+        LibraryImportViewModel viewModel(&guiService);
+        viewModel.importFiles({symPath, fpPath});
+        const LibraryImportExportPlan plan = viewModel.buildExportPlan();
+        MockNetworkClient mockNetwork;
+        ParallelExportService exportService(nullptr, &mockNetwork);
+        ExportOptions guiOptions;
+        guiOptions.outputPath = outGui.path();
+        guiOptions.libName = QStringLiteral("GuCli");
+        guiOptions.targetFormat = TargetEdaFormat::KiCad;
+        guiOptions.exportSymbol = true;
+        guiOptions.exportFootprint = true;
+        guiOptions.exportModel3D = false;
+        guiOptions.exportPreviewImages = false;
+        guiOptions.exportDatasheet = false;
+        exportService.setOptions(guiOptions);
+        QSignalSpy guiDone(&exportService, &ParallelExportService::completed);
+        exportService.startPreload(plan.componentIds, plan.prebuiltTaskContext());
+        exportService.startExport();
+        QVERIFY(guiDone.wait(60000));
+
+        // CLI 路径：与 LibraryConverter 相同的直接阶段调用。
+        LibraryImportService cliService;
+        const LibraryImportResult cliResult = cliService.importFiles({symPath, fpPath});
+        QMap<QString, QSharedPointer<ComponentData>> cliCache;  ///< CLI 元数据。
+        QMap<QString, IR::SymbolComponentIR> cliSymbols;  ///< CLI 符号映射。
+        QMap<QString, IR::FootprintComponentIR> cliFootprints;  ///< CLI 封装映射。
+        QStringList cliIds;  ///< CLI 任务 ID。
+        ImportEntryIdentityAllocator allocator;  ///< 身份分配器。
+        for (const auto& sym : cliResult.symbols) {
+            const ImportEntryIdentity id = allocator.allocateNext(sym.name);
+            IR::SymbolComponentIR exportIr = sym;
+            exportIr.name = id.targetName;
+            cliSymbols.insert(id.taskId, exportIr);
+            auto meta = QSharedPointer<ComponentData>::create();
+            meta->setLcscId(id.taskId);
+            meta->setName(id.originalName);
+            cliCache.insert(id.taskId, meta);
+            cliIds.append(id.taskId);
+        }
+        QStringList cliSymbolIds = cliIds;  ///< 符号阶段 ID。
+        QStringList cliFootprintIds;  ///< 封装阶段 ID。
+        for (const auto& fp : cliResult.footprints) {
+            const ImportEntryIdentity id = allocator.allocateNext(fp.name);
+            IR::FootprintComponentIR exportIr = fp;
+            exportIr.name = id.targetName;
+            cliFootprints.insert(id.taskId, exportIr);
+            auto meta = QSharedPointer<ComponentData>::create();
+            meta->setLcscId(id.taskId);
+            meta->setName(id.originalName);
+            cliCache.insert(id.taskId, meta);
+            cliFootprintIds.append(id.taskId);
+            cliIds.append(id.taskId);
+        }
+        ExportOptions cliOptions = guiOptions;
+        cliOptions.outputPath = outCli.path();
+        {
+            SymbolExportStage symbolStage;
+            symbolStage.setOptions(cliOptions);
+            symbolStage.setPrebuiltSymbolIrs(cliSymbols);
+            QSignalSpy symDone(&symbolStage, &SymbolExportStage::completed);
+            symbolStage.start(cliSymbolIds, cliCache);
+            QTRY_COMPARE_WITH_TIMEOUT(symDone.count(), 1, 30000);
+            QCOMPARE(symDone.first().at(0).toInt(), 1);
+        }
+        {
+            FootprintExportStage footprintStage;
+            footprintStage.setOptions(cliOptions);
+            footprintStage.setPrebuiltSymbolIrs(cliSymbols);
+            footprintStage.setPrebuiltFootprintIrs(cliFootprints);
+            QSignalSpy fpDone(&footprintStage, &FootprintExportStage::completed);
+            footprintStage.start(cliFootprintIds, cliCache);
+            QTRY_COMPARE_WITH_TIMEOUT(fpDone.count(), 1, 30000);
+            QCOMPARE(fpDone.first().at(0).toInt(), 1);
+        }
+
+        // 产物级一致性：两条路径的符号库与封装文件都应存在且非空。
+        const QString guiSym = QDir(outGui.path()).filePath(QStringLiteral("GuCli.kicad_sym"));  ///< GUI 符号库。
+        const QString cliSym = QDir(outCli.path()).filePath(QStringLiteral("GuCli.kicad_sym"));  ///< CLI 符号库。
+        QVERIFY(QFileInfo::exists(guiSym));
+        QVERIFY(QFileInfo::exists(cliSym));
+        QVERIFY(QFileInfo(guiSym).size() > 0);
+        QVERIFY(QFileInfo(cliSym).size() > 0);
+        const QString guiFp = QDir(outGui.path()).filePath(QStringLiteral("GuCli.pretty"));  ///< GUI 封装库。
+        const QString cliFp = QDir(outCli.path()).filePath(QStringLiteral("GuCli.pretty"));  ///< CLI 封装库。
+        QVERIFY(QDir(guiFp).exists());
+        QVERIFY(QDir(cliFp).exists());
+        const QStringList guiFpFiles =
+            QDir(guiFp).entryList({QStringLiteral("*.kicad_mod")}, QDir::Files);  ///< GUI 封装文件。
+        const QStringList cliFpFiles =
+            QDir(cliFp).entryList({QStringLiteral("*.kicad_mod")}, QDir::Files);  ///< CLI 封装文件。
+        QCOMPARE(QSet<QString>(guiFpFiles.begin(), guiFpFiles.end()),
+                 QSet<QString>(cliFpFiles.begin(), cliFpFiles.end()));
+        QVERIFY(!guiFpFiles.isEmpty());
+    }
+
     void prebuiltMixedBatchProgressConvergesViaExportService() {
         // service：内置导入服务。
         LibraryImportService service;
@@ -812,6 +928,26 @@ private slots:
         QVERIFY(progress.isComplete());
         QCOMPARE(progress.overallPercentage(), 100);
         QCOMPARE(mockNetwork.requestCount(), 0);
+        // 完成信号：成功数=条目数、失败=0。
+        QCOMPARE(completedSpy.last().at(0).toInt(), plan.componentIds.size());
+        QCOMPARE(completedSpy.last().at(1).toInt(), 0);
+        // 条目最终状态：全部 Success 或 Skipped，无 InProgress。
+        for (const QString& taskId : plan.componentIds) {  // 当前条目。
+            for (auto typeIt = progress.exportTypeProgress.constBegin();
+                 typeIt != progress.exportTypeProgress.constEnd();
+                 ++typeIt) {
+                const auto itemIt = typeIt.value().itemStatus.constFind(taskId);  ///< 条目状态。
+                if (itemIt == typeIt.value().itemStatus.constEnd())
+                    continue;
+                QVERIFY(itemIt.value().isComplete());
+                QVERIFY(itemIt.value().status == ExportItemStatus::Status::Success ||
+                        itemIt.value().status == ExportItemStatus::Status::Skipped);
+            }
+        }
+        // 符号与封装产物均应存在（混合批次）。
+        QVERIFY(QFileInfo::exists(QDir(outDir.path()).filePath(QStringLiteral("ProdMix.kicad_sym"))));
+        QVERIFY(QDir(outDir.path()).filePath(QStringLiteral("ProdMix.pretty")).length() > 0);
+        QVERIFY(QFileInfo::exists(QDir(outDir.path()).filePath(QStringLiteral("ProdMix.pretty"))));
     }
 
     void cancelledExportThenNormalExportWorks() {

@@ -229,6 +229,13 @@ bool LibraryConverter::execute() {
             stage.cancel();
             anyStageTimedOut = true;
         }
+        // 有损转换与写入诊断汇总到 CLI 报告，避免静默丢弃。
+        for (const QString& diagnostic : stage.getProgress().diagnostics) {  // 当前阶段诊断。
+            if (!diagnosticMessages.contains(diagnostic)) {
+                diagnosticMessages.append(diagnostic);
+                printMessage(diagnostic);
+            }
+        }
         successCount += stageSuccess;
         exportFailedCount += stageFailed;
     }
@@ -243,6 +250,12 @@ bool LibraryConverter::execute() {
         if (!waitForStage(stage, symbolTaskIds, cachedData, timeoutMs, stageSuccess, stageFailed, printFailure)) {
             stage.cancel();
             anyStageTimedOut = true;
+        }
+        for (const QString& diagnostic : stage.getProgress().diagnostics) {  // 当前阶段诊断。
+            if (!diagnosticMessages.contains(diagnostic)) {
+                diagnosticMessages.append(diagnostic);
+                printMessage(diagnostic);
+            }
         }
         successCount += stageSuccess;
         exportFailedCount += stageFailed;

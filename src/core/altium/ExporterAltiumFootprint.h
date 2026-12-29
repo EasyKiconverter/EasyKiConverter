@@ -164,6 +164,7 @@ private:
 
     AltiumPcbLibWriter m_writer;  ///< Altium PcbLib 文件写入器。
     QStringList m_diagnostics;  ///< 最近一次导出的非致命诊断信息。
+    bool m_convertFailed = false;  ///< 最近一次封装转换是否遇到不可恢复错误（如焊盘层无法映射）。
 };
 
 }  // namespace EasyKiConverter

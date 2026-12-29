@@ -123,7 +123,11 @@ bool ExporterAltiumFootprint::exportFootprint(const IR::FootprintComponentIR& fo
                                               const QString& model3DPath) {
     m_diagnostics.clear();
     QList<AltiumPcbComponent> components;  // 待写入单个封装文件的组件列表。
-    components.append(convertFootprint(footprint, model3DPath));
+    AltiumPcbComponent converted = convertFootprint(footprint, model3DPath);  ///< 转换结果。
+    if (m_convertFailed) {
+        return false;
+    }
+    components.append(converted);
     bool ok = m_writer.write(components, filePath);  // PcbLib 写入结果。
     m_diagnostics.append(m_writer.diagnostics());
     if (!ok) {
@@ -168,7 +172,11 @@ bool ExporterAltiumFootprint::exportFootprintLibrary(const QList<IR::FootprintCo
     QList<AltiumPcbComponent> components;  // 待写入封装库的组件列表。
     for (const IR::FootprintComponentIR& fp : footprints) {
         // 对于库级别导出，3D 模型路径在后续处理
-        components.append(convertFootprint(fp));
+        AltiumPcbComponent converted = convertFootprint(fp);  ///< 转换结果。
+        if (m_convertFailed) {
+            return false;
+        }
+        components.append(converted);
     }
     bool ok;  // PcbLib 写入结果。
     if (targetExists && appendMode) {
@@ -230,15 +238,20 @@ uint8_t toAltiumLayerOrInvalid(int layer) {
 
 AltiumPcbComponent ExporterAltiumFootprint::convertFootprint(const IR::FootprintComponentIR& data,
                                                              const QString& model3DPath) {
+    m_convertFailed = false;  ///< 本次转换是否遇到不可恢复错误。
     AltiumPcbComponent component;  // 转换后的 Altium 封装组件。
     // 名称/描述折算为 Latin-1（与符号导出同一折算，保证 Altium 按名称匹配的两者一致）。
     component.name = AltiumWriterUtils::toAltiumLatin1(data.name);
     component.description = AltiumWriterUtils::toAltiumLatin1(data.description);
     component.height = data.height;  // IR height 已经是 mm
 
-    // 转换焊盘
+    // 转换焊盘：任一焊盘层映射失败则整封装转换失败，不写入电气属性错误的库。
     for (const IR::FootprintPadIR& pad : data.pads) {
-        component.pads.append(convertPad(pad));
+        AltiumPcbPad altiumPad = convertPad(pad);  ///< 转换后的焊盘。
+        if (m_convertFailed) {
+            return component;
+        }
+        component.pads.append(altiumPad);
     }
 
     // IR 折线必须逐段展开。PcbLib Track 原语只表示一个起点和终点，
@@ -577,11 +590,11 @@ AltiumPcbPad ExporterAltiumFootprint::convertPad(const IR::FootprintPadIR& pad) 
         // 表贴焊盘：从 IR LayerType 映射到 Altium 层字节
         altiumPad.layer = toAltiumLayerOrInvalid(AltiumLayerMap::fromLayerTypeToAltium(pad.layer));
         if (altiumPad.layer == 0) {
-            // 焊盘必须有合法层；诊断后回退顶层铜，避免整库拒绝。
-            m_diagnostics.append(QStringLiteral("焊盘 %1 层 %2 无法映射到 Altium，已按顶层铜写入（有损转换）")
+            // 焊盘是电气图元，禁止静默改层；由调用方判定封装转换失败。
+            m_diagnostics.append(QStringLiteral("焊盘 %1 层 %2 无法映射到 Altium，封装转换失败")
                                      .arg(pad.number)
                                      .arg(static_cast<int>(pad.layer)));
-            altiumPad.layer = AltiumConstants::PCB_LAYER_TOP;
+            m_convertFailed = true;
         }
     }
 

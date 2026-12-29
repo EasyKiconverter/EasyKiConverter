@@ -93,6 +93,7 @@ public:
      * @brief 批量导入库文件。
      * @param filePaths 输入文件路径列表。
      * @param modelDirectory 用户明确选择的模型根目录，默认只匹配封装同级文件。
+     * @param modelCache 可选批次级模型缓存；为空时使用内部独立预算。
      * @return 汇总导入结果；单文件失败不影响其他文件。
      */
     LibraryImportResult importFiles(const QStringList& filePaths,
@@ -103,6 +104,7 @@ public:
      * @brief 导入单个库文件。
      * @param filePath 输入文件路径。
      * @param modelDirectory 用户明确选择的模型根目录，默认只匹配封装同级文件。
+     * @param modelCache 可选批次级模型缓存；为空时使用内部独立预算。
      * @return 单文件导入结果。
      */
     LibraryImportFileResult importFile(const QString& filePath,
