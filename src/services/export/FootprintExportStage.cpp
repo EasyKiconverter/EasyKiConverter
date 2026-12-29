@@ -353,7 +353,8 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         if (hasPrebuiltFootprintIr && m_options.exportFootprint) {
             const auto conflict =
                 localFootprintConflict(*m_prebuiltFootprintIrs.constFind(componentId),
-                                       m_options.targetFormat);  ///< 在加入合并列表之前拒绝不安全的条目。
+                                       m_options.targetFormat,
+                                       m_options.needsEmbeddedModel3DStep());  ///< 在加入合并列表之前拒绝不安全的条目。
             if (!conflict.isEmpty()) {
                 failedIds.append(componentId);
                 ExportItemStatus rejected;  ///< 失败信息随条目传递给界面和机器报告。

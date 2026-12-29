@@ -119,7 +119,7 @@ private:
             return;
         }
         for (const auto& fp : std::as_const(tasks.footprintIrs)) {
-            error = localFootprintConflict(fp, options.targetFormat);
+            error = localFootprintConflict(fp, options.targetFormat, options.needsEmbeddedModel3DStep());
             if (!error.isEmpty())
                 return;
         }

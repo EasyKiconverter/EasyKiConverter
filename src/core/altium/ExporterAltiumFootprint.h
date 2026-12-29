@@ -162,8 +162,9 @@ private:
     /**
      * @brief 从封装包围盒和 3D 模型生成 ComponentBody。
      * @param component 待生成 ComponentBody 的 Altium 封装组件。
+     * @param explicitPlacement 来源是否已给出相对于封装原点的放置变换。
      */
-    void generateComponentBody(AltiumPcbComponent& component);
+    void generateComponentBody(AltiumPcbComponent& component, bool explicitPlacement);
 
     AltiumPcbLibWriter m_writer;  ///< Altium PcbLib 文件写入器。
     QStringList m_diagnostics;  ///< 最近一次导出的非致命诊断信息。

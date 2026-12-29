@@ -96,6 +96,54 @@ class TestLibraryImportService : public QObject {
 private slots:
 
     /**
+     * @brief 同一 STEP 的两次显式放置独立回读，缩放失败不替换已写出的库。
+     */
+    void preserveLocalStepPlacement() {
+        QTemporaryDir dir;  ///< 隔离来源及目标。
+        QVERIFY(dir.isValid());
+        const QByteArray source = R"((footprint Place
+          (pad 1 smd rect (at 5 7) (size 1 1) (layers F.Cu F.Mask))
+          (model "part.step" (offset (xyz 1 2 3)) (rotate (xyz 10 20 45)))
+          (model "part.step" (offset (xyz 21 2 0)))))";  ///< 非中心焊盘及相距二十毫米的放置。
+        const QByteArray step =
+            "ISO-10303-21;\nDATA;\n#1=CARTESIAN_POINT($,(2.,3.,4.));\n"
+            "#2=VERTEX_POINT($,#1);\n#3=CARTESIAN_POINT($,(5.,6.,7.));\n"
+            "#4=VERTEX_POINT($,#3);\nENDSEC;\nEND-ISO-10303-21;\n";  ///< 网格底面不在零高度。
+        writeTempFile(dir, "part.step", step);
+        LibraryImportService service;  ///< 走真实模型加载与同名文件缓存。
+        const auto imported = service.importFile(writeTempFile(dir, "Place.kicad_mod", source));  ///< 本地封装快照。
+        QCOMPARE(imported.footprints.size(), 1);
+        const auto path = dir.filePath("Place.PcbLib");  ///< 独立目标库。
+        ExporterAltiumFootprint writer;  ///< 调用库级模型写入入口。
+        QVERIFY(writer.exportFootprintLibrary(imported.footprints, "Place", path, false, true));
+        AltiumPcbLibReader reader;  ///< 直接检查最终元件体参数。
+        QVERIFY(reader.open(path));
+        QVector<AltiumPcbLibReader::PrimitiveRecord> records;  ///< 封装的铜形与两次模型放置。
+        QVERIFY(reader.readFootprintObjects("Place", &records));
+        QCOMPARE(records.size(), 3);
+        QCOMPARE(records.first().pad.locationX, AltiumCoord::mmToRaw(5));
+        QCOMPARE(records.first().pad.locationY, -AltiumCoord::mmToRaw(7));
+        const auto& first = records.at(1).componentBody.parameters;  ///< 第一次放置。
+        const auto& second = records.at(2).componentBody.parameters;  ///< 第二次放置。
+        const auto mm = [](QString text) {  // 将原生记录的 mil 还原为毫米。
+            return text.chopped(3).toDouble() * 0.0254;
+        };
+        QVERIFY(qAbs(mm(first.value("MODEL.2D.X")) - 1) < 0.00001);
+        QVERIFY(qAbs(mm(second.value("MODEL.2D.X")) - mm(first.value("MODEL.2D.X")) - 20) < 0.00001);
+        QVERIFY(qAbs(mm(first.value("MODEL.2D.Y")) - 2) < 0.00001);
+        QVERIFY(qAbs(mm(first.value("MODEL.3D.DZ")) - 3) < 0.00001);
+        QCOMPARE(first.value("MODEL.3D.ROTX").toDouble(), -10.0);
+        QCOMPARE(first.value("MODEL.3D.ROTY").toDouble(), -20.0);
+        QCOMPARE(first.value("MODEL.3D.ROTZ").toDouble(), -45.0);
+        const auto original = TestPaths::readBytes(path);  ///< 缩放不可表达时原库必须保持完整。
+        auto scaled = imported.footprints;  ///< 仅改变局部缩放。
+        scaled.first().models3d.first().scale.x = 2;
+        QVERIFY(!writer.exportFootprintLibrary(scaled, "Place", path, false, true));
+        QVERIFY(writer.diagnostics().join(' ').contains("缩放"));
+        QCOMPARE(TestPaths::readBytes(path), original);
+    }
+
+    /**
      * @brief 字体表和两种组件目录均须先核对可用数据，再使用来源声明的数量。
      */
     void rejectImpossibleSchLibCounts() {

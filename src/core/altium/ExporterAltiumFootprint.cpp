@@ -5,6 +5,7 @@
 #include "utils/AltiumConstants.h"
 #include "utils/AltiumCoord.h"
 #include "utils/AltiumLayerMap.h"
+#include "utils/AltiumModelPlacement.h"
 #include "utils/AltiumWriterUtils.h"
 
 #include <QDebug>
@@ -492,6 +493,12 @@ AltiumPcbComponent ExporterAltiumFootprint::convertFootprint(const IR::Footprint
         stepData = loadStepData(model3DPath);
         modelName = AltiumWriterUtils::ensureStepExtension(QFileInfo(model3DPath).fileName());
     } else if (exportStep && !data.models3d.isEmpty()) {
+        const auto conflict = altiumPlacementConflict(data);  ///< 直接调用导出器也必须保护原始库。
+        if (!conflict.isEmpty()) {
+            m_diagnostics.append(conflict);
+            m_convertFailed = true;
+            return {};
+        }
         // 从 IR 的 3D 模型中加载 STEP 数据
         for (const IR::Model3DIR& model3d : data.models3d) {
             if (model3d.hasStepData()) {
@@ -500,6 +507,19 @@ AltiumPcbComponent ExporterAltiumFootprint::convertFootprint(const IR::Footprint
                     AltiumWriterUtils::ensureStepExtension(model3d.name()));  // 模型名折算为 Latin-1。
                 model.stepData = normalizeStepHeader(model3d.stepData());
                 const auto& rot = model3d.rotation();  // 模型旋转变换。
+                if (data.preserveLogicalOrigin) {
+                    // 本地模型偏移已经位于右手三维坐标系，不能重复执行二维绘图的 Y 镜像。
+                    const auto offset = model3d.translation();  ///< 相对于封装原点的毫米平移。
+                    model.x = AltiumCoord::mmToRaw(offset.x);
+                    model.y = AltiumCoord::mmToRaw(offset.y);
+                    model.dz = offset.z;
+                    // 两端均按 X、Y、Z 顺序旋转，源文件的角度正方向与目标记录相反。
+                    model.rotX = -rot.x;
+                    model.rotY = -rot.y;
+                    model.rotZ = -rot.z;
+                    component.models.append(model);
+                    continue;
+                }
                 model.rotX = rot.x;
                 model.rotY = rot.y;
                 model.rotZ = rot.z;
@@ -554,11 +574,12 @@ AltiumPcbComponent ExporterAltiumFootprint::convertFootprint(const IR::Footprint
     mirrorPrimitivesForAltium(component);
 
     // 封装图元和 3D 模型必须经过同一原点平移，避免焊盘与模型错位。
-    centerComponent(component);
+    if (!data.preserveLogicalOrigin)
+        centerComponent(component);
 
     // 为 3D 模型生成 ComponentBody（基于封装包围盒）
     if (!component.models.isEmpty()) {
-        generateComponentBody(component);
+        generateComponentBody(component, data.preserveLogicalOrigin && model3DPath.isEmpty());
     }
 
     return component;
@@ -890,8 +911,9 @@ static bool stepVertexBounds(const QByteArray& step,
  *          轮廓取自模型网格顶点（VERTEX_POINT）的三维包围盒（与 Altium 重新导入 STEP
  *          的行为一致），解析失败时退回所有图元的包围盒。
  * @param component 待生成 ComponentBody 的 Altium 封装组件。
+     * @param explicitPlacement 来源是否已给出相对于封装原点的放置变换。
  */
-void ExporterAltiumFootprint::generateComponentBody(AltiumPcbComponent& component) {
+void ExporterAltiumFootprint::generateComponentBody(AltiumPcbComponent& component, bool explicitPlacement) {
     if (component.models.isEmpty())
         return;
 
@@ -957,7 +979,7 @@ void ExporterAltiumFootprint::generateComponentBody(AltiumPcbComponent& componen
         const AltiumModelFrame frame =
             AltiumStepSeating::modelFrame(model.rotX, model.rotY, model.rotZ);  ///< 模型旋转投影。
         std::vector<AltiumSeatingHole> seatingHoles;  ///< STEP 坐标系中的孔腔。
-        if (!stepVertices.empty()) {
+        if (!explicitPlacement && !stepVertices.empty()) {
             // Altium 渲染 = M·p_step + XY 平移（M 见 modelFrame）：孔的 STEP 坐标
             // 必须按 M⁻¹ 投回模型坐标系，否则绕 Z 旋转 90/270 的模型脚图案与孔
             // 图案正交却因方形图案误判为“已对齐”。图元镜像后焊盘坐标已是 Altium
@@ -1151,8 +1173,10 @@ void ExporterAltiumFootprint::generateComponentBody(AltiumPcbComponent& componen
             // 切片（引脚直段）穿入板下方；无坐面（无可解析顶点或全部切片可
             // 通过）时回退包围盒底面贴板。SMD 保持包围盒底面贴板的抬升规则。
             const double lift =
-                hasThroughHolePad && seatingResult.valid ? -seatingResult.seat : -bottom;  ///< 最终离板平移量。
-            if (hasThroughHolePad) {
+                explicitPlacement
+                    ? model.dz
+                    : (hasThroughHolePad && seatingResult.valid ? -seatingResult.seat : -bottom);  ///< 最终离板平移量。
+            if (!explicitPlacement && hasThroughHolePad) {
                 if (AltiumStepSeating::debugEnabled()) {
                     qWarning().noquote() << QString::asprintf("[seating] %s seat=%.3f(valid=%d) lift=%.3f",
                                                               component.name.toLatin1().constData(),

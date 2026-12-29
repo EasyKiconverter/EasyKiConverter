@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ExportProgress.h"
+#include "core/altium/utils/AltiumModelPlacement.h"
 #include "core/ir/FootprintIR.h"
 
 namespace EasyKiConverter {
@@ -9,9 +10,17 @@ namespace EasyKiConverter {
  * @brief 检查本地封装在目标库中无法保留的钻孔制造属性。
  * @param footprint 已完成来源格式解析的封装。
  * @param target 实际选中的目标格式。
+ * @param embedStep 当前任务是否需要嵌入模型。
  * @return 首个无法表达的焊盘和原因，空串表示未发现冲突。
  */
-inline QString localFootprintConflict(const IR::FootprintComponentIR& footprint, TargetEdaFormat target) {
+inline QString localFootprintConflict(const IR::FootprintComponentIR& footprint,
+                                      TargetEdaFormat target,
+                                      bool embedStep) {
+    if (target == TargetEdaFormat::Altium && embedStep) {
+        const auto conflict = altiumPlacementConflict(footprint);  ///< 与底层模型写入器采用相同的限制。
+        if (!conflict.isEmpty())
+            return conflict;
+    }
     if (target != TargetEdaFormat::KiCad) {
         if (footprint.margins.specified())
             return QStringLiteral("目标格式无法保留封装 %1 的默认阻焊或钢网开窗参数").arg(footprint.name);
