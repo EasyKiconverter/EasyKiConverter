@@ -10,6 +10,7 @@
 
 #include <cmath>
 #include <optional>
+#include <utility>
 
 namespace EasyKiConverter::Parser {
 
@@ -384,7 +385,7 @@ void parseFpTextNode(const SExpressionNode& node, IR::FootprintComponentIR& foot
  * @param pad 输出焊盘。
  * @param diagnostics 诊断接收器。
  */
-void parseCustomPadPrimitives(const SExpressionNode& padNode, IR::FootprintPadIR& pad, ParseDiagnostics* diagnostics);
+bool parseCustomPadPrimitives(const SExpressionNode& padNode, IR::FootprintPadIR& pad, ParseDiagnostics* diagnostics);
 
 /**
  * @brief 解析焊盘编号、形状、层和钻孔属性。
@@ -514,7 +515,10 @@ void parsePadNode(const SExpressionNode& node, IR::FootprintComponentIR& footpri
     pad.solderMaskEnabled = layers.contains(mask);
     pad.pasteMaskEnabled = layers.contains(paste);
 
-    parseCustomPadPrimitives(node, pad, diagnostics);
+    if (!parseCustomPadPrimitives(node, pad, diagnostics)) {
+        reject(QStringLiteral("自定义焊盘必须是单个有效的实心 gr_poly，且锚点和间隙模式可表达"));
+        return;
+    }
     footprint.pads.append(pad);
 }
 
@@ -738,64 +742,58 @@ void parseFpPolyNode(const SExpressionNode& node, IR::FootprintComponentIR& foot
  * @param pad 输出焊盘。
  * @param diagnostics 诊断接收器。
  */
-void parseCustomPadPrimitives(const SExpressionNode& padNode, IR::FootprintPadIR& pad, ParseDiagnostics* diagnostics) {
+bool parseCustomPadPrimitives(const SExpressionNode& padNode, IR::FootprintPadIR& pad, ParseDiagnostics* diagnostics) {
     const SExpressionNode* primitives = findListChild(padNode, QStringLiteral("primitives"));  ///< primitives 子节点。
+    if (pad.shape != IR::PadShape::Polygon)
+        return !primitives;
     if (!primitives)
-        return;
-    int polygonCount = 0;  ///< 已处理的 gr_poly 数量。
-    for (const SExpressionNode& prim : primitives->children) {  // 当前图元。
-        if (!prim.isList())
-            continue;
-        if (prim.atom != QStringLiteral("gr_poly")) {
-            // 其它自定义图元无法无损映射到 IR 单轮廓焊盘，必须记诊断而非静默丢弃。
-            if (diagnostics) {
-                diagnostics->add(ParseSeverity::Warning,
-                                 ParseScope::Field,
-                                 QStringLiteral("自定义焊盘图元 %1 暂不支持，已跳过").arg(prim.atom),
-                                 pad.number,
-                                 prim.line);
-            }
-            continue;
+        return false;
+    if (const auto* options = findListChild(padNode, "options")) {  // 保留锚点形状，拒绝不能表达的间隙算法。
+        for (const auto& option : options->children) {  // 每项仅允许一个选项值。
+            const auto values = scalarArgs(option);  ///< 原始选项。
+            if (values.size() != 1)
+                return false;
+            if (option.atom == "anchor" && values.first() == "circle")
+                pad.customAnchor = IR::PadShape::Ellipse;
+            else if (!(option.atom == "anchor" && values.first() == "rect") &&
+                     !(option.atom == "clearance" && values.first() == "outline"))
+                return false;
         }
-        ++polygonCount;
-        if (polygonCount > 1) {
-            // IR 的 customShapePoints 仅能承载单一轮廓，多 gr_poly 无法无损合并。
-            if (diagnostics) {
-                diagnostics->add(ParseSeverity::Warning,
-                                 ParseScope::Field,
-                                 QStringLiteral("自定义焊盘 %1 含多个 gr_poly，仅保留首个轮廓").arg(pad.number),
-                                 pad.number,
-                                 prim.line);
-            }
-            continue;
-        }
-        const SExpressionNode* ptsNode = findListChild(prim, QStringLiteral("pts"));  ///< pts 子节点。
-        if (!ptsNode)
-            continue;
-        QList<QPointF> polyPoints;  ///< 当前多边形顶点。
-        for (const SExpressionNode& xy : ptsNode->children) {  // 当前顶点。
-            if (!xy.isList() || xy.atom != QStringLiteral("xy"))
-                continue;
-            const QStringList args = scalarArgs(xy);  ///< xy 参数。
-            if (args.size() >= 2) {
-                polyPoints.append(
-                    QPointF(parseNum(args.at(0), diagnostics, QStringLiteral("pad.primitives"), xy.line),
-                            parseNum(args.at(1), diagnostics, QStringLiteral("pad.primitives"), xy.line)));
-            }
-        }
-        if (polyPoints.size() < 3) {
-            if (diagnostics) {
-                diagnostics->add(ParseSeverity::Warning,
-                                 ParseScope::Field,
-                                 QStringLiteral("自定义焊盘 gr_poly 顶点不足 3 个"),
-                                 pad.number,
-                                 prim.line);
-            }
-            continue;
-        }
-        pad.customShapePoints = polyPoints;
-        pad.shape = IR::PadShape::Polygon;
     }
+    if (primitives->children.size() != 1)
+        return false;
+    const auto& polygon = primitives->children.first();  ///< IR 只保留单轮廓。
+    if (!polygon.isList() || polygon.atom != "gr_poly")
+        return false;
+    for (const auto& field : polygon.children) {  // 不遗漏轮廓中的额外几何。
+        if (!field.isList())
+            return false;
+        const auto args = scalarArgs(field);  ///< 当前多边形字段。
+        if (field.atom == "width" && args.size() == 1) {
+            pad.customStrokeWidth = parseNum(args.first(), diagnostics, "pad.gr_poly.width", field.line);
+            if (pad.customStrokeWidth < 0)
+                return false;
+        } else if (field.atom == "pts" && pad.customShapePoints.isEmpty()) {
+            for (const auto& xy : field.children) {  // 保持局部坐标，旋转由焊盘自身承担。
+                const auto coords = scalarArgs(xy);  ///< 局部顶点的横纵坐标。
+                if (!xy.isList() || xy.atom != "xy" || coords.size() != 2)
+                    return false;
+                pad.customShapePoints.append({parseNum(coords[0], diagnostics, "pad.gr_poly.x", xy.line),
+                                              parseNum(coords[1], diagnostics, "pad.gr_poly.y", xy.line)});
+            }
+        } else if (field.atom != "fill" || args != QStringList{"yes"}) {
+            return false;
+        }
+    }
+    if (pad.customShapePoints.size() < 3)
+        return false;
+    double twiceArea = 0.0;  ///< 排除共线或零面积轮廓。
+    QPointF previous = pad.customShapePoints.last();  ///< 闭合边起点。
+    for (const auto& point : std::as_const(pad.customShapePoints)) {  // 按原始顶点顺序累计有向面积。
+        twiceArea += previous.x() * point.y() - previous.y() * point.x();
+        previous = point;
+    }
+    return std::isfinite(twiceArea) && twiceArea != 0;
 }
 
 }  // namespace

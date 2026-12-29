@@ -36,6 +36,42 @@ class TestKicadFootprintParser final : public QObject {
 private slots:
 
     /**
+     * @brief 非对称多边形保留局部顶点、锚点与旋转，不能静默丢弃第二图元。
+     */
+    void rotatedCustomPad() {
+        const QString polygon =
+            "(gr_poly (pts (xy -0.125 -1) (xy 2 0) (xy -0.125 1)) (width 0.015) (fill yes))";  ///< 含负坐标的非对称轮廓。
+        const auto parse = [](const QString& primitives) {  // 从局部原点旋转的圆形锚点。
+            return KicadFootprintParser::parse(
+                QString("(footprint Local (pad A1 smd custom (at 2 3 45) (size 0.15 0.15) (layers F.Cu) (options "
+                        "(clearance outline) (anchor circle)) (primitives %1)))")
+                    .arg(primitives));
+        };
+        const auto doc = parse(polygon);  ///< 单一闭合轮廓。
+        QVERIFY(!doc.diagnostics.hasErrors());
+        QCOMPARE(doc.footprint.pads.size(), 1);
+        const auto& pad = doc.footprint.pads.first();  ///< 局部顶点无需预旋转。
+        const QString output = FootprintGraphicsGenerator().generatePad(pad, 0, 0);  ///< 保留原生几何。
+        QVERIFY2(output.contains("(at 2 3 45)"), qPrintable(output));
+        QVERIFY(output.contains("(anchor circle)"));
+        QVERIFY(output.contains("(width 0.015)"));
+        const auto back =
+            KicadFootprintParser::parse("(footprint Local " + output + ")");  ///< 从实际输出回读锚点和铜形。
+        QVERIFY(!back.diagnostics.hasErrors());
+        QCOMPARE(back.footprint.pads.size(), 1);
+        QCOMPARE(back.footprint.pads.first().size, pad.size);
+        QCOMPARE(back.footprint.pads.first().customShapePoints, pad.customShapePoints);
+        for (const auto& invalid : QStringList{"",
+                                               polygon + polygon,
+                                               polygon + " (gr_arc)",
+                                               "(gr_poly (pts (xy 1 1)))"}) {  // 不能表示的多图元与退化输入。
+            const auto rejected = parse(invalid);  ///< 不提供残缺的铜形。
+            QVERIFY(rejected.diagnostics.hasErrors());
+            QVERIFY(rejected.footprint.pads.isEmpty());
+        }
+    }
+
+    /**
      * @brief 保留圆角半径占短边的比例，不能静默忽略倒角和非法值。
      */
     void roundRectRatio() {

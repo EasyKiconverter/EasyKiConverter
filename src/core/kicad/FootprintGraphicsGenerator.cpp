@@ -54,22 +54,26 @@ QString FootprintGraphicsGenerator::generatePad(const IR::FootprintPadIR& pad, d
         if (pad.customShapePoints.isEmpty()) {
             qWarning() << "Pad" << pad.number << "is a custom polygon, but has no points defined";
         } else {
-            width = 0.005;
-            height = 0.005;
-            rotation = 0.0;
+            if (!pad.localGeometry) {
+                width = 0.005;
+                height = 0.005;
+                rotation = 0.0;
+            } else {
+                const QString anchor =
+                    pad.customAnchor == IR::PadShape::Ellipse ? "circle" : "rect";  ///< 锚点与局部图元一起旋转。
+                polygonStr = QString(" (options (clearance outline) (anchor %1))").arg(anchor);
+            }
 
             QString path;  // 多边形顶点序列化文本。
             // customShapePoints 已经是相对于焊盘中心的坐标（在 FootprintDataConverter 中计算）
             for (const QPointF& pt : pad.customShapePoints) {
-                double relX = roundTo2(pt.x());  // 顶点相对焊盘中心的 X 坐标。
-                double relY = roundTo2(pt.y());  // 顶点相对焊盘中心的 Y 坐标。
-                path += QString("(xy %1 %2) ").arg(relX, 0, 'f', 2).arg(relY, 0, 'f', 2);
+                path += QString("(xy %1 %2) ").arg(number(dimension(pt.x())), number(dimension(pt.y())));
             }
 
-            polygonStr = QString(
-                             "\n    (primitives\n      (gr_poly\n        (pts %1)\n        (width 0.1)\n        (fill "
-                             "yes)\n      )\n    )\n  ")
-                             .arg(path);
+            polygonStr += QString(
+                              "\n    (primitives\n      (gr_poly\n        (pts %1)\n        (width %2)\n        (fill "
+                              "yes)\n      )\n    )\n  ")
+                              .arg(path, pad.localGeometry ? number(pad.customStrokeWidth) : QStringLiteral("0.1"));
         }
     } else if (!pad.localGeometry) {
         width = qMax(width, 0.01);
