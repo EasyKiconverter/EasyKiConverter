@@ -34,6 +34,37 @@ class TestKicadFootprintParser final : public QObject {
 private slots:
 
     /**
+     * @brief 空编号是有效标量，镀铜属性不能根据编号有无推断。
+     */
+    void platedAndMechanicalHoles() {
+        FootprintGraphicsGenerator writer;  ///< 将两种孔按相同的几何写出。
+        for (const auto& type : QStringList{"np_thru_hole", "thru_hole"}) {  // 无编号安装脚也可能镀铜。
+            const QString source = QString(
+                                       "(footprint Test (pad \"\" %1 oval (at 0 0 90) (size 1 3) (drill oval 0.8 2) "
+                                       "(layers *.Cu *.Mask)))")
+                                       .arg(type);  ///< 垂直槽安装脚。
+            const auto input = KicadFootprintParser::parseBytes(source.toUtf8(), "Test.kicad_mod");  ///< 原始镀铜标志。
+            QCOMPARE(input.footprint.pads.size(), 1);
+            const auto& pad = input.footprint.pads.first();  ///< 空编号仍需作为独立字段保留。
+            QCOMPARE(pad.isPlated, type == "thru_hole");
+            const QString output = writer.generatePad(pad, 0, 0);  ///< 目标原生孔型。
+            QVERIFY2(output.contains("(pad \"\" " + type + " oval"), qPrintable(output));
+            const auto back = KicadFootprintParser::parseBytes(("(footprint Test " + output + ")").toUtf8(),
+                                                               "Test.kicad_mod");  ///< 再解析的机械孔。
+            QVERIFY(!back.diagnostics.hasErrors());
+            QCOMPARE(back.footprint.pads.size(), 1);
+            const auto& restored = back.footprint.pads.first();  ///< 机械属性与开窗。
+            QVERIFY(restored.number.isEmpty());
+            QCOMPARE(restored.isPlated, pad.isPlated);
+            QCOMPARE(restored.layer, pad.layer);
+            QVERIFY(restored.solderMaskEnabled && !restored.pasteMaskEnabled);
+            QCOMPARE(restored.holeSize, 0.8);
+            QCOMPARE(restored.holeLength, 2.0);
+            QCOMPARE(restored.drillAxis, IR::DrillAxis::LocalY);
+        }
+    }
+
+    /**
      * @brief 保留局部槽轴和铜形相对孔中心的偏移，焊盘旋转不改变局部钻孔尺寸。
      */
     void localDrillGeometry() {

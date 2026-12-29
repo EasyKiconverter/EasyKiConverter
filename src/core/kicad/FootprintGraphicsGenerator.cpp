@@ -32,6 +32,10 @@ QString FootprintGraphicsGenerator::generatePad(const IR::FootprintPadIR& pad, d
         padNumber = padNumber.mid(start + 1, end - start - 1);
     }
 
+    // 空编号也是必须写出的字段，不能让孔型成为第一个标量。
+    if (padNumber.isEmpty())
+        padNumber = QStringLiteral("\"\"");
+
     double rotation = pad.rotation;  // 焊盘旋转角度。
     if (rotation > 180.0) {
         rotation = rotation - 360.0;
@@ -640,7 +644,7 @@ QString FootprintGraphicsGenerator::padTypeToKicad(const IR::FootprintPadIR& pad
     if (pad.isSmd()) {
         return "smd";
     } else if (pad.isThroughHole()) {
-        return "thru_hole";
+        return pad.isPlated ? "thru_hole" : "np_thru_hole";
     }
     return "thru_hole";
 }

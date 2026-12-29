@@ -464,6 +464,7 @@ private:
         thruHolePad.layerId = 11;
         thruHolePad.number = QStringLiteral("1");
         thruHolePad.holeRadius = 2;
+        thruHolePad.isPlated = true;  // 该基准封装的一号电气焊盘为镀铜通孔。
         thruHolePad.rotation = 90;
         footprint.addPad(thruHolePad);
 
