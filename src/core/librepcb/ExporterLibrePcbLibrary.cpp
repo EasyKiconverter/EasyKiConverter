@@ -933,6 +933,70 @@ QStringList uniquePinNames(const IR::SymbolComponentIR& symbol, QStringList* dia
 }
 
 /**
+ * @brief 为完全重叠的物理引脚预留相邻栅格，禁止取整后合并不同连接点。
+ * @param symbol 原始符号。
+ * @param positions 按原始编号顺序返回目标连接点。
+ * @param lengths 对齐栅格后的引脚长度。
+ * @param diagnostics 位置变化与不可安全展开的原因。
+ */
+bool planPinPositions(const IR::SymbolComponentIR& symbol,
+                      QList<QPointF>& positions,
+                      QList<double>& lengths,
+                      QStringList& diagnostics) {
+    const auto key = [](const QPointF& point) {
+        return number(point.x()) + ',' + number(point.y());
+    };  ///< 按最终写入精度判定同一连接点。
+    QHash<QString, int> occupied;  ///< 先保留整个符号的所有原始栅格。
+    QList<int> stacked;  ///< 稍后单独处理完全重合的编号。
+    for (int i = 0; i < symbol.pins.size(); ++i) {
+        const auto& pin = symbol.pins.at(i);  ///< 待对齐的源引脚。
+        QPointF point;  ///< 对齐后的连接点。
+        double length = 0;  ///< 补偿后的引脚长度。
+        if (!alignSymbolPinToGrid(pin, point, length)) {
+            diagnostics.append(
+                QStringLiteral("LibrePCB: 符号 %1 的引脚 %2 不在 2.54 mm 栅格上（坐标 %3, %4）")
+                    .arg(symbol.name, pin.designator, number(pin.position.x()), number(pin.position.y())));
+            return false;
+        }
+        positions.append(point);
+        lengths.append(length);
+        const auto cell = key(point);  ///< 目标栅格身份。
+        const int first = occupied.value(cell, -1);  ///< 先占用该位置的引脚索引。
+        if (first < 0) {
+            occupied.insert(cell, i);
+            continue;
+        }
+        const auto& other = symbol.pins.at(first);  ///< 只展开原始线段完全相同的引脚。
+        if (other.position != pin.position || other.direction != pin.direction || other.length != pin.length) {
+            diagnostics.append(QStringLiteral("LibrePCB: 符号 %1 引脚 %2 与 %3 栅格冲突")
+                                   .arg(symbol.name, other.designator, pin.designator));
+            return false;
+        }
+        stacked.append(i);
+    }
+    for (const int i : std::as_const(stacked)) {  // 只沿垂直于引脚的方向平移一个栅格。
+        const auto& pin = symbol.pins.at(i);  ///< 需要独立接线的物理引脚。
+        // 水平方向的引脚使用相邻行，竖直方向的引脚使用相邻列。
+        const bool horizontal = pin.direction == IR::PinDirection::Left || pin.direction == IR::PinDirection::Right;
+        const QPointF step = horizontal ? QPointF(0, 2.54) : QPointF(2.54, 0);  ///< 平移方向及距离。
+        const auto origin = positions.at(i);  ///< 与首个编号共用的原栅格。
+        auto candidate = origin + step;  ///< 优先正向相邻栅格。
+        if (occupied.contains(key(candidate)))
+            candidate = origin - step;
+        if (occupied.contains(key(candidate))) {
+            diagnostics.append(
+                QStringLiteral("LibrePCB: 符号 %1 的重叠引脚 %2 没有相邻空位").arg(symbol.name, pin.designator));
+            return false;
+        }
+        occupied.insert(key(candidate), i);
+        positions[i] = candidate;
+        diagnostics.append(QStringLiteral("LibrePCB: 符号 %1 重叠引脚 %2 从 (%3) 移至 (%4) mm，请核对布局")
+                               .arg(symbol.name, pin.designator, key(origin), key(candidate)));
+    }
+    return true;
+}
+
+/**
  * @brief 将一个符号 IR 写入 LibrePCB 原生符号文件。
  * @param symbol 待导出的符号 IR。
  * @param rootPath 库根目录。
@@ -964,6 +1028,10 @@ bool writeSymbol(const IR::SymbolComponentIR& symbol, const QString& rootPath, Q
         diagnostics.append(QStringLiteral("LibrePCB: 符号 %1 包含暂不支持的模型关联").arg(symbol.name));
         return false;
     }
+    QList<QPointF> positions;  ///< 校验后的独立连接点。
+    QList<double> lengths;  ///< 连接点对应的线段长度。
+    if (!planPinPositions(symbol, positions, lengths, diagnostics))
+        return false;
     const auto names = uniquePinNames(symbol, &diagnostics);  ///< 与器件信号保持一致的名称。
     QSet<QString> designators;  ///< 已写入符号的引脚编号集合。
     for (int i = 0; i < symbol.pins.size(); ++i) {
@@ -977,14 +1045,8 @@ bool writeSymbol(const IR::SymbolComponentIR& symbol, const QString& rootPath, Q
             diagnostics.append(QStringLiteral("LibrePCB: 符号 %1 存在重复引脚编号：%2").arg(symbol.name, designator));
             return false;
         }
-        QPointF pinPosition;  ///< 对齐后的引脚连接端位置。
-        double pinLength = 0.0;  ///< 对齐后的引脚长度。
-        if (!alignSymbolPinToGrid(pin, pinPosition, pinLength)) {
-            diagnostics.append(QStringLiteral("LibrePCB: 符号 %1 的引脚 %2 不在 2.54 mm 栅格上（坐标 %3, %4）")
-                                   .arg(symbol.name, designator)
-                                   .arg(number(pin.position.x()), number(pin.position.y())));
-            return false;
-        }
+        const auto pinPosition = positions.at(i);  ///< 规划后的位置。
+        const double pinLength = lengths.at(i);  ///< 已补偿的线段长度。
         if (!isOnLibrePcbGrid(pin.position.x()) || !isOnLibrePcbGrid(pin.position.y())) {
             diagnostics.append(
                 QStringLiteral("LibrePCB: 符号 %1 的引脚 %2 已自动对齐到 2.54 mm 栅格").arg(symbol.name, designator));

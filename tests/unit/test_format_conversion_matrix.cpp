@@ -243,6 +243,13 @@ void TestFormatConversionMatrix::explicitDeviceReferences() {
                 QCOMPARE(data.count(R"((name "INPUT_2" )"), 1);
             }
             QVERIFY(writer->diagnostics().join(' ').contains("INPUT_2"));
+            QVERIFY(sym.contains(R"((name "INPUT" ) (position 0.0 0.0 ))"));
+            QVERIFY(sym.contains(R"((name "INPUT_2" ) (position 0.0 2.54 ))"));
+            QVERIFY(writer->diagnostics().join(' ').contains("重叠"));
+            auto nearby = simple.components;  ///< 不同来源坐标仅因栅格取整重合，不得当作同一位置展开。
+            nearby.first().symbol.pins[1].position.ry() += 0.1;
+            QVERIFY(!writer->exportComponentLibrary(nearby, "Near", root.filePath("Near.lplib")));
+            QVERIFY(writer->diagnostics().join(' ').contains("栅格冲突"));
         }
     }
 }
