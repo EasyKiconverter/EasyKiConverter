@@ -610,6 +610,7 @@ bool AltiumSchLibReader::readComponentRecords(int componentIndexValue, QVector<R
     if (!readComponentData(componentIndexValue, &data))
         return failRead(QStringLiteral("无法读取 SchLib 组件 Data 流"));
     AltiumBinaryReader reader(data);
+    QMap<int, int> mappingCounts;  ///< 每个实现的映射列表具有独立的局部序号。
     int lastIndexInSheet = -1;  // 最近一次记录的图纸索引。
     int nextContentIndex = -1;  // 期望的下一个内容索引。
     while (reader.remaining() > 0) {
@@ -700,12 +701,24 @@ bool AltiumSchLibReader::readComponentRecords(int componentIndexValue, QVector<R
             if (!validateGraphicParameters(record.parameters, record.recordType, &geometryError))
                 return failRead(
                     QStringLiteral("SchLib 组件几何记录无效（%1），偏移量 %2").arg(geometryError).arg(startPosition));
-            if (record.indexInSheet < -1 || (record.indexInSheet >= 0 && record.indexInSheet <= lastIndexInSheet)) {
-                return failRead(
-                    QStringLiteral("SchLib 组件参数记录的 IndexInSheet 非递增，偏移量 %1").arg(startPosition));
+            if (record.recordType == 47 &&
+                AltiumWriterUtils::parameterExistsIgnoreCase(record.parameters, "OWNERINDEX")) {
+                const int owner = AltiumWriterUtils::parameterIntIgnoreCase(
+                    record.parameters, "OWNERINDEX", -1);  ///< 当前映射列表的记录位置。
+                if (owner < 0 || owner >= records->size() || records->at(owner).recordType != 46 ||
+                    record.indexInSheet < -1 ||
+                    (record.indexInSheet >= 0 && record.indexInSheet != mappingCounts.value(owner)))
+                    return failRead(
+                        QStringLiteral("SchLib 引脚映射的所有者或局部序号无效，偏移量 %1").arg(startPosition));
+                ++mappingCounts[owner];
+            } else {
+                if (record.indexInSheet < -1 || (record.indexInSheet >= 0 && record.indexInSheet <= lastIndexInSheet)) {
+                    return failRead(
+                        QStringLiteral("SchLib 组件参数记录的 IndexInSheet 非递增，偏移量 %1").arg(startPosition));
+                }
+                if (record.indexInSheet >= 0)
+                    lastIndexInSheet = record.indexInSheet;
             }
-            if (record.indexInSheet >= 0)
-                lastIndexInSheet = record.indexInSheet;
         } else {
             if (!readBinaryRecordMetadata(
                     payload, &record.recordType, &record.ownerPartId, &record.ownerPartDisplayMode)) {

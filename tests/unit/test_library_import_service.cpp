@@ -1149,6 +1149,39 @@ private slots:
     }
 
     /**
+     * @brief 引脚映射列表使用局部序号，不能与顶层图形的序号相互覆盖。
+     */
+    void schMappingLocalIndices() {
+        QTemporaryDir root;  ///< 带独立映射列表的库。
+        QVERIFY(root.isValid());
+        const auto path = root.filePath("Index.SchLib");  ///< 不含额外外部依赖。
+        for (const auto& index : QStringList{"1", "0"}) {  // 第二项序号一有效，重复零必须失败。
+            QByteArray data;  ///< 从组件头之后开始编号。
+            AltiumBinaryWriter writer(data);  ///< 构造带所有者关系的记录。
+            writer.writeCStringParameterBlock(
+                {{"RECORD", "14"}, {"INDEXINSHEET", "2"}, {"OWNERPARTID", "1"}, {"CORNER.X", "1"}, {"CORNER.Y", "1"}});
+            writer.writeCStringParameterBlock({{"RECORD", "45"}, {"MODELNAME", "Test"}, {"MODELTYPE", "SIM"}});
+            writer.writeCStringParameterBlock({{"RECORD", "46"}, {"OWNERINDEX", "2"}});
+            writer.writeCStringParameterBlock(
+                {{"RECORD", "47"}, {"OWNERINDEX", "3"}, {"DESINTF", "1"}, {"DESIMPCOUNT", "1"}, {"DESIMP0", "2"}});
+            writer.writeCStringParameterBlock({{"RECORD", "47"},
+                                               {"OWNERINDEX", "3"},
+                                               {"INDEXINSHEET", index},
+                                               {"DESINTF", "2"},
+                                               {"DESIMPCOUNT", "1"},
+                                               {"DESIMP0", "1"}});
+            QVERIFY(writePinLibrary(path, data));
+            const auto parsed = AltiumSchLibImporter::importFile(path);  ///< 读回两个方向相反的映射。
+            QCOMPARE(parsed.diagnostics.hasErrors(), index == "0");
+            if (index == "1") {
+                QCOMPARE(parsed.symbols.size(), 1);
+                QCOMPARE(parsed.symbols.first().models.size(), 1);
+                QCOMPARE(parsed.symbols.first().models.first().pinMappings.value("2"), QString("1"));
+            }
+        }
+    }
+
+    /**
      * @brief 验证 Altium SchLib 写入后可被导入为符号 IR（往返互转）。
      */
     void importsAltiumSchLibRoundTrip() {
