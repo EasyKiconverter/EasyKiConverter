@@ -876,12 +876,16 @@ void localModelExportRespectsFormatFlags() {
      * @brief 验证绝对模型引用指向最终库目录且文件真实存在。
      */
 void localModelAbsoluteRefResolvesToFinalLibrary() {
-    // tempDir：最终输出根目录。
-    QTemporaryDir tempDir;
-    QVERIFY(tempDir.isValid());
-    // outDir：最终 .pretty 目录（模拟暂存后提交的布局）。
-    const QString outDir = tempDir.filePath(QStringLiteral("LibAbs.pretty"));
-    QVERIFY(QDir().mkpath(outDir));
+    // root：独立测试根（可位于任意路径，不限 /tmp）。
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    // staging：事务暂存目录。
+    const QString staging = root.filePath(QStringLiteral("staging"));
+    QVERIFY(QDir().mkpath(staging));
+    // finalRoot：最终输出根目录。
+    const QString finalRoot = root.filePath(QStringLiteral("final"));
+    QVERIFY(QDir().mkpath(finalRoot));
+
     IR::FootprintComponentIR fp;  ///< 含本地 STEP 的封装。
     fp.name = QStringLiteral("ABS_FP");
     IR::FootprintPadIR pad;  ///< 最小焊盘。
@@ -896,25 +900,41 @@ void localModelAbsoluteRefResolvesToFinalLibrary() {
     model.scale = {1, 1, 1};
     fp.models3d.append(model);
 
+    // 暂存写入：库名 LibAbs，模型资产落在暂存 .pretty 内。
     ExporterFootprint exporter;
-    // 使用最终库目录名 + 绝对路径模式写入。
-    const QString staged = outDir;  ///< 直接写最终目录便于断言。
+    const QString stagedLib = QDir(staging).filePath(QStringLiteral("LibAbs.pretty"));  ///< 暂存库目录。
     QVERIFY(exporter.exportFootprintLibrary(
-        {fp}, QStringLiteral("LibAbs"), staged, false, true, false, false, QString(), QString(), true, tempDir.path()));
-    // modPath：生成的封装文件。
-    const QString modPath = QDir(outDir).filePath(QStringLiteral("ABS_FP.kicad_mod"));
+        {fp}, QStringLiteral("LibAbs"), stagedLib, false, true, false, false, QString(), QString(), true, finalRoot));
+
+    // 事务提交：暂存目录移动到最终库目录。
+    const QString finalLib = QDir(finalRoot).filePath(QStringLiteral("LibAbs.pretty"));  ///< 最终库目录。
+    QVERIFY(QDir().rename(stagedLib, finalLib));
+
+    // modPath：最终封装文件。
+    const QString modPath = QDir(finalLib).filePath(QStringLiteral("ABS_FP.kicad_mod"));
     QVERIFY(QFileInfo::exists(modPath));
     QFile mod(modPath);
     QVERIFY(mod.open(QIODevice::ReadOnly | QIODevice::Text));
     // content：封装文本。
     const QString content = QString::fromUtf8(mod.readAll());
-    // 引用必须指向最终库目录下的资产，而不是裸文件名或临时路径。
-    QVERIFY2(content.contains(outDir) || content.contains(QStringLiteral("LibAbs.pretty")), qPrintable(content));
-    QVERIFY(!content.contains(QStringLiteral("/tmp/")));
-    // 资产文件真实存在。
-    const QStringList assets = QDir(outDir).entryList({QStringLiteral("ekc-model-*")}, QDir::Files);
-    QVERIFY2(!assets.isEmpty(), "model asset written");
-    QVERIFY(QFileInfo::exists(QDir(outDir).filePath(assets.first())));
+    // 解析 model 引用并验证指向真实存在的最终模型文件。
+    int refCount = 0;  ///< 模型引用数量。
+    const QStringList lines = content.split(QLatin1Char('\n'));  ///< 封装文本行。
+    for (const QString& line : lines) {  // 当前行。
+        const int modelIdx = line.indexOf(QStringLiteral("(model \""));  ///< 模型引用起点。
+        if (modelIdx < 0)
+            continue;
+        const int startQuote = modelIdx + 8;  ///< 路径起始引号后。
+        const int endQuote = line.indexOf(QLatin1Char('"'), startQuote);  ///< 路径结束引号。
+        QVERIFY(endQuote > startQuote);
+        const QString refPath = line.mid(startQuote, endQuote - startQuote);  ///< 模型引用路径。
+        ++refCount;
+        // 绝对引用必须指向最终库目录下的资产，且文件真实存在。
+        QVERIFY2(QFileInfo::exists(refPath), qPrintable(QStringLiteral("model ref missing: %1").arg(refPath)));
+        QVERIFY2(QFileInfo(refPath).absoluteFilePath().startsWith(QDir(finalLib).canonicalPath()),
+                 qPrintable(QStringLiteral("model ref not in final lib: %1").arg(refPath)));
+    }
+    QCOMPARE(refCount, 1);
 }
 
 QTEST_GUILESS_MAIN(TestKiCadExporterGolden)

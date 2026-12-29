@@ -1276,11 +1276,22 @@ private slots:
         symbolStage.setOptions(symbolOptions);
         StageCompletionRelay symRelay(&symbolStage);
         QSignalSpy symCompleted(&symRelay, &StageCompletionRelay::completed);
+        QSignalSpy symProgress(&symbolStage, &SymbolExportStage::progressChanged);  ///< 阶段进度侦听。
         symbolStage.start({QStringLiteral("C1001"), QStringLiteral("C1002")}, cachedData);
         QTRY_COMPARE_WITH_TIMEOUT(symCompleted.count(), 1, 30000);
         // 纯符号成功 1，纯封装跳过 1，进度应收敛。
         QCOMPARE(symCompleted.first().at(0).toInt(), 1);
         QCOMPARE(symCompleted.first().at(2).toInt(), 1);
+        QVERIFY(symProgress.count() >= 1);
+        // finalSym：最终阶段进度。
+        const auto finalSym = qvariant_cast<ExportTypeProgress>(symProgress.last().at(0));
+        QCOMPARE(finalSym.totalCount, 2);
+        QCOMPARE(finalSym.successCount, 1);
+        QCOMPARE(finalSym.skippedCount, 1);
+        QCOMPARE(finalSym.failedCount, 0);
+        QCOMPARE(finalSym.inProgressCount, 0);
+        QCOMPARE(finalSym.completedCount, 2);
+        QCOMPARE(finalSym.percentage(), 100);
 
         FootprintExportStage footprintStage;
         ExportOptions fpOptions;
@@ -1292,11 +1303,22 @@ private slots:
         footprintStage.setOptions(fpOptions);
         StageCompletionRelay fpRelay(&footprintStage);
         QSignalSpy fpCompleted(&fpRelay, &StageCompletionRelay::completed);
+        QSignalSpy fpProgress(&footprintStage, &FootprintExportStage::progressChanged);  ///< 阶段进度侦听。
         footprintStage.start({QStringLiteral("C1001"), QStringLiteral("C1002")}, cachedData);
         QTRY_COMPARE_WITH_TIMEOUT(fpCompleted.count(), 1, 30000);
         // 纯封装成功 1，纯符号跳过 1。
         QCOMPARE(fpCompleted.first().at(0).toInt(), 1);
         QCOMPARE(fpCompleted.first().at(2).toInt(), 1);
+        QVERIFY(fpProgress.count() >= 1);
+        // finalFp：最终阶段进度。
+        const auto finalFp = qvariant_cast<ExportTypeProgress>(fpProgress.last().at(0));
+        QCOMPARE(finalFp.totalCount, 2);
+        QCOMPARE(finalFp.successCount, 1);
+        QCOMPARE(finalFp.skippedCount, 1);
+        QCOMPARE(finalFp.failedCount, 0);
+        QCOMPARE(finalFp.inProgressCount, 0);
+        QCOMPARE(finalFp.completedCount, 2);
+        QCOMPARE(finalFp.percentage(), 100);
     }
 
     void zeroWidthTrackClampedForAltium() {

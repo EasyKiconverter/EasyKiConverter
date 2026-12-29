@@ -289,10 +289,11 @@ bool ExporterFootprint::exportFootprintLibrary(const QList<IR::FootprintComponen
                 // 最终库 = model3DBaseDir / <库目录名>，库目录名取自本次 filePath。
                 QString modelRef = asset;  ///< 写入封装的模型引用路径。
                 if (useAbsolutePaths) {
-                    const QString finalLibName = QFileInfo(filePath).fileName();  ///< 最终库目录名。
+                    // 最终库目录由库名+扩展名推导，不依赖暂存目录名。
+                    const QString finalLibDirName = safeLibName + QStringLiteral(".pretty");  ///< 最终 .pretty 目录名。
                     if (!model3DBaseDir.isEmpty()) {
                         modelRef =
-                            QDir::cleanPath(QDir(model3DBaseDir).filePath(finalLibName + QLatin1Char('/') + asset));
+                            QDir::cleanPath(QDir(model3DBaseDir).filePath(finalLibDirName + QLatin1Char('/') + asset));
                     } else {
                         // 无最终目录信息时退回相对引用，避免嵌入临时目录。
                         modelRef = asset;

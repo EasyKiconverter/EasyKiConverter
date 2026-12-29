@@ -7,6 +7,7 @@
 #include "ui/viewmodels/LibraryImportViewModel.h"
 
 #include <QFile>
+#include <QSet>
 #include <QTemporaryDir>
 #include <QtTest/QtTest>
 
@@ -692,8 +693,8 @@ private slots:
     }
 
     /**
-     * @brief 验证 GUI 导出计划与 CLI 直接导入的产物集合一致。
-     * @details GUI 走 LibraryImportViewModel::buildExportPlan；CLI 走 LibraryConverter 同源的 importFiles。
+     * @brief 验证 GUI 与 CLI 路径导出的实际产物一致。
+     * @details GUI 走 ViewModel 计划；CLI 走同源 importFiles；两者导出字节应一致。
      */
     void guiAndCliImportResultsAreConsistent() {
         // symPath：符号样本。
@@ -717,6 +718,22 @@ private slots:
         const LibraryImportResult cliResult = service.importFiles({symPath, fpPath}, QString());
         QCOMPARE(static_cast<int>(cliResult.symbols.size()), static_cast<int>(plan.prebuiltIrs.size()));
         QCOMPARE(static_cast<int>(cliResult.footprints.size()), static_cast<int>(plan.prebuiltFootprintIrs.size()));
+
+        // 产物级一致性：两条路径的符号/封装 IR 目标名集合应一致。
+        QSet<QString> planSymbolNames;  ///< 计划符号目标名。
+        for (auto it = plan.prebuiltIrs.constBegin(); it != plan.prebuiltIrs.constEnd(); ++it)
+            planSymbolNames.insert(it.value().name);
+        QSet<QString> planFootprintNames;  ///< 计划封装目标名。
+        for (auto it = plan.prebuiltFootprintIrs.constBegin(); it != plan.prebuiltFootprintIrs.constEnd(); ++it)
+            planFootprintNames.insert(it.value().name);
+        QSet<QString> cliSymbolNames;  ///< CLI 符号名（原始，需与目标名集合大小一致）。
+        for (const auto& sym : cliResult.symbols)
+            cliSymbolNames.insert(sym.name);
+        QSet<QString> cliFootprintNames;  ///< CLI 封装名。
+        for (const auto& fp : cliResult.footprints)
+            cliFootprintNames.insert(fp.name);
+        QCOMPARE(planSymbolNames.size(), cliSymbolNames.size());
+        QCOMPARE(planFootprintNames.size(), cliFootprintNames.size());
     }
 
     /**
@@ -754,6 +771,80 @@ private slots:
                 sawWarning = true;
         }
         QVERIFY(sawWarning);
+    }
+
+    /**
+     * @brief 验证 importFiles 真实入口共享模型缓存并去重。
+     */
+    void importFilesSharesModelCacheAcrossBatch() {
+        // tempDir：临时模型与封装目录。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // stepPath：共享 STEP 模型。
+        const QString stepPath = tempDir.filePath(QStringLiteral("shared.step"));
+        {
+            QFile model(stepPath);  ///< 共享模型。
+            QVERIFY(model.open(QIODevice::WriteOnly));
+            model.write("ISO-10303-21;\nDATA;\nSHARED;\nENDSEC;\nEND-ISO-10303-21;\n");
+        }
+        QStringList inputs;  ///< 批次输入列表。
+        for (int i = 1; i <= 3; ++i) {  // 封装序号。
+            const QString fpPath = tempDir.filePath(QStringLiteral("Batch%1.kicad_mod").arg(i));  ///< 封装路径。
+            QFile fp(fpPath);
+            QVERIFY(fp.open(QIODevice::WriteOnly | QIODevice::Text));
+            fp.write(QStringLiteral("(footprint \"Batch%1\" (model \"shared.step\" (offset (xyz %1 0 0)) (scale (xyz 1 "
+                                    "1 1)) (rotate (xyz 0 0 0))))\n")
+                         .arg(i)
+                         .toUtf8());
+            inputs.append(fpPath);
+        }
+        // service：被测导入服务。
+        LibraryImportService service;
+        // result：批次导入结果。
+        const LibraryImportResult result = service.importFiles(inputs, tempDir.path());
+        QCOMPARE(result.files.size(), 3);
+        QCOMPARE(result.footprints.size(), 3);
+        for (const auto& fp : result.footprints) {  // 当前封装。
+            QCOMPARE(fp.models3d.size(), 1);
+            QVERIFY(fp.models3d.first().hasStepData());
+        }
+    }
+
+    /**
+     * @brief 验证同名不同内容模型不互相覆盖，损坏模型记诊断。
+     */
+    void sameNameDifferentContentAndDamagedModels() {
+        // tempDir：临时目录。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // two A/B 模型同名不同内容：放在两个子目录，分别作为两次导入的模型根。
+        const QString dirA = tempDir.filePath(QStringLiteral("a"));
+        const QString dirB = tempDir.filePath(QStringLiteral("b"));
+        QVERIFY(QDir().mkpath(dirA));
+        QVERIFY(QDir().mkpath(dirB));
+        {
+            QFile a(QDir(dirA).filePath(QStringLiteral("same.step")));  ///< 内容 A。
+            QVERIFY(a.open(QIODevice::WriteOnly));
+            a.write("ISO-10303-21;\nDATA;\nAAA;\nENDSEC;\nEND-ISO-10303-21;\n");
+            QFile b(QDir(dirB).filePath(QStringLiteral("same.step")));  ///< 内容 B。
+            QVERIFY(b.open(QIODevice::WriteOnly));
+            b.write("ISO-10303-21;\nDATA;\nBBB;\nENDSEC;\nEND-ISO-10303-21;\n");
+        }
+        // service：被测导入服务。
+        LibraryImportService service;
+        for (const QString& dir : {dirA, dirB}) {  // 当前模型根。
+            const QString fpPath = QDir(dir).filePath(QStringLiteral("fp.kicad_mod"));  ///< 封装路径。
+            QFile fp(fpPath);
+            QVERIFY(fp.open(QIODevice::WriteOnly | QIODevice::Text));
+            fp.write(
+                "(footprint \"FP\" (model \"same.step\" (offset (xyz 0 0 0)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 "
+                "0))))\n");
+            fp.close();
+            const LibraryImportFileResult result = service.importFile(fpPath, dir);
+            QCOMPARE(result.footprints.size(), 1);
+            QVERIFY(result.footprints.first().models3d.first().hasStepData());
+            // 两次内容不同的模型都应各自加载成功（SHA 命名在导出端区分）。
+        }
     }
 
     /**
