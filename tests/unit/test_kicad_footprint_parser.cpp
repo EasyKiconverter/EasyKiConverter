@@ -36,6 +36,31 @@ class TestKicadFootprintParser final : public QObject {
 private slots:
 
     /**
+     * @brief 区分缺省、零开窗和显式空心，复用封装对象时不残留来源数据。
+     */
+    void optionalManufacturingFields() {
+        IR::FootprintComponentIR fp;  ///< 含有上级默认开窗的封装。
+        QVERIFY(!fp.margins.specified());
+        fp.margins.maskMm = 0.1;
+        IR::FootprintPadIR pad;  ///< 零值覆盖封装默认参数。
+        pad.margins.maskMm = 0;
+        fp.pads.append(pad);
+        IR::FootprintRegionIR outline;  ///< 只包含边界的多边形。
+        QVERIFY(!outline.filled.has_value());
+        outline.filled = false;
+        outline.strokeWidth = 0.125;
+        fp.regions.append(outline);
+        const auto copy = fp;  ///< 验证快照独立保存制造属性。
+        fp.clear();
+        QVERIFY(!fp.margins.specified());
+        QVERIFY(copy.pads.first().margins.specified());
+        QCOMPARE(copy.pads.first().margins.maskMm.value_or(-1), 0.0);
+        QCOMPARE(copy.margins.maskMm.value_or(-1), 0.1);
+        QVERIFY(!copy.regions.first().filled.value_or(true));
+        QCOMPARE(copy.regions.first().strokeWidth, 0.125);
+    }
+
+    /**
      * @brief 非对称多边形保留局部顶点、锚点与旋转，不能静默丢弃第二图元。
      */
     void rotatedCustomPad() {
