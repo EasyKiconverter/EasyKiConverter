@@ -1321,6 +1321,52 @@ private slots:
         QCOMPARE(finalFp.percentage(), 100);
     }
 
+    /**
+     * @brief 验证非法焊盘导致整库失败、原有库不被破坏、再次导出可恢复。
+     */
+    void invalidPadFailsLibraryAndPreservesOriginal() {
+        // outDir：输出目录。
+        QTemporaryDir outDir;
+        QVERIFY(outDir.isValid());
+        // fpValid：合法封装。
+        IR::FootprintComponentIR fpValid;
+        fpValid.name = QStringLiteral("GoodFP");
+        IR::FootprintPadIR goodPad;
+        goodPad.number = QStringLiteral("1");
+        goodPad.position = QPointF(0, 0);
+        goodPad.size = QSizeF(1, 1);
+        fpValid.pads.append(goodPad);
+        // fpBad：焊盘层无法映射（Unknown）。
+        IR::FootprintComponentIR fpBad;
+        fpBad.name = QStringLiteral("BadFP");
+        IR::FootprintPadIR badPad;
+        badPad.number = QStringLiteral("2");
+        badPad.position = QPointF(0, 0);
+        badPad.size = QSizeF(1, 1);
+        badPad.layer = IR::LayerType::Unknown;
+        fpBad.pads.append(badPad);
+
+        auto exporter = ExporterFactory::createFootprintExporter(TargetEdaFormat::Altium);
+        QVERIFY(exporter);
+        // pcbPath：PcbLib 路径。
+        const QString pcbPath = outDir.filePath(QStringLiteral("Mixed.PcbLib"));
+        // 非法焊盘混合批次：整库失败。
+        QVERIFY(!exporter->exportFootprintLibrary({fpValid, fpBad}, QStringLiteral("Mixed"), pcbPath));
+        QVERIFY2(!exporter->diagnostics().isEmpty(), "must diagnose invalid pad");
+        QVERIFY(!QFileInfo::exists(pcbPath));
+
+        // 合法批次可再次导出（失败不污染后续）。
+        QVERIFY(exporter->exportFootprintLibrary({fpValid}, QStringLiteral("Mixed"), pcbPath));
+        QVERIFY(QFileInfo::exists(pcbPath));
+        // originalSize：首次成功后的库大小。
+        const qint64 originalSize = QFileInfo(pcbPath).size();
+        QVERIFY(originalSize > 0);
+
+        // 再次含非法焊盘导出失败：原有库不得被破坏。
+        QVERIFY(!exporter->exportFootprintLibrary({fpBad}, QStringLiteral("Mixed"), pcbPath));
+        QCOMPARE(QFileInfo(pcbPath).size(), originalSize);
+    }
+
     void zeroWidthTrackClampedForAltium() {
         // tempDir：输出目录。
         QTemporaryDir outputDir;

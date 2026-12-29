@@ -7,9 +7,11 @@
 #include "core/altium/readers/AltiumSchLibReader.h"
 #include "core/network/INetworkClient.h"
 #include "services/ConfigService.h"
+#include "services/LibraryImportService.h"
 #include "services/export/ExportRunPlan.h"
 #include "services/export/ParallelExportService.h"
 #include "services/export/TempFileManager.h"
+#include "ui/viewmodels/LibraryImportViewModel.h"
 #include "utils/CommandLineParser.h"
 #include "utils/TargetCapabilities.h"
 #include "utils/cli/BatchConverter.h"
@@ -31,6 +33,7 @@
 #include <QProcess>
 #include <QScopeGuard>
 #include <QSet>
+#include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
@@ -3733,6 +3736,78 @@ private slots:
     /**
      * @brief 验证 convert library 未指定 -i 时校验失败。
      */
+    /**
+     * @brief 验证真实 LibraryConverter 入口产出的库文件与 ViewModel 路径一致。
+     */
+    void libraryConverterMatchesViewModelProducts() {
+        // outCli/outGui：两条路径输出目录。
+        QTemporaryDir outCli;
+        QTemporaryDir outGui;
+        QVERIFY(outCli.isValid());
+        QVERIFY(outGui.isValid());
+        const QString symPath =
+            EasyKiConverter::Test::TestPaths::goldenPath(QStringLiteral("kicad/golden_symbol_library.kicad_sym"));
+        const QString fpPath =
+            EasyKiConverter::Test::TestPaths::goldenPath(QStringLiteral("kicad/golden_footprint.kicad_mod"));
+        QVERIFY(QFileInfo::exists(symPath));
+        QVERIFY(QFileInfo::exists(fpPath));
+
+        // CLI 真实入口：CliConverter → LibraryConverter。
+        auto* parser = makeParser({"easykiconverter",
+                                   "convert",
+                                   "library",
+                                   "-i",
+                                   symPath,
+                                   "-i",
+                                   fpPath,
+                                   "-o",
+                                   outCli.path(),
+                                   "--lib-name",
+                                   "MatchLib",
+                                   "--target-format",
+                                   "kicad"});
+        QVERIFY(parser->parse());
+        QVERIFY(parser->validate());
+        CliConverter cliConverter(*parser);
+        QVERIFY(cliConverter.execute());
+        delete parser;
+
+        // GUI 真实入口：ViewModel + ExportService（同 lib 名）。
+        LibraryImportService guiService;
+        LibraryImportViewModel viewModel(&guiService);
+        viewModel.importFiles({symPath, fpPath});
+        const LibraryImportExportPlan plan = viewModel.buildExportPlan();
+        ParallelExportService exportService(nullptr, nullptr);
+        ExportOptions options;
+        options.outputPath = outGui.path();
+        options.libName = QStringLiteral("MatchLib");
+        options.targetFormat = TargetEdaFormat::KiCad;
+        options.exportSymbol = true;
+        options.exportFootprint = true;
+        options.exportModel3D = false;
+        options.exportPreviewImages = false;
+        options.exportDatasheet = false;
+        exportService.setOptions(options);
+        QSignalSpy guiDone(&exportService, &ParallelExportService::completed);
+        exportService.startPreload(plan.componentIds, plan.prebuiltTaskContext());
+        exportService.startExport();
+        QVERIFY(guiDone.wait(60000));
+
+        // 产物比较：符号库与封装文件集合一致且非空。
+        const QString cliSym = QDir(outCli.path()).filePath(QStringLiteral("MatchLib.kicad_sym"));
+        const QString guiSym = QDir(outGui.path()).filePath(QStringLiteral("MatchLib.kicad_sym"));
+        QVERIFY(QFileInfo::exists(cliSym));
+        QVERIFY(QFileInfo::exists(guiSym));
+        QVERIFY(QFileInfo(cliSym).size() > 0);
+        QVERIFY(QFileInfo(guiSym).size() > 0);
+        const QStringList cliFp = QDir(QDir(outCli.path()).filePath(QStringLiteral("MatchLib.pretty")))
+                                      .entryList({QStringLiteral("*.kicad_mod")}, QDir::Files);
+        const QStringList guiFp = QDir(QDir(outGui.path()).filePath(QStringLiteral("MatchLib.pretty")))
+                                      .entryList({QStringLiteral("*.kicad_mod")}, QDir::Files);
+        QCOMPARE(QSet<QString>(cliFp.begin(), cliFp.end()), QSet<QString>(guiFp.begin(), guiFp.end()));
+        QVERIFY(!cliFp.isEmpty());
+    }
+
     void libraryConverterRequiresInputOption() {
         auto* parser =
             makeParser({"easykiconverter", "convert", "library", "-o", "/tmp/out", "--target-format", "kicad"});

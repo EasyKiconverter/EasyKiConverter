@@ -824,64 +824,54 @@ private slots:
         // tempDir：临时模型与封装目录。
         QTemporaryDir tempDir;
         QVERIFY(tempDir.isValid());
-        // bigPath：较大 STEP 模型。
-        const QString bigPath = tempDir.filePath(QStringLiteral("big.step"));
-        {
-            QFile big(bigPath);  ///< 大模型文件。
-            QVERIFY(big.open(QIODevice::WriteOnly));
-            QByteArray payload("ISO-10303-21;\nDATA;\n");  ///< 模型内容。
-            payload.append(QByteArray(1024 * 64, 'X'));
-            payload.append("\nENDSEC;\nEND-ISO-10303-21;\n");
-            big.write(payload);
-        }
-        // fpPath：引用大模型的封装。
-        const QString fpPath = tempDir.filePath(QStringLiteral("Budget.kicad_mod"));
-        {
-            QFile fp(fpPath);
-            QVERIFY(fp.open(QIODevice::WriteOnly | QIODevice::Text));
-            fp.write(
-                "(footprint \"Budget\" (model \"big.step\" (offset (xyz 0 0 0)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 "
-                "0))))\n");
-            fp.close();
-        }
         // service：被测导入服务。
         LibraryImportService service;
-        // cache：极小预算，强制超限。
-        ModelBatchCache cache;
-        cache.limit = 1024;  ///< 远小于模型体积。
-        // result：应因预算不足未加载模型并记警告。
-        const LibraryImportFileResult result = service.importFile(fpPath, tempDir.path(), &cache);
-        QCOMPARE(result.footprints.size(), 1);
-        QVERIFY(!result.footprints.first().models3d.first().hasStepData());
-        QVERIFY(cache.used <= cache.limit);
-
-        // importFiles 真实入口：多个独立模型累计超限。
-        ModelBatchCache batchCache;
-        batchCache.limit = 1024;
+        // 每个模型 2KB，预算 5KB：前两个成功、第三个被拒绝。
+        constexpr int modelSize = 2048;  ///< 单个模型体积。
+        constexpr qint64 budget = 5 * 1024;  ///< 批次预算。
         QStringList inputs;  ///< 批次输入。
         for (int i = 1; i <= 3; ++i) {  // 模型序号。
             const QString stepPath = tempDir.filePath(QStringLiteral("m%1.step").arg(i));
             QFile step(stepPath);
             QVERIFY(step.open(QIODevice::WriteOnly));
             QByteArray payload("ISO-10303-21;\nDATA;\n");  ///< 独立模型内容。
-            payload.append(QByteArray(2048, static_cast<char>('A' + i)));
+            payload.append(QByteArray(modelSize, static_cast<char>('A' + i)));
             payload.append("\nENDSEC;\nEND-ISO-10303-21;\n");
             step.write(payload);
-            const QString multiFp = tempDir.filePath(QStringLiteral("Multi%1.kicad_mod").arg(i));
-            QFile fp(multiFp);
+            step.close();
+            const QString fpPath = tempDir.filePath(QStringLiteral("B%1.kicad_mod").arg(i));
+            QFile fp(fpPath);
             QVERIFY(fp.open(QIODevice::WriteOnly | QIODevice::Text));
-            fp.write(QStringLiteral("(footprint \"Multi%1\" (model \"m%1.step\" (offset (xyz 0 0 0)) (scale (xyz 1 1 "
-                                    "1)) (rotate (xyz 0 0 0))))\n")
+            fp.write(QStringLiteral("(footprint \"B%1\" (model \"m%1.step\" (offset (xyz 0 0 0)) (scale (xyz 1 1 1)) "
+                                    "(rotate (xyz 0 0 0))))\n")
                          .arg(i)
                          .toUtf8());
             fp.close();
-            inputs.append(multiFp);
+            inputs.append(fpPath);
         }
-        // batchResult：批次结果。
-        const LibraryImportResult batchResult = service.importFiles(inputs, tempDir.path(), &batchCache);
-        QCOMPARE(batchResult.footprints.size(), 3);
-        QVERIFY(batchCache.used <= batchCache.limit);
-        QVERIFY(batchCache.loads <= 1);  ///< 预算只允许第一个模型进入。
+        // cache：预算允许前两个模型，第三个超限。
+        ModelBatchCache cache;
+        cache.limit = budget;
+        // result：批次导入结果。
+        const LibraryImportResult result = service.importFiles(inputs, tempDir.path(), &cache);
+        QCOMPARE(result.footprints.size(), 3);
+        // 前两个加载成功，第三个被拒绝。
+        QVERIFY(result.footprints.at(0).models3d.first().hasStepData());
+        QVERIFY(result.footprints.at(1).models3d.first().hasStepData());
+        QVERIFY(!result.footprints.at(2).models3d.first().hasStepData());
+        // 读取两次、零命中（三个模型互不相同）。
+        QCOMPARE(cache.loads, 2);
+        QCOMPARE(cache.hits, 0);
+        // 累计字节为前两个模型。
+        QVERIFY(cache.used >= 2 * modelSize);
+        QVERIFY(cache.used <= budget);
+        // 超限条目应有诊断。
+        bool sawBudgetDiag = false;  ///< 是否出现预算/未加载诊断。
+        for (const auto& item : result.diagnostics.items()) {  // 当前诊断。
+            if (item.message.contains(QStringLiteral("三维模型")) || item.message.contains(QStringLiteral("预算")))
+                sawBudgetDiag = true;
+        }
+        QVERIFY(sawBudgetDiag);
     }
 
     /**
@@ -970,15 +960,30 @@ private slots:
             QCOMPARE(refBytes, expected);
         }
 
-        // 同名封装冲突：再次导出同名封装不得静默覆盖（appendMode=false 覆盖，须可检测）。
+        // 同名不同几何封装冲突：第二次导出覆盖为后者，内容必须可区分。
+        IR::FootprintComponentIR fpA;  ///< 几何 A。
+        fpA.name = QStringLiteral("ConflictFP");
+        IR::FootprintPadIR padA;  ///< 焊盘 A。
+        padA.number = QStringLiteral("1");
+        padA.position = QPointF(0, 0);
+        padA.size = QSizeF(1, 1);
+        fpA.pads.append(padA);
+        IR::FootprintComponentIR fpB = fpA;  ///< 几何 B。
+        fpB.pads.first().position = QPointF(5, 5);
+        fpB.pads.first().size = QSizeF(2, 2);
+
         const QString conflictLib = tempDir.filePath(QStringLiteral("Conflict.pretty"));
-        QVERIFY(
-            exporter.exportFootprintLibrary({collected.first()}, QStringLiteral("Conflict"), conflictLib, false, true));
-        QVERIFY(
-            exporter.exportFootprintLibrary({collected.first()}, QStringLiteral("Conflict"), conflictLib, false, true));
-        // 重复导出同名封装时资产仍只有一个（同内容不复制）。
-        const QStringList conflictAssets = QDir(conflictLib).entryList({QStringLiteral("ekc-model-*")}, QDir::Files);
-        QCOMPARE(conflictAssets.size(), 1);
+        QVERIFY(exporter.exportFootprintLibrary({fpA}, QStringLiteral("Conflict"), conflictLib, false, true));
+        QFile modA(QDir(conflictLib).filePath(QStringLiteral("ConflictFP.kicad_mod")));
+        QVERIFY(modA.open(QIODevice::ReadOnly | QIODevice::Text));
+        const QString contentA = QString::fromUtf8(modA.readAll());  ///< 首次导出内容。
+        modA.close();
+        QVERIFY(exporter.exportFootprintLibrary({fpB}, QStringLiteral("Conflict"), conflictLib, false, true));
+        QFile modB(QDir(conflictLib).filePath(QStringLiteral("ConflictFP.kicad_mod")));
+        QVERIFY(modB.open(QIODevice::ReadOnly | QIODevice::Text));
+        const QString contentB = QString::fromUtf8(modB.readAll());  ///< 覆盖后内容。
+        QVERIFY(contentA != contentB);
+        QVERIFY(contentB.contains(QStringLiteral("5")));
     }
 
     /**

@@ -944,10 +944,21 @@ private slots:
                         itemIt.value().status == ExportItemStatus::Status::Skipped);
             }
         }
-        // 符号与封装产物均应存在（混合批次）。
-        QVERIFY(QFileInfo::exists(QDir(outDir.path()).filePath(QStringLiteral("ProdMix.kicad_sym"))));
-        QVERIFY(QDir(outDir.path()).filePath(QStringLiteral("ProdMix.pretty")).length() > 0);
-        QVERIFY(QFileInfo::exists(QDir(outDir.path()).filePath(QStringLiteral("ProdMix.pretty"))));
+        // 符号与封装产物均应存在且结构有效（混合批次）。
+        const QString prodSym = QDir(outDir.path()).filePath(QStringLiteral("ProdMix.kicad_sym"));  ///< 符号库。
+        QVERIFY(QFileInfo::exists(prodSym));
+        QVERIFY(QFileInfo(prodSym).size() > 0);
+        const QString prodFpDir = QDir(outDir.path()).filePath(QStringLiteral("ProdMix.pretty"));  ///< 封装库目录。
+        QVERIFY(QDir(prodFpDir).exists());
+        const QStringList fpFiles =
+            QDir(prodFpDir).entryList({QStringLiteral("*.kicad_mod")}, QDir::Files);  ///< 封装文件。
+        QVERIFY(!fpFiles.isEmpty());
+        // 预构建条目至少在一个适用阶段成功。
+        int successTotal = 0;  ///< 各类型成功计数。
+        for (auto typeIt = progress.exportTypeProgress.constBegin(); typeIt != progress.exportTypeProgress.constEnd();
+             ++typeIt)
+            successTotal += typeIt.value().successCount;
+        QVERIFY(successTotal >= 2);
     }
 
     void cancelledExportThenNormalExportWorks() {
