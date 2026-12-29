@@ -422,7 +422,7 @@ void ExporterFootprint::generateFootprintBaseContent(const IR::FootprintComponen
                                                      double& outOriginY,
                                                      const QString& libraryDescription,
                                                      const QString& libraryKeywords) const {
-    content += QString("(footprint easykiconverter:%1\n").arg(footprint.name);
+    content += QString("(footprint %1\n").arg(KicadFootprintFields::atom("easykiconverter:" + footprint.name));
     // 使用能够区分零开窗与继承的文件版本，未使用开窗字段的封装保持原有兼容性。
     const bool hasMargins = footprint.margins.specified() ||
                             std::any_of(footprint.pads.cbegin(), footprint.pads.cend(), [](const auto& pad) {
@@ -433,14 +433,14 @@ void ExporterFootprint::generateFootprintBaseContent(const IR::FootprintComponen
         content += " " + KicadFootprintFields::aperture(footprint.margins) + "\n";
 
     // 导出封装描述 (descr)
-    const QString fpDescription = footprint.description.trimmed();
+    const QString& fpDescription = footprint.description;  ///< 保留描述中的原始空白与转义字符。
     if (!fpDescription.isEmpty()) {
-        content += QString("  (descr \"%1\")\n").arg(fpDescription);
+        content += QString("  (descr %1)\n").arg(KicadFootprintFields::atom(fpDescription, true));
     }
 
     // 导出封装标签 (tags)
     if (!libraryKeywords.isEmpty()) {
-        content += QString("  (tags \"%1\")\n").arg(libraryKeywords);
+        content += QString("  (tags %1)\n").arg(KicadFootprintFields::atom(libraryKeywords, true));
     }
 
     // 判断是否有通孔焊盘
@@ -484,9 +484,8 @@ void ExporterFootprint::generateFootprintBaseContent(const IR::FootprintComponen
     content += "    (effects (font (size 1 1) (thickness 0.15)))\n";
     content += "  )\n";
 
-    content += QString("  (fp_text value %1 (at 0 %2) (layer F.Fab)\n")
-                   .arg(footprint.name)
-                   .arg(yHigh + 4 * IR::EASYEDA_PX_TO_MM);
+    content += "  (fp_text value " + KicadFootprintFields::atom(footprint.name) +
+               QString(" (at 0 %1) (layer F.Fab)\n").arg(yHigh + 4 * IR::EASYEDA_PX_TO_MM);
     content += "    (effects (font (size 1 1) (thickness 0.15)))\n";
     content += "  )\n";
 

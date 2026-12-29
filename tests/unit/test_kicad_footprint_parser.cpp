@@ -36,6 +36,30 @@ class TestKicadFootprintParser final : public QObject {
 private slots:
 
     /**
+     * @brief 封装名和文本中的空格、引号及百分号不得改变目标字段数量。
+     */
+    void escapedFootprintStrings() {
+        QTemporaryDir dir;  ///< 文件名也包含空格。
+        QVERIFY(dir.isValid());
+        const auto source = KicadFootprintParser::parse(
+            "(footprint \"Foo Bar\" (descr \"A \\\"quoted\\\" part\") "
+            "(fp_text user \"Mark %2 \\\\ X\" (at 0 0) (layer F.SilkS)))");  ///< 含多个需引用的原子。
+        QVERIFY(!source.diagnostics.hasErrors());
+        const auto path = dir.filePath("Foo Bar.kicad_mod");  ///< 供独立回读的文件。
+        ExporterFootprint writer;  ///< 完整封装写入器。
+        QVERIFY(writer.exportFootprint(source.footprint, path));
+        const auto back = KicadFootprintParser::parseBytes(TestPaths::readBytes(path), path);  ///< 回读的原始文本。
+        QVERIFY(!back.diagnostics.hasErrors());
+        QCOMPARE(back.footprint.name, QString("Foo Bar"));
+        QCOMPARE(back.footprint.description, QString("A \"quoted\" part"));
+        QStringList labels;  ///< 核对值字段和用户文本各自的字符边界。
+        for (const auto& text : back.footprint.texts)
+            labels.append(text.text);
+        QVERIFY(labels.contains("Foo Bar"));
+        QVERIFY(labels.contains("Mark %2 \\ X"));
+    }
+
+    /**
      * @brief 本地编号中的分隔符、独立括号、引号和占位符都必须完整回读。
      */
     void literalPadNames() {

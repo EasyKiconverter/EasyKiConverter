@@ -430,8 +430,8 @@ QString FootprintGraphicsGenerator::generateText(const IR::FootprintTextIR& text
         bool isBottomLayer = layer.startsWith("B");  // 是否位于底层。
         QString mirrorStr = isBottomLayer ? " mirror" : "";  // 底层文本的镜像标记。
 
-        content += QString("  (fp_text user %1 (at %2 %3 %4) (layer %5)%6\n")
-                       .arg(text.text)
+        content += "  (fp_text user " + KicadFootprintFields::atom(text.text) +
+                   QString(" (at %1 %2 %3) (layer %4)%5\n")
                        .arg(x, 0, 'f', 2)
                        .arg(y, 0, 'f', 2)
                        .arg(text.rotation, 0, 'f', 2)
