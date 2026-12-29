@@ -132,9 +132,10 @@ public:
      * @brief 读取并校验根 /Storage 中的嵌入图片
      * @details 保留去除 Qt 长度前缀后的原始压缩数据，不在读取阶段解码图片。
      * @param entries 用于接收图片条目的输出指针
+     * @param decoded 可选的解压字节表，以折叠后的文件名索引。
      * @return 读取成功时返回 true
      */
-    bool readImageStorage(QVector<ImageStorageEntry>* entries) const;
+    bool readImageStorage(QVector<ImageStorageEntry>* entries, QMap<QString, QByteArray>* decoded = nullptr) const;
     /**
      * @brief 原样读取根 /Storage 流的原始字节
      * @details 追加合并在没有新增图片时原样保留既有 Storage 流，避免重新编码。

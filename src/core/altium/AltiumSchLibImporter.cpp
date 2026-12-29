@@ -364,6 +364,13 @@ AltiumSchLibImportResult AltiumSchLibImporter::importFile(const QString& filePat
         return result;
     }
 
+    QMap<QString, QByteArray> images;  ///< 全库共享图片数据，外部路径不参与文件读取。
+    QVector<AltiumSchLibReader::ImageStorageEntry> entries;  ///< 底层库图片目录。
+    if (!reader.readImageStorage(&entries, &images)) {
+        result.diagnostics.add(Parser::ParseSeverity::Error, Parser::ParseScope::File, reader.errorString());
+        return result;
+    }
+    entries.clear();
     for (const AltiumSchLibReader::ComponentInfo& info : components) {  // 当前组件。
         IR::SymbolComponentIR symbol;  ///< 当前符号 IR。
         symbol.name = info.name;
@@ -379,7 +386,8 @@ AltiumSchLibImportResult AltiumSchLibImporter::importFile(const QString& filePat
             continue;
         }
         symbol.preserveLogicalOrigin = true;
-        AltiumSchGraphicImporter graphics(symbol, result.diagnostics, reader.fonts());  ///< 与引脚共用原始记录顺序。
+        AltiumSchGraphicImporter graphics(
+            symbol, result.diagnostics, reader.fonts(), images);  ///< 与引脚共用原始记录顺序。
         bool damaged = false;  ///< 禁止将部分引脚丢失的组件暴露为可用符号。
         for (const AltiumSchLibReader::Record& record : records) {  // 当前记录。
             if (!record.hasParameters &&

@@ -22,11 +22,13 @@ public:
      * @param symbol 目标组件。
      * @param diagnostics 文件诊断。
      * @param fonts 库头的一基字体表。
+     * @param images 已校验的嵌入图片字节。
      */
     AltiumSchGraphicImporter(IR::SymbolComponentIR& symbol,
                              Parser::ParseDiagnostics& diagnostics,
-                             const QVector<AltiumSchLibReader::FontInfo>& fonts)
-        : m_symbol(symbol), m_diagnostics(diagnostics), m_fonts(fonts) {}
+                             const QVector<AltiumSchLibReader::FontInfo>& fonts,
+                             const QMap<QString, QByteArray>& images)
+        : m_symbol(symbol), m_diagnostics(diagnostics), m_fonts(fonts), m_images(images) {}
 
     /**
      * @brief 记录当前部件的下一项，公共图形的部件索引为负一。
@@ -61,6 +63,50 @@ public:
             case 1:
                 m_symbol.description = m_fields.value("COMPONENTDESCRIPTION");
                 break;
+            case 3: {
+                IR::SymbolIeeeIR glyph;  ///< IEEE 标记保留原生编号与变换。
+                glyph.symbol = integer("SYMBOL");
+                glyph.position = {coordinate("LOCATION.X"), coordinate("LOCATION.Y")};
+                glyph.scaleFactor = integer("SCALEFACTOR", 1);
+                glyph.orientation = integer("ORIENTATION");
+                glyph.mirrored = enabled("MIRROR");
+                glyph.color = color(integer("COLOR"));
+                glyph.partIndex = m_part;
+                if (integer("LINEWIDTH") != 0)
+                    m_diagnostics.add(Parser::ParseSeverity::Warning,
+                                      Parser::ParseScope::Field,
+                                      QStringLiteral("SchLib IEEE 图形的独立线宽未保留"),
+                                      m_symbol.name);
+                m_symbol.ieeeSymbols.append(glyph);
+                order("IEEE", m_part);
+                break;
+            }
+            case 30: {
+                IR::SymbolImageIR image;  ///< 图片位置与原始载荷独立处理。
+                style(image);
+                image.x0 = coordinate("LOCATION.X");
+                image.y0 = coordinate("LOCATION.Y");
+                image.x1 = coordinate("CORNER.X");
+                image.y1 = coordinate("CORNER.Y");
+                image.rotation = m_fields.value("ROTATION", "0").toDouble();
+                image.showBorder = enabled("SHOWBORDER");
+                image.keepAspect = enabled("KEEPASPECT");
+                image.transparent = enabled("TRANSPARENT");
+                image.fileName = m_fields.value("FILENAME");
+                if (enabled("EMBEDIMAGE")) {
+                    image.data = m_images.value(image.fileName.toCaseFolded());
+                    if (image.data.isEmpty()) {
+                        m_diagnostics.add(Parser::ParseSeverity::Error,
+                                          Parser::ParseScope::Field,
+                                          QStringLiteral("SchLib 缺少嵌入图片 %1").arg(image.fileName),
+                                          m_symbol.name);
+                        return false;
+                    }
+                }
+                m_symbol.images.append(image);
+                order("I", m_part);
+                break;
+            }
             case 4:
             case 28:
             case 34:
@@ -368,6 +414,7 @@ private:
     IR::SymbolComponentIR& m_symbol;  ///< 当前符号。
     Parser::ParseDiagnostics& m_diagnostics;  ///< 导入诊断。
     QVector<AltiumSchLibReader::FontInfo> m_fonts;  ///< 共享的库字体表快照。
+    const QMap<QString, QByteArray>& m_images;  ///< 仅引用当前库内的已验证图片。
     QHash<int, QHash<QString, int>> m_indices;  ///< 部件内各类图形的局部序号。
     QHash<QString, QString> m_fields;  ///< 当前记录的大小写无关索引。
     int m_part = 0;  ///< 当前图形的部件。

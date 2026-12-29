@@ -265,9 +265,11 @@ constexpr qint64 kMaxImageDecompressedSize = 512LL * 1024LL * 1024LL;  ///< 图�
 /**
  * @brief 校验图片 Storage 的 zlib 数据，并限制解压后的最大尺寸
  * @param compressedData 压缩图片数据
+ * @param bytes 可选的原始字节接收器。
+ * @param limit 允许生成的最大字节数。
  * @return 数据可解压且解压大小在限制内时返回 true
  */
-bool isValidZlibPayload(const QByteArray& compressedData) {
+bool isValidZlibPayload(const QByteArray& compressedData, QByteArray* bytes, qint64 limit) {
     if (compressedData.isEmpty())
         return false;
 
@@ -285,10 +287,12 @@ bool isValidZlibPayload(const QByteArray& compressedData) {
         stream.avail_out = static_cast<uInt>(buffer.size());
         result = inflate(&stream, Z_NO_FLUSH);
         decompressedSize += buffer.size() - stream.avail_out;
-        if (decompressedSize > kMaxImageDecompressedSize) {
+        if (decompressedSize > limit) {
             inflateEnd(&stream);
             return false;
         }
+        if (bytes)
+            bytes->append(buffer.constData(), buffer.size() - stream.avail_out);
     }
 
     const bool valid =
@@ -741,9 +745,15 @@ bool AltiumSchLibReader::readComponentRecords(const QString& componentName, QVec
 /**
  * @brief 读取并校验 SchLib 公共图片 Storage 中的压缩图片条目
  * @param entries 用于接收图片条目的输出指针
+ * @param decoded 可选的解压结果，整库校验成功后才交付。
  * @return 读取成功时返回 true
  */
-bool AltiumSchLibReader::readImageStorage(QVector<ImageStorageEntry>* entries) const {
+bool AltiumSchLibReader::readImageStorage(QVector<ImageStorageEntry>* entries,
+                                          QMap<QString, QByteArray>* decoded) const {
+    QMap<QString, QByteArray> images;  ///< 仅导入时收集解压数据，追加继续使用原始压缩流。
+    qint64 remaining = kMaxImageDecompressedSize;  ///< 限制所有图片合计占用。
+    if (decoded)
+        decoded->clear();
     if (entries == nullptr) {
         m_errorMessage = QStringLiteral("读取 SchLib 图片 Storage 时输出容器为空");
         return false;
@@ -806,7 +816,8 @@ bool AltiumSchLibReader::readImageStorage(QVector<ImageStorageEntry>* entries) c
             return false;
         }
 
-        if (!isValidZlibPayload(compressedData)) {
+        QByteArray bytes;  ///< 校验过程中直接收集数据，不二次解压。
+        if (!isValidZlibPayload(compressedData, decoded ? &bytes : nullptr, remaining)) {
             m_errorMessage = QStringLiteral("SchLib 图片 Storage 压缩数据无效");
             entries->clear();
             return false;
@@ -825,6 +836,10 @@ bool AltiumSchLibReader::readImageStorage(QVector<ImageStorageEntry>* entries) c
             return false;
         }
         names.insert(foldedName);
+        if (decoded) {
+            remaining -= bytes.size();
+            images.insert(foldedName, bytes);
+        }
         entries->append({flags, name, compressedData});
     }
 
@@ -834,6 +849,8 @@ bool AltiumSchLibReader::readImageStorage(QVector<ImageStorageEntry>* entries) c
         entries->clear();
         return false;
     }
+    if (decoded)
+        *decoded = images;
     return true;
 }
 

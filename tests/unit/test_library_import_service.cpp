@@ -952,6 +952,51 @@ private slots:
     }
 
     /**
+     * @brief 保留图片嵌入字节与外部引用的区别，并核对 IEEE 图形变换。
+     */
+    void schImageAndIeee() {
+        QTemporaryDir root;  ///< 独立库与外部文件。
+        QVERIFY(root.isValid());
+        const auto path = root.filePath("Assets.SchLib");  ///< 图片库文件。
+        AltiumSchComponent component;  ///< 混合图形组件。
+        component.name = "Assets";
+        AltiumSchImage image;  ///< 含零字节的嵌入数据。
+        image.fileName = "inline.png";
+        image.data = QByteArray::fromHex("0011ff334400");
+        image.embedImage = true;
+        image.cornerX = 2000000;
+        image.cornerY = 1000000;
+        image.rotation = 90;
+        component.images.append(image);
+        image.embedImage = false;
+        image.fileName = writeTempFile(root, "external.png", "not embedded");
+        image.data.clear();
+        component.images.append(image);
+        AltiumSchIeee glyph;  ///< 镜像与朝向均非默认值。
+        glyph.symbol = 3;
+        glyph.orientation = 2;
+        glyph.mirrored = true;
+        glyph.locationX = 2000000;
+        component.ieeeSymbols.append(glyph);
+        AltiumSchLibWriter writer;  ///< 原生图片存储写入器。
+        QVERIFY(writer.write({component}, path, "Assets"));
+        const auto result = AltiumSchLibImporter::importFile(path);  ///< 验证原始数据与变换。
+        QVERIFY(!result.diagnostics.hasErrors());
+        QCOMPARE(result.symbols.size(), 1);
+        const auto& symbol = result.symbols.first();  ///< 图片和标记按实际归属读回。
+        QCOMPARE(symbol.images.size(), 2);
+        QCOMPARE(symbol.images.first().data, component.images.first().data);
+        QCOMPARE(symbol.images.first().rotation, 90.0);
+        QCOMPARE(symbol.images.last().fileName, image.fileName);
+        QVERIFY(symbol.images.last().data.isEmpty());
+        QCOMPARE(symbol.ieeeSymbols.size(), 1);
+        QCOMPARE(symbol.ieeeSymbols.first().symbol, 3);
+        QCOMPARE(symbol.ieeeSymbols.first().position, QPointF(5.08, 0));
+        QCOMPARE(symbol.ieeeSymbols.first().orientation, 2);
+        QVERIFY(symbol.ieeeSymbols.first().mirrored);
+    }
+
+    /**
      * @brief 验证 Altium SchLib 写入后可被导入为符号 IR（往返互转）。
      */
     void importsAltiumSchLibRoundTrip() {
