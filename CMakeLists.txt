@@ -250,6 +250,7 @@ set(QML_FILES
     src/ui/qml/components/AllegroSettingsCard.qml
     src/ui/qml/components/PadsSettingsCard.qml
     src/ui/qml/components/StyledCheckBox.qml
+    src/ui/qml/components/StyledToolTip.qml
     src/ui/qml/components/SettingsSectionHeader.qml
     src/ui/qml/components/ExportProgressCard.qml
     src/ui/qml/components/ExportResultsCard.qml

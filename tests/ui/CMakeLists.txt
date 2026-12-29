@@ -30,6 +30,7 @@ set(QML_FILES
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/AllegroSettingsCard.qml
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/PadsSettingsCard.qml
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/StyledCheckBox.qml
+    ${CMAKE_SOURCE_DIR}/src/ui/qml/components/StyledToolTip.qml
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/SettingsSectionHeader.qml
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/ExportProgressCard.qml
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/ExportResultsCard.qml
@@ -71,6 +72,7 @@ set(QML_FILES
     ${CMAKE_CURRENT_SOURCE_DIR}/tst_CacheDirectoryErrorDialog.qml
     ${CMAKE_CURRENT_SOURCE_DIR}/tst_ModalWheelIsolation.qml
     ${CMAKE_CURRENT_SOURCE_DIR}/tst_LibraryImportCard.qml
+    ${CMAKE_CURRENT_SOURCE_DIR}/tst_StyledToolTip.qml
     ${CMAKE_CURRENT_SOURCE_DIR}/tst_InputTargetSwitching.qml
 )
 
