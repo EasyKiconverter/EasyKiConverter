@@ -330,7 +330,6 @@ IR::FootprintComponentIR CadstarAdapter::toFootprint(const Parser::CadstarLibrar
 IR::SymbolComponentIR CadstarAdapter::toSymbol(const Parser::CadstarLibrary& library,
                                                const Parser::CadstarComponent& component,
                                                Parser::ParseDiagnostics* diagnostics) {
-    Q_UNUSED(diagnostics);
     IR::SymbolComponentIR result;  // 转换后的符号 IR。
     result.name = component.name;
     result.partCount = 1;
@@ -339,7 +338,6 @@ IR::SymbolComponentIR CadstarAdapter::toSymbol(const Parser::CadstarLibrary& lib
         result.sourceMetadata.insert(iterator.key(), iterator.value());
     for (const Parser::CadstarComponentPin& sourcePin : component.pins) {
         IR::SymbolPinIR pin;  // 转换后的符号引脚。
-        pin.designator = sourcePin.numbers.join(QStringLiteral(","));
         pin.name = sourcePin.label;
         pin.position = millimeters(sourcePin.start, library.unit);
         pin.length =
@@ -351,7 +349,20 @@ IR::SymbolComponentIR CadstarAdapter::toSymbol(const Parser::CadstarLibrary& lib
         pin.display.showDesignator = sourcePin.numberVisible;
         pin.hasNamePosition = !sourcePin.label.isEmpty();
         pin.namePosition = millimeters(sourcePin.labelPosition, library.unit);
-        result.pins.append(pin);
+        if (sourcePin.numbers.isEmpty()) {
+            if (diagnostics)
+                diagnostics->add(Parser::ParseSeverity::Warning,
+                                 Parser::ParseScope::Symbol,
+                                 QStringLiteral("Cadstar 引脚 %1 未给出物理编号，不推断焊盘关联").arg(sourcePin.id),
+                                 component.name);
+            result.pins.append(pin);
+            continue;
+        }
+        // 同一图形端点对应的物理编号分别映射，不能将分隔符写入焊盘号。
+        for (const auto& number : sourcePin.numbers) {  // 来源明确列出的单个物理编号。
+            pin.designator = number;
+            result.pins.append(pin);
+        }
     }
     for (const Parser::CadstarGraphic& graphic : component.graphics)
         appendSymbolGraphic(graphic, library.unit, result);

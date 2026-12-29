@@ -439,6 +439,17 @@ private slots:
         QVERIFY(result.ok);
         QVERIFY(result.hasExportableIr());
         QVERIFY(!result.symbols.isEmpty() || !result.footprints.isEmpty() || !result.components.isEmpty());
+        QCOMPARE(result.components.size(), 1);
+        const auto& part = result.components.first();  ///< 来源中显式声明的符号与封装关联。
+        QCOMPARE(part.symbol.pins.size(), 2);
+        QCOMPARE(part.symbol.pins.at(0).designator, QString("1"));
+        QCOMPARE(part.symbol.pins.at(1).designator, QString("2"));
+        QCOMPARE(part.symbol.pins.at(0).position, part.symbol.pins.at(1).position);
+        for (const auto& pin : part.symbol.pins) {  // 每个实际编号分别匹配封装焊盘。
+            QVERIFY(std::any_of(part.footprint.pads.cbegin(), part.footprint.pads.cend(), [&](const auto& pad) {
+                return pad.number == pin.designator;
+            }));
+        }
         QVERIFY(!result.diagnostics.hasErrors());
     }
 
