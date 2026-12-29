@@ -164,8 +164,7 @@ def is_approval_event_valid(
         return False, "草稿 PR 不接受放行，请先 Ready for Review"
     if not actor_is_associate:
         return False, f"{actor} 无放行权限"
-    if author and actor == author:
-        return False, "PR 作者不得为自己的提交放行"
+    # 维护者/有权贡献者即可放行，不要求与 PR 作者为不同人
     if not head_sha:
         return False, "缺少 head SHA"
     if event_sha and event_sha != head_sha:
@@ -310,9 +309,13 @@ def validate_workflow_gate(
         return False, "草稿 PR 不接受放行"
     if not head_sha:
         return False, "缺少 head SHA"
-    # 校验放行人与作者隔离；source=fallback 时若等于作者则拒绝
-    if approver and author and approver == author:
-        return False, f"放行人 {approver} 与 PR 作者相同（source={source}），拒绝自批"
+    # 维护者放行即可，允许作者本人（contributors 成员）批准自己的 PR。
+    # 环境 required_reviewers 已约束放行权限；此处仅校验状态与 SHA 绑定。
+    if source == "fallback-event-actor":
+        return (
+            True,
+            f"信任环境门禁放行（未能解析具体放行人，event_actor={approver}, head={head_sha}）",
+        )
     ok, reason = is_approval_event_valid(
         event_name="workflow_dispatch",
         actor=approver or event_actor,

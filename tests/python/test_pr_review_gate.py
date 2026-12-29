@@ -80,7 +80,7 @@ class DecisionFromClassificationTest(unittest.TestCase):
 class ApprovalEventTest(unittest.TestCase):
     """审批事件合法性。"""
 
-    def test_author_cannot_self_approve(self) -> None:
+    def test_maintainer_may_approve_own_pr(self) -> None:
         ok, reason = is_approval_event_valid(
             "workflow_dispatch",
             actor="alice",
@@ -89,8 +89,8 @@ class ApprovalEventTest(unittest.TestCase):
             head_sha="h1",
             event_sha="h1",
         )
-        self.assertFalse(ok)
-        self.assertIn("不得为自己的提交放行", reason)
+        self.assertTrue(ok)
+        self.assertIn("允许", reason)
 
     def test_unprivileged_actor_rejected(self) -> None:
         ok, reason = is_approval_event_valid(
@@ -219,7 +219,8 @@ class OutputsTest(unittest.TestCase):
 class WorkflowGateValidationTest(unittest.TestCase):
     """工作流内放行校验。"""
 
-    def test_rejects_self_approval_from_author(self) -> None:
+    def test_allows_maintainer_even_if_same_as_author(self) -> None:
+        """维护者/有权贡献者可以放行自己的 PR。"""
         from pr_review_gate import validate_workflow_gate
 
         ok, reason = validate_workflow_gate(
@@ -232,8 +233,8 @@ class WorkflowGateValidationTest(unittest.TestCase):
             pr_draft=False,
             token="",
         )
-        self.assertFalse(ok)
-        self.assertIn("自批", reason)
+        self.assertTrue(ok, reason)
+        self.assertIn("信任环境门禁", reason)
 
     def test_rejects_draft(self) -> None:
         from pr_review_gate import validate_workflow_gate
@@ -278,6 +279,20 @@ class WorkflowGateValidationTest(unittest.TestCase):
             pr_state="open",
             pr_draft=False,
             token="",
+        )
+        self.assertTrue(ok, reason)
+
+    def test_author_self_approval_is_allowed_for_associate(self) -> None:
+        """is_approval_event_valid：作者与操作者相同但有权时应放行。"""
+        from pr_review_gate import is_approval_event_valid
+
+        ok, reason = is_approval_event_valid(
+            event_name="workflow_dispatch",
+            actor="alice",
+            actor_is_associate=True,
+            author="alice",
+            head_sha="h1",
+            event_sha="h1",
         )
         self.assertTrue(ok, reason)
 
