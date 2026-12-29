@@ -2,7 +2,24 @@
 
 #include "core/ir/FootprintIR.h"
 
+#include <algorithm>
+
 namespace EasyKiConverter::KicadFootprintFields {
+
+/**
+ * @brief 将封装文本作为单个 S 表达式原子写出，避免分隔符改变字段结构。
+ * @param value 未转义的原始文本。
+ * @param alwaysQuote 是否始终使用引号。
+ */
+inline QString atom(QString value, bool alwaysQuote = false) {
+    if (!alwaysQuote && !value.isEmpty() && std::all_of(value.cbegin(), value.cend(), [](QChar ch) {
+            return ch.isLetterOrNumber() || ch == '_' || ch == '-' || ch == '.' || ch == ':';
+        }))
+        return value;
+    value.replace("\\", "\\\\").replace("\"", "\\\"");
+    value.replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t");
+    return '"' + value + '"';
+}
 
 /**
  * @brief 独立序列化当前层级的开窗参数，省略继承项。

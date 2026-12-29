@@ -36,6 +36,31 @@ class TestKicadFootprintParser final : public QObject {
 private slots:
 
     /**
+     * @brief 本地编号中的分隔符、独立括号、引号和占位符都必须完整回读。
+     */
+    void literalPadNames() {
+        const auto source = KicadFootprintParser::parse(
+            "(footprint Literal"
+            "(pad \"A(1)\" smd rect (at 0 0) (size 1 1) (layers F.Cu))"
+            "(pad \"1\" smd rect (at 2 0) (size 1 1) (layers F.Cu))"
+            "(pad \"B 2\" smd rect (at 4 0) (size 1 1) (layers F.Cu))"
+            "(pad \"(\" smd rect (at 6 0) (size 1 1) (layers F.Cu))"
+            "(pad \"D\\\"%2\\\\X\" smd rect (at 8 0) (size 1 1) (layers F.Cu)))");  ///< 相邻编号不能混为同一焊盘。
+        QVERIFY(!source.diagnostics.hasErrors());
+        QTemporaryDir dir;  ///< 隔离导出目录。
+        QVERIFY(dir.isValid());
+        const auto path = dir.filePath("Literal.kicad_mod");  ///< 回读路径。
+        ExporterFootprint writer;  ///< 验证实际封装序列化。
+        QVERIFY(writer.exportFootprint(source.footprint, path));
+        const auto back = KicadFootprintParser::parseBytes(TestPaths::readBytes(path), path);  ///< 重新解析目标文件。
+        QVERIFY(!back.diagnostics.hasErrors());
+        QStringList numbers;  ///< 逐一核对原始字符。
+        for (const auto& pad : back.footprint.pads)
+            numbers.append(pad.number);
+        QCOMPARE(numbers, QStringList({"A(1)", "1", "B 2", "(", "D\"%2\\X"}));
+    }
+
+    /**
      * @brief 回读封装默认开窗、局部覆盖、显式零和旧版继承。
      */
     void apertureOverrides() {

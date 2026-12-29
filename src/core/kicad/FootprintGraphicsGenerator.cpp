@@ -50,16 +50,14 @@ QString FootprintGraphicsGenerator::generatePad(const IR::FootprintPadIR& pad, d
     double width = dimension(pad.size.width());  ///< 实际铜形宽度。
     double height = dimension(pad.size.height());  ///< 实际铜形高度。
 
-    QString padNumber = pad.number;  // 经过括号清理后的焊盘编号。
-    if (padNumber.contains("(") && padNumber.contains(")")) {
+    QString padNumber = pad.number;  // 本地焊盘编号原样保留，旧来源允许提取括号内编号。
+    if (!pad.localGeometry && padNumber.contains("(") && padNumber.contains(")")) {
         int start = padNumber.indexOf("(");  // 编号中左括号的位置。
         int end = padNumber.indexOf(")");  // 编号中右括号的位置。
         padNumber = padNumber.mid(start + 1, end - start - 1);
     }
 
-    // 空编号也是必须写出的字段，不能让孔型成为第一个标量。
-    if (padNumber.isEmpty())
-        padNumber = QStringLiteral("\"\"");
+    padNumber = KicadFootprintFields::atom(padNumber);
 
     double rotation = pad.rotation;  // 焊盘旋转角度。
     if (rotation > 180.0) {
@@ -152,8 +150,9 @@ QString FootprintGraphicsGenerator::generatePad(const IR::FootprintPadIR& pad, d
     if (pad.shape == IR::PadShape::RoundRect && pad.cornerRadiusRatio >= 0)
         polygonStr += QString(" (roundrect_rratio %1)").arg(pad.cornerRadiusRatio, 0, 'g', 15);
 
-    content += QString("  (pad %1 %2 %3 (at %4 %5 %6) (size %7 %8) (layers %9)%10%11)\n")
-                   .arg(padNumber)
+    // 分开拼接编号，防止其中的百分号被后续占位符替换。
+    content += "  (pad " + padNumber +
+               QString(" %1 %2 (at %3 %4 %5) (size %6 %7) (layers %8)%9%10)\n")
                    .arg(kicadType)
                    .arg(kicadShape)
                    .arg(number(x))
