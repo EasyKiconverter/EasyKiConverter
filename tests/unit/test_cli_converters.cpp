@@ -3734,6 +3734,45 @@ private slots:
     }
 
     /**
+     * @brief 报告和库路径都不得覆盖本次选中的输入库及其目录内容。
+     */
+    void libraryRejectsInputOverlap() {
+        QTemporaryDir root;  ///< 只在独立目录中尝试重复输出。
+        QVERIFY(root.isValid());
+        const auto library = root.filePath("Source.pretty");  ///< 输入封装库。
+        QVERIFY(QDir().mkpath(library));
+        const auto input = library + "/Part.kicad_mod";  ///< 可能被报告误覆盖的源文件。
+        const auto fixture =
+            EasyKiConverter::Test::TestPaths::goldenPath("kicad/golden_footprint.kicad_mod");  ///< 原始基准数据。
+        QVERIFY(QFile::copy(fixture, input));
+        for (const auto& extra : QList<QStringList>{{"-i", library, "-o", root.path(), "--lib-name", "Source"},
+                                                    {"-i", input, "-o", root.path(), "--lib-name", "Source"},
+                                                    {"-i",
+                                                     library,
+                                                     "-o",
+                                                     root.filePath("out"),
+                                                     "--json-report",
+                                                     input}}) {  // 覆盖整个目录、选中子文件、报告写入输入库。
+            for (bool dry : {true, false}) {  // 实际执行也必须在写入前拒绝。
+                QProcess process;  ///< 真实 CLI 进程。
+                QStringList args = {"convert", "library", "--json"};  ///< 独立命令选项。
+                args.append(extra);
+                if (dry)
+                    args.append("--dry-run");
+                process.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE), args);
+                QVERIFY(process.waitForFinished(10000));
+                QCOMPARE(process.exitCode(), 2);
+                QCOMPARE(
+                    QJsonDocument::fromJson(process.readAllStandardOutput()).object().value("reason_code").toString(),
+                    QString("preflight_failed"));
+                QCOMPARE(EasyKiConverter::Test::TestPaths::readBytes(input),
+                         EasyKiConverter::Test::TestPaths::readBytes(fixture));
+                QVERIFY(!QFileInfo::exists(root.filePath("out")));
+            }
+        }
+    }
+
+    /**
      * @brief 命令行预检按真实输入类型、模型和条目数计划，不创建目标目录。
      */
     void libraryDryRunPlansRealArtifacts() {

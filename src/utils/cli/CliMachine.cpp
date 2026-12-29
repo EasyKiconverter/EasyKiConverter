@@ -330,6 +330,28 @@ static QStringList taskInputFiles(const CommandLineParser& parser) {
 }
 
 /**
+ * @brief 检查输出文件、目录与输入库目录树是否重叠。
+ * @param input 用户选择的源路径。
+ * @param target 已解析父目录别名的实际输出路径。
+ * @param directory 输出是否会替换整个目录。
+ */
+static bool overlapsLibraryInput(const QString& input, const QString& target, bool directory) {
+#ifdef Q_OS_LINUX
+    constexpr auto sensitivity = Qt::CaseSensitive;  ///< Linux 路径保持大小写。
+#else
+    constexpr auto sensitivity = Qt::CaseInsensitive;  ///< 默认大小写折叠的目标平台。
+#endif
+    const QString source = resolvedPath(input);  ///< 输入实体位置。
+    if (source.isEmpty() || target.isEmpty())
+        return true;
+    const auto contains = [&](const QString& root, const QString& child) {  // 必须匹配完整路径分量。
+        return child.startsWith(root.endsWith('/') ? root : root + "/", sensitivity);
+    };
+    return source.compare(target, sensitivity) == 0 || (QFileInfo(input).isDir() && contains(source, target)) ||
+           (directory && contains(target, source));
+}
+
+/**
  * @brief 检查报告路径，禁止与导出结果或输入文件冲突。
  * @param parser 当前命令行参数。
  * @return 路径不安全时的错误说明。
@@ -347,7 +369,9 @@ QString CliMachine::reportPathError(const CommandLineParser& parser) {
         const QString prefix = target.endsWith(QLatin1Char('/')) ? target : target + QLatin1Char('/');  ///< 目录前缀。
         QString inputConflict;  ///< 与报告冲突的输入文件。
         for (const QString& input : taskInputFiles(parser)) {  // 逐一核对全部输入文件。
-            if (report.compare(resolvedPath(input), pathCase) == 0) {
+            if (report.compare(resolvedPath(input), pathCase) == 0 ||
+                (parser.cliMode() == CommandLineParser::CliMode::ConvertLibrary &&
+                 overlapsLibraryInput(input, report, false))) {
                 inputConflict = input;
                 break;
             }
@@ -712,6 +736,15 @@ QJsonObject CliMachine::preflight(const CommandLineParser& parser,
         for (const auto& entry : std::as_const(paths)) {  // 组合库符号与封装共用一个物理路径。
             if (entry.toObject().value("path").toString() == path)
                 return;
+        }
+        if (libraryMode) {
+            const QString destination = resolvedPath(path);  ///< 保护目录输入及单独选择的封装。
+            for (const auto& input : std::as_const(normalized)) {
+                if (overlapsLibraryInput(input, destination, directory)) {
+                    error = QStringLiteral("目标库与输入重叠：%1 (%2)").arg(path, input);
+                    return;
+                }
+            }
         }
         if (libraryMode && (info.isSymLink() || info.isJunction()))
             error = QStringLiteral("本地库输出路径不能是链接：%1").arg(path);
