@@ -3734,9 +3734,6 @@ private slots:
     }
 
     /**
-     * @brief 验证 convert library 未指定 -i 时校验失败。
-     */
-    /**
      * @brief 验证真实 LibraryConverter 入口产出的库文件与 ViewModel 路径一致。
      */
     void libraryConverterMatchesViewModelProducts() {
@@ -3808,6 +3805,9 @@ private slots:
         QVERIFY(!cliFp.isEmpty());
     }
 
+    /**
+     * @brief 验证 convert library 未指定 -i 时校验失败。
+     */
     void libraryConverterRequiresInputOption() {
         auto* parser =
             makeParser({"easykiconverter", "convert", "library", "-o", "/tmp/out", "--target-format", "kicad"});
