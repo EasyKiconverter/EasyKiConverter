@@ -732,8 +732,8 @@ private slots:
         QSet<QString> cliFootprintNames;  ///< CLI 封装名。
         for (const auto& fp : cliResult.footprints)
             cliFootprintNames.insert(fp.name);
-        QCOMPARE(planSymbolNames.size(), cliSymbolNames.size());
-        QCOMPARE(planFootprintNames.size(), cliFootprintNames.size());
+        QCOMPARE(planSymbolNames, cliSymbolNames);
+        QCOMPARE(planFootprintNames, cliFootprintNames);
     }
 
     /**
@@ -800,14 +800,21 @@ private slots:
         }
         // service：被测导入服务。
         LibraryImportService service;
+        // cache：共享批次缓存，用于观测读取与命中。
+        ModelBatchCache cache;
         // result：批次导入结果。
-        const LibraryImportResult result = service.importFiles(inputs, tempDir.path());
+        const LibraryImportResult result = service.importFiles(inputs, tempDir.path(), &cache);
         QCOMPARE(result.files.size(), 3);
         QCOMPARE(result.footprints.size(), 3);
         for (const auto& fp : result.footprints) {  // 当前封装。
             QCOMPARE(fp.models3d.size(), 1);
             QVERIFY(fp.models3d.first().hasStepData());
         }
+        // 同一模型只读一次，其余两次命中缓存。
+        QCOMPARE(cache.loads, 1);
+        QCOMPARE(cache.hits, 2);
+        QVERIFY(cache.used > 0);
+        QVERIFY(cache.used <= cache.limit);
     }
 
     /**
@@ -832,6 +839,7 @@ private slots:
         }
         // service：被测导入服务。
         LibraryImportService service;
+        QList<IR::FootprintComponentIR> collected;  ///< 两次导入的封装。
         for (const QString& dir : {dirA, dirB}) {  // 当前模型根。
             const QString fpPath = QDir(dir).filePath(QStringLiteral("fp.kicad_mod"));  ///< 封装路径。
             QFile fp(fpPath);
@@ -843,8 +851,27 @@ private slots:
             const LibraryImportFileResult result = service.importFile(fpPath, dir);
             QCOMPARE(result.footprints.size(), 1);
             QVERIFY(result.footprints.first().models3d.first().hasStepData());
-            // 两次内容不同的模型都应各自加载成功（SHA 命名在导出端区分）。
+            collected.append(result.footprints.first());
+            // 两次内容不同的模型都应各自加载成功。
         }
+        QCOMPARE(collected.size(), 2);
+        // 两次模型字节内容不同，导出端 SHA 命名将区分资产。
+        QVERIFY(collected[0].models3d.first().stepData() != collected[1].models3d.first().stepData());
+
+        // 同一目标库导出：两个同名模型必须生成不同资产且内容各自正确。
+        ExporterFootprint exporter;
+        const QString outLib = tempDir.filePath(QStringLiteral("SameName.pretty"));  ///< 输出封装库。
+        QVERIFY(exporter.exportFootprintLibrary(collected, QStringLiteral("SameName"), outLib, false, true));
+        // assets：ekc-model-* 资产文件列表。
+        const QStringList assets = QDir(outLib).entryList({QStringLiteral("ekc-model-*")}, QDir::Files, QDir::Name);
+        QCOMPARE(assets.size(), 2);
+        QVERIFY(assets.at(0) != assets.at(1));
+        // 两个资产内容必须不同（防覆盖）。
+        QFile a0(QDir(outLib).filePath(assets.at(0)));
+        QFile a1(QDir(outLib).filePath(assets.at(1)));
+        QVERIFY(a0.open(QIODevice::ReadOnly));
+        QVERIFY(a1.open(QIODevice::ReadOnly));
+        QVERIFY(a0.readAll() != a1.readAll());
     }
 
     /**

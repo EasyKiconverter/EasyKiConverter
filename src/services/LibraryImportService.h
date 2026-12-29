@@ -95,7 +95,9 @@ public:
      * @param modelDirectory 用户明确选择的模型根目录，默认只匹配封装同级文件。
      * @return 汇总导入结果；单文件失败不影响其他文件。
      */
-    LibraryImportResult importFiles(const QStringList& filePaths, const QString& modelDirectory = {}) const;
+    LibraryImportResult importFiles(const QStringList& filePaths,
+                                    const QString& modelDirectory = {},
+                                    ModelBatchCache* modelCache = nullptr) const;
 
     /**
      * @brief 导入单个库文件。

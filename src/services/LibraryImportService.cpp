@@ -322,7 +322,8 @@ LibraryImportFileResult LibraryImportService::importFile(const QString& filePath
  * @return 汇总导入结果；单文件失败不影响其他文件。
  */
 LibraryImportResult LibraryImportService::importFiles(const QStringList& filePaths,
-                                                      const QString& modelDirectory) const {
+                                                      const QString& modelDirectory,
+                                                      ModelBatchCache* modelCache) const {
     LibraryImportResult result;  ///< 批量导入汇总结果。
     QStringList expanded;  ///< 保持输入顺序，封装库内部按文件名稳定展开。
     for (const QString& path : filePaths) {  // 用户选择的文件或封装库。
@@ -346,7 +347,8 @@ LibraryImportResult LibraryImportService::importFiles(const QStringList& filePat
             expanded.append(path);
         }
     }
-    ModelBatchCache batchCache;  ///< 批次级模型缓存：预算与快照跨封装共享。
+    ModelBatchCache localCache;  ///< 未提供外部缓存时使用本地批次缓存。
+    ModelBatchCache& batchCache = modelCache ? *modelCache : localCache;  ///< 批次级模型缓存，多封装共享。
     for (const QString& filePath : expanded) {  // 当前输入文件路径。
         const LibraryImportFileResult fileResult =
             importFile(filePath, modelDirectory, &batchCache);  ///< 当前文件导入结果（共享模型缓存）。

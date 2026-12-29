@@ -321,6 +321,12 @@ AltiumPcbComponent ExporterAltiumFootprint::convertFootprint(const IR::Footprint
 
     // 保留原始区域。EasyEDA 的 99 层无法可靠区分外形与禁布，按 IR 的禁止区语义输出并报告。
     for (const IR::FootprintRegionIR& region : data.regions) {
+        if (toAltiumLayerOrInvalid(AltiumLayerMap::fromLayerTypeToAltium(region.layer)) == 0) {
+            m_diagnostics.append(QStringLiteral("封装 %1 区域层 %2 无法映射到 Altium，已跳过该图元")
+                                     .arg(data.name)
+                                     .arg(static_cast<int>(region.layer)));
+            continue;
+        }
         if (region.ambiguousKeepOut) {
             m_diagnostics.append(
                 QStringLiteral("封装 %1 的 EasyEDA 99 层区域语义不明确，已按禁止区保留").arg(data.name));
@@ -333,8 +339,13 @@ AltiumPcbComponent ExporterAltiumFootprint::convertFootprint(const IR::Footprint
         for (int i = 1; i < outline.points.size(); ++i) {
             IR::FootprintTrackIR segment;  // 当前板框线段的临时 IR 表示。
             segment.points = {outline.points[i - 1], outline.points[i]};
-            // 轮廓线宽可能为 0（来源未声明），导出端回退到最小合法线宽。
-            segment.width = outline.strokeWidth > 0.0 ? outline.strokeWidth : 0.1;
+            // 轮廓线宽可能为 0（来源未声明）；钳制为最小合法线宽并记有损转换诊断。
+            bool outlineWidthClamped = false;  ///< 轮廓线宽是否发生有损钳制。
+            segment.width = clampStrokeWidthMm(outline.strokeWidth, &outlineWidthClamped);
+            if (outlineWidthClamped) {
+                m_diagnostics.append(
+                    QStringLiteral("轮廓线宽 %1 非法或为零，已钳制为 0.1mm（有损转换）").arg(outline.strokeWidth));
+            }
             segment.layer = outline.layer;
             segment.isLocked = outline.isLocked;
             if (toAltiumLayerOrInvalid(AltiumLayerMap::fromLayerTypeToAltium(outline.layer)) == 0) {
@@ -564,7 +575,14 @@ AltiumPcbPad ExporterAltiumFootprint::convertPad(const IR::FootprintPadIR& pad) 
         }
     } else {
         // 表贴焊盘：从 IR LayerType 映射到 Altium 层字节
-        altiumPad.layer = static_cast<uint8_t>(AltiumLayerMap::fromLayerTypeToAltium(pad.layer));
+        altiumPad.layer = toAltiumLayerOrInvalid(AltiumLayerMap::fromLayerTypeToAltium(pad.layer));
+        if (altiumPad.layer == 0) {
+            // 焊盘必须有合法层；诊断后回退顶层铜，避免整库拒绝。
+            m_diagnostics.append(QStringLiteral("焊盘 %1 层 %2 无法映射到 Altium，已按顶层铜写入（有损转换）")
+                                     .arg(pad.number)
+                                     .arg(static_cast<int>(pad.layer)));
+            altiumPad.layer = AltiumConstants::PCB_LAYER_TOP;
+        }
     }
 
     // 形状：从 IR PadShape 映射到 Altium 焊盘形状字节
@@ -634,7 +652,12 @@ AltiumPcbArc ExporterAltiumFootprint::convertCircle(const IR::FootprintCircleIR&
     altiumArc.radius = AltiumCoord::mmToRaw(circle.radius);
     altiumArc.startAngle = 0.0;
     altiumArc.endAngle = 360.0;
-    altiumArc.width = AltiumCoord::mmToRaw(clampStrokeWidthMm(circle.strokeWidth));
+    bool circleWidthClamped = false;  ///< 圆线宽是否发生有损钳制。
+    altiumArc.width = AltiumCoord::mmToRaw(clampStrokeWidthMm(circle.strokeWidth, &circleWidthClamped));
+    if (circleWidthClamped) {
+        m_diagnostics.append(
+            QStringLiteral("圆线宽 %1 非法或为零，已钳制为 0.1mm（有损转换）").arg(circle.strokeWidth));
+    }
     altiumArc.layer = toAltiumLayerOrInvalid(AltiumLayerMap::fromLayerTypeToAltium(circle.layer));
     return altiumArc;
 }
@@ -651,7 +674,11 @@ AltiumPcbArc ExporterAltiumFootprint::convertArc(const IR::FootprintArcIR& arc) 
     altiumArc.radius = AltiumCoord::mmToRaw(arc.radius);
     altiumArc.startAngle = arc.startAngle;
     altiumArc.endAngle = arc.endAngle;
-    altiumArc.width = AltiumCoord::mmToRaw(clampStrokeWidthMm(arc.width));
+    bool arcWidthClamped = false;  ///< 圆弧线宽是否发生有损钳制。
+    altiumArc.width = AltiumCoord::mmToRaw(clampStrokeWidthMm(arc.width, &arcWidthClamped));
+    if (arcWidthClamped) {
+        m_diagnostics.append(QStringLiteral("圆弧线宽 %1 非法或为零，已钳制为 0.1mm（有损转换）").arg(arc.width));
+    }
     altiumArc.layer = toAltiumLayerOrInvalid(AltiumLayerMap::fromLayerTypeToAltium(arc.layer));
     return altiumArc;
 }
