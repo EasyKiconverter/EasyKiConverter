@@ -28,6 +28,15 @@ FocusScope {
     visible: false
     z: 9999
     focus: visible
+    // 根级滚轮兜底：未被对话框内部滚动区域处理的滚轮在此被拦截，
+    // 确保事件不会越过模态边界传给主窗口（与遮罩 MouseArea 共同构成隔离层）。
+    WheelHandler {
+        objectName: "modalWheelBlocker"
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.TrackPad
+        onWheel: function (event) {
+            event.accepted = true;
+        }
+    }
     // ===== 子类可覆盖的属性 =====
     property bool hasOverlay: false
     /** @property Component mainContentSource - 子类可通过此属性在按钮上方添加主要内容组件（如输入框） */
@@ -163,6 +172,7 @@ FocusScope {
     }
 
     // ===== 遮罩层 =====
+    // 模态输入边界：遮罩必须同时拦截点击与滚轮，避免滚轮穿透到主窗口。
     Rectangle {
         id: overlay
         anchors.fill: parent
@@ -173,6 +183,10 @@ FocusScope {
             anchors.fill: parent
             hoverEnabled: true
             onClicked: {}
+            // 吞掉落在遮罩上的滚轮事件，禁止传递给下层主窗口控件。
+            onWheel: function (wheel) {
+                wheel.accepted = true;
+            }
         }
     }
 
@@ -189,6 +203,16 @@ FocusScope {
         transform: Translate {
             id: dialogBoxTranslate
             y: 0
+        }
+
+        // 捕获对话框内部未被子项消费的滚轮事件（标题、按钮、空白、滚动边界）。
+        // 内部 Flickable 可滚动时会先 accept，不会到达这里。
+        WheelHandler {
+            objectName: "dialogBoxWheelBlocker"
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.TrackPad
+            onWheel: function (event) {
+                event.accepted = true;
+            }
         }
 
         // 边框
