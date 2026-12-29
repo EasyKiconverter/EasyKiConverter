@@ -3734,6 +3734,43 @@ private slots:
     }
 
     /**
+     * @brief 原始 CADSTAR 组件不能被拆成两条无关联任务。
+     */
+    void libraryConverterPreservesExplicitPart() {
+        QTemporaryDir root;  ///< 独立目标目录。
+        QVERIFY(root.isValid());
+        const auto source = EasyKiConverter::Test::TestPaths::fixturePath("cadstar/Sample.lib");  ///< 未修改的组合库。
+        std::unique_ptr<CommandLineParser> parser(makeParser({"easykiconverter",
+                                                              "convert",
+                                                              "library",
+                                                              "-i",
+                                                              source,
+                                                              "-o",
+                                                              root.path(),
+                                                              "--lib-name",
+                                                              "Linked",
+                                                              "--target-format",
+                                                              "cadstar"}));  ///< 走实际参数入口。
+        QVERIFY(parser->parse());
+        QVERIFY(parser->validate());
+        CliConverter converter(*parser);  ///< 执行本地转换。
+        QVERIFY(converter.execute());
+        const auto json = converter.jsonResult();  ///< 组合库只统计一次。
+        QCOMPARE(json.value("imported_count").toInt(), 1);
+        QCOMPARE(json.value("success_count").toInt(), 1);
+        QCOMPARE(json.value("failed_count").toInt(), 0);
+        LibraryImportService reader;  ///< 目标文件结构回读。
+        const auto back = reader.importFile(root.filePath("Linked.lib"));  ///< 不能以文件存在代替实际关系。
+        QCOMPARE(back.components.size(), 1);
+        const auto& part = back.components.first();  ///< 回读的显式器件。
+        QCOMPARE(part.name, QString("PART_TEST"));
+        QCOMPARE(part.symbol.name, QString("SYM_TEST"));
+        QCOMPARE(part.footprint.name, QString("PKG_TEST"));
+        QCOMPARE(part.symbol.pins.size(), 2);
+        QCOMPARE(part.footprint.pads.size(), 2);
+    }
+
+    /**
      * @brief 验证真实 LibraryConverter 入口产出的库文件与 ViewModel 路径一致。
      */
     void libraryConverterMatchesViewModelProducts() {

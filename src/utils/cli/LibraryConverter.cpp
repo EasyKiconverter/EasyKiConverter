@@ -8,6 +8,7 @@
 #include "services/ImportEntryIdentity.h"
 #include "services/LibraryImportService.h"
 #include "services/export/FootprintExportStage.h"
+#include "services/export/PrebuiltSymbolTaskContext.h"
 #include "services/export/SymbolExportStage.h"
 
 #include <QCoreApplication>
@@ -134,58 +135,47 @@ bool LibraryConverter::execute() {
         printMessage(QCoreApplication::translate("CliConverter", "导入 %1 个封装").arg(importResult.footprints.size()));
     }
 
-    QMap<QString, QSharedPointer<ComponentData>> cachedData;  ///< 供导出阶段读取的条目映射。
-    QMap<QString, IR::SymbolComponentIR> prebuiltIrs;  ///< 预构建符号 IR 映射。
-    QMap<QString, IR::FootprintComponentIR> prebuiltFootprintIrs;  ///< 预构建封装 IR 映射。
-    QStringList symbolTaskIds;  ///< 符号导出条目编号。
-    QStringList footprintTaskIds;  ///< 封装导出条目编号。
-    QJsonArray renameRecords;  ///< 目标名重命名记录（JSON 报告用）。
-    ImportEntryIdentityAllocator identityAllocator;  ///< 导入批次条目身份分配器。
-    int importedArtifactCount = 0;  ///< 已登记的可导出产物数量。
-    bool has3DModels = false;  ///< 是否存在三维模型关联。
-
-    // 符号条目：目标名唯一化后进入符号导出映射。
-    for (const IR::SymbolComponentIR& symbol : importResult.symbols) {  // 当前导入符号。
-        const ImportEntryIdentity identity = identityAllocator.allocateNext(symbol.name);  ///< 当前符号身份。
-        auto data = QSharedPointer<ComponentData>::create();  ///< 仅承载元数据的导出条目。
-        data->setLcscId(identity.taskId);
-        data->setName(identity.originalName);
-        cachedData.insert(identity.taskId, data);
-        IR::SymbolComponentIR exportIr = symbol;  ///< 进入导出器的符号 IR 副本。
-        exportIr.name = identity.targetName;
-        prebuiltIrs.insert(identity.taskId, exportIr);
-        symbolTaskIds.append(identity.taskId);
-        ++importedArtifactCount;
-        if (identity.renamed) {
-            // 目标名重命名写入诊断与转换报告，保留原始名到目标名的可追溯记录。
-            const QString renameMessage = QStringLiteral("符号名 \"%1\" 在导入批次内重命名为 \"%2\"（内部编号 %3）")
-                                              .arg(identity.originalName, identity.targetName, identity.taskId);
-            diagnosticMessages.append(renameMessage);
-            printMessage(renameMessage);
-            renameRecords.append(QJsonObject{{QStringLiteral("task_id"), identity.taskId},
-                                             {QStringLiteral("original_name"), identity.originalName},
-                                             {QStringLiteral("target_name"), identity.targetName}});
+    PrebuiltSymbolTaskContext tasks;  ///< 符号、封装与显式器件共用内部任务键。
+    QStringList symbolTaskIds;  ///< 符号阶段的任务。
+    QStringList footprintTaskIds;  ///< 封装阶段的任务。
+    QJsonArray renameRecords;  ///< 包含全部条目类型的重命名信息。
+    ImportEntryIdentityAllocator identityAllocator;  ///< 与 GUI 按相同文件顺序分配条目。
+    bool has3DModels = false;  ///< 实际可用的本地模型。
+    for (const auto& file : importResult.files) {  // 以单个源文件为关联作用域。
+        for (const auto& entry : identityAllocator.allocateFile(file)) {  // 不重复登记器件引用的子对象。
+            const auto& id = entry.identity.taskId;  ///< 唯一任务标识。
+            const auto& content = entry.content;  ///< 对应的 IR 快照。
+            auto data = QSharedPointer<ComponentData>::create();  ///< 仅供展示的来源元数据。
+            data->setLcscId(id);
+            data->setName(entry.identity.originalName);
+            tasks.metadataEntries.insert(id, data);
+            if (content.hasSymbol()) {
+                tasks.symbolIrs.insert(id, content.symbol);
+                symbolTaskIds.append(id);
+            }
+            if (content.hasFootprint()) {
+                tasks.footprintIrs.insert(id, content.footprint);
+                footprintTaskIds.append(id);
+                for (const auto& model : content.footprint.models3d)  // 保留显式器件内的模型。
+                    has3DModels = has3DModels || model.isValid();
+            }
+            if (content.hasSymbol() && content.hasFootprint())
+                tasks.componentIrs.insert(id, content);
         }
     }
-
-    // 封装条目：与符号分轨，纯封装不写入符号映射。
-    for (const IR::FootprintComponentIR& footprint : importResult.footprints) {  // 当前导入封装。
-        const ImportEntryIdentity identity = identityAllocator.allocateNext(footprint.name);  ///< 当前封装身份。
-        auto data = QSharedPointer<ComponentData>::create();  ///< 仅承载元数据的导出条目。
-        data->setLcscId(identity.taskId);
-        data->setName(identity.originalName);
-        cachedData.insert(identity.taskId, data);
-        IR::FootprintComponentIR exportIr = footprint;  ///< 进入导出器的封装 IR 副本。
-        exportIr.name = identity.targetName;
-        prebuiltFootprintIrs.insert(identity.taskId, exportIr);
-        footprintTaskIds.append(identity.taskId);
-        ++importedArtifactCount;
-        if (std::any_of(footprint.models3d.cbegin(), footprint.models3d.cend(), [](const auto& model) {
-                return model.isValid();
-            }))
-            has3DModels = true;
+    for (const auto& rename : identityAllocator.renames()) {  // 包含符号、封装和器件的原名与目标名。
+        const QString message =
+            QStringLiteral("%1 → %2 (%3)")
+                .arg(rename.originalName, rename.targetName, rename.taskId);  ///< 可追溯的名称变化。
+        diagnosticMessages.append(message);
+        printMessage(message);
+        renameRecords.append(QJsonObject{
+            {"task_id", rename.taskId}, {"original_name", rename.originalName}, {"target_name", rename.targetName}});
     }
-
+    const auto& cachedData = tasks.metadataEntries;  ///< 所有阶段共享的本地输入。
+    const auto& prebuiltIrs = tasks.symbolIrs;  ///< 独立和器件符号。
+    const auto& prebuiltFootprintIrs = tasks.footprintIrs;  ///< 独立和器件封装。
+    const int importedArtifactCount = cachedData.size();  ///< 按独立任务统计，关联子对象不重复计入。
     const bool hasSymbols = !prebuiltIrs.isEmpty();  ///< 是否导出符号。
     const bool hasFootprints = !prebuiltFootprintIrs.isEmpty();  ///< 是否导出封装。
     ExportOptions options = context()->createExportOptions();  ///< 导出选项。
@@ -221,6 +211,7 @@ bool LibraryConverter::execute() {
         stage.setOptions(options);
         stage.setPrebuiltSymbolIrs(prebuiltIrs);
         stage.setPrebuiltFootprintIrs(prebuiltFootprintIrs);
+        stage.setPrebuiltComponents(tasks.componentIrs);
         QStringList ids = footprintTaskIds + symbolTaskIds;  ///< 本阶段条目编号。
         ids.removeDuplicates();
         int stageSuccess = 0;  ///< 本阶段成功数。
@@ -299,6 +290,7 @@ bool LibraryConverter::execute() {
                               {QStringLiteral("success_count"), successCount},
                               {QStringLiteral("failed_count"), exportFailedCount},
                               {QStringLiteral("imported_count"), importedArtifactCount},
+                              {QStringLiteral("component_count"), static_cast<int>(tasks.componentIrs.size())},
                               {QStringLiteral("symbol_count"), static_cast<int>(importResult.symbols.size())},
                               {QStringLiteral("footprint_count"), static_cast<int>(importResult.footprints.size())},
                               {QStringLiteral("input_file_count"), inputFiles.size()},
