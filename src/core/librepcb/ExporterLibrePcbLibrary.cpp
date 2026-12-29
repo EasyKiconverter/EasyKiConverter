@@ -1883,25 +1883,30 @@ bool ExporterLibrePcbLibrary::exportComponentLibrary(const QList<IR::ComponentIR
     if (!model3DBaseDir.isEmpty())
         m_diagnostics.append(
             QStringLiteral("LibrePCB: 外部三维模型目录不会被扫描，仅导出 IR 中的模型数据：%1").arg(model3DBaseDir));
-    if (!prepareLibrary(filePath, libName, QString(), QString(), m_diagnostics))
-        return false;
-    QSet<QString> symbolNames;  ///< 已使用的清理后符号名称。
-    QSet<QString> packageNames;  ///< 已使用的清理后封装名称。
+    QHash<QString, const IR::ComponentIR*> symbolNames;  ///< 已使用的清理后符号名称。
+    QHash<QString, const IR::ComponentIR*> packageNames;  ///< 已使用的清理后封装名称。
     QSet<QString> componentNames;  ///< 已使用的清理后组件名称。
     for (const auto& component : components) {
         const QString symbolName = sanitizeName(component.symbol.name);  ///< 清理后的符号名称。
         const QString packageName = sanitizeName(component.footprint.name);  ///< 清理后的封装名称。
         const QString componentName = sanitizeName(component.name);  ///< 清理后的组件名称。
-        if (symbolNames.contains(symbolName) || packageNames.contains(packageName) ||
+        if ((symbolNames.contains(symbolName) && !component.sharesSymbolWith(*symbolNames.value(symbolName))) ||
+            (packageNames.contains(packageName) && !component.sharesFootprintWith(*packageNames.value(packageName))) ||
             componentNames.contains(componentName)) {
             m_diagnostics.append(QStringLiteral("LibrePCB: 名称清理后发生库元素冲突：%1").arg(component.name));
             return false;
         }
-        symbolNames.insert(symbolName);
-        packageNames.insert(packageName);
+        symbolNames.insert(symbolName, &component);
+        packageNames.insert(packageName, &component);
         componentNames.insert(componentName);
-        if (!writeSymbol(component.symbol, filePath, m_diagnostics) ||
-            !writePackage(component.footprint, filePath, exportModel3D, m_diagnostics) ||
+    }
+    if (!prepareLibrary(filePath, libName, QString(), QString(), m_diagnostics))
+        return false;
+    for (const auto& component : components) {  // 共享定义按来源只生成一次，所有器件仍分别创建映射。
+        if ((symbolNames.value(sanitizeName(component.symbol.name)) == &component &&
+             !writeSymbol(component.symbol, filePath, m_diagnostics)) ||
+            (packageNames.value(sanitizeName(component.footprint.name)) == &component &&
+             !writePackage(component.footprint, filePath, exportModel3D, m_diagnostics)) ||
             !writeComponentAndDevice(component, filePath, m_diagnostics))
             return false;
     }

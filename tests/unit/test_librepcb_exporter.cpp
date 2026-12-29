@@ -20,6 +20,10 @@ private slots:
      */
     void writesCompleteLibrary();
     /**
+     * @brief 检查共享 Package、Symbol 及独立 Device 的 UUID 关系。
+     */
+    void sharedDefinitions();
+    /**
      * @brief 验证绝对输入坐标会归一化到 LibrePCB 封装原点。
      */
     void normalizesAbsoluteFootprintCoordinates();
@@ -713,6 +717,40 @@ void TestLibrePcbExporter::validatesWithLibrePcbCli() {
                                goldenPath}),
                  0);
     }
+}
+
+/**
+ * @brief 显式共享定义不能吞掉任一器件或重复生成封装。
+ */
+void TestLibrePcbExporter::sharedDefinitions() {
+    QTemporaryDir root;  ///< 隔离目录库。
+    QVERIFY(root.isValid());
+    auto a = makeComponent();  ///< 来源显式指定的基础定义。
+    a.definitionSource = "parts.lib";
+    a.sourceSymbolName = a.symbol.name;
+    a.sourceFootprintName = a.footprint.name;
+    auto b = a;  ///< 使用同一物理封装的第二个器件。
+    b.name = "R 20K";
+    b.manufacturerPart = "R-20K-0603";
+    ExporterLibrePcbLibrary writer;  ///< 真实库目录写入器。
+    const auto path = root.filePath("Shared.lplib");  ///< 目标库。
+    QVERIFY(writer.exportComponentLibrary({a, b}, "Shared", path));
+    const auto ids = [&](const QString& kind) {
+        return QDir(path + "/" + kind).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+    };  ///< 各类元素的 UUID。
+    QCOMPARE(ids("sym").size(), 1);
+    QCOMPARE(ids("pkg").size(), 1);
+    QCOMPARE(ids("cmp").size(), 2);
+    QCOMPARE(ids("dev").size(), 2);
+    for (const auto& uuid : ids("dev")) {  // 设备文件必须引用同一个实际包。
+        QFile file(path + "/dev/" + uuid + "/device.lp");  ///< 设备映射。
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const auto bytes = file.readAll();  ///< 焊盘与信号都应存在。
+        QVERIFY(bytes.contains("(package " + ids("pkg").first().toUtf8()));
+        QCOMPARE(bytes.count("(signal "), 2);
+    }
+    b.definitionSource = "unrelated";
+    QVERIFY(!writer.exportComponentLibrary({a, b}, "Conflict", root.filePath("Conflict.lplib")));
 }
 
 QTEST_MAIN(TestLibrePcbExporter)
