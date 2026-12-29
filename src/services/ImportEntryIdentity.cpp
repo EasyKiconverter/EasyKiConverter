@@ -82,6 +82,9 @@ QList<LibraryImportEntry> ImportEntryIdentityAllocator::allocateFile(const Libra
             continue;
         LibraryImportEntry entry;  ///< 一条完整器件任务。
         entry.content = component;
+        entry.content.definitionSource = file.filePath;
+        entry.content.sourceSymbolName = component.symbol.name;
+        entry.content.sourceFootprintName = component.footprint.name;
         const auto id = nextTaskId();  ///< 内部任务编号。
         entry.content.name = assign(component.name, m_components, id);
         entry.identity = {id, component.name, entry.content.name, component.name != entry.content.name};

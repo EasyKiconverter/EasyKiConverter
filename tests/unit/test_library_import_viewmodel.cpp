@@ -118,6 +118,40 @@ class TestLibraryImportViewModel final : public QObject {
 private slots:
 
     /**
+     * @brief 只允许同一文件中具有明确引用的器件共享定义，跨文件同名不得合并。
+     */
+    void sharedComponentProvenance() {
+        QTemporaryDir root;  ///< 两份名称一致的独立库。
+        QVERIFY(root.isValid());
+        auto bytes =
+            TestPaths::readBytes(TestPaths::fixturePath("cadstar/Sample.lib"));  ///< 在单一库中添加第二个显式关联。
+        bytes += "\nPART SECOND\nCOMPONENT SYM_TEST\nPACKAGE PKG_TEST\nENDPART\n";
+        const auto first = writeTempFile(root, "First.lib", bytes);  ///< 具有共享对象的第一份库。
+        const auto other = writeTempFile(root, "Other.lib", bytes);  ///< 同名但来源独立。
+        LibraryImportService service;  ///< 按原始库目录解析。
+        LibraryImportViewModel view(&service);  ///< 与实际组件选择一致。
+        view.importFiles({first, other});
+        const auto plan = view.buildExportPlan();  ///< 两个文件分别贡献两个器件。
+        QCOMPARE(plan.componentIds.size(), 4);
+        const auto a = plan.components.value(plan.componentIds.at(0));  ///< 第一件。
+        const auto b = plan.components.value(plan.componentIds.at(1));  ///< 共享同一封装的第二件。
+        const auto c = plan.components.value(plan.componentIds.at(2));  ///< 另一个文件中同名的定义。
+        QCOMPARE(a.symbol.name, b.symbol.name);
+        QCOMPARE(a.footprint.name, b.footprint.name);
+        QVERIFY(a.name != b.name);
+        QVERIFY(a.symbol.name != c.symbol.name);
+        QVERIFY(a.footprint.name != c.footprint.name);
+        QCOMPARE(a.definitionSource, first);
+        QCOMPARE(b.definitionSource, first);
+        QCOMPARE(c.definitionSource, other);
+        QCOMPARE(a.sourceSymbolName, c.sourceSymbolName);
+        QCOMPARE(a.sourceFootprintName, c.sourceFootprintName);
+        QVERIFY(a.sharesSymbolWith(b) && a.sharesFootprintWith(b));
+        QVERIFY(!a.sharesSymbolWith(c) && !a.sharesFootprintWith(c));
+        QVERIFY(!IR::ComponentIR{}.sharesSymbolWith(IR::ComponentIR{}));
+    }
+
+    /**
      * @brief 显式 Part 只生成一项；独立的同名符号与封装不能被猜测关联。
      */
     void explicitComponentAndIndependentNames() {
