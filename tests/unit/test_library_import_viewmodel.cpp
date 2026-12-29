@@ -118,6 +118,56 @@ class TestLibraryImportViewModel final : public QObject {
 private slots:
 
     /**
+     * @brief 过滤重试任务后，组合库仍须保留来源器件名称、描述及显式子对象。
+     */
+    void preservesPrebuiltComponentThroughRetryFilter() {
+        QTemporaryDir root;  ///< 隔离目标文件。
+        QVERIFY(root.isValid());
+        LibraryImportService importer;  ///< 使用已有 CADSTAR 库关联。
+        auto single = TestPaths::readBytes(TestPaths::fixturePath(
+            "cadstar/Sample.lib"));  ///< 单编号场景用于独立验证身份，不将范围编号当作单个焊盘号。
+        QVERIFY(single.contains("NUMBERS [1:2]"));
+        single.replace("NUMBERS [1:2]", "NUMBERS [1:1]");
+        const auto source = importer.importFile(writeTempFile(root, "Single.lib", single));  ///< 独立器件与子对象。
+        QCOMPARE(source.components.size(), 1);
+        const auto& component = source.components.first();  ///< 保留来源名称与属性。
+        PrebuiltSymbolTaskContext context;  ///< 仅重试第一项。
+        const QString id = "IMPORT_000001";  ///< 与原始名称独立的内部键。
+        context.insertComponent(id, component);
+        context.insertComponent("NOT_SELECTED", component);
+        auto metadata = QSharedPointer<ComponentData>::create();  ///< 不发起远程请求。
+        metadata->setLcscId(id);
+        metadata->setName(component.name);
+        context.metadataEntries.insert(id, metadata);
+        const auto retry = context.filtered({id});  ///< 与实际重试协调器同一路径。
+        QCOMPARE(retry.componentIrs.keys(), QStringList{id});
+        QCOMPARE(retry.symbolIrs.keys(), QStringList{id});
+        QCOMPARE(retry.footprintIrs.keys(), QStringList{id});
+        MockNetworkClient network;  ///< 捕获不应发生的网络访问。
+        ParallelExportService service(nullptr, &network);  ///< 实际预加载与组合导出。
+        ExportOptions options;  ///< 禁用无关附件。
+        options.outputPath = root.path();
+        options.libName = "Linked";
+        options.targetFormat = TargetEdaFormat::Cadstar;
+        options.exportSymbol = true;
+        options.exportFootprint = true;
+        options.exportModel3D = false;
+        options.exportPreviewImages = false;
+        service.setOptions(options);
+        QSignalSpy done(&service, &ParallelExportService::completed);  ///< 等待最终事务完成。
+        service.startPreload({id}, retry);
+        service.startExport();
+        QTRY_COMPARE_WITH_TIMEOUT(done.count(), 1, 10000);
+        QCOMPARE(network.requestCount(), 0);
+        const auto back = importer.importFile(root.filePath("Linked.lib"));  ///< 回读真实 Part 指向。
+        QCOMPARE(back.components.size(), 1);
+        QCOMPARE(back.components.first().name, component.name);
+        QCOMPARE(back.components.first().description, component.description);
+        QCOMPARE(back.components.first().symbol.name, component.symbol.name);
+        QCOMPARE(back.components.first().footprint.name, component.footprint.name);
+    }
+
+    /**
      * @brief 验证空输入列表给出状态提示且不产生结果。
      */
     void emptyInputReportsStatus() {

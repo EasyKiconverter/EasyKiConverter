@@ -173,6 +173,7 @@ void ExportStageLaunchCoordinator::start(ParallelExportService& owner) {
         auto* stage = new FootprintExportStage(&owner, owner.m_embeddedClient);  ///< 新建的封装导出阶段。
         stage->setOptions(owner.m_options);
         stage->setAltiumFootprintNames(altiumNames);
+        stage->setPrebuiltComponents(owner.m_prebuiltTaskContext.componentIrs);
         stage->setPrebuiltSymbolIrs(owner.m_prebuiltTaskContext.symbolIrs);
         stage->setPrebuiltFootprintIrs(owner.m_prebuiltTaskContext.footprintIrs);
         owner.registerStageAndStart(

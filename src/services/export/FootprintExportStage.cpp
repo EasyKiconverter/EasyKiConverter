@@ -458,8 +458,10 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
                 // 导入链路已提供 IR，跳过 toSymbolIR，保持源 IR 原样进入导出器。
                 symbolList.append(prebuiltIt.value());
                 // 组合库双路导出只读 componentIrList，预构建符号也必须构造组合 IR，否则会被导出器丢弃。
-                IR::ComponentIR componentIr;  ///< 预构建符号对应的组合 IR。
-                componentIr.name = prebuiltIt.value().name;
+                IR::ComponentIR componentIr =
+                    m_prebuiltComponents.value(componentId);  ///< 首选显式器件的名称、属性和来源元数据。
+                if (componentIr.name.isEmpty())
+                    componentIr.name = prebuiltIt.value().name;
                 componentIr.symbol = prebuiltIt.value();
                 if (prebuiltFpIt != m_prebuiltFootprintIrs.constEnd()) {
                     componentIr.footprint = prebuiltFpIt.value();
