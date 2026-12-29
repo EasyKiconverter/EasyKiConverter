@@ -902,6 +902,37 @@ bool writeLibraryRoot(const QString& rootPath,
 }
 
 /**
+ * @brief 为同一符号的物理引脚和器件信号分配一致且互不重复的名称。
+ * @param symbol 按原始引脚顺序排列的符号。
+ * @param diagnostics 仅写符号时报告一次重命名，器件写入复用相同分配规则。
+ */
+QStringList uniquePinNames(const IR::SymbolComponentIR& symbol, QStringList* diagnostics = nullptr) {
+    QStringList names;  ///< 与引脚索引一一对应的结果。
+    QSet<QString> reserved;  ///< 预留后续原始名称，避免后缀抢占。
+    for (const auto& pin : symbol.pins) {  // 无名引脚以物理编号标识。
+        names.append(pin.name.isEmpty() ? pin.designator.trimmed() : pin.name);
+        reserved.insert(names.last().toCaseFolded());
+    }
+    QHash<QString, int> next;  ///< 每个原名的下一个可用后缀。
+    for (auto& name : names) {  // 首个同名引脚保留来源名称。
+        auto& suffix = next[name.toCaseFolded()];  ///< 只在重名时递增。
+        if (!suffix) {
+            suffix = 2;
+            continue;
+        }
+        const auto original = name;  ///< 诊断和新名称共用的来源文本。
+        do {
+            name = original + '_' + QString::number(suffix++);
+        } while (reserved.contains(name.toCaseFolded()));
+        reserved.insert(name.toCaseFolded());
+        if (diagnostics)
+            diagnostics->append(
+                QStringLiteral("LibrePCB: 符号 %1 的重名引脚 %2 及信号改为 %3").arg(symbol.name, original, name));
+    }
+    return names;
+}
+
+/**
  * @brief 将一个符号 IR 写入 LibrePCB 原生符号文件。
  * @param symbol 待导出的符号 IR。
  * @param rootPath 库根目录。
@@ -933,6 +964,7 @@ bool writeSymbol(const IR::SymbolComponentIR& symbol, const QString& rootPath, Q
         diagnostics.append(QStringLiteral("LibrePCB: 符号 %1 包含暂不支持的模型关联").arg(symbol.name));
         return false;
     }
+    const auto names = uniquePinNames(symbol, &diagnostics);  ///< 与器件信号保持一致的名称。
     QSet<QString> designators;  ///< 已写入符号的引脚编号集合。
     for (int i = 0; i < symbol.pins.size(); ++i) {
         const auto& pin = symbol.pins.at(i);  ///< 当前待处理的符号引脚。
@@ -960,7 +992,7 @@ bool writeSymbol(const IR::SymbolComponentIR& symbol, const QString& rootPath, Q
         designators.insert(designator);
         SExpr& node = root.list(QStringLiteral("pin"));  ///< 当前符号引脚节点。
         node.token(uuidFor(QStringLiteral("symbol-pin"), symbol.name, i));
-        node.list(QStringLiteral("name")).atom(pin.name).close();
+        node.list(QStringLiteral("name")).atom(names.at(i)).close();
         node.list(QStringLiteral("position")).token(number(pinPosition.x())).token(number(pinPosition.y())).close();
         const double rotation = librePcbPinRotation(pin.direction);  ///< LibrePCB 引脚旋转角度。
         node.list(QStringLiteral("rotation")).token(number(rotation)).close();
@@ -1628,6 +1660,7 @@ bool writeComponentAndDevice(const IR::ComponentIR& component, const QString& ro
     cmp.list(QStringLiteral("prefix"))
         .atom(component.prefix.isEmpty() ? QStringLiteral("U") : component.prefix)
         .close();
+    const auto names = uniquePinNames(component.symbol);  ///< 使用对应符号的名称分配顺序。
     int signalIndex = 0;  ///< 信号 UUID 的稳定索引。
     QHash<QString, QString> signalUuids;  ///< 引脚编号到信号 UUID 的映射。
     for (const auto& pin : component.symbol.pins) {
@@ -1645,10 +1678,7 @@ bool writeComponentAndDevice(const IR::ComponentIR& component, const QString& ro
         const QString signalUuid = uuidFor(QStringLiteral("signal"), component.name, signalIndex);  ///< 当前信号 UUID。
         signalUuids.insert(designator, signalUuid);
         SExpr& signal = cmp.list(QStringLiteral("signal"));  ///< 当前信号节点。
-        signal.token(signalUuid)
-            .list(QStringLiteral("name"))
-            .atom(pin.name.isEmpty() ? pin.designator : pin.name)
-            .close();
+        signal.token(signalUuid).list(QStringLiteral("name")).atom(names.at(signalIndex)).close();
         signal.list(QStringLiteral("role")).token(QStringLiteral("passive")).close();
         signal.list(QStringLiteral("required")).token(QStringLiteral("false")).close();
         signal.list(QStringLiteral("negated")).token(QStringLiteral("false")).close();
@@ -1671,7 +1701,7 @@ bool writeComponentAndDevice(const IR::ComponentIR& component, const QString& ro
     item.list(QStringLiteral("suffix")).atom(QString()).close();
     for (int i = 0; i < component.symbol.pins.size(); ++i) {
         const auto& pin = component.symbol.pins.at(i);  ///< 当前组件符号引脚。
-        const QString signalUuid = signalUuids.value(pin.designator);  ///< 当前引脚对应的信号 UUID。
+        const QString signalUuid = signalUuids.value(pin.designator.trimmed());  ///< 当前引脚对应的信号 UUID。
         SExpr& map = item.list(QStringLiteral("pin"));  ///< 当前引脚映射节点。
         map.token(uuidFor(QStringLiteral("symbol-pin"), component.symbol.name, i));
         map.list(QStringLiteral("signal")).token(signalUuid).close();

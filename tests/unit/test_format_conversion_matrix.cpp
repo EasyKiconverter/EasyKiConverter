@@ -238,6 +238,11 @@ void TestFormatConversionMatrix::explicitDeviceReferences() {
                 QVERIFY((match.captured(1) == "pad" ? pkg : cmp).contains(match.captured(0).toUtf8()));
             }
             QCOMPARE(ids.size(), 4);
+            for (const auto& data : {sym, cmp}) {  // 引脚和器件信号共用同一套无冲突名称。
+                QCOMPARE(data.count(R"((name "INPUT" )"), 1);
+                QCOMPARE(data.count(R"((name "INPUT_2" )"), 1);
+            }
+            QVERIFY(writer->diagnostics().join(' ').contains("INPUT_2"));
         }
     }
 }
