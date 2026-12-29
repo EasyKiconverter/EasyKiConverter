@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "source_of_truth": "docs/developer/ai-development/eda-capabilities.json",
-  "verified_at": {"ref": "feature/full-format-matrix", "commit": "feaa0d5ce"},
+  "verified_at": {"ref": "feature/full-format-matrix", "commit": "b449c98f9"},
   "status_vocabulary": ["code-entry", "automated-tested", "structurally-validated", "commercial-eda-validated", "unknown", "not-applicable", "golden-tests", "ole-reader-tests", "reader-tests", "text-and-zip-tests", "text-tests", "cadstar-parser-tests", "parser-tests", "xml-readback-tests", "import-package-tests", "manifest-tests"],
   "status_dimensions": {
     "implementation": {"field": "code_entry", "present": "code-entry", "absent": "unknown"},
@@ -78,6 +78,7 @@
     },
     {
       "id": "librepcb",
+      "official_cli": {"version": "2.1.1", "save_check_strict": "12 test libraries passed", "shared_device_variant": "opens, check exits 1 with clearance warnings and hints", "desktop_validation": "unknown"},
       "direction": "target",
       "library": {"append": false, "combined": true, "component": "limited", "footprint_only": true, "model_mode": "embedded_step", "multipart": "unsupported", "retry": false, "symbol_only": true, "update": false},
       "artifacts": {
@@ -86,7 +87,7 @@
         "device-association": {"code_entry": "src/core/librepcb/ExporterLibrePcbLibrary.cpp", "automated_tests": ["tests/unit/test_librepcb_exporter.cpp", "tests/unit/test_format_conversion_matrix.cpp"], "structural_validation": "unknown", "commercial_eda_validation": "unknown"},
         "model-3d": {"code_entry": "src/core/librepcb/ExporterLibrePcbLibrary.cpp", "automated_tests": ["tests/unit/test_librepcb_exporter.cpp", "tests/unit/test_format_conversion_matrix.cpp"], "structural_validation": "unknown", "commercial_eda_validation": "unknown"}
       },
-      "known_loss": "Single-unit devices. Unsupported oblong pad geometry is rejected. No official application validation.",
+      "known_loss": "Single-unit devices. Unsupported oblong pad geometry is rejected. Review displaced stacked pins and clearance warnings.",
       "evidence": ["docs/developer/LIBRARY_CONVERSION.md", "src/services/LibraryConversionPlan.h", "src/core/librepcb/ExporterLibrePcbLibrary.cpp"]
     },
     {

@@ -39,4 +39,4 @@ GUI 选择条目后和 CLI 读取文件后均使用 `LibraryConversionPlan`。�
 
 ## 验收范围
 
-自动测试覆盖四向引脚、部件归属、焊盘回读、关联、模型位姿和失败回滚。CADSTAR 样本可输出 KiCad、Altium 和 CADSTAR。原样本的槽孔或长圆焊盘超出 Eagle 或 LibrePCB 当前范围，另用普通焊盘验证共享关联。Linux 上用 KiCad CLI 9.0.8 验证了符号升级和 SVG 输出，旧 SchLib 样本转换前后核对了 69 个符号和 347 个默认外形引脚。未验收网表、制造结果、LibrePCB 或 Horizon 官方应用及商业 EDA。
+自动测试覆盖四向引脚、部件归属、焊盘回读、关联、模型位姿和失败回滚。CADSTAR 样本可输出 KiCad、Altium 和 CADSTAR。原样本的槽孔或长圆焊盘超出 Eagle 或 LibrePCB 当前范围，另用普通焊盘验证共享关联。Linux 上用 KiCad CLI 9.0.8 验证了符号升级和 SVG 输出，旧 SchLib 样本转换前后核对了 69 个符号和 347 个默认外形引脚。LibrePCB CLI 2.1.1 对 12 份测试库完成保存、检查和严格检查。CADSTAR 共享器件变体可打开，检查仍因焊盘间距、丝印间距警告和提示返回 1。尚未验证网表、制造结果、桌面应用、Horizon 官方工具及商业 EDA。
