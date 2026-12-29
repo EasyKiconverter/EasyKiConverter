@@ -26,6 +26,9 @@ TestCase {
     visible: true
     when: windowShown
 
+    // 默认窗口高度，cleanup 时恢复，避免某个用例改高度后影响后续用例。
+    readonly property int defaultHeight: 600
+
     // ===== 背景主窗口（可滚动工作区 + 可被滚轮修改的控件） =====
     Item {
         id: mainWindow
@@ -340,6 +343,7 @@ TestCase {
             exitDialog.close();
         closeStatsConfirm();
         fakeUpdateChecker.recentVersions = buildVersions(1);
+        height = defaultHeight;
         resetBackgroundState();
     }
 
@@ -351,6 +355,8 @@ TestCase {
             exitDialog.close();
         closeStatsConfirm();
         fakeUpdateChecker.recentVersions = buildVersions(1);
+        // 无论用例是否中途失败，都恢复默认窗口高度
+        height = defaultHeight;
     }
 
     // ===== 测试用例 =====
@@ -438,7 +444,6 @@ TestCase {
     function test_05_shortContentDoesNotLeakWheel() {
         // 准备短内容，并加高窗口使滚动视口容纳全部内容
         fakeUpdateChecker.recentVersions = [];
-        const oldHeight = height;
         height = 1100;
         wait(150);
         openUpdateCenter();
@@ -447,14 +452,20 @@ TestCase {
         const canScroll = dlgScroll.contentHeight > dlgScroll.height + 2;
         verify(!canScroll, "场景05: 短内容不应可滚动 contentHeight=" + dlgScroll.contentHeight + " height=" + dlgScroll.height);
         const before = snapshotBackground();
-        // 对短内容滚轮（横/纵）都不得传到主窗口
+
+        // 每个方向滚完就检查一次，避免一正一反抵消
         mouseWheel(dlgScroll, dlgScroll.width / 2, dlgScroll.height / 2, 0, -240);
+        wait(30);
+        compareBackgroundUnchanged(before, "场景05-下");
         mouseWheel(dlgScroll, dlgScroll.width / 2, dlgScroll.height / 2, 0, 240);
+        wait(30);
+        compareBackgroundUnchanged(before, "场景05-上");
         mouseWheel(updateDialog, updateDialog.width / 2, updateDialog.height / 2, 240, 0);
+        wait(30);
+        compareBackgroundUnchanged(before, "场景05-横正");
         mouseWheel(updateDialog, updateDialog.width / 2, updateDialog.height / 2, -240, 0);
-        wait(50);
-        compareBackgroundUnchanged(before, "场景05");
-        height = oldHeight;
+        wait(30);
+        compareBackgroundUnchanged(before, "场景05-横负");
     }
 
     // 场景 06：遮罩区域滚轮不影响后台
