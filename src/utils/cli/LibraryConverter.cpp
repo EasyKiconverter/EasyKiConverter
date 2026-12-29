@@ -147,7 +147,7 @@ bool LibraryConverter::execute() {
         printMessage(diagnosticMessages.last());
     }
     if (!importResult.hasSuccessfulImport()) {
-        setError(QCoreApplication::translate("CliConverter", "没有成功导入任何符号"));
+        setError(QCoreApplication::translate("CliConverter", "未成功导入任何库条目"));
         setJsonResult(QJsonObject{{QStringLiteral("status"), QStringLiteral("failed")},
                                   {QStringLiteral("success"), false},
                                   {QStringLiteral("reason_code"), QStringLiteral("import_failed")},
@@ -248,8 +248,8 @@ bool LibraryConverter::execute() {
     if (interrupted) {
         const bool cancelled = LibraryInterrupt::requested.load();  ///< 中断与超时使用不同的机器状态和退出码。
         const QString reason = cancelled ? "cancelled" : "timeout";  ///< 稳定终止原因。
-        setError(cancelled ? QStringLiteral("Library conversion cancelled")
-                           : QStringLiteral("Library conversion timed out"));
+        setError(cancelled ? QCoreApplication::translate("CliConverter", "本地库转换已取消")
+                           : QCoreApplication::translate("CliConverter", "本地库转换超时"));
         setJsonResult(QJsonObject{{QStringLiteral("status"), reason},
                                   {QStringLiteral("reason_code"), reason},
                                   {"success", false},
@@ -280,7 +280,7 @@ bool LibraryConverter::execute() {
     setExportSuccess(allOk);
     if (!allOk && errorMessage().isEmpty()) {
         if (exportFailedCount > 0) {
-            setError(QCoreApplication::translate("CliConverter", "符号库导出存在失败条目"));
+            setError(QCoreApplication::translate("CliConverter", "本地库导出存在失败条目"));
         } else {
             setError(QCoreApplication::translate("CliConverter", "部分输入文件导入失败"));
         }

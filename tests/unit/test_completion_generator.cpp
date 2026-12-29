@@ -9,6 +9,21 @@ class TestCompletionGenerator : public QObject {
     Q_OBJECT
 
 private slots:
+
+    /**
+     * @brief 本地库输入不能受 BOM 后缀过滤，目录及多输入场景都可补全。
+     */
+    void localLibraryCompletion() {
+        const auto bash = CompletionGenerator::generate(CompletionGenerator::Shell::Bash);  ///< 文件名允许空格。
+        QVERIFY(bash.contains("if [[ \"$convert_type\" == library ]]"));
+        QVERIFY(!bash.contains("bom|batch|library)"));
+        const auto zsh = CompletionGenerator::generate(CompletionGenerator::Shell::Zsh);  ///< 允许重复输入目录。
+        QVERIFY(zsh.contains("'*'{-i,--input}"));
+        QVERIFY(!zsh.contains("bom|batch|library)"));
+        const auto fish = CompletionGenerator::generate(CompletionGenerator::Shell::Fish);  ///< 帮助保持三种脚本一致。
+        QVERIFY(fish.contains(".pretty"));
+    }
+
     void testGenerateBash();
     void testGenerateZsh();
     void testGenerateFish();

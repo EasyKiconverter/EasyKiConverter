@@ -193,28 +193,36 @@
         <translation>未知错误</translation>
     </message>
     <message>
-        <source>开始转换符号库...</source>
-        <translation>开始转换符号库...</translation>
+        <source>本地库转换已取消</source>
+        <translation>本地库转换已取消</translation>
+    </message>
+    <message>
+        <source>导入 %1 个封装</source>
+        <translation>导入 %1 个封装</translation>
+    </message>
+    <message>
+        <source>开始转换库...</source>
+        <translation>开始转换库...</translation>
     </message>
     <message>
         <source>未指定输入库文件</source>
         <translation>未指定输入库文件</translation>
     </message>
     <message>
-        <source>没有成功导入任何符号</source>
-        <translation>没有成功导入任何符号</translation>
+        <source>未成功导入任何库条目</source>
+        <translation>未成功导入任何库条目</translation>
     </message>
     <message>
         <source>导入 %1 个符号（失败文件 %2）</source>
         <translation>导入 %1 个符号（失败文件 %2）</translation>
     </message>
     <message>
-        <source>符号库导出超时</source>
-        <translation>符号库导出超时</translation>
+        <source>本地库转换超时</source>
+        <translation>本地库转换超时</translation>
     </message>
     <message>
-        <source>符号库导出存在失败条目</source>
-        <translation>符号库导出存在失败条目</translation>
+        <source>本地库导出存在失败条目</source>
+        <translation>本地库导出存在失败条目</translation>
     </message>
     <message>
         <source>部分输入文件导入失败</source>
@@ -300,16 +308,16 @@
         <translation>批量转换元器件（通过元器件列表文件）</translation>
     </message>
     <message>
-        <source>转换符号库文件（可指定多个输入库）</source>
-        <translation>转换符号库文件（可指定多个输入库）</translation>
+        <source>转换符号、封装或器件库，可重复指定 -i</source>
+        <translation>转换符号、封装或器件库，可重复指定 -i</translation>
     </message>
     <message>
         <source>选项:</source>
         <translation>选项:</translation>
     </message>
     <message>
-        <source>输入文件路径（BOM、列表或符号库；库转换可重复指定）</source>
-        <translation>输入文件路径（BOM、列表或符号库；库转换可重复指定）</translation>
+        <source>输入 BOM、列表、本地库文件或 .pretty 目录</source>
+        <translation>输入 BOM、列表、本地库文件或 .pretty 目录</translation>
     </message>
     <message>
         <source>输出目录路径（必需）</source>

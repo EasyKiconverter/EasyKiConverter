@@ -197,7 +197,15 @@ Conversion completed: %1 succeeded, %2 failed</translation>
         <translation>Unknown error</translation>
     </message>
     <message>
-        <source>开始转换符号库...</source>
+        <source>本地库转换已取消</source>
+        <translation>Library conversion cancelled</translation>
+    </message>
+    <message>
+        <source>导入 %1 个封装</source>
+        <translation>Imported %1 footprints</translation>
+    </message>
+    <message>
+        <source>开始转换库...</source>
         <translation>Starting library conversion...</translation>
     </message>
     <message>
@@ -205,20 +213,20 @@ Conversion completed: %1 succeeded, %2 failed</translation>
         <translation>No input library files specified</translation>
     </message>
     <message>
-        <source>没有成功导入任何符号</source>
-        <translation>No symbols were imported</translation>
+        <source>未成功导入任何库条目</source>
+        <translation>No library entries could be imported</translation>
     </message>
     <message>
         <source>导入 %1 个符号（失败文件 %2）</source>
         <translation>Imported %1 symbols (%2 failed files)</translation>
     </message>
     <message>
-        <source>符号库导出超时</source>
-        <translation>Library export timed out</translation>
+        <source>本地库转换超时</source>
+        <translation>Library conversion timed out</translation>
     </message>
     <message>
-        <source>符号库导出存在失败条目</source>
-        <translation>Library export has failed entries</translation>
+        <source>本地库导出存在失败条目</source>
+        <translation>Some local library entries failed to export</translation>
     </message>
     <message>
         <source>部分输入文件导入失败</source>
@@ -304,8 +312,8 @@ Conversion completed: %1 succeeded, %2 failed</translation>
         <translation>Batch convert components (from component list file)</translation>
     </message>
     <message>
-        <source>转换符号库文件（可指定多个输入库）</source>
-        <translation>Convert symbol library files (multiple inputs allowed)</translation>
+        <source>转换符号、封装或器件库，可重复指定 -i</source>
+        <translation>Convert symbol, footprint or component libraries with repeatable -i</translation>
     </message>
     <message>
         <source>选项:</source>
@@ -316,8 +324,8 @@ Conversion completed: %1 succeeded, %2 failed</translation>
         <translation type="vanished">Input file path (BOM or component list file)</translation>
     </message>
     <message>
-        <source>输入文件路径（BOM、列表或符号库；库转换可重复指定）</source>
-        <translation>Input file path (BOM, list, or symbol library; repeatable for library conversion)</translation>
+        <source>输入 BOM、列表、本地库文件或 .pretty 目录</source>
+        <translation>Input BOM, list, local library file or .pretty directory</translation>
     </message>
     <message>
         <source>输出目录路径（必需）</source>
