@@ -6,8 +6,10 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QXmlStreamReader>
 
 #include <memory>
 
@@ -22,6 +24,7 @@ namespace {
  * @return 扩展名（含点）。
  */
 QString symbolExtension(TargetEdaFormat target) {
+    // 各独立符号库由其目标入口识别文件后缀。
     switch (target) {
         case TargetEdaFormat::Altium:
             return QStringLiteral(".SchLib");
@@ -79,6 +82,10 @@ private slots:
      * @brief 验证多单元库经 SchLib 再写回 KiCad 的电气和连接语义。
      */
     void multipartConnectionRoundTrip();
+    /**
+     * @brief 读取 CADSTAR、Eagle 和 LibrePCB 完整器件的实际引用。
+     */
+    void explicitDeviceReferences();
     void convertsInputToTarget_data();
     void convertsInputToTarget();
     void everyTargetHasSymbolExporter();
@@ -139,6 +146,98 @@ void TestFormatConversionMatrix::multipartConnectionRoundTrip() {
             QCOMPARE(actual->style.inverted, pin.style.inverted);
             QCOMPARE(actual->style.clock, pin.style.clock);
             QCOMPARE(actual->display.isVisible, pin.display.isVisible);
+        }
+    }
+}
+
+/**
+ * @brief 使用有明确 Part 的来源验证组合库关系和受限制造几何的诊断。
+ */
+void TestFormatConversionMatrix::explicitDeviceReferences() {
+    QTemporaryDir root;  ///< 每个输出目录由测试独占。
+    QVERIFY(root.isValid());
+    const auto path = TestPaths::fixturePath("cadstar/Sample.lib");  ///< 带长圆槽的原始样本。
+    const auto original = m_service->importFile(path);  ///< 保留原始受限场景。
+    QCOMPARE(original.components.size(), 1);
+    auto bytes = TestPaths::readBytes(path);  ///< 仅在隔离副本中替换目标不能表达的几何以测试关联。
+    QVERIFY(bytes.contains("SHAPE OBLONG") && bytes.contains("HOLE SLOT 0.6 1.2"));
+    bytes.replace("SHAPE OBLONG", "SHAPE RECTANGLE").replace("HOLE SLOT 0.6 1.2", "");
+    QFile input(root.filePath("Simple.lib"));  ///< 保留原始 Part、Component、Package 及引脚编号。
+    QVERIFY(input.open(QIODevice::WriteOnly));
+    QCOMPARE(input.write(bytes), bytes.size());
+    input.close();
+    const auto simple = m_service->importFile(input.fileName());  ///< 可表达的矩形焊盘变体。
+    QVERIFY(simple.ok);
+    QCOMPARE(simple.components.size(), 1);
+    for (const auto target :
+         {TargetEdaFormat::Eagle, TargetEdaFormat::LibrePcb, TargetEdaFormat::Cadstar}) {  // 三种组合输出。
+        auto writer = ExporterFactory::createFootprintExporter(target);  ///< 实际后端。
+        QVERIFY(writer);
+        const auto ext = writer->libraryFileExtension();  ///< 使用真实扩展名。
+        const auto destination = root.filePath("Devices" + ext);  ///< 正常库路径。
+        if (target != TargetEdaFormat::Cadstar) {
+            QVERIFY(
+                !writer->exportComponentLibrary(original.components, "Restricted", root.filePath("Restricted" + ext)));
+            const auto reason = writer->diagnostics().join(' ');  ///< 核实失败确实来自源几何。
+            QVERIFY2(reason.contains(target == TargetEdaFormat::Eagle ? "槽孔" : "长圆"), qPrintable(reason));
+        }
+        QVERIFY2(writer->exportComponentLibrary(simple.components, "Devices", destination),
+                 qPrintable(writer->diagnostics().join(' ')));
+        if (target == TargetEdaFormat::Cadstar) {
+            const auto back = m_service->importFile(destination);  ///< 回读实际 Part 的双向引用。
+            QCOMPARE(back.components.size(), 1);
+            QCOMPARE(back.components.first().name, QString("PART_TEST"));
+            QCOMPARE(back.components.first().symbol.name, QString("SYM_TEST"));
+            QCOMPARE(back.components.first().footprint.name, QString("PKG_TEST"));
+            QCOMPARE(back.components.first().symbol.pins.size(), 2);
+            QCOMPARE(back.components.first().symbol.pins.at(1).designator, QString("2"));
+        } else if (target == TargetEdaFormat::Eagle) {
+            QXmlStreamReader xml(TestPaths::readBytes(destination));  ///< 交叉核对门、引脚和焊盘。
+            QSet<QString> pins;  ///< 实际符号引脚键。
+            QSet<QString> pads;  ///< 实际连接引用的焊盘。
+            while (!xml.atEnd()) {
+                xml.readNext();
+                if (!xml.isStartElement())
+                    continue;
+                if (xml.name() == "gate")
+                    QCOMPARE(xml.attributes().value("symbol").toString(), QString("SYM_TEST"));
+                if (xml.name() == "device")
+                    QCOMPARE(xml.attributes().value("package").toString(), QString("PKG_TEST"));
+                if (xml.name() == "pin")
+                    pins.insert(xml.attributes().value("name").toString());
+                if (xml.name() == "connect") {
+                    QVERIFY(pins.contains(xml.attributes().value("pin").toString()));
+                    pads.insert(xml.attributes().value("pad").toString());
+                }
+            }
+            QVERIFY(!xml.hasError());
+            QCOMPARE(pins.size(), 2);
+            QCOMPARE(pads, QSet<QString>({"1", "2"}));
+        } else {
+            const auto componentFile = [&](const QString& kind, const QString& file) {
+                const QDir dir(destination + "/" + kind);  ///< 元素目录。
+                const auto ids = dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot);  ///< 当前样本只能有一个同类元素。
+                return ids.size() == 1 ? TestPaths::readBytes(dir.filePath(ids.first() + "/" + file + ".lp"))
+                                       : QByteArray();
+            };  ///< 从实际文件提取 UUID 及引用。
+            const auto dev = componentFile("dev", "device");  ///< 设备到组件和封装的映射。
+            const auto cmp = componentFile("cmp", "component");  ///< 信号与符号。
+            const auto pkg = componentFile("pkg", "package");  ///< 封装焊盘。
+            const auto sym = componentFile("sym", "symbol");  ///< 物理引脚。
+            QVERIFY(dev.contains("PART_TEST") && pkg.contains("PKG_TEST") && sym.contains("SYM_TEST"));
+            QVERIFY(pkg.contains(" ") && cmp.contains(" ") && sym.contains(" "));
+            QVERIFY(dev.contains("(package " + pkg.split(' ').at(1)));
+            QVERIFY(dev.contains("(component " + cmp.split(' ').at(1)));
+            QVERIFY(cmp.contains("(symbol " + sym.split(' ').at(1)));
+            const QRegularExpression refs(R"(\((pad|signal) ([0-9a-f-]{36}))");  ///< 查找设备里实际连接的编号。
+            auto matches = refs.globalMatch(QString::fromUtf8(dev));  ///< 逐项校验引用完整性。
+            QSet<QString> ids;  ///< 引脚关联必须是两个不同的信号和两个不同的焊盘。
+            while (matches.hasNext()) {
+                const auto match = matches.next();  ///< 当前物理或逻辑关联。
+                ids.insert(match.captured(2));
+                QVERIFY((match.captured(1) == "pad" ? pkg : cmp).contains(match.captured(0).toUtf8()));
+            }
+            QCOMPARE(ids.size(), 4);
         }
     }
 }
