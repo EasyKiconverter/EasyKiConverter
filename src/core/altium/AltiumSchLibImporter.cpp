@@ -13,12 +13,34 @@ namespace EasyKiConverter {
 namespace {
 
 /**
- * @brief 将 Altium 原始坐标转换为毫米。
- * @param raw Altium 原始坐标。
- * @return 毫米坐标。
+ * @brief 按朝向从 Altium 主体端求 IR 外部连接端，两个坐标系均向上为正。
+ * @param pin 保存方向、长度和连接点的引脚。
+ * @param body 主体端毫米坐标。
+ * @param length 引脚毫米长度。
+ * @param orientation 原生方向编号。
  */
-double rawToMm(int raw) {
-    return raw / 10000.0 * 0.0254;
+void setPinGeometry(IR::SymbolPinIR& pin, const QPointF& body, double length, int orientation) {
+    pin.length = length;
+    pin.position = body;
+    // 沿外向轴移动一个引脚长度，抵消写入时的反向平移。
+    switch (orientation) {
+        case 0:
+            pin.direction = IR::PinDirection::Right;
+            pin.position.rx() += length;
+            break;
+        case 1:
+            pin.direction = IR::PinDirection::Up;
+            pin.position.ry() += length;
+            break;
+        case 2:
+            pin.direction = IR::PinDirection::Left;
+            pin.position.rx() -= length;
+            break;
+        case 3:
+            pin.direction = IR::PinDirection::Down;
+            pin.position.ry() -= length;
+            break;
+    }
 }
 
 /**
@@ -48,58 +70,30 @@ IR::SymbolPinIR convertPinRecord(const AltiumSchLibReader::Record& record, Parse
     IR::SymbolPinIR pin;  ///< 引脚 IR。
     pin.name = paramValue(record.parameters, QStringLiteral("NAME"));
     pin.designator = paramValue(record.parameters, QStringLiteral("DESIGNATOR"));
-    const QString locationX = paramValue(record.parameters, QStringLiteral("LOCATION.X"));  ///< 主体端 X。
-    const QString locationY = paramValue(record.parameters, QStringLiteral("LOCATION.Y"));  ///< 主体端 Y。
-    const QString lengthText = paramValue(record.parameters, QStringLiteral("PINLENGTH"));  ///< 引脚长度。
-    const QString orientationText = paramValue(record.parameters, QStringLiteral("ORIENTATION"));  ///< 朝向。
-
-    bool okX = false;  ///< X 解析是否成功。
-    bool okY = false;  ///< Y 解析是否成功。
-    const int rawX = locationX.toInt(&okX);  ///< 原始 X。
-    const int rawY = locationY.toInt(&okY);  ///< 原始 Y。
-    if (!okX || !okY) {
-        if (diagnostics)
-            diagnostics->add(
-                Parser::ParseSeverity::Error, Parser::ParseScope::Field, QStringLiteral("Altium 引脚坐标非法"));
+    bool valid = true;  ///< 所有已提供的几何字段必须是合法整数。
+    const auto integer = [&](const QString& key, int fallback) {  // 参数名与省略时的默认值。
+        const QString value = paramValue(record.parameters, key);  ///< 原始字段。
+        if (value.isNull())
+            return fallback;
+        bool ok = false;  ///< 拒绝将非法数字解释为零。
+        const int number = value.toInt(&ok);  ///< DXP 坐标、分数格或引脚方向编码。
+        valid = valid && ok;
+        return number;
+    };
+    const auto coordinate = [&](const QString& key) {  // 参数记录以 DXP 整数和十万分之一余量表示坐标。
+        return (integer(key, 0) + integer(key + "_FRAC", 0) / 100000.0) * 0.254;
+    };
+    const QPointF body(coordinate("LOCATION.X"), coordinate("LOCATION.Y"));  ///< 主体端毫米坐标。
+    const double length = coordinate("PINLENGTH");  ///< 引脚长度，包含分数格。
+    const int flags = integer("PINCONGLOMERATE", -1);  ///< 优先采用原生引脚标志中的方向。
+    const int orientation = flags == -1 ? integer("ORIENTATION", 0) : (flags & 3);  ///< 兼容单独存放方向的记录。
+    if (!valid || flags < -1 || flags > 255 || orientation < 0 || orientation > 3 || length <= 0) {
+        diagnostics->add(
+            Parser::ParseSeverity::Error, Parser::ParseScope::Field, QStringLiteral("Altium 引脚几何参数非法"));
         return pin;
     }
-    const double lengthMm = lengthText.isEmpty() ? 2.54 : rawToMm(lengthText.toInt());  ///< 引脚长度 mm。
-    pin.length = lengthMm > 0.0 ? lengthMm : 2.54;
-    // Altium location 为主体端；连接端沿朝向向外偏移引脚长度，与导出约定对称。
-    const int orientation = orientationText.isEmpty() ? 0 : orientationText.toInt();  ///< 朝向 0=Right。
-    double bodyX = rawToMm(rawX);  ///< 主体端 X mm。
-    double bodyY = rawToMm(rawY);  ///< 主体端 Y mm.
-    pin.direction = IR::PinDirection::Right;
-    // 按 Altium 朝向把主体端从 location 回推到连接端。
-    switch (orientation) {
-        case 1:
-            pin.direction = IR::PinDirection::Up;
-            bodyY += pin.length;
-            break;
-        case 2:
-            pin.direction = IR::PinDirection::Left;
-            bodyX += pin.length;
-            break;
-        case 3:
-            pin.direction = IR::PinDirection::Down;
-            bodyY -= pin.length;
-            break;
-        default:
-            pin.direction = IR::PinDirection::Right;
-            bodyX -= pin.length;
-            break;
-    }
-    pin.position = QPointF(bodyX, bodyY);
+    setPinGeometry(pin, body, length, orientation);
     return pin;
-}
-
-/**
- * @brief 将 DXP 网格整数转换为毫米。
- * @param dxp DXP 网格值（10 mil 单位）。
- * @return 毫米坐标。
- */
-double dxpToMm(int dxp) {
-    return dxp * 0.254;
 }
 
 /**
@@ -153,32 +147,7 @@ IR::SymbolPinIR convertBinaryPinPayload(const QByteArray& payload, Parser::Parse
 
     pin.name = name;
     pin.designator = designator;
-    pin.length = dxpToMm(lengthDxp);
-    if (pin.length <= 0.0)
-        pin.length = 2.54;
-    const int orientation = conglomerate & 0x03;  ///< 朝向 0=Right。
-    double bodyX = dxpToMm(locationX);  ///< 主体端 X mm。
-    double bodyY = dxpToMm(locationY);  ///< 主体端 Y mm。
-    // 按 Altium 朝向把主体端从 location 回推到连接端。
-    switch (orientation) {
-        case 1:
-            pin.direction = IR::PinDirection::Up;
-            bodyY += pin.length;
-            break;
-        case 2:
-            pin.direction = IR::PinDirection::Left;
-            bodyX += pin.length;
-            break;
-        case 3:
-            pin.direction = IR::PinDirection::Down;
-            bodyY -= pin.length;
-            break;
-        default:
-            pin.direction = IR::PinDirection::Right;
-            bodyX -= pin.length;
-            break;
-    }
-    pin.position = QPointF(bodyX, bodyY);
+    setPinGeometry(pin, QPointF(locationX * 0.254, locationY * 0.254), lengthDxp * 0.254, conglomerate & 0x03);
     return pin;
 }
 

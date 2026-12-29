@@ -1,5 +1,9 @@
 #include "../common/TestPaths.hpp"
+#include "core/altium/AltiumSchLibImporter.h"
+#include "core/altium/AltiumSymbolPinConverter.h"
+#include "core/altium/compound/OLECompoundWriter.h"
 #include "core/altium/models/AltiumSchComponent.h"
+#include "core/altium/utils/AltiumBinaryWriter.h"
 #include "core/altium/writers/AltiumSchLibWriter.h"
 #include "core/kicad/ExporterFootprint.h"
 #include "core/parser/ImporterRegistry.h"
@@ -18,6 +22,26 @@ using namespace EasyKiConverter::Parser;
 using namespace EasyKiConverter::Test;
 
 namespace {
+/**
+ * @brief 在最小独立库中写入待验证的原始记录，避免导出器预先规范化字段。
+ * @param path 输出路径。
+ * @param records 组件头之后的完整记录块。
+ */
+bool writePinLibrary(const QString& path, const QByteArray& records) {
+    OLECompoundWriter ole;  ///< 仅创建原生库容器。
+    QByteArray header;  ///< 单组件目录。
+    AltiumBinaryWriter catalog(header);  ///< 写入库头参数。
+    catalog.writeCStringParameterBlock(
+        {{"HEADER", "Protel for Windows - Schematic Library Editor Binary File Version 5.0"},
+         {"CompCount", "1"},
+         {"LibRef0", "Pins"},
+         {"PartCount0", "2"}});
+    QByteArray data;  ///< 组件头与原始引脚记录。
+    AltiumBinaryWriter component(data);  ///< 创建组件描述。
+    component.writeCStringParameterBlock({{"RECORD", "1"}, {"LIBREFERENCE", "Pins"}, {"OWNERPARTID", "-1"}});
+    return ole.create() && ole.writeStream("FileHeader", header) && ole.addStorage("Pins") &&
+           ole.writeStream("Pins", "Data", data + records) && ole.saveToFile(path);
+}
 
 /**
  * @brief 将文本写入临时文件。
@@ -484,6 +508,63 @@ private slots:
         QCOMPARE(result.importerId, QStringLiteral("xpedition-hkp"));
         QVERIFY(result.ok);
         QVERIFY(!result.footprints.isEmpty());
+    }
+
+    /**
+     * @brief 核对二进制和文本引脚四向连接点及反向还原的主体端。
+     */
+    void schPinConnectionPoints() {
+        QTemporaryDir root;  ///< 隔离往返文件。
+        QVERIFY(root.isValid());
+        const QString path = root.filePath("Pin.SchLib");  ///< 同一组件的两种编码。
+        const QList<IR::PinDirection> directions{IR::PinDirection::Right,
+                                                 IR::PinDirection::Up,
+                                                 IR::PinDirection::Left,
+                                                 IR::PinDirection::Down};  ///< 记录编码顺序。
+        const QList<QPointF> endpoints{{7.62, -2.54}, {5.08, 0}, {2.54, -2.54}, {5.08, -5.08}};  ///< 连接点毫米坐标。
+        AltiumSchComponent component;  ///< 主体端固定在 (20,-10) DXP。
+        component.name = "Pins";
+        QByteArray records;  ///< 独立编码的文本引脚。
+        AltiumBinaryWriter text(records);  ///< 小数余量与整数共同还原主体端。
+        for (int i = 0; i < 4; ++i) {  // 当前方向编码。
+            AltiumSchPin source;  ///< 二进制原始引脚。
+            source.designator = QString::number(i + 1);
+            source.name = "P" + source.designator;
+            source.locationX = 2000000;
+            source.locationY = -1000000;
+            source.length = 1000000;
+            source.orientation = static_cast<AltiumModels::PinOrientation>(i);
+            component.pins.append(source);
+            text.writeCStringParameterBlock({{"RECORD", "2"},
+                                             {"OWNERPARTID", "1"},
+                                             {"NAME", source.name},
+                                             {"DESIGNATOR", source.designator},
+                                             {"LOCATION.X", "20"},
+                                             {"LOCATION.X_FRAC", "25000"},
+                                             {"LOCATION.Y", "-10"},
+                                             {"LOCATION.Y_FRAC", "-25000"},
+                                             {"PINLENGTH", "10"},
+                                             {"PINCONGLOMERATE", QString::number(24 + i)}});
+        }
+        AltiumSchLibWriter writer;  ///< 不调整几何的记录写入器。
+        for (bool binary : {true, false}) {  // 二进制整格和文本分数格。
+            QVERIFY(binary ? writer.write({component}, path, "Pins") : writePinLibrary(path, records));
+            const auto result = AltiumSchLibImporter::importFile(path);  ///< 从磁盘重新解析。
+            QVERIFY(!result.diagnostics.hasErrors());
+            QCOMPARE(result.symbols.size(), 1);
+            const auto& pins = result.symbols.first().pins;  ///< 四向引脚。
+            QCOMPARE(pins.size(), 4);
+            for (int i = 0; i < 4; ++i) {  // 核对方向和实际坐标。
+                const auto& pin = pins.at(i);  ///< 当前回读引脚。
+                QCOMPARE(pin.direction, directions.at(i));
+                QCOMPARE(pin.length, 2.54);
+                QCOMPARE(pin.position, endpoints.at(i) + (binary ? QPointF() : QPointF(0.0635, -0.0635)));
+                const auto back = AltiumSymbolPinConverter::convert(pin);  ///< 还原主体坐标的原始单位。
+                QCOMPARE(back.locationX, binary ? 2000000 : 2025000);
+                QCOMPARE(back.locationY, binary ? -1000000 : -1025000);
+                QCOMPARE(back.length, 1000000);
+            }
+        }
     }
 
     /**
