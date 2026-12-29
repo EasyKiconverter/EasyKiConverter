@@ -719,6 +719,46 @@ private slots:
         QVERIFY(hasSeverity(diagnostics, ParseSeverity::Warning));
     }
 
+    /**
+     * @brief 隐藏普通引脚不改变编号，隐藏电源不能静默引入隐式全局网络。
+     */
+    void hiddenPowerDoesNotIntroduceGlobalNet() {
+        QTemporaryDir root;  ///< 本地跨格式符号库。
+        QVERIFY(root.isValid());
+        IR::SymbolComponentIR symbol;  ///< 未声明全局连接语义的外部符号。
+        symbol.name = "Visibility";
+        IR::SymbolPinIR pin;  ///< 普通隐藏输入端。
+        pin.name = "EN";
+        pin.designator = "1";
+        pin.length = 2.54;
+        pin.display.isVisible = false;
+        pin.electricalType = IR::PinElectricalType::Input;
+        symbol.pins.append(pin);
+        pin.name = "VCC";
+        pin.designator = "2";
+        pin.position = QPointF(0, 2.54);
+        pin.electricalType = IR::PinElectricalType::Power;
+        symbol.pins.append(pin);
+        const QString path = root.filePath("Hidden.kicad_sym");  ///< 实际写出的库。
+        ExporterSymbol writer;  ///< KiCad 符号导出器。
+        QVERIFY(writer.exportSymbolLibrary({symbol}, "Hidden", path, false));
+        ParseDiagnostics diagnostics;  ///< 回读时的语法诊断。
+        const auto parsed =
+            KicadSymbolParser::parse(QString::fromUtf8(TestPaths::readBytes(path)), &diagnostics);  ///< 库模型。
+        const auto result = KicadSymbolConverter::toIR(parsed, &diagnostics);  ///< 回读可见性与连接编号。
+        QVERIFY(!diagnostics.hasErrors());
+        QCOMPARE(result.symbols.size(), 1);
+        const auto& pins = result.symbols.first().pins;  ///< 两个引脚都应保留。
+        QCOMPARE(pins.size(), 2);
+        QCOMPARE(pins.first().designator, QString("1"));
+        QVERIFY(!pins.first().display.isVisible);
+        QCOMPARE(pins.last().designator, QString("2"));
+        QCOMPARE(pins.last().name, QString("VCC"));
+        QCOMPARE(pins.last().electricalType, IR::PinElectricalType::Power);
+        QVERIFY(pins.last().display.isVisible);
+        QVERIFY(writer.diagnostics().join(' ').contains("VCC"));
+    }
+
     // 验证超长符号名与引脚显示隐藏标志被完整保留。
     /**
      * @brief 验证 parsesLongNameAndVisibilityFlags 测试场景。

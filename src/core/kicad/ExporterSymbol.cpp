@@ -24,6 +24,7 @@ ExporterSymbol::~ExporterSymbol() {}
  * @return 导出成功返回 true。
  */
 bool ExporterSymbol::exportSymbol(const IR::SymbolComponentIR& symbol, const QString& filePath) {
+    m_diagnostics.clear();
     QFile file(filePath);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
         qWarning() << "Failed to open file for writing:" << filePath;
@@ -65,6 +66,7 @@ bool ExporterSymbol::exportSymbolLibrary(const QList<IR::SymbolComponentIR>& sym
     qDebug() << "Symbol count:" << symbols.count();
     qDebug() << "KiCad version: V6";
     m_reusedSymbolNames.clear();
+    m_diagnostics.clear();
     qDebug() << "Append mode:" << appendMode;
     qDebug() << "Update mode:" << updateMode;
     qDebug() << "Library description:" << libraryDescription;
@@ -424,6 +426,11 @@ QString ExporterSymbol::generateSymbolContent(const IR::SymbolComponentIR& symbo
     double originX = 0.0;  // 符号逻辑原点 X 坐标。
     double originY = 0.0;  // 符号逻辑原点 Y 坐标。
     const QList<IR::SymbolPinIR>& pins = symbol.pins;  // 符号引脚列表。
+    for (const auto& pin : pins) {  // 隐藏电源输入在 KiCad 中会连接到同名全局网络。
+        if (!pin.display.isVisible && pin.electricalType == IR::PinElectricalType::Power)
+            m_diagnostics.append(QStringLiteral("KiCad: %1 引脚 %2 (%3) 保持可见以避免隐式全局电源连接，请检查网络")
+                                     .arg(symbol.name, pin.designator, pin.name));
+    }
     if (!symbol.preserveLogicalOrigin) {
         double minOriginX = std::numeric_limits<double>::max();  // 几何原点包围盒最小 X。
         double minOriginY = std::numeric_limits<double>::max();  // 几何原点包围盒最小 Y。

@@ -113,6 +113,9 @@ QString SymbolGraphicsGenerator::generatePin(const IR::SymbolPinIR& pin) const {
     content += QString("    (pin %1 %2\n").arg(kicadPinType, kicadPinStyle);
     content += QString("      (at %1 %2 %3)\n").arg(x, 0, 'f', 2).arg(y, 0, 'f', 2).arg(kicadOrientation, 0, 'f', 0);
     content += QString("      (length %1)\n").arg(length, 0, 'f', 2);
+    // 不把外部格式的隐藏电源引脚自动转换为同名全局网络。
+    if (!pin.display.isVisible && pin.electricalType != IR::PinElectricalType::Power)
+        content += QStringLiteral("      hide\n");
     // 使用原生引脚名称，避免额外绘制与隐藏名称重复的文本。
     content += QString("      (name \"%1\" (effects (font (size 1.27 1.27) (thickness 0) )))\n").arg(pinName);
     // 引脚编号使用 KiCad 原生字段，避免把原始编号再绘制成倾斜的普通文本图元。
