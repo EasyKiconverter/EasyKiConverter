@@ -143,6 +143,8 @@ flowchart TD
   评论路径由 `--validate-comment-approval` 校验命令、权限与 PR 状态。
   建议将 `external-pr-build-approval` 的 `prevent_self_review` 保持 false 或 true 均可
   （与“维护者即可自放行”策略一致）。
+  **部署注意**：`issue_comment` 触发的工作流从**默认分支**解析。`pr-review-approve.yml`
+  需合入默认分支后才会对新评论生效；在版本分支 PR 上可先用环境放行验证矩阵。
 - 发布预检 `release-preflight.yml` 的三平台打包同样依赖 `review-gate`，与 PR CI 共用一次初审语义。
 
 ### 必需检查迁移（master）
