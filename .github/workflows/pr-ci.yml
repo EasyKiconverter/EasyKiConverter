@@ -7,11 +7,16 @@ on:
 permissions:
   contents: read
   pull-requests: read
+  checks: write
+  packages: read
 
 jobs:
   change-scope:
     name: 'Determine CI change scope'
     runs-on: ubuntu-24.04
+    outputs:
+      run_full: ${{ steps.scope.outputs.run_full }}
+      run_ui: ${{ steps.scope.outputs.run_ui }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -29,10 +34,15 @@ jobs:
           python3 tools/python/classify_ci_changes.py \
             --base "$BASE_SHA" --head "$HEAD_SHA" --github-output "$GITHUB_OUTPUT"
 
-  review-gate:
-    name: 'Wait for review gate'
+  build:
+    name: Build
     needs: change-scope
-    runs-on: ubuntu-24.04
-    environment: external-pr-build-approval
-    steps:
-      - run: echo 'approved ${{ github.event.pull_request.head.sha }}'
+    if: needs.change-scope.outputs.run_full == 'true'
+    permissions:
+      contents: read
+      packages: read
+    uses: ./.github/workflows/build.yml
+    with:
+      target_sha: ${{ github.event.pull_request.head.sha }}
+      platform: all
+      skip_review_gate: true
