@@ -1,10 +1,13 @@
 #include "CliMachine.h"
 
+#include "CliContext.h"
 #include "FileReader.h"
 #include "core/ExporterFactory.h"
 #include "core/network/INetworkClient.h"
 #include "services/BomParser.h"
 #include "services/ConfigService.h"
+#include "services/LibraryConversionPlan.h"
+#include "services/export/LocalFootprintValidation.h"
 #include "utils/CommandLineParser.h"
 #include "utils/PathSecurity.h"
 #include "utils/TargetCapabilities.h"
@@ -530,7 +533,11 @@ QString CliMachine::logPathError(const CommandLineParser& parser, const QString&
 QJsonObject CliMachine::preflight(const CommandLineParser& parser,
                                   const QString& version,
                                   QString& error,
-                                  const QString& logPath) {
+                                  const QString& logPath,
+                                  QSharedPointer<const LibraryConversionPlan>* snapshot) {
+    if (snapshot)
+        snapshot->clear();
+
     const QString configPath = selectedConfigPath(parser);  ///< 本次启动将读取的配置路径。
     const QFileInfo configInfo(configPath);  ///< 读取前检查配置目标的文件类型。
     if (configInfo.exists() && !configInfo.isFile()) {
@@ -678,12 +685,36 @@ QJsonObject CliMachine::preflight(const CommandLineParser& parser,
     TargetCapability capability;  ///< 所选目标的能力定义。
     if (!findTargetCapability(parser.targetFormat(), &capability) && error.isEmpty())
         error = QStringLiteral("未知的导出目标: %1").arg(parser.targetFormat());
+    const bool libraryMode =
+        parser.cliMode() == CommandLineParser::CliMode::ConvertLibrary;  ///< 本地库需要按文件内容推导产物。
+    auto options = CliContext::optionsFor(parser);  ///< 与正式执行相同的写入模式和目标。
+    QSharedPointer<LibraryConversionPlan> library;  ///< 模型字节只加载一次。
+    if (error.isEmpty() && libraryMode) {
+        library = QSharedPointer<LibraryConversionPlan>::create(normalized, options);
+        options = library->options;
+        // 全部解析失败的实际调用仍由转换器输出 import_failed 和退出码 4。
+        if (library->tasks.isEmpty() && (parser.dryRun() || library->inputs.hasSuccessfulImport()))
+            error = QStringLiteral("没有可执行的库转换条目");
+        if (parser.strictInput() && library->failedInputs)
+            error = QStringLiteral("严格模式下存在无效库文件");
+        for (const auto& fp : std::as_const(library->tasks.footprintIrs)) {  // 预检和实际阶段使用相同的制造限制。
+            const auto conflict = localFootprintConflict(fp, options.targetFormat);  ///< 目标无法保留的制造数据。
+            if (!conflict.isEmpty() && library->tasks.footprintIrs.size() == 1 && !options.exportSymbol)
+                error = conflict;
+        }
+    }
     const QString libName = PathSecurity::sanitizeFilename(parser.libName());  ///< 安全库名称。
     QJsonArray paths;  ///< 可在预检阶段确定的库路径。
     const auto checkPath = [&](const QString& type, const QString& extension, bool directory) {
         const QString path = QDir(output).filePath(libName + extension);  ///< 当前库文件或目录路径。
         const QFileInfo info(path);  ///< 目标库的文件系统状态。
         const bool exists = info.exists();  ///< 目标库是否已经存在。
+        for (const auto& entry : std::as_const(paths)) {  // 组合库符号与封装共用一个物理路径。
+            if (entry.toObject().value("path").toString() == path)
+                return;
+        }
+        if (libraryMode && (info.isSymLink() || info.isJunction()))
+            error = QStringLiteral("本地库输出路径不能是链接：%1").arg(path);
         paths.append(
             QJsonObject{{QStringLiteral("type"), type},
                         {QStringLiteral("path"), path},
@@ -695,7 +726,7 @@ QJsonObject CliMachine::preflight(const CommandLineParser& parser,
             !capability.writeModes.contains(QStringLiteral("append")))
             error = QStringLiteral("目标库已存在且不支持追加: %1").arg(path);
     };
-    if (error.isEmpty() && parser.exportSymbol()) {
+    if (error.isEmpty() && options.exportSymbol) {
         const auto exporter = ExporterFactory::createSymbolExporter(capability.format);  ///< 符号导出器描述。
         if (exporter) {
             checkPath(QStringLiteral("symbol"), exporter->libraryFileExtension(), exporter->isDirectoryOutput());
@@ -703,8 +734,7 @@ QJsonObject CliMachine::preflight(const CommandLineParser& parser,
                 checkPath(QStringLiteral("symbol_companion"), QStringLiteral("_PADS.p"), false);
         }
     }
-    const bool libraryMode = parser.cliMode() == CommandLineParser::CliMode::ConvertLibrary;  ///< 是否为库转换。
-    if (error.isEmpty() && !libraryMode && parser.exportFootprint() && capability.footprint) {
+    if (error.isEmpty() && options.exportFootprint && capability.footprint) {
         const auto exporter = ExporterFactory::createFootprintExporter(capability.format);  ///< 封装导出器描述。
         if (exporter)
             checkPath(QStringLiteral("footprint"), exporter->libraryFileExtension(), exporter->isDirectoryOutput());
@@ -715,11 +745,11 @@ QJsonObject CliMachine::preflight(const CommandLineParser& parser,
         return result;
     }
     QJsonArray outputs;  ///< 本次选择的导出产物。
-    if (parser.exportSymbol())
+    if (options.exportSymbol)
         outputs.append(QStringLiteral("symbol"));
-    if (!libraryMode && parser.exportFootprint() && capability.footprint)
+    if (options.exportFootprint && capability.footprint)
         outputs.append(QStringLiteral("footprint"));
-    if (!libraryMode && parser.export3DModel())
+    if (options.exportModel3D)
         outputs.append(QStringLiteral("3d"));
     if (!libraryMode && parser.exportPreview())
         outputs.append(QStringLiteral("preview"));
@@ -734,16 +764,39 @@ QJsonObject CliMachine::preflight(const CommandLineParser& parser,
                        {QStringLiteral("outputs"), outputs},
                        {QStringLiteral("required_outputs"), QJsonArray::fromStringList(parser.requiredOutputs())},
                        {QStringLiteral("model_format"),
-                        parser.export3DModel() && !libraryMode
-                            ? QJsonValue(capability.embeddedModel ? QStringLiteral("step") : parser.model3DFormat())
-                            : QJsonValue(QJsonValue::Null)},
+                        options.exportModel3D ? QJsonValue(options.needsModel3DStep()
+                                                               ? (options.needsModel3DWrl() ? QStringLiteral("both")
+                                                                                            : QStringLiteral("step"))
+                                                               : QStringLiteral("wrl"))
+                                              : QJsonValue(QJsonValue::Null)},
                        {QStringLiteral("overwrite_existing"), parser.overwriteExistingFiles()},
                        {QStringLiteral("update_mode"), parser.updateMode()},
                        {QStringLiteral("output_directory"), output},
                        {QStringLiteral("known_paths"), paths},
                        {QStringLiteral("upstream_metadata"), QStringLiteral("not_checked")}};  ///< 预检计划结果。
-    if (libraryMode)
-        result.insert(QStringLiteral("input_files"), QJsonArray::fromStringList(normalized));
+    if (library) {
+        result.insert("input_files", QJsonArray::fromStringList(normalized));
+        result.insert("input_file_count", normalized.size());
+        result.insert("expanded_file_count", library->inputs.files.size());
+        result.insert("failed_input_file_count", library->failedInputs + invalid.size());
+        result.insert("imported_count", library->tasks.metadataEntries.size());
+        result.insert("component_count", library->tasks.componentIrs.size());
+        result.insert("symbol_count", library->inputs.symbols.size());
+        result.insert("footprint_count", library->inputs.footprints.size());
+        result.insert("model_count", library->modelCount);
+        QJsonArray messages;  ///< 库解析警告及部分失败的原始原因。
+        for (const auto& diagnostic : library->inputs.diagnostics.items())
+            messages.append(diagnostic.filePath + ": " + diagnostic.message);
+        result.insert("diagnostics", messages);
+        QJsonArray renames;  ///< 实际批次名称映射。
+        for (const auto& rename : library->renames)
+            renames.append(QJsonObject{{"task_id", rename.taskId},
+                                       {"original_name", rename.originalName},
+                                       {"target_name", rename.targetName}});
+        result.insert("renames", renames);
+        if (snapshot)
+            *snapshot = library;
+    }
     return result;
 }
 

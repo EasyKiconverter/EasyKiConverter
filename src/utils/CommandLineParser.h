@@ -4,10 +4,12 @@
 #include <QCommandLineOption>
 #include <QCommandLineParser>
 #include <QJsonObject>
+#include <QSharedPointer>
 #include <QString>
 #include <QStringList>
 
 namespace EasyKiConverter {
+struct LibraryConversionPlan;
 
 /**
  * @brief 命令行参数解析器
@@ -58,9 +60,18 @@ public:
     /**
      * @brief 保存预检时已解析的输入计划，供转换阶段复用。
      * @param plan 预检结果。
+     * @param library 已解析的本地库快照。
      */
-    void setInputPlan(const QJsonObject& plan) {
+    void setInputPlan(const QJsonObject& plan, QSharedPointer<const LibraryConversionPlan> library = {}) {
+        m_libraryPlan = library;
         m_inputPlan = plan;
+    }
+
+    /**
+     * @brief 获取本次预检已经解析的本地条目和模型。
+     */
+    QSharedPointer<const LibraryConversionPlan> libraryPlan() const {
+        return m_libraryPlan;
     }
 
     /**
@@ -504,6 +515,7 @@ private:
     bool m_hasComponentSubcommand = false;  ///< 是否出现 component 子命令。
     bool m_hasBatchSubcommand = false;  ///< 是否出现 batch 子命令。
     bool m_hasLibrarySubcommand = false;  ///< 是否出现 library 子命令。
+    QSharedPointer<const LibraryConversionPlan> m_libraryPlan;  ///< 仅当前命令复用的库快照。
     QJsonObject m_inputPlan;  ///< 已解析的输入计划。
 };
 

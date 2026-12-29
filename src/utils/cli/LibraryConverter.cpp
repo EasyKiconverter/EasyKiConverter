@@ -6,6 +6,7 @@
 #include "core/parser/ParseDiagnostics.h"
 #include "models/ComponentData.h"
 #include "services/ImportEntryIdentity.h"
+#include "services/LibraryConversionPlan.h"
 #include "services/LibraryImportService.h"
 #include "services/export/FootprintExportStage.h"
 #include "services/export/LocalModelSelection.h"
@@ -103,21 +104,23 @@ bool LibraryConverter::execute() {
         return false;
     }
 
-    const LibraryImportService importService;  ///< 库文件导入服务。
-    const LibraryImportResult importResult = importService.importFiles(inputFiles);  ///< 导入汇总结果。
-
-    int failedFiles = 0;  ///< 导入失败的文件数量。
+    auto plan = context()->parser().libraryPlan();  ///< 正式进程复用已验证快照，直接调用时使用同一决策。
+    if (!plan)
+        plan = QSharedPointer<LibraryConversionPlan>::create(inputFiles, context()->createExportOptions());
+    const auto& importResult = plan->inputs;  ///< 同一次读取的输入结果。
+    const int failedFiles = plan->failedInputs + context()
+                                                     ->parser()
+                                                     .inputPlan()
+                                                     .value("input_diagnostics")
+                                                     .toObject()
+                                                     .value("invalid_count")
+                                                     .toInt();  ///< 无效路径和解析错误。
     QStringList diagnosticMessages;  ///< 面向 CLI 输出的诊断文本。
     for (const Parser::ParseDiagnostic& item : importResult.diagnostics.items()) {  // 当前诊断条目。
         const QString line = item.line > 0 ? QStringLiteral(":%1").arg(item.line) : QString();  ///< 行号后缀。
         diagnosticMessages.append(QStringLiteral("%1%2: %3").arg(item.filePath, line, item.message));
         printMessage(diagnosticMessages.last());
     }
-    for (const LibraryImportFileResult& fileResult : importResult.files) {  // 当前文件结果。
-        if (!fileResult.ok)
-            ++failedFiles;
-    }
-
     if (!importResult.hasSuccessfulImport()) {
         setError(QCoreApplication::translate("CliConverter", "没有成功导入任何符号"));
         setJsonResult(QJsonObject{{QStringLiteral("status"), QStringLiteral("failed")},
@@ -136,32 +139,11 @@ bool LibraryConverter::execute() {
         printMessage(QCoreApplication::translate("CliConverter", "导入 %1 个封装").arg(importResult.footprints.size()));
     }
 
-    PrebuiltSymbolTaskContext tasks;  ///< 符号、封装与显式器件共用内部任务键。
-    QStringList symbolTaskIds;  ///< 符号阶段的任务。
-    QStringList footprintTaskIds;  ///< 封装阶段的任务。
-    QJsonArray renameRecords;  ///< 包含全部条目类型的重命名信息。
-    ImportEntryIdentityAllocator identityAllocator;  ///< 与 GUI 按相同文件顺序分配条目。
-    for (const auto& file : importResult.files) {  // 以单个源文件为关联作用域。
-        for (const auto& entry : identityAllocator.allocateFile(file)) {  // 不重复登记器件引用的子对象。
-            const auto& id = entry.identity.taskId;  ///< 唯一任务标识。
-            const auto& content = entry.content;  ///< 对应的 IR 快照。
-            auto data = QSharedPointer<ComponentData>::create();  ///< 仅供展示的来源元数据。
-            data->setLcscId(id);
-            data->setName(entry.identity.originalName);
-            tasks.metadataEntries.insert(id, data);
-            if (content.hasSymbol()) {
-                tasks.symbolIrs.insert(id, content.symbol);
-                symbolTaskIds.append(id);
-            }
-            if (content.hasFootprint()) {
-                tasks.footprintIrs.insert(id, content.footprint);
-                footprintTaskIds.append(id);
-            }
-            if (content.hasSymbol() && content.hasFootprint())
-                tasks.componentIrs.insert(id, content);
-        }
-    }
-    for (const auto& rename : identityAllocator.renames()) {  // 包含符号、封装和器件的原名与目标名。
+    const auto& tasks = plan->tasks;  ///< 本批次条目身份。
+    const auto& symbolTaskIds = plan->symbolIds;  ///< 实际符号请求。
+    const auto& footprintTaskIds = plan->footprintIds;  ///< 实际封装请求。
+    QJsonArray renameRecords;  ///< 目标名映射。
+    for (const auto& rename : plan->renames) {  // 包含符号、封装和器件的原名与目标名。
         const QString message =
             QStringLiteral("%1 → %2 (%3)")
                 .arg(rename.originalName, rename.targetName, rename.taskId);  ///< 可追溯的名称变化。
@@ -176,16 +158,7 @@ bool LibraryConverter::execute() {
     const int importedArtifactCount = cachedData.size();  ///< 按独立任务统计，关联子对象不重复计入。
     const bool hasSymbols = !prebuiltIrs.isEmpty();  ///< 是否导出符号。
     const bool hasFootprints = !prebuiltFootprintIrs.isEmpty();  ///< 是否导出封装。
-    ExportOptions options = context()->createExportOptions();  ///< 导出选项。
-    // 与 GUI 对齐：按真实产物类型开启阶段；3D 随封装 IR 交给导出器嵌入/落盘。
-    options.exportSymbol = hasSymbols;
-    options.exportFootprint = hasFootprints;
-    selectLocalModels(options, prebuiltFootprintIrs);
-    options.exportPreviewImages = false;
-    options.exportDatasheet = false;
-    options.outputPath = context()->parser().outputDir();
-    options.libName = context()->parser().libName();
-
+    const auto& options = plan->options;  ///< 保留预检完成的库名和输出格式。
     const auto printFailure = [this](const QString& componentId, const ExportItemStatus& status) {
         printMessage(QStringLiteral("%1: %2").arg(componentId, status.errorMessage));
     };  ///< 失败条目打印。
@@ -210,7 +183,7 @@ bool LibraryConverter::execute() {
         stage.setPrebuiltSymbolIrs(prebuiltIrs);
         stage.setPrebuiltFootprintIrs(prebuiltFootprintIrs);
         stage.setPrebuiltComponents(tasks.componentIrs);
-        QStringList ids = footprintTaskIds + symbolTaskIds;  ///< 本阶段条目编号。
+        QStringList ids = combinedTarget ? footprintTaskIds + symbolTaskIds : footprintTaskIds;  ///< 本阶段条目编号。
         ids.removeDuplicates();
         int stageSuccess = 0;  ///< 本阶段成功数。
         int stageFailed = 0;  ///< 本阶段失败数。
@@ -289,6 +262,8 @@ bool LibraryConverter::execute() {
                               {QStringLiteral("success_count"), successCount},
                               {QStringLiteral("failed_count"), exportFailedCount},
                               {QStringLiteral("imported_count"), importedArtifactCount},
+                              {"expanded_file_count", importResult.files.size()},
+                              {"model_count", plan->modelCount},
                               {QStringLiteral("component_count"), static_cast<int>(tasks.componentIrs.size())},
                               {QStringLiteral("symbol_count"), static_cast<int>(importResult.symbols.size())},
                               {QStringLiteral("footprint_count"), static_cast<int>(importResult.footprints.size())},

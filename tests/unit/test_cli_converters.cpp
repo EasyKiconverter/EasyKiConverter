@@ -3734,6 +3734,68 @@ private slots:
     }
 
     /**
+     * @brief 命令行预检按真实输入类型、模型和条目数计划，不创建目标目录。
+     */
+    void libraryDryRunPlansRealArtifacts() {
+        QTemporaryDir root;  ///< 输入与输出完全隔离。
+        QVERIFY(root.isValid());
+        const auto library = root.filePath("Input.pretty");  ///< 封装目录输入。
+        QVERIFY(QDir().mkpath(library));
+        const auto symbol =
+            EasyKiConverter::Test::TestPaths::goldenPath("kicad/golden_symbol_library.kicad_sym");  ///< 独立符号。
+        QFile fp(library + "/Case.kicad_mod");  ///< 带本地 STEP 引用的封装。
+        QVERIFY(fp.open(QIODevice::WriteOnly));
+        QVERIFY(fp.write("(footprint Case (pad 1 smd rect (at 0 0) (size 1 1) (layers F.Cu F.Mask F.Paste)) (model "
+                         "Case.step))") > 0);
+        fp.close();
+        QFile model(library + "/Case.step");  ///< 离线快照。
+        QVERIFY(model.open(QIODevice::WriteOnly));
+        QVERIFY(model.write("ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;") > 0);
+        model.close();
+        const auto output = root.filePath("out");  ///< 预检目标。
+        const auto run = [&](const QStringList& inputs) {  // 直接调用真实 CLI 二进制。
+            QProcess process;  ///< 独立机器报告。
+            auto env = QProcessEnvironment::systemEnvironment();  ///< 本次调用专用配置目录。
+            env.insert("XDG_CONFIG_HOME", root.filePath("config"));
+            env.insert("XDG_DATA_HOME", root.filePath("data"));
+            process.setProcessEnvironment(env);
+            process.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE),
+                          QStringList{"convert",
+                                      "library",
+                                      "-o",
+                                      output,
+                                      "--lib-name",
+                                      "Planned",
+                                      "--dry-run",
+                                      "--json",
+                                      "--3d-model",
+                                      "--3d-model-format",
+                                      "both"} +
+                              inputs);
+            if (!process.waitForFinished(10000))
+                return QJsonObject{};
+            return QJsonDocument::fromJson(process.readAllStandardOutput()).object();
+        };
+        const auto only = run({"-i", library});  ///< 纯封装不能预报符号。
+        QCOMPARE(only.value("outputs").toArray(), QJsonArray({"footprint", "3d"}));
+        QCOMPARE(only.value("model_format").toString(), QString("step"));
+        QCOMPARE(only.value("known_paths").toArray().first().toObject().value("kind").toString(), QString("directory"));
+        const auto mixed = run({"-i", library, "-i", symbol});  ///< 同时计划两类库。
+        QCOMPARE(mixed.value("outputs").toArray(), QJsonArray({"symbol", "footprint", "3d"}));
+        QCOMPARE(mixed.value("known_paths").toArray().size(), 2);
+        QCOMPARE(mixed.value("input_file_count").toInt(), 2);
+        QCOMPARE(mixed.value("imported_count").toInt(), 2);
+        QCOMPARE(run({"-i", symbol}).value("outputs").toArray(), QJsonArray({"symbol"}));
+        QVERIFY(!QFileInfo::exists(output));
+        QVERIFY(QDir().mkpath(output));
+        QFile collision(output + "/Planned.pretty");  ///< 目录位置已有同名文件。
+        QVERIFY(collision.open(QIODevice::WriteOnly));
+        collision.close();
+        QCOMPARE(run({"-i", library}).value("reason_code").toString(), QString("preflight_failed"));
+        QVERIFY(!QFileInfo::exists(output + "/Planned.kicad_sym"));
+    }
+
+    /**
      * @brief 原始 CADSTAR 组件不能被拆成两条无关联任务。
      */
     void libraryConverterPreservesExplicitPart() {
