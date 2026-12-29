@@ -247,12 +247,20 @@ bool ExporterFootprint::exportFootprintLibrary(const QList<IR::FootprintComponen
         const bool useStep = exportStep && hasModel3D;  // 是否生成 STEP 模型引用。
 
         // 文件库模型与封装在同一个暂存目录提交，避免先生成引用、后续却没有模型文件。
-        if (!footprint.models3d.isEmpty() && !footprint.models3d.first().sourceReference.isEmpty()) {
+        // 仅在启用对应 3D 格式时写出模型文件与引用，关闭 3D 导出不得产生模型产物。
+        const bool hasLocalModelFiles = !footprint.models3d.isEmpty() &&
+                                        !footprint.models3d.first().sourceReference.isEmpty() && (useWrl || useStep);
+        if (hasLocalModelFiles) {
             double originX = 0;  ///< 封装横向原点。
             double originY = 0;  ///< 封装纵向原点。
             generateFootprintBaseContent(footprint, content, originX, originY, libraryDescription, libraryKeywords);
             for (const auto& model : footprint.models3d) {  // 每个模型保留独立的变换和格式。
                 const bool step = model.hasStepData();  ///< 是否为已加载的 STEP。
+                // 按导出选项过滤格式：仅 STEP 启用时不写 WRL，反之亦然。
+                if (step && !useStep)
+                    continue;
+                if (!step && !useWrl)
+                    continue;
                 const QByteArray bytes = step ? model.stepData() : model.wrlData;  ///< 已校验的数据快照。
                 if (bytes.isEmpty())
                     continue;

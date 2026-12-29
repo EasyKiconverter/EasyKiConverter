@@ -776,5 +776,101 @@ private:
     }
 };
 
+/**
+     * @brief 验证关闭 3D 导出时不写本地模型文件与引用。
+     */
+void localModelExportRespectsDisabled3D() {
+    // tempDir：输出目录。
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    IR::FootprintComponentIR fp;  ///< 含本地模型的封装。
+    fp.name = QStringLiteral("LOCAL_FP");
+    IR::FootprintPadIR pad;  ///< 最小焊盘。
+    pad.number = QStringLiteral("1");
+    pad.position = QPointF(0, 0);
+    pad.size = QSizeF(1, 1);
+    fp.pads.append(pad);
+    IR::Model3DIR model;  ///< 本地 STEP 模型。
+    model.setName(QStringLiteral("local.step"));
+    model.sourceReference = QStringLiteral("local.step");
+    model.setStepData(QByteArrayLiteral("ISO-10303-21;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n"));
+    model.scale = {1, 1, 1};
+    fp.models3d.append(model);
+
+    ExporterFootprint exporter;
+    const QString outDir = tempDir.filePath(QStringLiteral("LibOff.pretty"));  ///< 输出封装目录。
+    QVERIFY(exporter.exportFootprintLibrary({fp}, QStringLiteral("LibOff"), outDir, false, false));
+    // entries：输出目录条目。
+    const QStringList entries = QDir(outDir).entryList(QDir::Files | QDir::NoDotAndDotDot);
+    for (const QString& entry : entries) {  // 当前输出文件。
+        QVERIFY2(!entry.contains(QStringLiteral("ekc-model")), qPrintable(entry));
+        // content：封装文本。
+        QFile modelFile(QDir(outDir).filePath(entry));  ///< 当前封装文件。
+        if (!modelFile.open(QIODevice::ReadOnly))
+            continue;
+        const QString content = QString::fromUtf8(modelFile.readAll());
+        QVERIFY2(!content.contains(QStringLiteral("(model")), "no model ref when 3D disabled");
+    }
+}
+
+/**
+     * @brief 验证仅 STEP / 仅 WRL / 双格式写出对应模型文件。
+     */
+void localModelExportRespectsFormatFlags() {
+    // tempDir：输出根目录。
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    IR::FootprintComponentIR fp;  ///< 含 STEP+WRL 的封装。
+    fp.name = QStringLiteral("LOCAL_FP");
+    IR::FootprintPadIR pad;  ///< 最小焊盘。
+    pad.number = QStringLiteral("1");
+    pad.position = QPointF(0, 0);
+    pad.size = QSizeF(1, 1);
+    fp.pads.append(pad);
+    IR::Model3DIR stepModel;  ///< STEP 模型。
+    stepModel.setName(QStringLiteral("m.step"));
+    stepModel.sourceReference = QStringLiteral("m.step");
+    stepModel.setStepData(QByteArrayLiteral("ISO-STEP"));
+    stepModel.scale = {1, 1, 1};
+    IR::Model3DIR wrlModel;  ///< WRL 模型。
+    wrlModel.setName(QStringLiteral("m.wrl"));
+    wrlModel.sourceReference = QStringLiteral("m.wrl");
+    wrlModel.wrlData = QByteArrayLiteral("#VRML V2.0 utf8");
+    wrlModel.scale = {1, 1, 1};
+    fp.models3d = {stepModel, wrlModel};
+
+    // stepOnly：仅 STEP。
+    ExporterFootprint stepExporter;
+    const QString stepDir = tempDir.filePath(QStringLiteral("LibStep.pretty"));  ///< STEP 输出目录。
+    QVERIFY(stepExporter.exportFootprintLibrary({fp}, QStringLiteral("LibStep"), stepDir, false, true));
+    const QStringList stepEntries = QDir(stepDir).entryList(QDir::Files | QDir::NoDotAndDotDot);
+    bool hasStep = false;  ///< 是否写出 STEP。
+    bool hasWrl = false;  ///< 是否写出 WRL。
+    for (const QString& entry : stepEntries) {  // 当前文件。
+        if (entry.endsWith(QStringLiteral(".step")))
+            hasStep = true;
+        if (entry.endsWith(QStringLiteral(".wrl")))
+            hasWrl = true;
+    }
+    QVERIFY(hasStep);
+    QVERIFY(!hasWrl);
+
+    // wrlOnly：仅 WRL。
+    ExporterFootprint wrlExporter;
+    const QString wrlDir = tempDir.filePath(QStringLiteral("LibWrl.pretty"));  ///< WRL 输出目录。
+    QVERIFY(wrlExporter.exportFootprintLibrary({fp}, QStringLiteral("LibWrl"), wrlDir, true, false));
+    const QStringList wrlEntries = QDir(wrlDir).entryList(QDir::Files | QDir::NoDotAndDotDot);
+    hasStep = false;
+    hasWrl = false;
+    for (const QString& entry : wrlEntries) {  // 当前文件。
+        if (entry.endsWith(QStringLiteral(".step")))
+            hasStep = true;
+        if (entry.endsWith(QStringLiteral(".wrl")))
+            hasWrl = true;
+    }
+    QVERIFY(!hasStep);
+    QVERIFY(hasWrl);
+}
+
 QTEST_GUILESS_MAIN(TestKiCadExporterGolden)
 #include "test_kicad_exporter_golden.moc"

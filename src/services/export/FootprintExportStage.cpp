@@ -470,33 +470,37 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
             qWarning() << "FootprintExportStage: Input diagnostics for" << componentId << status.diagnostics;
         publishItemStatus(componentId, status);
 
-        if ((m_options.targetFormat == TargetEdaFormat::Altium || m_options.targetFormat == TargetEdaFormat::Allegro ||
-             m_options.targetFormat == TargetEdaFormat::LibrePcb ||
-             m_options.targetFormat == TargetEdaFormat::Horizon) &&
-            m_options.exportModel3D && hasPrebuiltFootprintIr) {
+        const bool embedTarget = m_options.targetFormat == TargetEdaFormat::Altium ||
+                                 m_options.targetFormat == TargetEdaFormat::Allegro ||
+                                 m_options.targetFormat == TargetEdaFormat::LibrePcb ||
+                                 m_options.targetFormat == TargetEdaFormat::Horizon;  ///< 是否将模型嵌入库文件。
+        if (embedTarget && m_options.exportModel3D && hasPrebuiltFootprintIr) {
             const auto& models =
                 m_prebuiltFootprintIrs.constFind(componentId).value().models3d;  ///< 已解析的本地模型。
-            if (std::any_of(models.cbegin(), models.cend(), [](const auto& model) { return model.hasStepData(); })) {
-                modelStatus.status = ExportItemStatus::Status::Success;
+            const bool hasEmbeddableStep =
+                std::any_of(models.cbegin(), models.cend(), [](const auto& model) { return model.hasStepData(); });
+            if (hasEmbeddableStep) {
+                // 仅记录待发布；Success 在库事务提交后按实际嵌入结果确认。
+                modelStatus.status = ExportItemStatus::Status::InProgress;
+                modelStatus.usedCachedSource = modelUsedCache;
                 embeddedResults.insert(componentId, modelStatus);
             } else {
                 modelStatus.status = ExportItemStatus::Status::Skipped;
                 modelStatus.errorMessage = QStringLiteral("本地封装未提供可嵌入的 STEP 模型");
                 emit embeddedModel3DStatusChanged(componentId, modelStatus);
             }
-        } else if ((m_options.targetFormat == TargetEdaFormat::Altium ||
-                    m_options.targetFormat == TargetEdaFormat::Allegro ||
-                    m_options.targetFormat == TargetEdaFormat::LibrePcb ||
-                    m_options.targetFormat == TargetEdaFormat::Horizon) &&
-                   m_options.exportModel3D && data->footprintData()) {
+        } else if (embedTarget && m_options.exportModel3D && data->footprintData()) {
             if (!footprint.model3D().step().isEmpty()) {
-                modelStatus.status = ExportItemStatus::Status::Success;
+                // 待发布；Success 在库事务提交后确认。
+                modelStatus.status = ExportItemStatus::Status::InProgress;
                 modelStatus.usedCachedSource = modelUsedCache;
+                embeddedResults.insert(componentId, modelStatus);
             } else if (footprint.model3D().uuid().isEmpty() &&
                        (!data->model3DData() || data->model3DData()->uuid().isEmpty())) {
                 modelStatus.status = ExportItemStatus::Status::Skipped;
                 modelStatus.noModelAvailable = true;
                 modelStatus.errorMessage = QStringLiteral("No 3D model");
+                emit embeddedModel3DStatusChanged(componentId, modelStatus);
             } else {
                 modelStatus.status = ExportItemStatus::Status::Failed;
                 modelStatus.errorMessage = m_options.targetFormat == TargetEdaFormat::Allegro
@@ -506,11 +510,8 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
                                            : m_options.targetFormat == TargetEdaFormat::Horizon
                                                ? QStringLiteral("Horizon Pool 缺少 STEP 3D 模型")
                                                : QStringLiteral("STEP 3D model was not embedded in PcbLib");
-            }
-            if (modelStatus.status == ExportItemStatus::Status::Success)
-                embeddedResults.insert(componentId, modelStatus);
-            else
                 emit embeddedModel3DStatusChanged(componentId, modelStatus);
+            }
         }
 
         qDebug() << "FootprintExportStage: Collected footprint for" << componentId;
@@ -989,9 +990,17 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
 
     qDebug() << "FootprintExportStage: Completed. Success:" << successCount << "Failed:" << failedIds.size();
 
-    // 模型已经随封装提交后再发布嵌入结果，避免提前显示完成。
+    // 模型已经随封装提交后再发布嵌入结果；Success 仅在库事务成功后确认。
     for (auto it = embeddedResults.cbegin(); it != embeddedResults.cend(); ++it) {
         ExportItemStatus modelStatus = it.value();  ///< 已随库提交的嵌入式模型状态。
+        if (exportSuccess) {
+            modelStatus.status = ExportItemStatus::Status::Success;
+            modelStatus.errorMessage.clear();
+        } else {
+            modelStatus.status = ExportItemStatus::Status::Failed;
+            if (modelStatus.errorMessage.isEmpty())
+                modelStatus.errorMessage = QStringLiteral("库导出失败，嵌入式模型未提交");
+        }
         modelStatus.filePath = finalPath;
         modelStatus.generatedPaths = {finalPath};
         emit embeddedModel3DStatusChanged(it.key(), modelStatus);

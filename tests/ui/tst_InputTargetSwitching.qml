@@ -232,8 +232,8 @@ TestCase {
     }
 
     function test_selectorsShareUnifiedLayout() {
-        verify(importSelector.labelText === qsTranslate("MainWindow", "输入目标"), "input label unified");
-        verify(exportSelector.labelText === qsTranslate("MainWindow", "导出目标"), "export label unified");
+        verify(importSelector.labelText === qsTranslate("MainWindow", "输入来源"), "input label unified");
+        verify(exportSelector.labelText === qsTranslate("MainWindow", "输出格式"), "export label unified");
         verify(importSelector.items.length === 2, "input sources injected");
         verify(exportSelector.items.length === 2, "export targets injected");
     }
