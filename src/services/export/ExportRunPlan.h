@@ -71,12 +71,15 @@ struct ExportRunPlan {
  * @param options 当前导出选项
  * @param componentIds 用户选择的元件编号
  * @param cachedData 预加载得到的元件数据
- * @param prebuiltSymbolIds 已提供预构建符号 IR 的元件编号集合；命中条目在仅符号导出时不要求 SymbolData
+ * @param prebuiltSymbolIds 已提供预构建符号 IR 的元件编号集合
+ * @param prebuiltFootprintIds 已提供预构建封装 IR 的元件编号集合
+ * @details 条目按真实 IR 类型参与阶段：纯封装条目不要求符号，纯符号条目不要求封装。
  * @return 不包含副作用的导出计划
  */
 ExportRunPlan buildExportRunPlan(const ExportOptions& options,
                                  const QStringList& componentIds,
                                  const QMap<QString, QSharedPointer<ComponentData>>& cachedData,
-                                 const QSet<QString>& prebuiltSymbolIds = {});
+                                 const QSet<QString>& prebuiltSymbolIds = {},
+                                 const QSet<QString>& prebuiltFootprintIds = {});
 
 }  // namespace EasyKiConverter

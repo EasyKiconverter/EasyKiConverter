@@ -196,8 +196,8 @@ void ParallelExportService::startPreload(const QStringList& componentIds,
     QStringList normalizedComponentIds;  ///< 规范化并去重后的元器件编号列表。
     QSet<QString> seenComponentIds;  ///< 已见过的条目身份集合。
     for (const QString& componentId : componentIds) {  // 当前输入元器件编号。
-        // 预构建条目以内部任务 ID 精确匹配，大小写原样保留且不参与 LCSC 规范化合并。
-        if (prebuiltContext.symbolIrs.contains(componentId)) {
+        // 预构建条目（符号或封装）以内部任务 ID 精确匹配，大小写原样保留且不参与 LCSC 规范化合并。
+        if (prebuiltContext.symbolIrs.contains(componentId) || prebuiltContext.footprintIrs.contains(componentId)) {
             if (!seenComponentIds.contains(componentId)) {
                 seenComponentIds.insert(componentId);
                 normalizedComponentIds.append(componentId);

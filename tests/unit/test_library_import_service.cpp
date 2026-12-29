@@ -470,6 +470,23 @@ private slots:
     }
 
     /**
+     * @brief 验证损坏的 SchLib 不被静默报成完整成功。
+     */
+    void damagedSchLibReportsDiagnostic() {
+        // tempDir：临时目录。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // path：非 OLE 假 SchLib。
+        const QString path = writeTempFile(tempDir, QStringLiteral("Bad.SchLib"), QByteArrayLiteral("not-ole"));
+        // service：被测导入服务。
+        LibraryImportService service;
+        // result：单文件导入结果。
+        const LibraryImportFileResult result = service.importFile(path);
+        QVERIFY(!result.ok);
+        QVERIFY(result.diagnostics.hasErrors());
+    }
+
+    /**
      * @brief 验证多格式混导时符号、封装与组件结果均被汇总。
      */
     void aggregatesMixedFormatIr() {

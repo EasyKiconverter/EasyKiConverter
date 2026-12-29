@@ -699,6 +699,48 @@ private slots:
     /**
      * @brief 验证取消本地库导出后普通导出可正常重启。
      */
+    /**
+     * @brief 验证混合符号与封装批次按条目类型进入导出计划。
+     */
+    void mixedSymbolFootprintBatchSeparatesExportFlags() {
+        // service：内置导入服务。
+        LibraryImportService service;
+        // viewModel：被测导入视图模型。
+        LibraryImportViewModel viewModel(&service);
+        const QString symPath =
+            TestPaths::goldenPath(QStringLiteral("kicad/golden_symbol_library.kicad_sym"));  ///< 符号样本。
+        const QString fpPath =
+            TestPaths::goldenPath(QStringLiteral("kicad/golden_footprint.kicad_mod"));  ///< 封装样本。
+        QVERIFY(QFileInfo::exists(symPath));
+        QVERIFY(QFileInfo::exists(fpPath));
+        viewModel.importFiles({symPath, fpPath});
+
+        // plan：导出计划。
+        const LibraryImportExportPlan plan = viewModel.buildExportPlan();
+        QCOMPARE(plan.componentIds.size(), 2);
+        QCOMPARE(plan.prebuiltIrs.size(), 1);
+        QCOMPARE(plan.prebuiltFootprintIrs.size(), 1);
+    }
+
+    /**
+     * @brief 验证纯封装批次不把占位符写入符号预构建映射。
+     */
+    void footprintOnlyBatchOmitsPrebuiltSymbols() {
+        // service：内置导入服务。
+        LibraryImportService service;
+        // viewModel：被测导入视图模型。
+        LibraryImportViewModel viewModel(&service);
+        const QString fpPath =
+            TestPaths::goldenPath(QStringLiteral("kicad/golden_footprint.kicad_mod"));  ///< 封装样本。
+        viewModel.importFiles({fpPath});
+
+        // plan：导出计划。
+        const LibraryImportExportPlan plan = viewModel.buildExportPlan();
+        QCOMPARE(plan.componentIds.size(), 1);
+        QVERIFY(plan.prebuiltIrs.isEmpty());
+        QCOMPARE(plan.prebuiltFootprintIrs.size(), 1);
+    }
+
     void cancelledExportThenNormalExportWorks() {
         // tempDir：测试临时目录。
         QTemporaryDir tempDir;

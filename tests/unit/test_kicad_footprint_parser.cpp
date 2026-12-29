@@ -86,6 +86,47 @@ private slots:
     }
 
     /**
+     * @brief 验证 fp_arc、fp_poly 与自定义焊盘图元可解析。
+     */
+    void parsesArcsPolysAndCustomPads() {
+        // content：含弧线、多边形与自定义焊盘的封装文本。
+        const QString content = QStringLiteral(
+            "(footprint \"PRIM_FOOTPRINT\"\n"
+            "  (fp_arc (start 0 0) (mid 1 1) (end 2 0) (stroke (width 0.1) (type default)) (layer F.SilkS))\n"
+            "  (fp_poly (pts (xy -1 -1) (xy 1 -1) (xy 1 1)) (layer F.Fab) (width 0.1))\n"
+            "  (pad 1 smd custom (at 0 0) (size 0.1 0.1) (layers F.Cu F.Paste F.Mask)\n"
+            "    (primitives (gr_poly (pts (xy -0.5 -0.5) (xy 0.5 -0.5) (xy 0.5 0.5)) (width 0.1) (fill yes))))\n"
+            ")\n");
+        // doc：解析结果。
+        const KicadFootprintDocument doc = KicadFootprintParser::parse(content, QStringLiteral("prim.kicad_mod"));
+
+        QVERIFY(doc.recognized);
+        QCOMPARE(doc.footprint.arcs.size(), 1);
+        QCOMPARE(doc.footprint.regions.size(), 1);
+        QCOMPARE(doc.footprint.pads.size(), 1);
+        QCOMPARE(doc.footprint.pads.first().customShapePoints.size(), 3);
+        QVERIFY(!doc.diagnostics.hasErrors());
+    }
+
+    /**
+     * @brief 验证未知图层记 Warning 且映射为 Unknown，不静默写入丝印层。
+     */
+    void unknownLayerEmitsDiagnostic() {
+        // content：使用未知图层的封装文本。
+        const QString content = QStringLiteral(
+            "(footprint \"LAYER_FOOTPRINT\"\n"
+            "  (fp_line (start 0 0) (end 1 0) (layer User.9) (width 0.1))\n"
+            ")\n");
+        // doc：解析结果。
+        const KicadFootprintDocument doc = KicadFootprintParser::parse(content, QStringLiteral("layer.kicad_mod"));
+
+        QVERIFY(doc.recognized);
+        QCOMPARE(doc.footprint.tracks.size(), 1);
+        QCOMPARE(doc.footprint.tracks.first().layer, IR::LayerType::Unknown);
+        QVERIFY(doc.diagnostics.hasErrors() || !doc.diagnostics.items().isEmpty());
+    }
+
+    /**
      * @brief 验证非法输入产生错误诊断且不崩溃。
      */
     void rejectsInvalidInput() {

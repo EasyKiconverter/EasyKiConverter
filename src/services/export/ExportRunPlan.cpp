@@ -43,12 +43,14 @@ QStringList ExportRunPlan::progressTypeNames() const {
  * @param componentIds 待导出的元器件编号列表。
  * @param cachedData 已加载的元器件缓存数据。
  * @param prebuiltSymbolIds 已提供预构建符号 IR 的元件编号集合。
+ * @param prebuiltFootprintIds 已提供预构建封装 IR 的元件编号集合。
  * @return 导出阶段计划及可导出、缺失数据的元器件列表。
  */
 ExportRunPlan buildExportRunPlan(const ExportOptions& options,
                                  const QStringList& componentIds,
                                  const QMap<QString, QSharedPointer<ComponentData>>& cachedData,
-                                 const QSet<QString>& prebuiltSymbolIds) {
+                                 const QSet<QString>& prebuiltSymbolIds,
+                                 const QSet<QString>& prebuiltFootprintIds) {
     ExportRunPlan plan;  ///< 根据选项生成的导出阶段计划。
     const bool combinedTarget =
         options.targetFormat == TargetEdaFormat::Eagle || options.targetFormat == TargetEdaFormat::Cadstar ||
@@ -80,22 +82,26 @@ ExportRunPlan buildExportRunPlan(const ExportOptions& options,
 
     // Eagle 和 CADSTAR 在同时选择符号、封装时才写入完整组合库；仅封装导出不应无条件要求符号缓存。
     const bool needsSymbolData =
-        plan.enableSymbol || (combinedTarget && options.exportSymbol);  ///< 是否要求缓存中存在符号数据。
-    // 组合目标的仅符号路径直接调用符号 writer，不应因为没有封装缓存而被预加载阶段拦截。
+        plan.enableSymbol || (combinedTarget && options.exportSymbol);  ///< 批次是否启用符号导出。
     const bool needsFootprintData = (options.exportFootprint && options.targetFormat != TargetEdaFormat::Orcad) ||
-                                    (embeddedModelTarget && options.exportModel3D);  ///< 是否要求缓存中存在封装数据。
+                                    (embeddedModelTarget && options.exportModel3D);  ///< 批次是否启用封装导出。
     for (const QString& componentId : componentIds) {  ///< 当前评估的元器件编号。
         const auto it = cachedData.constFind(componentId);  ///< 当前元器件缓存迭代器。
         const auto& component =
             it == cachedData.cend() ? QSharedPointer<ComponentData>() : it.value();  ///< 当前元器件缓存数据。
-        const bool hasPrebuiltSymbol = prebuiltSymbolIds.contains(componentId);  ///< 是否已有预构建符号 IR 直通。
-        // 预构建符号 IR 条目不要求 SymbolData，也不要求 LCSC 编号有效性；封装需求仍按原规则校验。
-        const bool symbolReady =
-            !needsSymbolData || (component && component->symbolData()) || hasPrebuiltSymbol;  ///< 符号数据是否就绪。
-        const bool footprintReady =
-            !needsFootprintData || (component && component->footprintData());  ///< 封装数据是否就绪。
-        const bool entryReady = hasPrebuiltSymbol || (component && component->isValid());  ///< 条目本身是否有效。
-        if (component && entryReady && symbolReady && footprintReady) {
+        const bool hasPrebuiltSymbol = prebuiltSymbolIds.contains(componentId);  ///< 是否已有预构建符号 IR。
+        const bool hasPrebuiltFootprint = prebuiltFootprintIds.contains(componentId);  ///< 是否已有预构建封装 IR。
+        // 条目按真实 IR 类型参与阶段，不得要求纯封装条目同时具备符号。
+        const bool hasSymbolIr = hasPrebuiltSymbol || (component && component->symbolData());  ///< 是否有符号产物。
+        const bool hasFootprintIr =
+            hasPrebuiltFootprint || (component && component->footprintData());  ///< 是否有封装产物。
+        // 本地任务 ID 不符合 LCSC 校验时，凭预构建 IR 仍视为有效条目。
+        const bool entryReady =
+            hasPrebuiltSymbol || hasPrebuiltFootprint || (component && component->isValid());  ///< 条目是否可导出。
+        // 启用符号的批次接受「有符号」或「仅封装（符号阶段跳过）」条目。
+        const bool symbolReady = !needsSymbolData || hasSymbolIr || hasFootprintIr;
+        const bool footprintReady = !needsFootprintData || hasFootprintIr || hasSymbolIr;
+        if (entryReady && symbolReady && footprintReady) {
             plan.exportableComponentIds.append(componentId);
         } else {
             plan.missingDataComponentIds.append(componentId);

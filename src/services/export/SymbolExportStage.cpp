@@ -195,6 +195,16 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
 
         const bool hasPrebuiltIr = m_prebuiltSymbolIrs.contains(componentId);  ///< 是否已有预构建符号 IR。
         if (!data->symbolData() && !hasPrebuiltIr) {
+            if (data->footprintData()) {
+                // 纯封装条目在符号阶段跳过，不记失败；由封装阶段负责其产物。
+                qWarning() << "SymbolExportStage: Skip component without symbol:" << componentId;
+                ++skippedCount;
+                ExportItemStatus status;  ///< 当前元器件的跳过状态。
+                status.status = ExportItemStatus::Status::Skipped;
+                status.errorMessage = QStringLiteral("No symbol data; skipped in symbol stage");
+                emit itemStatusChanged(componentId, status);
+                continue;
+            }
             qWarning() << "SymbolExportStage: No symbol data for component:" << componentId;
             failedIds.append(componentId);
             ExportItemStatus status;  ///< 当前元器件的符号数据缺失状态。

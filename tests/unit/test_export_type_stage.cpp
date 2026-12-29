@@ -1321,11 +1321,11 @@ private slots:
             {QStringLiteral("C_FP1"), QStringLiteral("C_SYM1"), QStringLiteral("C_FP2"), QStringLiteral("C_FP3")},
             cachedData);
         QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
-        // C_SYM1（无封装）按守卫计入 failed——正因如此它不进 collectedIds，
+        // C_SYM1（无封装）按条目类型跳过，不进 collectedIds 也不计失败；
         // Altium 配置（needsFootprint=true）下两表天然对齐；本测试钉住的是
         // 折算键合并与改名 id 的正确性。
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 3);
-        QCOMPARE(completedSpy.at(0).at(1).toInt(), 1);
+        QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
 
         AltiumPcbLibReader reader;
         QVERIFY2(reader.open(outputDir.filePath(QStringLiteral("FoldDedupLib.PcbLib"))),

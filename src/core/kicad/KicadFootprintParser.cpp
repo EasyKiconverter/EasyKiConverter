@@ -372,6 +372,14 @@ void parseFpTextNode(const SExpressionNode& node, IR::FootprintComponentIR& foot
  * @param footprint 输出封装。
  * @param diagnostics 诊断接收器。
  */
+/**
+ * @brief 解析自定义焊盘 (primitives ...) 多边形（定义见后）。
+ * @param padNode pad 根节点。
+ * @param pad 输出焊盘。
+ * @param diagnostics 诊断接收器。
+ */
+void parseCustomPadPrimitives(const SExpressionNode& padNode, IR::FootprintPadIR& pad, ParseDiagnostics* diagnostics);
+
 void parsePadNode(const SExpressionNode& node, IR::FootprintComponentIR& footprint, ParseDiagnostics* diagnostics) {
     const QStringList scalars = scalarArgs(node);  ///< 标量：number type shape。
     IR::FootprintPadIR pad;  ///< 焊盘 IR。
@@ -439,6 +447,7 @@ void parsePadNode(const SExpressionNode& node, IR::FootprintComponentIR& footpri
         }
     }
 
+    parseCustomPadPrimitives(node, pad, diagnostics);
     footprint.pads.append(pad);
 }
 
@@ -513,6 +522,161 @@ void parseModelNode(const SExpressionNode& node,
     footprint.models3d.append(model);
 }
 
+/**
+ * @brief 解析 (fp_arc ...) 圆弧。
+ * @param node fp_arc 节点。
+ * @param footprint 输出封装。
+ * @param diagnostics 诊断接收器。
+ */
+void parseFpArcNode(const SExpressionNode& node, IR::FootprintComponentIR& footprint, ParseDiagnostics* diagnostics) {
+    const SExpressionNode* startNode = findListChild(node, QStringLiteral("start"));  ///< start 子节点。
+    const SExpressionNode* midNode = findListChild(node, QStringLiteral("mid"));  ///< mid 子节点。
+    const SExpressionNode* endNode = findListChild(node, QStringLiteral("end"));  ///< end 子节点。
+    const SExpressionNode* strokeNode = findListChild(node, QStringLiteral("stroke"));  ///< stroke 子节点。
+    const SExpressionNode* layerNode = findListChild(node, QStringLiteral("layer"));  ///< layer 子节点。
+
+    double sx = 0.0;  ///< 起点 X。
+    double sy = 0.0;  ///< 起点 Y。
+    double mx = 0.0;  ///< 中点 X。
+    double my = 0.0;  ///< 中点 Y。
+    double ex = 0.0;  ///< 终点 X。
+    double ey = 0.0;  ///< 终点 Y。
+    if (startNode) {
+        const QStringList args = scalarArgs(*startNode);  ///< start 参数。
+        if (args.size() >= 2) {
+            sx = parseNum(args.at(0), diagnostics, QStringLiteral("fp_arc.start"), startNode->line);
+            sy = parseNum(args.at(1), diagnostics, QStringLiteral("fp_arc.start"), startNode->line);
+        }
+    }
+    if (midNode) {
+        const QStringList args = scalarArgs(*midNode);  ///< mid 参数。
+        if (args.size() >= 2) {
+            mx = parseNum(args.at(0), diagnostics, QStringLiteral("fp_arc.mid"), midNode->line);
+            my = parseNum(args.at(1), diagnostics, QStringLiteral("fp_arc.mid"), midNode->line);
+        }
+    }
+    if (endNode) {
+        const QStringList args = scalarArgs(*endNode);  ///< end 参数。
+        if (args.size() >= 2) {
+            ex = parseNum(args.at(0), diagnostics, QStringLiteral("fp_arc.end"), endNode->line);
+            ey = parseNum(args.at(1), diagnostics, QStringLiteral("fp_arc.end"), endNode->line);
+        }
+    }
+
+    // 三点圆弧：外心为圆心，半径到起点；角度按 atan2。
+    const double ax = sx - mx;  ///< 起点相对中点向量 X。
+    const double ay = sy - my;  ///< 起点相对中点向量 Y。
+    const double bx = ex - mx;  ///< 终点相对中点向量 X。
+    const double by = ey - my;  ///< 终点相对中点向量 Y。
+    const double denominator = 2.0 * (ax * by - ay * bx);  ///< 外心公式分母。
+    if (std::abs(denominator) < 1e-9) {
+        if (diagnostics)
+            diagnostics->add(
+                ParseSeverity::Warning, ParseScope::Field, QStringLiteral("三点共线的 fp_arc 无法确定圆心"));
+        return;
+    }
+    const double ux = mx + (by * (ax * ax + ay * ay) - ay * (bx * bx + by * by)) / denominator;  ///< 圆心 X。
+    const double uy = my + (ax * (bx * bx + by * by) - bx * (ax * ax + ay * ay)) / denominator;  ///< 圆心 Y。
+
+    IR::FootprintArcIR arc;  ///< 圆弧 IR。
+    arc.center = QPointF(ux, uy);
+    arc.radius = std::hypot(sx - ux, sy - uy);
+    arc.startAngle = std::atan2(sy - uy, sx - ux) * 180.0 / M_PI;
+    arc.endAngle = std::atan2(ey - uy, ex - ux) * 180.0 / M_PI;
+    if (strokeNode) {
+        const SExpressionNode* widthNode = findListChild(*strokeNode, QStringLiteral("width"));  ///< width 子节点。
+        if (widthNode) {
+            const QStringList widthArgs = scalarArgs(*widthNode);  ///< width 参数。
+            if (!widthArgs.isEmpty())
+                arc.width = parseNum(widthArgs.first(), diagnostics, QStringLiteral("fp_arc.width"), widthNode->line);
+        }
+    }
+    if (layerNode) {
+        const QStringList layerArgs = scalarArgs(*layerNode);  ///< layer 参数。
+        if (!layerArgs.isEmpty())
+            arc.layer = parseLayerName(layerArgs.first(), diagnostics, QStringLiteral("fp_arc.layer"), layerNode->line);
+    }
+    footprint.arcs.append(arc);
+}
+
+/**
+ * @brief 解析 (fp_poly ...) 多边形。
+ * @param node fp_poly 节点。
+ * @param footprint 输出封装。
+ * @param diagnostics 诊断接收器。
+ */
+void parseFpPolyNode(const SExpressionNode& node, IR::FootprintComponentIR& footprint, ParseDiagnostics* diagnostics) {
+    const SExpressionNode* ptsNode = findListChild(node, QStringLiteral("pts"));  ///< pts 子节点。
+    const SExpressionNode* strokeNode = findListChild(node, QStringLiteral("stroke"));  ///< stroke 子节点。
+    const SExpressionNode* layerNode = findListChild(node, QStringLiteral("layer"));  ///< layer 子节点。
+
+    IR::FootprintRegionIR region;  ///< 区域 IR。
+    if (ptsNode) {
+        for (const SExpressionNode& xy : ptsNode->children) {  // 当前顶点节点。
+            if (!xy.isList() || xy.atom != QStringLiteral("xy"))
+                continue;
+            const QStringList args = scalarArgs(xy);  ///< xy 参数。
+            if (args.size() >= 2) {
+                region.vertices.append(
+                    QPointF(parseNum(args.at(0), diagnostics, QStringLiteral("fp_poly.pts"), xy.line),
+                            parseNum(args.at(1), diagnostics, QStringLiteral("fp_poly.pts"), xy.line)));
+            }
+        }
+    }
+    if (region.vertices.size() < 3) {
+        if (diagnostics)
+            diagnostics->add(
+                ParseSeverity::Warning, ParseScope::Field, QStringLiteral("fp_poly 顶点不足 3 个，已跳过"));
+        return;
+    }
+    if (strokeNode) {
+        const SExpressionNode* widthNode = findListChild(*strokeNode, QStringLiteral("width"));  ///< width 子节点。
+        if (widthNode) {
+            const QStringList widthArgs = scalarArgs(*widthNode);  ///< width 参数。
+            if (!widthArgs.isEmpty())
+                parseNum(widthArgs.first(), diagnostics, QStringLiteral("fp_poly.width"), widthNode->line);
+        }
+    }
+    if (layerNode) {
+        const QStringList layerArgs = scalarArgs(*layerNode);  ///< layer 参数。
+        if (!layerArgs.isEmpty())
+            region.layer =
+                parseLayerName(layerArgs.first(), diagnostics, QStringLiteral("fp_poly.layer"), layerNode->line);
+    }
+    footprint.regions.append(region);
+}
+
+/**
+ * @brief 解析自定义焊盘 (primitives ...) 多边形。
+ * @param padNode pad 根节点。
+ * @param pad 输出焊盘。
+ * @param diagnostics 诊断接收器。
+ */
+void parseCustomPadPrimitives(const SExpressionNode& padNode, IR::FootprintPadIR& pad, ParseDiagnostics* diagnostics) {
+    const SExpressionNode* primitives = findListChild(padNode, QStringLiteral("primitives"));  ///< primitives 子节点。
+    if (!primitives)
+        return;
+    for (const SExpressionNode& prim : primitives->children) {  // 当前图元。
+        if (!prim.isList() || prim.atom != QStringLiteral("gr_poly"))
+            continue;
+        const SExpressionNode* ptsNode = findListChild(prim, QStringLiteral("pts"));  ///< pts 子节点。
+        if (!ptsNode)
+            continue;
+        for (const SExpressionNode& xy : ptsNode->children) {  // 当前顶点。
+            if (!xy.isList() || xy.atom != QStringLiteral("xy"))
+                continue;
+            const QStringList args = scalarArgs(xy);  ///< xy 参数。
+            if (args.size() >= 2) {
+                pad.customShapePoints.append(
+                    QPointF(parseNum(args.at(0), diagnostics, QStringLiteral("pad.primitives"), xy.line),
+                            parseNum(args.at(1), diagnostics, QStringLiteral("pad.primitives"), xy.line)));
+            }
+        }
+    }
+    if (pad.customShapePoints.size() >= 3)
+        pad.shape = IR::PadShape::Polygon;
+}
+
 }  // namespace
 
 /**
@@ -569,6 +733,10 @@ KicadFootprintDocument KicadFootprintParser::parse(const QString& content, const
             parseFpRectNode(child, document.footprint, &document.diagnostics);
         else if (child.atom == QStringLiteral("fp_circle"))
             parseFpCircleNode(child, document.footprint, &document.diagnostics);
+        else if (child.atom == QStringLiteral("fp_arc"))
+            parseFpArcNode(child, document.footprint, &document.diagnostics);
+        else if (child.atom == QStringLiteral("fp_poly"))
+            parseFpPolyNode(child, document.footprint, &document.diagnostics);
         else if (child.atom == QStringLiteral("fp_text"))
             parseFpTextNode(child, document.footprint, &document.diagnostics);
         else if (child.atom == QStringLiteral("model"))

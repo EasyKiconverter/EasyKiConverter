@@ -345,16 +345,26 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         const bool needsFootprint =
             m_options.exportFootprint || m_options.exportModel3D;  ///< 当前任务是否需要封装数据。
         if (needsSymbol && !data->symbolData() && !hasPrebuiltSymbolIr) {
-            qWarning() << "FootprintExportStage: No symbol data for component:" << componentId;
-            failedIds.append(componentId);
-            ExportItemStatus status;  ///< 当前元器件的封装数据缺失状态。
-            status.status = ExportItemStatus::Status::Failed;
-            status.errorMessage = "No symbol data";
-            publishItemStatus(componentId, status);
-            publishEmbeddedModelFailure(componentId, QStringLiteral("No symbol data"));
-            continue;
+            if (hasPrebuiltFootprintIr || data->footprintData()) {
+                // 纯封装条目在组合库中只贡献封装，不因缺符号失败。
+                qWarning() << "FootprintExportStage: Component has footprint but no symbol:" << componentId;
+            } else {
+                qWarning() << "FootprintExportStage: No symbol data for component:" << componentId;
+                failedIds.append(componentId);
+                ExportItemStatus status;  ///< 当前元器件的封装数据缺失状态。
+                status.status = ExportItemStatus::Status::Failed;
+                status.errorMessage = "No symbol data";
+                publishItemStatus(componentId, status);
+                publishEmbeddedModelFailure(componentId, QStringLiteral("No symbol data"));
+                continue;
+            }
         }
         if (needsFootprint && !data->footprintData() && !hasPrebuiltFootprintIr) {
+            if (hasPrebuiltSymbolIr || data->symbolData()) {
+                // 纯符号条目在封装阶段跳过，不记失败；由符号阶段负责其产物。
+                qWarning() << "FootprintExportStage: Skip component without footprint:" << componentId;
+                continue;
+            }
             qWarning() << "FootprintExportStage: No footprint data for component:" << componentId;
             failedIds.append(componentId);
             ExportItemStatus status;  ///< 当前元器件的封装数据缺失状态。
