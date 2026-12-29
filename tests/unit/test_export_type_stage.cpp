@@ -1367,6 +1367,9 @@ private slots:
         QCOMPARE(QFileInfo(pcbPath).size(), originalSize);
     }
 
+    /**
+     * @brief 验证零宽走线按 Altium 最小线宽导出。
+     */
     void zeroWidthTrackClampedForAltium() {
         // tempDir：输出目录。
         QTemporaryDir outputDir;
@@ -1402,6 +1405,9 @@ private slots:
         QVERIFY(QFileInfo::exists(pcbPath));
     }
 
+    /**
+     * @brief 验证 Altium 封装去重后组件编号仍与封装对齐。
+     */
     void altiumFootprintDedupFoldsKeyAndKeepsIdsAligned() {
         QTemporaryDir outputDir;
         QTemporaryDir cacheDir;
