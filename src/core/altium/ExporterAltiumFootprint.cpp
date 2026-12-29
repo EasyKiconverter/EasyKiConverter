@@ -252,6 +252,12 @@ AltiumPcbComponent ExporterAltiumFootprint::convertFootprint(const IR::Footprint
 
     // 转换焊盘：任一焊盘层映射失败则整封装转换失败，不写入电气属性错误的库。
     for (const IR::FootprintPadIR& pad : data.pads) {
+        if (pad.localGeometry && pad.shape == IR::PadShape::Polygon) {
+            m_diagnostics.append(
+                QStringLiteral("Altium PcbLib 暂无法保留封装 %1 焊盘 %2 的局部多边形铜形").arg(data.name, pad.number));
+            m_convertFailed = true;
+            return component;
+        }
         if (!pad.copperOffset.isNull()) {
             m_diagnostics.append(
                 QStringLiteral("Altium PcbLib 暂无法保留封装 %1 焊盘 %2 的钻孔与铜形偏移").arg(data.name, pad.number));

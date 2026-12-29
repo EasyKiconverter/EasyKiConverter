@@ -1065,6 +1065,23 @@ private slots:
     }
 
     /**
+     * @brief 不能把本地多边形铜形伪装为 Altium 圆角矩形。
+     */
+    void rejectsLocalPolygonSubstitution() {
+        QTemporaryDir root;  ///< 输出目录。
+        QVERIFY(root.isValid());
+        const auto source = LibraryImportService().importFile(
+            TestPaths::goldenPath("kicad/golden_complex_footprint.kicad_mod"));  ///< 真实导入链路包含自定义多边形。
+        QVERIFY(source.ok);
+        QCOMPARE(source.footprints.size(), 1);
+        const auto path = root.filePath("NoFallback.PcbLib");  ///< 不应生成的错误库。
+        ExporterAltiumFootprint writer;  ///< 校验实际 PcbLib 写入路径。
+        QVERIFY(!writer.exportFootprintLibrary(source.footprints, "NoFallback", path));
+        QVERIFY(!QFileInfo::exists(path));
+        QVERIFY(writer.diagnostics().join(' ').contains("多边形"));
+    }
+
+    /**
      * @brief 验证 Altium SchLib 写入后可被导入为符号 IR（往返互转）。
      */
     void importsAltiumSchLibRoundTrip() {

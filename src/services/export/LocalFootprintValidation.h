@@ -13,6 +13,9 @@ namespace EasyKiConverter {
  */
 inline QString localFootprintConflict(const IR::FootprintComponentIR& footprint, TargetEdaFormat target) {
     for (const auto& pad : footprint.pads) {  // 必须保留孔相对铜形的局部几何关系。
+        if (target != TargetEdaFormat::KiCad && pad.localGeometry && pad.shape == IR::PadShape::Polygon)
+            return QStringLiteral("目标格式无法同时保留封装 %1 焊盘 %2 的多边形、描边及锚点铜形")
+                .arg(footprint.name, pad.number);
         if (!pad.isThroughHole())
             continue;
         QString reason;  ///< 不允许以生成不同制造数据为代价继续写入。
