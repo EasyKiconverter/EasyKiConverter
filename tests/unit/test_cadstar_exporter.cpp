@@ -30,6 +30,10 @@ private slots:
      * @brief 验证完整 CADSTAR 组件拒绝缺失的 Pin-Pad 关联。
      */
     void rejectsMissingPinPadAssociation();
+    /**
+     * @brief 符号与完整器件均不能丢弃单元分组。
+     */
+    void rejectsMultipartBeforeOverwrite();
 };
 
 /**
@@ -174,6 +178,37 @@ void TestCadstarExporter::rejectsMissingPinPadAssociation() {
     QVERIFY(!exporter.exportComponentLibrary(
         {component}, QStringLiteral("library"), directory.filePath(QStringLiteral("missing.lib"))));
     QVERIFY(exporter.diagnostics().join('\n').contains(QStringLiteral("找不到对应封装焊盘")));
+}
+
+/**
+ * @brief 拒绝不支持的多部件时保留已有文件。
+ */
+void TestCadstarExporter::rejectsMultipartBeforeOverwrite() {
+    QTemporaryDir directory;  ///< 隔离既有库。
+    QVERIFY(directory.isValid());
+    QFile file(directory.filePath("prior.lib"));  ///< 不能被截断的目标库。
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write("prior"), 5);
+    file.close();
+    IR::ComponentIR source;  ///< 两个单元的同名输入端。
+    source.name = "Dual";
+    source.symbol.name = "Dual";
+    source.symbol.partCount = 2;
+    source.footprint.name = "Package";
+    for (int unit = 0; unit < 2; ++unit) {  // 每个单元具有不同的物理引脚。
+        IR::SymbolPinIR pin;  ///< 单元输入引脚。
+        pin.partIndex = unit;
+        pin.name = "IN";
+        pin.designator = QString::number(unit + 1);
+        source.symbol.pins.append(pin);
+    }
+    ExporterCadstarLibrary writer;  ///< 实际 ASCII 库写入器。
+    QVERIFY(!writer.exportSymbolLibrary({source.symbol}, "Test", file.fileName()));
+    QVERIFY(writer.diagnostics().join(' ').contains("多部件"));
+    QVERIFY(!writer.exportComponentLibrary({source}, "Test", file.fileName(), false, {}));
+    QVERIFY(writer.diagnostics().join(' ').contains("多部件"));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), QByteArray("prior"));
 }
 
 QTEST_GUILESS_MAIN(TestCadstarExporter)

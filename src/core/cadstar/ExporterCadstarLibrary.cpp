@@ -432,6 +432,12 @@ bool ExporterCadstarLibrary::exportSymbolLibrary(const QList<IR::SymbolComponent
         return false;
     }
 
+    for (const auto& entry : symbols) {  // 在截断已有库之前确认可以保留单元分组。
+        if (entry.isMultiPart()) {
+            m_diagnostics.append(QStringLiteral("CADSTAR: 暂不支持多部件符号 %1").arg(entry.name));
+            return false;
+        }
+    }
     QFile file(filePath);  // 符号库输出文件。
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
         m_diagnostics.append(QStringLiteral("CADSTAR: 无法写入符号库：%1").arg(filePath));
@@ -508,6 +514,12 @@ bool ExporterCadstarLibrary::exportComponentLibrary(const QList<IR::ComponentIR>
     if (components.isEmpty()) {
         m_diagnostics.append(QStringLiteral("CADSTAR: 没有可导出的完整组件"));
         return false;
+    }
+    for (const auto& entry : components) {  // 在截断已有库之前确认可以保留单元分组。
+        if (entry.symbol.isMultiPart()) {
+            m_diagnostics.append(QStringLiteral("CADSTAR: 暂不支持多部件符号 %1").arg(entry.symbol.name));
+            return false;
+        }
     }
     QFile file(filePath);  // 完整组件库输出文件。
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
