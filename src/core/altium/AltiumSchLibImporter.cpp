@@ -159,6 +159,7 @@ IR::SymbolPinIR convertBinaryPinPayload(const QByteArray& payload, Parser::Parse
     const int orientation = conglomerate & 0x03;  ///< 朝向 0=Right。
     double bodyX = dxpToMm(locationX);  ///< 主体端 X mm。
     double bodyY = dxpToMm(locationY);  ///< 主体端 Y mm。
+    // 按 Altium 朝向把主体端从 location 回推到连接端。
     switch (orientation) {
         case 1:
             pin.direction = IR::PinDirection::Up;
@@ -219,7 +220,14 @@ AltiumSchLibImportResult AltiumSchLibImporter::importFile(const QString& filePat
         symbol.name = info.name;
         symbol.partCount = info.partCount > 0 ? info.partCount : 1;
         QVector<AltiumSchLibReader::Record> records;  ///< 组件记录。
-        reader.readComponentRecords(info.name, &records);
+        if (!reader.readComponentRecords(info.name, &records)) {
+            // 读取失败不得静默输出残缺符号；记 Error 并跳过该组件。
+            result.diagnostics.add(Parser::ParseSeverity::Error,
+                                   Parser::ParseScope::Symbol,
+                                   QStringLiteral("Altium 组件 %1 记录读取失败，已跳过").arg(info.name),
+                                   info.name);
+            continue;
+        }
         for (const AltiumSchLibReader::Record& record : records) {  // 当前记录。
             if (record.recordType == 2) {
                 if (record.hasParameters) {

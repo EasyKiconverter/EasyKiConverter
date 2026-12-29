@@ -234,6 +234,7 @@ private:
         QString symbolName;  ///< 源符号名（大小写原样，展示元数据使用）。
         QString sourceFile;  ///< 来源文件路径。
         bool selected = true;  ///< 是否选中待导出；含 Error 诊断的符号导入时默认不选中，可手动勾选。
+        bool hasSymbolIr = true;  ///< 是否携带真实符号 IR；纯封装行为 false，占位 ir 不得写入符号导出。
         IR::SymbolComponentIR ir;  ///< 预构建符号 IR（name 为批次内唯一目标名）。
     };
 

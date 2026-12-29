@@ -265,6 +265,7 @@ void LibraryImportViewModel::importFiles(const QStringList& filePaths) {
             SymbolRow row;  ///< 当前封装行（复用符号行载体）。
             row.symbolName = footprint.name;
             row.ir.name = identity.targetName;
+            row.hasSymbolIr = false;
             row.selected = true;
             row.sourceFile = fileResult.filePath;
             row.taskId = identity.taskId;
@@ -405,7 +406,10 @@ LibraryImportExportPlan LibraryImportViewModel::buildExportPlan() const {
         // 展示元数据保留原始符号名；目标符号名由预构建 IR 的 name 承载。
         entry->setName(row.symbolName);
         plan.cachedData.insert(taskId, entry);
-        plan.prebuiltIrs.insert(taskId, row.ir);
+        // 仅真实符号 IR 进入符号导出；纯封装占位符不得启用符号导出。
+        if (row.hasSymbolIr) {
+            plan.prebuiltIrs.insert(taskId, row.ir);
+        }
         if (m_prebuiltFootprints.contains(taskId)) {
             plan.prebuiltFootprintIrs.insert(taskId, m_prebuiltFootprints.value(taskId));
         }

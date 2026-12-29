@@ -484,7 +484,8 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         return;
     }
 
-    if (footprintList.isEmpty() && componentIrList.isEmpty() && symbolList.isEmpty()) {
+    if (footprintList.isEmpty() && prebuiltFootprintList.isEmpty() && componentIrList.isEmpty() &&
+        symbolList.isEmpty()) {
         qWarning() << "FootprintExportStage: No valid library data to export";
         m_isExporting.store(false);
         m_isRunning.store(false);

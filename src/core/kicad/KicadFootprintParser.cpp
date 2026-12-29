@@ -75,13 +75,19 @@ void parseAtNode(const SExpressionNode& atNode, double& x, double& y, double& an
 /**
  * @brief 将 KiCad 层名映射为 IR 层类型。
  * @param layerName KiCad 层名。
- * @return IR 层类型；未知层回退到顶层丝印。
+ * @param ok 输出是否成功映射；未知层为 false 且返回 Unknown。
+ * @return IR 层类型；未知层返回 Unknown。
  */
-IR::LayerType toLayerType(const QString& layerName) {
+IR::LayerType toLayerType(const QString& layerName, bool* ok = nullptr) {
+    if (ok)
+        *ok = true;
     if (layerName == QLatin1String("F.Cu") || layerName.startsWith(QLatin1String("F.Cu.")))
         return IR::LayerType::TopCopper;
     if (layerName == QLatin1String("B.Cu") || layerName.startsWith(QLatin1String("B.Cu.")))
         return IR::LayerType::BottomCopper;
+    // 通孔焊盘的 *.Cu 表示多层铜，映射为 MultiLayer 而非误写顶层丝印。
+    if (layerName == QLatin1String("*.Cu") || layerName == QLatin1String("*.Cu.*"))
+        return IR::LayerType::MultiLayer;
     if (layerName == QLatin1String("F.SilkS"))
         return IR::LayerType::TopSilk;
     if (layerName == QLatin1String("B.SilkS"))
@@ -102,7 +108,32 @@ IR::LayerType toLayerType(const QString& layerName) {
         return IR::LayerType::TopOverlay;
     if (layerName == QLatin1String("B.CrtYd"))
         return IR::LayerType::BottomOverlay;
-    return IR::LayerType::TopSilk;
+    if (layerName == QLatin1String("Edge.Cuts"))
+        return IR::LayerType::EdgeCuts;
+    if (ok)
+        *ok = false;
+    return IR::LayerType::Unknown;
+}
+
+/**
+ * @brief 解析层名并写入未知层诊断。
+ * @param layerName KiCad 层名。
+ * @param diagnostics 诊断接收器。
+ * @param field 诊断字段名。
+ * @param line 行号。
+ * @return IR 层类型；未知层返回 Unknown 并记 Warning。
+ */
+IR::LayerType parseLayerName(const QString& layerName, ParseDiagnostics* diagnostics, const QString& field, int line) {
+    bool ok = false;  ///< 映射是否成功。
+    const IR::LayerType layer = toLayerType(layerName, &ok);  ///< 映射结果。
+    if (!ok && diagnostics) {
+        diagnostics->add(ParseSeverity::Warning,
+                         ParseScope::Field,
+                         QStringLiteral("不支持的图层 %1，记为 Unknown").arg(layerName),
+                         field,
+                         line);
+    }
+    return layer;
 }
 
 /**
@@ -166,7 +197,8 @@ void parseFpLineNode(const SExpressionNode& node, IR::FootprintComponentIR& foot
     if (layerNode) {
         const QStringList layerArgs = scalarArgs(*layerNode);  ///< layer 参数。
         if (!layerArgs.isEmpty())
-            track.layer = toLayerType(layerArgs.first());
+            track.layer =
+                parseLayerName(layerArgs.first(), diagnostics, QStringLiteral("fp_line.layer"), layerNode->line);
     }
     footprint.tracks.append(track);
 }
@@ -216,7 +248,8 @@ void parseFpRectNode(const SExpressionNode& node, IR::FootprintComponentIR& foot
     if (layerNode) {
         const QStringList layerArgs = scalarArgs(*layerNode);  ///< layer 参数。
         if (!layerArgs.isEmpty())
-            rect.layer = toLayerType(layerArgs.first());
+            rect.layer =
+                parseLayerName(layerArgs.first(), diagnostics, QStringLiteral("fp_rect.layer"), layerNode->line);
     }
     footprint.rectangles.append(rect);
 }
@@ -269,7 +302,8 @@ void parseFpCircleNode(const SExpressionNode& node,
     if (layerNode) {
         const QStringList layerArgs = scalarArgs(*layerNode);  ///< layer 参数。
         if (!layerArgs.isEmpty())
-            circle.layer = toLayerType(layerArgs.first());
+            circle.layer =
+                parseLayerName(layerArgs.first(), diagnostics, QStringLiteral("fp_circle.layer"), layerNode->line);
     }
     footprint.circles.append(circle);
 }
@@ -304,7 +338,8 @@ void parseFpTextNode(const SExpressionNode& node, IR::FootprintComponentIR& foot
     if (layerNode) {
         const QStringList layerArgs = scalarArgs(*layerNode);  ///< layer 参数。
         if (!layerArgs.isEmpty())
-            text.layer = toLayerType(layerArgs.first());
+            text.layer =
+                parseLayerName(layerArgs.first(), diagnostics, QStringLiteral("fp_text.layer"), layerNode->line);
     }
 
     const SExpressionNode* effectsNode = findListChild(node, QStringLiteral("effects"));  ///< effects 子节点。
@@ -390,12 +425,17 @@ void parsePadNode(const SExpressionNode& node, IR::FootprintComponentIR& footpri
     if (layersNode) {
         const QStringList layerArgs = scalarArgs(*layersNode);  ///< layers 参数。
         if (!layerArgs.isEmpty()) {
-            const QString firstLayer = layerArgs.first();  ///< 首层名。
-            pad.layer = toLayerType(firstLayer);
-            pad.solderMaskEnabled =
-                layerArgs.contains(QLatin1String("*.Mask")) || firstLayer.contains(QLatin1String("Mask"));
-            pad.pasteMaskEnabled =
-                layerArgs.contains(QLatin1String("*.Paste")) || firstLayer.contains(QLatin1String("Paste"));
+            const QString firstLayer = layerArgs.first();  ///< 首层名（铜层归属）。
+            pad.layer = parseLayerName(firstLayer, diagnostics, QStringLiteral("pad.layers"), layersNode->line);
+            // 阻焊/锡膏按整层集合判断，*.Mask / *.Paste 与 F/B 层均视为启用。
+            pad.solderMaskEnabled = false;
+            pad.pasteMaskEnabled = false;
+            for (const QString& layerName : layerArgs) {  // 当前焊盘层名。
+                if (layerName.contains(QLatin1String("Mask")) || layerName == QLatin1String("*.Mask"))
+                    pad.solderMaskEnabled = true;
+                if (layerName.contains(QLatin1String("Paste")) || layerName == QLatin1String("*.Paste"))
+                    pad.pasteMaskEnabled = true;
+            }
         }
     }
 
