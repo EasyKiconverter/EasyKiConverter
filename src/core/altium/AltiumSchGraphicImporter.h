@@ -5,6 +5,10 @@
 #include "core/parser/ParseDiagnostics.h"
 
 #include <QHash>
+#include <QtMath>
+
+#include <cmath>
+#include <type_traits>
 
 namespace EasyKiConverter {
 
@@ -53,6 +57,27 @@ public:
         m_part = record.ownerPartId <= 0 ? (m_symbol.partCount > 1 ? -1 : 0) : record.ownerPartId - 1;
         // 按原始记录类型追加图形，不能按图形类别重排。
         switch (record.recordType) {
+            case 5: {
+                IR::SymbolBezierIR curve;  ///< 原生三次曲线的四个控制点。
+                curve.controlPoints = vertices();
+                if (curve.controlPoints.size() != 4) {
+                    m_diagnostics.add(Parser::ParseSeverity::Error,
+                                      Parser::ParseScope::Symbol,
+                                      QStringLiteral("SchLib 曲线控制点数量无法表达"),
+                                      m_symbol.name);
+                    return false;
+                }
+                style(curve);
+                m_symbol.beziers.append(curve);
+                order("B", m_part);
+                break;
+            }
+            case 8:
+            case 9:
+            case 11:
+            case 12:
+                appendCurve(record.recordType);
+                break;
             case 10:
             case 14: {
                 IR::SymbolRectangleIR rect;  ///< 圆角矩形保留两个独立半径。
@@ -153,6 +178,69 @@ private:
     }
 
     /**
+     * @brief 还原逆时针角度，圆弧以弧上中点确定长短弧。
+     * @param type 已由底层校验的原生曲线类别。
+     */
+    void appendCurve(int type) {
+        const QPointF center(coordinate("LOCATION.X"), coordinate("LOCATION.Y"));  ///< 原始圆心。
+        const double radius = coordinate("RADIUS");  ///< 横向半径。
+        const double secondary = m_fields.contains("SECONDARYRADIUS") || m_fields.contains("SECONDARYRADIUS_FRAC")
+                                     ? coordinate("SECONDARYRADIUS")
+                                     : radius;  ///< 省略短轴表示等轴。
+        const double start = m_fields.value("STARTANGLE", "0").toDouble();  ///< 起始角度。
+        const double end = m_fields.value("ENDANGLE", "360").toDouble();  ///< 终止角度。
+        const double sweep =
+            std::fmod(std::fmod(end, 360.0) - std::fmod(start, 360.0) + 720.0, 360.0);  ///< 跨零度的逆时针角差。
+        if (type == 9) {
+            IR::SymbolPieIR pie;  ///< 带半径边界的扇形。
+            pie.center = center;
+            pie.radius = radius;
+            pie.startAngle = start;
+            pie.endAngle = end;
+            style(pie);
+            m_symbol.pies.append(pie);
+            order("PIE", m_part);
+        } else if (type == 11) {
+            IR::SymbolEllipticalArcIR arc;  ///< 非等轴曲线保留原始角度。
+            arc.center = center;
+            arc.radiusX = radius;
+            arc.radiusY = secondary;
+            arc.startAngle = start;
+            arc.endAngle = end;
+            style(arc);
+            m_symbol.ellipticalArcs.append(arc);
+            order("EA", m_part);
+        } else if (type == 8 && radius != secondary) {
+            IR::SymbolEllipseIR ellipse;  ///< 完整椭圆。
+            ellipse.center = center;
+            ellipse.radiusX = radius;
+            ellipse.radiusY = secondary;
+            style(ellipse);
+            m_symbol.ellipses.append(ellipse);
+            order("E", m_part);
+        } else if (type == 8 || sweep == 0) {
+            IR::SymbolCircleIR circle;  ///< 整圆不能由重合的三点表示。
+            circle.center = center;
+            circle.radius = radius;
+            style(circle);
+            m_symbol.circles.append(circle);
+            order("C", m_part);
+        } else {
+            const auto point = [&](double angle) {  // 极角转换为弧上毫米坐标。
+                const double radians = qDegreesToRadians(std::fmod(angle, 360.0));  ///< 归一化极角。
+                return center + QPointF(radius * std::cos(radians), radius * std::sin(radians));
+            };
+            IR::SymbolArcIR arc;  ///< 三点保留实际扫掠方向。
+            arc.startPoint = point(start);
+            arc.midPoint = point(std::fmod(start, 360.0) + sweep / 2);
+            arc.endPoint = point(end);
+            style(arc);
+            m_symbol.arcs.append(arc);
+            order("A", m_part);
+        }
+    }
+
+    /**
      * @brief 保留部件、线条和填充样式。
      * @param shape 当前几何图形。
      */
@@ -160,8 +248,10 @@ private:
     void style(Shape& shape) {
         shape.partIndex = m_part;
         shape.strokeColor = color(integer("COLOR"));
-        shape.fillColor = color(integer("AREACOLOR", 0xffffff));
-        shape.isFilled = m_fields.value("ISSOLID").compare("T", Qt::CaseInsensitive) == 0;
+        if constexpr (!std::is_same_v<Shape, IR::SymbolBezierIR>) {
+            shape.fillColor = color(integer("AREACOLOR", 0xffffff));
+            shape.isFilled = m_fields.value("ISSOLID").compare("T", Qt::CaseInsensitive) == 0;
+        }
         const int width = integer("LINEWIDTH");  ///< 线宽档位。
         constexpr double mils[] = {1, 2, 4, 6};  ///< 各档对应的代表线宽。
         const int code = integer("LINESTYLEEXT", integer("LINESTYLE"));  ///< 扩展样式优先。

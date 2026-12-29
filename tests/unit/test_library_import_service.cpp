@@ -818,6 +818,50 @@ private slots:
     }
 
     /**
+     * @brief 用跨零度弧和大弧的中点区分扫掠方向，核对半径与控制点。
+     */
+    void schCurvedGeometry() {
+        QTemporaryDir root;  ///< 独立曲线样本。
+        QVERIFY(root.isValid());
+        const QString path = root.filePath("Curves.SchLib");  ///< 图元库路径。
+        QByteArray records;  ///< 角度采用逆时针方向。
+        AltiumBinaryWriter text(records);  ///< 按原生字段构造记录。
+        for (const auto& type : QStringList{"8", "9", "11", "12"}) {  // 非等轴椭圆、扇形、椭圆弧及圆弧。
+            text.writeCStringParameterBlock({{"RECORD", type},
+                                             {"OWNERPARTID", "1"},
+                                             {"Radius", "10"},
+                                             {"SecondaryRadius", "5"},
+                                             {"StartAngle", "315"},
+                                             {"EndAngle", "45"}});
+        }
+        text.writeCStringParameterBlock(
+            {{"RECORD", "12"}, {"Radius", "10"}, {"StartAngle", "45"}, {"EndAngle", "315"}});
+        text.writeCStringParameterBlock({{"RECORD", "12"}, {"Radius", "10"}, {"EndAngle", "360"}});
+        text.writeCStringParameterBlock(
+            {{"RECORD", "5"}, {"LocationCount", "4"}, {"X2", "1"}, {"Y3", "1"}, {"X4", "2"}});
+        QVERIFY(writePinLibrary(path, records));
+        const auto result = AltiumSchLibImporter::importFile(path);  ///< 回读的有向曲线。
+        QVERIFY(!result.diagnostics.hasErrors());
+        QCOMPARE(result.symbols.size(), 1);
+        const auto& symbol = result.symbols.first();  ///< 逐项校验数据及顺序。
+        QCOMPARE(symbol.arcs.size(), 2);
+        QVERIFY(QLineF(symbol.arcs.first().midPoint, QPointF(2.54, 0)).length() < 1e-9);
+        QVERIFY(QLineF(symbol.arcs.last().midPoint, QPointF(-2.54, 0)).length() < 1e-9);
+        QCOMPARE(symbol.arcs.first().startPoint, symbol.arcs.last().endPoint);
+        QCOMPARE(symbol.arcs.first().endPoint, symbol.arcs.last().startPoint);
+        QCOMPARE(symbol.circles.size(), 1);
+        QCOMPARE(symbol.circles.first().radius, 2.54);
+        QCOMPARE(symbol.ellipses.size(), 1);
+        QCOMPARE(symbol.ellipses.first().radiusY, 1.27);
+        QCOMPARE(symbol.ellipticalArcs.size(), 1);
+        QCOMPARE(symbol.ellipticalArcs.first().startAngle, 315.0);
+        QCOMPARE(symbol.pies.size(), 1);
+        QCOMPARE(symbol.pies.first().endAngle, 45.0);
+        QCOMPARE(symbol.beziers.size(), 1);
+        QCOMPARE(symbol.beziers.first().controlPoints.at(2), QPointF(0, 0.254));
+    }
+
+    /**
      * @brief 验证 Altium SchLib 写入后可被导入为符号 IR（往返互转）。
      */
     void importsAltiumSchLibRoundTrip() {
