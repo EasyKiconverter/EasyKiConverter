@@ -12,6 +12,10 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QSet>
+
+#include <algorithm>
+#include <utility>
 
 namespace EasyKiConverter {
 
@@ -265,13 +269,18 @@ const Parser::ImporterRegistry& LibraryImportService::registry() const {
 }
 
 /**
- * @brief 导入单个库文件。
- * @param filePath 输入文件路径。
- * @return 单文件导入结果。
+ * @brief 只读取一次文件，批次入口另外保留 HKP 解析快照以解析跨文件关系。
+ * @param registry 当前注册表。
+ * @param filePath 用户选择的路径。
+ * @param modelDirectory 模型根目录。
+ * @param modelCache 批次模型缓存。
+ * @param snapshot 批量导入时保留格式模型，单文件入口传空。
  */
-LibraryImportFileResult LibraryImportService::importFile(const QString& filePath,
-                                                         const QString& modelDirectory,
-                                                         ModelBatchCache* modelCache) const {
+static LibraryImportFileResult readLibraryInput(const Parser::ImporterRegistry& registry,
+                                                const QString& filePath,
+                                                const QString& modelDirectory,
+                                                ModelBatchCache* modelCache,
+                                                Parser::XpeditionHkpDocument* snapshot) {
     LibraryImportFileResult fileResult;  ///< 单文件导入结果。
     fileResult.filePath = filePath;
     fileResult.diagnostics.setFilePath(filePath);
@@ -286,7 +295,7 @@ LibraryImportFileResult LibraryImportService::importFile(const QString& filePath
     const QByteArray content = file.readAll();  ///< 文件原始字节。
     file.close();
 
-    const Parser::ImporterDescriptor* importer = m_registry->detect(filePath, content);  ///< 命中的导入器。
+    const Parser::ImporterDescriptor* importer = registry.detect(filePath, content);  ///< 命中的导入器。
     if (!importer) {
         fileResult.diagnostics.add(Parser::ParseSeverity::Error,
                                    Parser::ParseScope::File,
@@ -302,6 +311,12 @@ LibraryImportFileResult LibraryImportService::importFile(const QString& filePath
         return fileResult;
     }
 
+    const auto builtin = importer->parse.target<decltype(&parseXpeditionHkpLibrary)>();  ///< 自定义回调仍由注册表负责。
+    if (snapshot && builtin && *builtin == &parseXpeditionHkpLibrary) {
+        *snapshot = Parser::XpeditionHkpReader::parseBytes(content, filePath, true);
+        fileResult.diagnostics.append(snapshot->diagnostics);
+        return fileResult;
+    }
     const Parser::ImportOutcome outcome = importer->parse(filePath, content, &fileResult.diagnostics);  ///< 解析结果。
     fileResult.symbols = outcome.symbols;
     fileResult.footprints = outcome.footprints;
@@ -314,6 +329,115 @@ LibraryImportFileResult LibraryImportService::importFile(const QString& filePath
     }
     fileResult.ok = !fileResult.diagnostics.hasErrors() && fileResult.hasExportableIr();
     return fileResult;
+}
+
+/**
+ * @brief 单文件入口保留原始解析回调。
+ * @param filePath 输入路径。
+ * @param modelDirectory 模型根目录。
+ * @param modelCache 模型预算。
+ */
+LibraryImportFileResult LibraryImportService::importFile(const QString& filePath,
+                                                         const QString& modelDirectory,
+                                                         ModelBatchCache* modelCache) const {
+    return readLibraryInput(*m_registry, filePath, modelDirectory, modelCache, nullptr);
+}
+
+/**
+ * @brief 只在用户选择的 HKP 和符号间解析明确的 Part、Cell 和 Padstack 引用。
+ * @param files 单文件结果，保留输入顺序和诊断归属。
+ * @param documents 按输入序号索引的原始 HKP 快照。
+ */
+static void linkHkpInputs(QList<LibraryImportFileResult>& files,
+                          const QMap<int, Parser::XpeditionHkpDocument>& documents) {
+    if (documents.isEmpty())
+        return;
+    QMap<QString, IR::SymbolComponentIR> symbols;  ///< 用格式内部的符号名查找，不使用文件名。
+    QSet<QString> ambiguous;  ///< 多个来源声明同一键时禁止自动绑定。
+    for (const auto& file : std::as_const(files)) {  // 不能跨格式按名称推断。
+        if (file.importerId != "xpedition-symbol" || !file.ok)
+            continue;
+        for (const auto& symbol : file.symbols) {  // 已解析的 Xpedition 符号。
+            if (symbols.contains(symbol.name))
+                ambiguous.insert(symbol.name);
+            symbols.insert(symbol.name, symbol);
+        }
+    }
+    QList<Parser::SectionNode> sections;  ///< 合并前保留原始层次，不跨单位换算原始字段。
+    auto unit = Parser::LengthUnit::Unknown;  ///< 只允许同一单位的几何文件组合。
+    int owner = -1;  ///< 用含 Part 的文件作为组合器件来源。
+    bool incompatible = false;  ///< 单位不匹配或同批多个 Part 数据库。
+    for (auto it = documents.cbegin(); it != documents.cend(); ++it) {  // 按用户选择顺序处理来源。
+        if (!it->isRecognized() || it->diagnostics.hasErrors())
+            continue;
+        if (std::any_of(it->sections.cbegin(), it->sections.cend(), [](const auto& section) {
+                return section.keyword.compare("NUMBER", Qt::CaseInsensitive) == 0;
+            })) {
+            if (owner >= 0)
+                incompatible = true;
+            owner = it.key();
+        }
+        if (unit == Parser::LengthUnit::Unknown)
+            unit = it->unit;
+        if (it->unit != Parser::LengthUnit::Unknown && it->unit != unit)
+            incompatible = true;
+        sections.append(it->sections);
+    }
+    if (owner < 0) {
+        for (auto it = documents.cbegin(); it != documents.cend(); ++it) {  // 无器件引用的单独 Cell 继续走文件级转换。
+            auto& file = files[it.key()];  ///< 当前单文件结果。
+            Parser::ParseDiagnostics diagnostics;  ///< 附属定义缺失保留显式诊断。
+            const auto model = Parser::XpeditionHkpModelParser::parse(
+                it->sections, it->unit, &file.diagnostics);  ///< 没有器件数据库时独立校验。
+            const auto converted = XpeditionHkpAdapter::toIR(model, symbols, &diagnostics);  ///< 独立封装。
+            file.footprints = converted.footprints;
+            for (const auto& item : diagnostics.items())
+                file.diagnostics.add(file.footprints.isEmpty() ? item.severity : Parser::ParseSeverity::Warning,
+                                     item.scope,
+                                     item.message,
+                                     item.entity,
+                                     item.line);
+            file.ok = file.hasExportableIr() && !file.diagnostics.hasErrors();
+        }
+        return;
+    }
+    auto& database = files[owner];  ///< 器件关联诊断的归属文件。
+    if (incompatible) {
+        database.diagnostics.add(Parser::ParseSeverity::Error,
+                                 Parser::ParseScope::File,
+                                 QStringLiteral("Xpedition 批次的单位不同或存在多个器件数据库"));
+        return;
+    }
+    const auto model = Parser::XpeditionHkpModelParser::parse(
+        sections, unit, &database.diagnostics);  ///< 统一检查重复定义和显式引用。
+    for (const auto& part : model.parts) {  // 只检查被实际引用的符号。
+        if (ambiguous.contains(part.symbol)) {
+            database.diagnostics.add(Parser::ParseSeverity::Error,
+                                     Parser::ParseScope::Symbol,
+                                     QStringLiteral("Xpedition 符号引用歧义：%1").arg(part.symbol));
+            return;
+        }
+    }
+    const auto converted =
+        XpeditionHkpAdapter::toIR(model, symbols, &database.diagnostics);  ///< 全部引用在同一批次解析。
+    if (database.diagnostics.hasErrors())
+        return;
+    database.components = converted.components;
+    database.footprints = converted.footprints;
+    for (auto it = documents.cbegin(); it != documents.cend(); ++it) {  // 辅助文件成功参与组装，不单独输出条目。
+        files[it.key()].ok =
+            it->isRecognized() && !files[it.key()].diagnostics.hasErrors() && database.hasExportableIr();
+    }
+    for (const auto& component : database.components) {  // 已被显式引用的符号仅在器件行输出。
+        for (auto& file : files) {
+            if (file.importerId == "xpedition-symbol" && file.ok && file.symbols.size() == 1 &&
+                file.symbols.first().name == component.symbol.name) {
+                database.symbols.append(file.symbols.first());
+                file.symbols.clear();
+                break;
+            }
+        }
+    }
 }
 
 /**
@@ -338,7 +462,6 @@ LibraryImportResult LibraryImportService::importFiles(const QStringList& filePat
                 empty.diagnostics.add(Parser::ParseSeverity::Error,
                                       Parser::ParseScope::File,
                                       QStringLiteral("封装库中没有 .kicad_mod 文件"));
-                result.diagnostics.append(empty.diagnostics);
                 result.files.append(empty);
             }
             for (const auto& file : files)  // 当前库中的封装文件。
@@ -349,11 +472,18 @@ LibraryImportResult LibraryImportService::importFiles(const QStringList& filePat
     }
     ModelBatchCache localCache;  ///< 未提供外部缓存时使用本地批次缓存。
     ModelBatchCache& batchCache = modelCache ? *modelCache : localCache;  ///< 批次级模型缓存，多封装共享。
-    for (const QString& filePath : expanded) {  // 当前输入文件路径。
-        const LibraryImportFileResult fileResult =
-            importFile(filePath, modelDirectory, &batchCache);  ///< 当前文件导入结果（共享模型缓存）。
+    QMap<int, Parser::XpeditionHkpDocument> documents;  ///< 本批次用户选择的 HKP 文件。
+    for (const QString& filePath : expanded) {  // 每份输入仅打开一次。
+        Parser::XpeditionHkpDocument snapshot;  ///< 临时格式快照。
+        const auto input =
+            readLibraryInput(*m_registry, filePath, modelDirectory, &batchCache, &snapshot);  ///< 当前导入结果。
+        if (snapshot.isRecognized())
+            documents.insert(result.files.size(), snapshot);
+        result.files.append(input);
+    }
+    linkHkpInputs(result.files, documents);
+    for (const auto& fileResult : std::as_const(result.files)) {  // 关联结束后汇总，不重复统计子对象。
         result.diagnostics.append(fileResult.diagnostics);
-        result.files.append(fileResult);
         for (const IR::SymbolComponentIR& symbol : fileResult.symbols) {  // 当前解析出的符号。
             result.symbols.append(symbol);
         }

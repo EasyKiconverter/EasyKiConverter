@@ -46,18 +46,24 @@ public:
     /**
      * @brief 从内存文本解析 HKP 文档。
      * @param content UTF-8 文件内容。
+     * @param deferModel 批量导入时先读取节点，等依赖就绪再解析引用。
      * @param filePath 可选源文件路径，用于诊断。
      * @return 语法树、文件类型、单位和诊断集合。
      */
-    static XpeditionHkpDocument parse(const QString& content, const QString& filePath = QString());
+    static XpeditionHkpDocument parse(const QString& content,
+                                      const QString& filePath = QString(),
+                                      bool deferModel = false);
 
     /**
      * @brief 从原始字节检测编码后解析 HKP 文档。
      * @param data 原始文件字节。
+     * @param deferModel 是否推迟格式模型关联。
      * @param filePath 可选源文件路径。
      * @return 经过安全编码解码后的 HKP 文档。
      */
-    static XpeditionHkpDocument parseBytes(const QByteArray& data, const QString& filePath = QString());
+    static XpeditionHkpDocument parseBytes(const QByteArray& data,
+                                           const QString& filePath = QString(),
+                                           bool deferModel = false);
 };
 
 /**

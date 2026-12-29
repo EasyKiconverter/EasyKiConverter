@@ -118,6 +118,46 @@ class TestLibraryImportViewModel final : public QObject {
 private slots:
 
     /**
+     * @brief 按 PDB 的明确键关联所选 PSK、CEL 和符号，不按文件名猜测。
+     */
+    void xpeditionBatchLinksExplicitKeys() {
+        QTemporaryDir root;  ///< 仅允许显式选择的文件参与转换。
+        QVERIFY(root.isValid());
+        const auto pads =
+            writeTempFile(root,
+                          "A.psk.hkp",
+                          ".FILETYPE PADSTACK_LIBRARY\n.UNITS mm\n.PAD P\n..RECTANGLE\n...WIDTH 1\n...HEIGHT "
+                          "2\n.PADSTACK PS\n..PADSTACK_TYPE PIN_SMD\n..TECHNOLOGY\n...TOP_PAD P\n");  ///< 独立焊盘栈。
+        const auto cells = writeTempFile(root,
+                                         "B.cel.hkp",
+                                         ".FILETYPE CELL_LIBRARY\n.UNITS mm\n.PACKAGE_CELL C1\n..PIN 1\n...XY (1, "
+                                         "2)\n...PADSTACK PS\n");  ///< Cell 引用 PS。
+        const auto parts = writeTempFile(root,
+                                         "C.pdb.hkp",
+                                         ".FILETYPE ASCII_PDB\n.UNITS mm\n.NUMBER P100\n..NAME Device\n..TOPCELL "
+                                         "C1\n..SYMBOL S1\n");  ///< 显式键为 C1 与 S1。
+        const QByteArray bytes =
+            "V 50\nK 1 S1\nY 1\nP 1 100 0 0 0 0 2 0\nL 0 0 8 0 2 0 1 0 IN\nA 100 0 8 0 3 3 #=1\nE\n";  ///< 符号内部名称。
+        const auto sym = writeTempFile(root, "D.SYM.1", bytes);  ///< 文件名不是符号名。
+        LibraryImportService service;  ///< 批量导入回调。
+        const auto result = service.importFiles({parts, sym, cells, pads});  ///< 引用目标允许排在后面。
+        QVERIFY(result.diagnostics.items().isEmpty());
+        QCOMPARE(result.components.size(), 1);
+        QVERIFY(!result.diagnostics.hasErrors());
+        QCOMPARE(result.components.first().symbol.name, QString("S1"));
+        QCOMPARE(result.components.first().footprint.name, QString("C1"));
+        QCOMPARE(result.components.first().footprint.pads.first().size, QSizeF(1, 2));
+        QCOMPARE(result.components.first().sourceMetadata.value("xpeditionPartNumber").toString(), QString("P100"));
+        LibraryImportViewModel view(&service);  ///< 只应出现一个器件。
+        view.importFiles({sym, cells, pads, parts});
+        QCOMPARE(view.buildExportPlan().componentIds.size(), 1);
+        const auto duplicate = writeTempFile(root, "Duplicate.SYM.1", bytes);  ///< 相同内部键不能覆盖之前选择。
+        const auto ambiguous = service.importFiles({parts, sym, duplicate, cells, pads});  ///< 必须显式报告歧义。
+        QVERIFY(ambiguous.components.isEmpty());
+        QVERIFY(ambiguous.diagnostics.hasErrors());
+    }
+
+    /**
      * @brief 同一来源两个器件写到独立库时，仅写一次共享符号和封装。
      */
     void sharedStandaloneDefinitions() {
