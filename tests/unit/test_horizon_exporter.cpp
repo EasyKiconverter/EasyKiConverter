@@ -252,6 +252,19 @@ void TestHorizonExporter::rejectsSanitizedFootprintNameCollision() {
     QVERIFY(!exporter.exportFootprintLibrary({first, second}, QStringLiteral("collision"), root));
     QVERIFY(exporter.diagnostics().join('\n').contains(QStringLiteral("名称清洗后输出路径冲突")));
     QVERIFY(!QFileInfo::exists(QDir(root).filePath(QStringLiteral("pool.json"))));
+    for (const auto& name : QStringList{"..", ".", "NUL", "a_b"}) {  // 非法目录名或与 A/B 清洗后冲突的名称。
+        second.name = name;
+        QVERIFY2(!exporter.exportFootprintLibrary({first, second}, "collision", root), qPrintable(name));
+        QVERIFY(!QFileInfo::exists(root));
+    }
+#ifdef Q_OS_UNIX
+    const QString outside = temporary.filePath("outside");  ///< 不允许写入的外部目录。
+    QVERIFY(QDir().mkpath(outside));
+    QVERIFY(QDir().mkpath(root));
+    QVERIFY(QFile::link(outside, QDir(root).filePath("packages")));
+    QVERIFY(!exporter.exportFootprintLibrary({first}, "linked", root));
+    QVERIFY(QDir(outside).isEmpty());
+#endif
 }
 
 /**

@@ -7,6 +7,7 @@
 
 #include "HorizonUnits.h"
 #include "HorizonUuid.h"
+#include "utils/PathSecurity.h"
 
 #include <QDir>
 #include <QFile>
@@ -102,13 +103,21 @@ bool validateSanitizedName(QHash<QString, QString>& owners,
                            const QString& kind,
                            QStringList& diagnostics) {
     // 两个原始名称清洗后相同会覆盖同一个文件，必须在写盘前拒绝。
-    const auto existing = owners.constFind(sanitizedName);  ///< 已登记的同名记录。
+    if (rawName.trimmed().isEmpty() || !PathSecurity::isValidPathComponent(sanitizedName)) {
+        diagnostics.append(QStringLiteral("Horizon: %1 名称无法用于文件路径：%2").arg(kind, rawName));
+        return false;
+    }
+    const QString key =
+        sanitizedName.normalized(QString::NormalizationForm_C).toCaseFolded();  ///< 跨平台等价的文件名。
+    const auto existing = owners.constFind(key);  ///< 已登记的同名记录。
     if (existing != owners.cend() && existing.value() != rawName) {
         diagnostics.append(QStringLiteral("Horizon: %1 名称清洗后输出路径冲突：%2（%3 与 %4）")
                                .arg(kind, sanitizedName, existing.value(), rawName));
         return false;
     }
-    owners.insert(sanitizedName, rawName);
+    if (rawName != sanitizedName && kind != QStringLiteral("焊盘"))
+        diagnostics.append(QStringLiteral("Horizon: %1 文件名 %2 → %3").arg(kind, rawName, sanitizedName));
+    owners.insert(key, rawName);
     return true;
 }
 
@@ -344,6 +353,19 @@ QJsonObject emptyMaps() {
 }
 
 /**
+ * @brief 在进入 Pool 的每层目录和打开最终文件前拒绝链接。
+ * @param path 当前目录或文件路径。
+ * @param diagnostics 路径异常信息。
+ */
+bool checkUnlinkedPath(const QString& path, QStringList& diagnostics) {
+    const QFileInfo entry(path);  ///< 包括悬空链接在内的目录项。
+    if (!path.isEmpty() && !entry.isSymLink() && !entry.isJunction())
+        return true;
+    diagnostics.append(QStringLiteral("Horizon: 不安全的输出路径 %1").arg(path));
+    return false;
+}
+
+/**
  * @brief 以原子提交方式写入一个 Horizon JSON 文件。
  * @param path 输出文件路径。
  * @param object 待序列化的 JSON 对象。
@@ -351,6 +373,8 @@ QJsonObject emptyMaps() {
  * @return 文件成功提交时返回 true。
  */
 bool writeJson(const QString& path, const QJsonObject& object, QStringList& diagnostics) {
+    if (!checkUnlinkedPath(path, diagnostics))
+        return false;
     QSaveFile file(path);  ///< 用于原子提交的输出文件。
     if (!file.open(QIODevice::WriteOnly)) {
         diagnostics.append(QStringLiteral("Horizon: 无法写入文件：%1").arg(path));
@@ -372,6 +396,8 @@ bool writeJson(const QString& path, const QJsonObject& object, QStringList& diag
  * @return 文件成功提交时返回 true。
  */
 bool writeBinary(const QString& path, const QByteArray& data, QStringList& diagnostics) {
+    if (!checkUnlinkedPath(path, diagnostics))
+        return false;
     QSaveFile file(path);  ///< 用于原子提交的模型文件。
     if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit()) {
         diagnostics.append(QStringLiteral("Horizon: 无法提交 3D 模型文件：%1").arg(path));
@@ -387,6 +413,8 @@ bool writeBinary(const QString& path, const QByteArray& data, QStringList& diagn
  * @return 所有必需目录创建成功时返回 true。
  */
 bool ensureDirs(const QString& root, QStringList& diagnostics) {
+    if (!checkUnlinkedPath(root, diagnostics))
+        return false;
     // Horizon Pool 所需的固定子目录名称。
     const QStringList names = {QStringLiteral("units"),
                                QStringLiteral("symbols"),
@@ -396,7 +424,7 @@ bool ensureDirs(const QString& root, QStringList& diagnostics) {
                                QStringLiteral("parts"),
                                QStringLiteral("3d_models")};
     for (const QString& name : names) {  ///< 当前待创建的 Pool 子目录名称。
-        if (!QDir().mkpath(QDir(root).filePath(name))) {
+        if (!checkUnlinkedPath(QDir(root).filePath(name), diagnostics) || !QDir().mkpath(QDir(root).filePath(name))) {
             diagnostics.append(QStringLiteral("Horizon: 无法创建 Pool 目录：%1").arg(QDir(root).filePath(name)));
             return false;
         }
@@ -1692,7 +1720,7 @@ bool writeComponent(const IR::ComponentIR& component,
         return false;
     const QString packageDir =
         QDir(root).filePath(QStringLiteral("packages/") + safeName(component.footprint.name));  ///< 封装目录。
-    if (!QDir().mkpath(packageDir) ||
+    if (!checkUnlinkedPath(packageDir, diagnostics) || !QDir().mkpath(packageDir) ||
         !writeJson(QDir(packageDir).filePath(QStringLiteral("package.json")), package, diagnostics))
         return false;
     if (!writeModels(models, root, packageUuid, diagnostics))
@@ -1871,7 +1899,7 @@ bool writeFootprintFiles(const IR::FootprintComponentIR& footprint,
     const QJsonObject package = packageJson(footprint, packageUuid, models, padUuids, diagnostics);  ///< 封装 JSON。
     if (package.isEmpty())
         return false;
-    if (!QDir().mkpath(packageDir) ||
+    if (!checkUnlinkedPath(packageDir, diagnostics) || !QDir().mkpath(packageDir) ||
         !writeJson(QDir(packageDir).filePath(QStringLiteral("package.json")), package, diagnostics))
         return false;
     if (!writeModels(models, root, packageUuid, diagnostics))
