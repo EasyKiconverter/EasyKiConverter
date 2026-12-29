@@ -6,6 +6,7 @@
 #include "core/altium/compound/OLECompoundWriter.h"
 #include "core/altium/models/AltiumSchComponent.h"
 #include "core/altium/readers/AltiumPcbLibReader.h"
+#include "core/altium/readers/AltiumSchLibReader.h"
 #include "core/altium/utils/AltiumBinaryWriter.h"
 #include "core/altium/utils/AltiumCoord.h"
 #include "core/altium/writers/AltiumSchLibWriter.h"
@@ -93,6 +94,30 @@ class TestLibraryImportService : public QObject {
     Q_OBJECT
 
 private slots:
+
+    /**
+     * @brief 字体表和两种组件目录均须先核对可用数据，再使用来源声明的数量。
+     */
+    void rejectImpossibleSchLibCounts() {
+        QTemporaryDir dir;  ///< 每个异常目录仅写入独立临时库。
+        QVERIFY(dir.isValid());
+        for (int mode = 0; mode < 3; ++mode) {  // 依次验证字体、参数目录和尾部名称列表。
+            const QString path = dir.filePath(QString::number(mode) + ".SchLib");  ///< 本轮库路径。
+            QByteArray header;  ///< 只有数量字段，缺失对应的条目。
+            AltiumBinaryWriter writer(header);  ///< 构造小规模异常目录。
+            writer.writeCStringParameterBlock({{"COMPCOUNT", mode ? "100" : "0"}, {"FontIdCount", mode ? "0" : "100"}});
+            if (mode == 2)
+                writer.writeInt32(100);
+            OLECompoundWriter ole;  ///< 仅提供库头流。
+            QVERIFY(ole.create());
+            QVERIFY(ole.writeStream("FileHeader", header));
+            QVERIFY(ole.saveToFile(path));
+            AltiumSchLibReader reader;  ///< 检查失败原因指向不可能的数量。
+            QVERIFY(!reader.open(path));
+            QVERIFY2(reader.errorString().contains(mode ? "COMPCOUNT" : "FontIdCount"),
+                     qPrintable(reader.errorString()));
+        }
+    }
 
     /**
      * @brief 封装目录仅导入直接子文件，外部相对引用必须由用户另选目录。

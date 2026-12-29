@@ -343,9 +343,9 @@ bool AltiumSchLibReader::open(const QString& filePath) {
     const QString fontCountText =
         AltiumWriterUtils::parameterValueIgnoreCase(m_headerParameters, QStringLiteral("FontIdCount"));
     const int fontCount = fontCountText.isEmpty() ? 0 : fontCountText.toInt(&fontCountOk);  // 字体表条目数量。
-    if (!fontCountOk || fontCount < 0)
+    // 每种字体至少需要名称和字号两个独立参数。
+    if (!fontCountOk || fontCount < 0 || fontCount > m_headerParameters.size() / 2)
         return fail(QStringLiteral("SchLib FileHeader 的 FontIdCount 无效"));
-    m_fonts.reserve(fontCount);
     for (int i = 1; i <= fontCount; ++i) {
         FontInfo font;  // 当前字体表条目。
         font.name =
@@ -371,11 +371,13 @@ bool AltiumSchLibReader::open(const QString& filePath) {
 
     int32_t serializedCount = 0;  // FileHeader 序列化的组件数量。
     QVector<QString> names;  // 组件名称列表。
-    names.reserve(componentCount);
     QSet<QString> componentNames;  // 大小写折叠后的组件名称集合。
     if (headerReader.remaining() >= 4 && headerReader.readInt32(&serializedCount) &&
         serializedCount == componentCount) {
         // 尾部名称块存在且数量一致：按块读取（本写入器与旧版 Protel 的格式）。
+        // 每个名称块至少包含四字节块长和一字节字符串长度。
+        if (componentCount > headerReader.remaining() / 5)
+            return fail(QStringLiteral("SchLib FileHeader 的 COMPCOUNT 超出名称块容量"));
         for (int i = 0; i < componentCount; ++i) {
             QString name;  // 当前组件名称。
             if (!headerReader.readStringBlock(&name) || name.isEmpty())
@@ -391,6 +393,8 @@ bool AltiumSchLibReader::open(const QString& filePath) {
         m_headerHasNameTail = true;
     } else {
         // Altium 实际保存的 FileHeader 没有尾部名称块，组件名称只存在于 LibRefN 参数。
+        if (componentCount > m_headerParameters.size())
+            return fail(QStringLiteral("SchLib FileHeader 的 COMPCOUNT 超出参数表容量"));
         for (int i = 0; i < componentCount; ++i) {
             const QString name =
                 AltiumWriterUtils::parameterValueIgnoreCase(m_headerParameters, QStringLiteral("LIBREF%1").arg(i));
