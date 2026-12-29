@@ -38,6 +38,7 @@ struct LibraryImportExportPlan {
     QMap<QString, IR::SymbolComponentIR> prebuiltIrs;  ///< 内部任务 ID 到预构建符号 IR（目标名）的映射。
     QMap<QString, IR::FootprintComponentIR> prebuiltFootprintIrs;  ///< 内部任务 ID 到预构建封装 IR 的映射。
     QMap<QString, QSharedPointer<ComponentData>> cachedData;  ///< 内部任务 ID 到展示元数据条目的映射。
+    QMap<QString, IR::ComponentIR> components;  ///< 按任务保存完整器件。
     QList<ImportEntryRename> renames;  ///< 目标名重命名记录（同名冲突唯一化时产生）。
 
     /**
@@ -57,6 +58,7 @@ struct LibraryImportExportPlan {
         context.symbolIrs = prebuiltIrs;
         context.footprintIrs = prebuiltFootprintIrs;
         context.metadataEntries = cachedData;
+        context.componentIrs = components;
         return context;
     }
 };
@@ -246,6 +248,7 @@ private:
     };
 
     QList<SymbolRow> m_symbolRows;  ///< 最近一次导入的符号行。
+    QMap<QString, IR::ComponentIR> m_components;  ///< 仅来源有完整关联的条目。
     QMap<QString, IR::FootprintComponentIR> m_prebuiltFootprints;  ///< 最近一次导入的预构建封装 IR。
     QList<ImportEntryRename> m_renameRecords;  ///< 最近一次导入的目标名重命名记录。
     QVariantList m_importResultsCache;  ///< 界面符号结果缓存。

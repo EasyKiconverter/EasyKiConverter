@@ -118,6 +118,39 @@ class TestLibraryImportViewModel final : public QObject {
 private slots:
 
     /**
+     * @brief 显式 Part 只生成一项；独立的同名符号与封装不能被猜测关联。
+     */
+    void explicitComponentAndIndependentNames() {
+        QTemporaryDir root;  ///< 同名但不关联的输入。
+        QVERIFY(root.isValid());
+        const auto symbol = writeTempFile(root,
+                                          "Separate.kicad_sym",
+                                          "(kicad_symbol_lib (symbol \"Clone\" (pin passive line (at 0 0 0) (length "
+                                          "2.54) (name \"A\") (number \"1\"))))");  ///< 仅符号。
+        const auto fp =
+            writeTempFile(root,
+                          "Separate.kicad_mod",
+                          "(footprint Clone (pad 1 smd rect (at 0 0) (size 1 1) (layers F.Cu)))");  ///< 仅封装。
+        LibraryImportService service;  ///< 本地文件导入。
+        LibraryImportViewModel view(&service);  ///< 主界面实际使用的导入模型。
+        view.importFiles({TestPaths::fixturePath("cadstar/Sample.lib"), symbol, fp});
+        const auto rows = view.importResults();  ///< 只登记显式关联及两个独立条目。
+        QCOMPARE(rows.size(), 3);
+        QCOMPARE(rows.at(0).toMap().value("kind").toString(), QString("component"));
+        QCOMPARE(rows.at(0).toMap().value("name").toString(), QString("PART_TEST"));
+        const auto plan = view.buildExportPlan();  ///< GUI 实际导出计划。
+        QCOMPARE(plan.componentIds.size(), 3);
+        const auto id = plan.componentIds.first();  ///< 完整器件的任务键。
+        QCOMPARE(plan.prebuiltIrs.value(id).name, QString("SYM_TEST"));
+        QCOMPARE(plan.prebuiltFootprintIrs.value(id).name, QString("PKG_TEST"));
+        QCOMPARE(plan.prebuiltTaskContext().componentIrs.value(id).name, QString("PART_TEST"));
+        QCOMPARE(plan.prebuiltIrs.value(plan.componentIds.at(1)).name, QString("Clone"));
+        QCOMPARE(plan.prebuiltFootprintIrs.value(plan.componentIds.at(2)).name, QString("Clone"));
+        QCOMPARE(plan.prebuiltTaskContext().componentIrs.size(), 1);
+        QVERIFY(plan.renames.isEmpty());
+    }
+
+    /**
      * @brief 过滤重试任务后，组合库仍须保留来源器件名称、描述及显式子对象。
      */
     void preservesPrebuiltComponentThroughRetryFilter() {

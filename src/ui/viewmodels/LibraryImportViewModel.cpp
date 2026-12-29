@@ -219,6 +219,7 @@ void LibraryImportViewModel::importWithModels(const QStringList& filePaths, cons
 
     m_symbolRows.clear();
     m_prebuiltFootprints.clear();
+    m_components.clear();
     m_importResultsCache.clear();
     m_fileResultsCache.clear();
     m_diagnosticsCache.clear();
@@ -227,78 +228,36 @@ void LibraryImportViewModel::importWithModels(const QStringList& filePaths, cons
 
     ImportEntryIdentityAllocator identityAllocator;  ///< 导入批次条目身份分配器（内部任务 ID 与目标名分轨）。
     int symbolIndex = 0;  ///< 当前符号序号（跨文件累计）。
-    QVariantList renameDiagnostics;  ///< 目标名重命名的界面诊断条目。
     // 按文件顺序登记符号行，保持来源文件可追溯且与导入服务输出顺序一致。
     for (const LibraryImportFileResult& fileResult : result.files) {  // 当前文件结果。
-        for (const IR::SymbolComponentIR& symbol : fileResult.symbols) {  // 当前文件解析出的符号。
-            const ImportEntryIdentity identity = identityAllocator.allocateNext(symbol.name);  ///< 当前符号身份。
-            // 按符号归属的诊断：字段级错误归属到具体符号，供默认选中策略使用。
-            const Parser::ParseDiagnostics& symbolDiagnostic =  ///< 当前符号的归属诊断。
-                fileResult.symbolDiagnostics.value(symbol.name);
-            const bool hasSymbolError = symbolDiagnostic.hasErrors();  ///< 当前符号是否含 Error 级诊断。
-            SymbolRow row;  ///< 当前符号行。
-            row.symbolName = symbol.name;
-            row.ir = symbol;
-            // 目标库符号名在导入批次内唯一化，内部任务 ID 与目标名分轨处理。
-            row.ir.name = identity.targetName;
-            // 含 Error 诊断的符号默认不选中，避免受损符号被直接写入导出库；用户可手动勾选。
-            row.selected = !hasSymbolError;
+        for (const auto& entry : identityAllocator.allocateFile(fileResult)) {  // 一次分配，完整器件不拆为两行。
+            const auto& data = entry.content;  ///< 保留实例名称与子对象的关联。
+            const auto& identity = entry.identity;  ///< 展示名与内部键分离。
+            const auto diagnostic = fileResult.symbolDiagnostics.value(entry.sourceSymbol);  ///< 归属于源符号的诊断。
+            SymbolRow row;  ///< 一个可勾选条目。
+            row.symbolName = identity.originalName;
+            row.ir = data.symbol;
+            row.hasSymbolIr = data.hasSymbol();
+            row.selected = !diagnostic.hasErrors();
             row.sourceFile = fileResult.filePath;
             row.taskId = identity.taskId;
             m_symbolRows.append(row);
-
-            QVariantMap item;  ///< 当前符号的界面条目。
-            item[QStringLiteral("index")] = symbolIndex;
-            item[QStringLiteral("kind")] = QStringLiteral("symbol");
-            item[QStringLiteral("name")] = symbol.name;
-            item[QStringLiteral("componentId")] = row.taskId;
-            item[QStringLiteral("sourceFile")] = fileResult.filePath;
-            item[QStringLiteral("selected")] = !hasSymbolError;
-            item[QStringLiteral("diagnostics")] = toDiagnosticList(symbolDiagnostic.items());
+            if (data.hasFootprint())
+                m_prebuiltFootprints.insert(row.taskId, data.footprint);
+            if (data.hasSymbol() && data.hasFootprint())
+                m_components.insert(row.taskId, data);
+            QVariantMap item;  ///< 展示类型来自真实子对象，不使用文件扩展名猜测。
+            item["index"] = symbolIndex++;
+            item["kind"] = data.hasSymbol() ? (data.hasFootprint() ? "component" : "symbol") : "footprint";
+            item["modelCount"] = static_cast<int>(std::count_if(data.footprint.models3d.cbegin(),
+                                                                data.footprint.models3d.cend(),
+                                                                [](const auto& model) { return model.isValid(); }));
+            item["name"] = row.symbolName;
+            item["componentId"] = row.taskId;
+            item["sourceFile"] = row.sourceFile;
+            item["selected"] = row.selected;
+            item["diagnostics"] = toDiagnosticList(diagnostic.items());
             m_importResultsCache.append(item);
-            if (identity.renamed) {
-                // 目标名重命名写入诊断，保留原始名到目标名的可追溯记录。
-                QVariantMap renameItem;  ///< 重命名诊断的界面条目。
-                renameItem[QStringLiteral("severity")] = QStringLiteral("warning");
-                renameItem[QStringLiteral("filePath")] = fileResult.filePath;
-                renameItem[QStringLiteral("line")] = 0;
-                renameItem[QStringLiteral("entity")] = symbol.name;
-                renameItem[QStringLiteral("message")] =
-                    QStringLiteral("符号名 \"%1\" 在导入批次内重命名为 \"%2\"（内部编号 %3）")
-                        .arg(symbol.name, identity.targetName, identity.taskId);
-                renameDiagnostics.append(renameItem);
-            }
-            ++symbolIndex;
-        }
-
-        // 文件库封装产物同样进入导出计划，支持封装格式互转。
-        for (const IR::FootprintComponentIR& footprint : fileResult.footprints) {  // 当前文件解析出的封装。
-            const ImportEntryIdentity identity = identityAllocator.allocateNext(footprint.name);  ///< 当前封装身份。
-            SymbolRow row;  ///< 当前封装行（复用符号行载体）。
-            row.symbolName = footprint.name;
-            row.ir.name = identity.targetName;
-            row.hasSymbolIr = false;
-            row.selected = true;
-            row.sourceFile = fileResult.filePath;
-            row.taskId = identity.taskId;
-            m_symbolRows.append(row);
-            auto target = footprint;  ///< 导出时使用去重后的目标名，界面保留来源名。
-            target.name = identity.targetName;
-            m_prebuiltFootprints.insert(identity.taskId, target);
-            QVariantMap item;  ///< 当前封装的界面条目。
-            item[QStringLiteral("index")] = symbolIndex;
-            item[QStringLiteral("kind")] = QStringLiteral("footprint");
-            item[QStringLiteral("modelCount")] = static_cast<int>(
-                std::count_if(footprint.models3d.cbegin(), footprint.models3d.cend(), [](const auto& model) {
-                    return model.isValid();
-                }));
-            item[QStringLiteral("name")] = footprint.name;
-            item[QStringLiteral("componentId")] = identity.taskId;
-            item[QStringLiteral("sourceFile")] = fileResult.filePath;
-            item[QStringLiteral("selected")] = true;
-            item[QStringLiteral("diagnostics")] = QVariantList();
-            m_importResultsCache.append(item);
-            ++symbolIndex;
         }
 
         int errorCount = 0;  ///< 当前文件错误诊断数量。
@@ -328,8 +287,19 @@ void LibraryImportViewModel::importWithModels(const QStringList& filePaths, cons
 
     m_renameRecords = identityAllocator.renames();
     m_diagnosticsCache = toDiagnosticList(result.diagnostics.items());
-    for (const QVariant& renameItem : renameDiagnostics) {  // 当前目标名重命名诊断条目。
-        m_diagnosticsCache.append(renameItem);
+    for (const auto& rename : m_renameRecords) {  // 每个被调整的名称均可追溯。
+        QVariantMap item;  ///< 与原始导入诊断结构一致。
+        item["severity"] = "warning";
+        item["line"] = 0;
+        item["entity"] = rename.originalName;
+        item["message"] = QStringLiteral("%1 → %2 (%3)").arg(rename.originalName, rename.targetName, rename.taskId);
+        for (const auto& row : m_symbolRows) {  // 根据稳定内部编号恢复来源。
+            if (row.taskId == rename.taskId) {
+                item["filePath"] = row.sourceFile;
+                break;
+            }
+        }
+        m_diagnosticsCache.append(item);
     }
 
     if (!result.hasSuccessfulImport()) {
@@ -396,6 +366,7 @@ void LibraryImportViewModel::selectAllResults(bool selected) {
  */
 void LibraryImportViewModel::clearResults() {
     m_prebuiltFootprints.clear();
+    m_components.clear();
     m_symbolRows.clear();
     m_importResultsCache.clear();
     m_fileResultsCache.clear();
@@ -434,6 +405,8 @@ LibraryImportExportPlan LibraryImportViewModel::buildExportPlan() const {
         if (m_prebuiltFootprints.contains(taskId)) {
             plan.prebuiltFootprintIrs.insert(taskId, m_prebuiltFootprints.value(taskId));
         }
+        if (m_components.contains(taskId))
+            plan.components.insert(taskId, m_components.value(taskId));
         plan.componentIds.append(taskId);
     }
     for (const ImportEntryRename& rename : m_renameRecords) {  // 当前目标名重命名记录。
