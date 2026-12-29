@@ -158,6 +158,7 @@ jobs:
       contents: read
       pull-requests: read
       actions: read
+      checks: read
     environment: external-pr-build-approval
     steps:
       - name: 'Checkout gate tools'
