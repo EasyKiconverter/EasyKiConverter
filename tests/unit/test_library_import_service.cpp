@@ -6,6 +6,7 @@
 #include "core/altium/utils/AltiumBinaryWriter.h"
 #include "core/altium/writers/AltiumSchLibWriter.h"
 #include "core/kicad/ExporterFootprint.h"
+#include "core/kicad/ExporterSymbol.h"
 #include "core/parser/ImporterRegistry.h"
 #include "services/LibraryImportService.h"
 #include "ui/viewmodels/LibraryImportViewModel.h"
@@ -654,6 +655,19 @@ private slots:
                 QCOMPARE(pin.commonToAllParts, owner == 0);
                 QCOMPARE(pin.partIndex, qMax(0, owner - 1));
                 QCOMPARE(AltiumSymbolPinConverter::convert(pin).ownerPartId, owner == 0 ? -1 : owner);
+            }
+            const QString target = path + ".kicad_sym";  ///< 验证跨格式后的公共部件仍然独立。
+            ExporterSymbol kicad;  ///< 生成 KiCad 库。
+            QVERIFY(kicad.exportSymbolLibrary({symbol}, "Units", target, false));
+            LibraryImportService importer;  ///< 经文件导入路径重建单元归属。
+            const auto roundTrip = importer.importFile(target);  ///< 回读结果。
+            QCOMPARE(roundTrip.symbols.size(), 1);
+            QCOMPARE(roundTrip.symbols.first().partCount, count);
+            QCOMPARE(roundTrip.symbols.first().pins.size(), count + 1);
+            for (const auto& pin : roundTrip.symbols.first().pins) {  // 公共引脚只保存一次。
+                const int owner = pin.designator.toInt() - 100;  ///< 从独立编号核对单元。
+                QCOMPARE(pin.commonToAllParts, owner == 0);
+                QCOMPARE(pin.partIndex, qMax(0, owner - 1));
             }
         }
         for (const auto& field :

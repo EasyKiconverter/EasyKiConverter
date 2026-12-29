@@ -751,6 +751,18 @@ QString ExporterSymbol::generateSymbolContent(const IR::SymbolComponentIR& symbo
         // 多部分符号：为每个 part 生成子符号
         qDebug() << "Exporting multi-part symbol with" << symbol.partCount << "parts";
 
+        QList<IR::SymbolPinIR> commonPins;  ///< 共享电源等引脚只写入一次，避免误归属第一单元。
+        for (const auto& pin : pins) {  // 依据显式公共标记区分部件零和 IR 的第一部件。
+            if (pin.commonToAllParts)
+                commonPins.append(pin);
+        }
+        if (!commonPins.isEmpty()) {
+            m_graphicsGenerator.setCurrentOrigin(0.0, 0.0);
+            content += QStringLiteral("    (symbol \"%1_0_1\"\n").arg(cleanSymbolName);
+            content += m_graphicsGenerator.generatePins(commonPins);
+            content += QStringLiteral("    )\n");
+        }
+
         for (int partIdx = 0; partIdx < symbol.partCount; ++partIdx) {
             qDebug() << "Generating sub-symbol for part" << partIdx + 1;
 
@@ -760,7 +772,7 @@ QString ExporterSymbol::generateSymbolContent(const IR::SymbolComponentIR& symbo
             // 收集属于此 part 的引脚和图形
             QList<IR::SymbolPinIR> partPins;  // 当前部件的引脚列表。
             for (const auto& pin : pins) {
-                if (pin.partIndex == partIdx) {
+                if (!pin.commonToAllParts && pin.partIndex == partIdx) {
                     partPins.append(pin);
                 }
             }
