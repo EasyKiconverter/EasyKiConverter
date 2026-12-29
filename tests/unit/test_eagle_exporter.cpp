@@ -229,6 +229,26 @@ void TestEagleExporter::writesCompleteComponentLibrary() {
     QVERIFY(gateSeen);
     QVERIFY(deviceSeen);
     QVERIFY(connectSeen);
+    file.close();
+    auto source = makeComponentFixture();  ///< 已有明确库键的器件。
+    source.definitionSource = "fixture";
+    source.sourceSymbolName = source.symbol.name;
+    source.sourceFootprintName = source.footprint.name;
+    auto other = source;  ///< 只共享定义，器件单独生成。
+    other.name = "SECOND";
+    QVERIFY(exporter.exportComponentLibrary({source, other}, "Shared", path));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const auto shared = file.readAll();  ///< 核对每个定义和实际设备引用。
+    QCOMPARE(shared.count("<symbol "), 1);
+    QCOMPARE(shared.count("<package "), 1);
+    QCOMPARE(shared.count("<deviceset "), 2);
+    QCOMPARE(shared.count("<connect "), 2);
+    QCOMPARE(shared.count("package=\"R_10K_PACKAGE\""), 2);
+    file.close();
+    other.definitionSource = "another";
+    QVERIFY(!exporter.exportComponentLibrary({source, other}, "Conflict", path));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), shared);
 }
 
 /**

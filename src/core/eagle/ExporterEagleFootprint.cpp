@@ -2,7 +2,9 @@
 
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QLineF>
+#include <QSaveFile>
 #include <QSet>
 #include <QTextStream>
 #include <QXmlStreamWriter>
@@ -614,8 +616,8 @@ bool writeSymbol(QXmlStreamWriter& xml,
  * @return 转换成功时返回 true。
  */
 bool writeComponentLibrary(QXmlStreamWriter& xml, const QList<IR::ComponentIR>& components, QStringList& diagnostics) {
-    QSet<QString> symbolNames;  // 已使用的符号名称。
-    QSet<QString> packageNames;  // 已使用的封装名称。
+    QHash<QString, const IR::ComponentIR*> symbolNames;  // 已使用的符号名称。
+    QHash<QString, const IR::ComponentIR*> packageNames;  // 已使用的封装名称。
     QSet<QString> deviceNames;  // 已使用的器件名称。
     for (const IR::ComponentIR& component : components) {
         const QString baseSymbolName = safeName(component.symbol.name);  // 基础符号名称。
@@ -623,7 +625,8 @@ bool writeComponentLibrary(QXmlStreamWriter& xml, const QList<IR::ComponentIR>& 
         const QString deviceName =
             safeName(component.name.isEmpty() ? component.symbol.name : component.name);  // 器件名称。
         if (baseSymbolName.isEmpty() || packageName.isEmpty() || deviceName.isEmpty() ||
-            packageNames.contains(packageName) || deviceNames.contains(deviceName)) {
+            (packageNames.contains(packageName) && !component.sharesFootprintWith(*packageNames.value(packageName))) ||
+            deviceNames.contains(deviceName)) {
             diagnostics.append(QStringLiteral("Eagle: 符号或封装名称为空或清洗后冲突：%1").arg(component.name));
             return false;
         }
@@ -638,13 +641,13 @@ bool writeComponentLibrary(QXmlStreamWriter& xml, const QList<IR::ComponentIR>& 
         for (int partIndex = 0; partIndex < component.symbol.partCount; ++partIndex) {
             const QString symbolName =
                 partIndex == 0 ? baseSymbolName : baseSymbolName + QStringLiteral("_P%1").arg(partIndex + 1);
-            if (symbolNames.contains(symbolName)) {
+            if (symbolNames.contains(symbolName) && !component.sharesSymbolWith(*symbolNames.value(symbolName))) {
                 diagnostics.append(QStringLiteral("Eagle: 符号名称冲突：%1").arg(symbolName));
                 return false;
             }
-            symbolNames.insert(symbolName);
+            symbolNames.insert(symbolName, &component);
         }
-        packageNames.insert(packageName);
+        packageNames.insert(packageName, &component);
         deviceNames.insert(deviceName);
     }
 
@@ -654,7 +657,8 @@ bool writeComponentLibrary(QXmlStreamWriter& xml, const QList<IR::ComponentIR>& 
             const QString symbolName =
                 partIndex == 0 ? safeName(component.symbol.name)
                                : safeName(component.symbol.name) + QStringLiteral("_P%1").arg(partIndex + 1);
-            if (!writeSymbol(xml, component.symbol, partIndex, symbolName, diagnostics))
+            if (symbolNames.value(symbolName) == &component &&
+                !writeSymbol(xml, component.symbol, partIndex, symbolName, diagnostics))
                 return false;
         }
     }
@@ -981,7 +985,7 @@ bool ExporterEagleFootprint::exportComponentLibrary(const QList<IR::ComponentIR>
         m_diagnostics.append(QStringLiteral("Eagle: 没有可导出的完整组件"));
         return false;
     }
-    QFile file(filePath);
+    QSaveFile file(filePath);  ///< 关联冲突时不能截断旧库。
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
         m_diagnostics.append(QStringLiteral("Eagle: 无法写入完整库：%1").arg(filePath));
         return false;
@@ -1003,7 +1007,11 @@ bool ExporterEagleFootprint::exportComponentLibrary(const QList<IR::ComponentIR>
     xml.writeCharacters(libName);
     xml.writeEndElement();
     xml.writeStartElement(QStringLiteral("packages"));
+    QSet<QString> writtenPackages;  ///< 同一来源只写一份，随后逐项核验引用归属。
     for (const IR::ComponentIR& component : components) {
+        if (writtenPackages.contains(component.footprint.name))
+            continue;
+        writtenPackages.insert(component.footprint.name);
         if (!writePackage(xml, component.footprint, m_diagnostics))
             return false;
     }
@@ -1023,7 +1031,11 @@ bool ExporterEagleFootprint::exportComponentLibrary(const QList<IR::ComponentIR>
     xml.writeEndElement();
     xml.writeEndElement();
     xml.writeEndDocument();
-    return !xml.hasError();
+    if (xml.hasError() || !file.commit()) {
+        m_diagnostics.append(QStringLiteral("Eagle: 完整库提交失败：%1").arg(file.errorString()));
+        return false;
+    }
+    return true;
 }
 
 }  // namespace EasyKiConverter
