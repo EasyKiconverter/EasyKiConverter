@@ -2,7 +2,7 @@
 
 [中文版](KICAD_SYMBOL_IMPORT.md)
 
-The current feature supports **KiCad symbol library (`.kicad_sym`) → shared IR → any supported output**. This is registered-importer input, not an “any input format” promise; the only registered importer with a parse callback today is `kicad-symbol-lib`. Coverage is symbol-library input only; footprint library (`.kicad_mod`) input is not implemented.
+This page covers `.kicad_sym` symbol input. Check the input subset and target restrictions in the [Local library conversion matrix](LIBRARY_CONVERSION_en.md).
 
 ## Input boundary
 
@@ -74,14 +74,14 @@ easykiconverter convert library -i device.kicad_sym -o ./output --target-format 
 easykiconverter convert library -i a.kicad_sym -i b.kicad_sym -o ./output --target-format kicad
 ```
 
-- `-i` / `--input` may be repeated to pass several library files; input is symbol libraries only.
+- Repeat `-i` or `--input` for multiple files.
 - `--target-format` selects the output (`kicad`/`altium`/`xpedition`/`allegro`/`pads`/`eagle`/`pcad`/`cadstar`/`orcad`/`librepcb`/`horizon`).
-- This subcommand exports the symbol library (`exportSymbol`); it does not export footprints, 3D models, or preview images.
+- Symbol files alone do not trigger a footprint lookup by name.
 - Diagnostics and progress go to standard output; the JSON result includes `imported_count`, `diagnostics`, `status`, and related fields.
 
 ## GUI usage
 
-1. In the main-window **Symbol Library Import** card, choose the input format (KiCad symbol library only today).
+1. Select KiCad symbol libraries in the local library import view.
 2. Start the import and select one or more `.kicad_sym` files.
 3. The result list shows per-file success/failure, symbol counts, and diagnostics.
 4. Symbols with Error diagnostics are unselected by default (see their attributed diagnostics for the reason); symbols without errors are selected by default. Explicitly select any symbols you want, then use the existing export flow to pick a target format and export.
@@ -89,10 +89,8 @@ easykiconverter convert library -i a.kicad_sym -i b.kicad_sym -o ./output --targ
 
 ## Explicit limitations
 
-- Symbol-library input only; footprint library (`.kicad_mod`) input is not implemented.
 - Derived symbols use simplified expansion and do not fully restore KiCad `extends` / override semantics.
 - Alternate body styles (De Morgan and similar) are not imported.
-- `xpedition-hkp`, `xpedition-symbol`, `cadstar-ascii`, and `pcad-s-expression` have registered detectors but **no parse callback yet**; import reports “parsing not supported yet”.
 - Automated tests cover parsing, IR mapping, round-trip, and diagnostics; they do **not** prove behavior inside a commercial/native KiCad application.
 - 100% lossless conversion is not promised. Content the target cannot express is reported by export diagnostics.
 

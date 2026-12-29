@@ -2,7 +2,7 @@
 
 [English version](KICAD_SYMBOL_IMPORT_en.md)
 
-当前功能支持 **KiCad 符号库（`.kicad_sym`）→ 统一 IR → 任意已支持输出**。这是已注册导入器输入，不是“任意输入格式”承诺；当前具备解析回调的注册导入器仅 `kicad-symbol-lib`。本能力覆盖符号库输入，不包含封装库（`.kicad_mod`）输入。
+本文仅说明 `.kicad_sym` 符号输入。转换前请核对[本地库转换矩阵](LIBRARY_CONVERSION.md)。
 
 ## 输入边界
 
@@ -74,14 +74,14 @@ easykiconverter convert library -i device.kicad_sym -o ./output --target-format 
 easykiconverter convert library -i a.kicad_sym -i b.kicad_sym -o ./output --target-format kicad
 ```
 
-- `-i` / `--input` 可重复，指定多个输入库文件；当前仅符号库输入。
+- 可重复指定 `-i` 或 `--input`。
 - `--target-format` 选择输出目标（`kicad`/`altium`/`xpedition`/`allegro`/`pads`/`eagle`/`pcad`/`cadstar`/`orcad`/`librepcb`/`horizon`）。
-- 该子命令导出符号库（`exportSymbol`），不导出封装库、3D 或预览图。
+- 单独输入符号文件时只生成符号，不根据名称搜索封装。
 - 标准输出打印诊断与进度；JSON 结果包含 `imported_count`、`diagnostics`、`status` 等字段。
 
 ## GUI 使用
 
-1. 在主窗口的**符号库导入**卡片中选择输入格式（当前仅 KiCad 符号库）。
+1. 在本地库导入界面选择 KiCad 符号库。
 2. 点击导入并选择一个或多个 `.kicad_sym` 文件。
 3. 导入结果列表显示每个文件的成功/失败、符号数量与诊断。
 4. 含 Error 诊断的符号默认不选中（原因见其归属诊断），无错误符号默认选中；可主动勾选任意符号后，再按既有导出流程选择目标格式并导出。
@@ -89,10 +89,8 @@ easykiconverter convert library -i a.kicad_sym -i b.kicad_sym -o ./output --targ
 
 ## 明确限制
 
-- 仅支持符号库输入；封装库（`.kicad_mod`）输入未实现。
 - 派生符号为简化展开，不完整还原 KiCad `extends` / 覆盖语义。
 - 替代外形样式（De Morgan 等）不导入。
-- `xpedition-hkp`、`xpedition-symbol`、`cadstar-ascii`、`pcad-s-expression` 已注册探测器，但**尚无解析回调**，导入时诊断“尚未支持解析”。
 - 自动化测试已验证解析、IR 映射、往返与诊断行为；**未**在商业/原生 KiCad 实机中做打开与回读验证。
 - 不承诺 100% 无损转换；目标格式无法表达的内容由导出诊断报告。
 

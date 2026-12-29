@@ -81,6 +81,7 @@ nav:
     - 架构设计: developer/ARCHITECTURE.md
     - 格式解析架构: developer/PARSER_ARCHITECTURE.md
     - KiCad 符号库输入: developer/KICAD_SYMBOL_IMPORT.md
+    - 本地库转换矩阵: developer/LIBRARY_CONVERSION.md
     - Allegro Native 格式研究: developer/ALLEGRO_NATIVE_FORMAT_RESEARCH.md
     - PADS 封装导出: developer/PADS_EXPORT.md
     - Eagle 封装导出: developer/EAGLE_EXPORT.md
