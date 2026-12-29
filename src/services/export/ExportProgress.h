@@ -1,5 +1,7 @@
 #pragma once
 
+#include "TargetRouting.h"
+
 #include <QDateTime>
 #include <QMap>
 #include <QMetaType>
@@ -7,25 +9,6 @@
 #include <QStringList>
 
 namespace EasyKiConverter {
-
-/**
- * @brief 支持的目标 EDA 格式枚举
- * @details 用于指定导出文件的目标 EDA 工具格式。
- *          枚举值用于持久化存储和 UI 下拉索引，从 0 递增。
- */
-enum class TargetEdaFormat {
-    KiCad = 0,  ///< KiCad 格式（默认）
-    Altium = 1,  ///< Altium Designer 格式
-    Xpedition = 2,  ///< Xpedition ASCII 库格式
-    Allegro = 3,  ///< Allegro 符号、封装和三维语义 Import Package
-    Pads = 4,  ///< PADS Parts Library ASCII 符号、器件关联和 PCB Decal
-    Eagle = 5,  ///< Eagle XML 组合库（符号、封装和器件关联）
-    Pcad = 6,  ///< P-CAD ASCII 符号库、器件库和 PCB 库
-    Cadstar = 7,  ///< CADSTAR ASCII combined symbol and package library
-    Orcad = 8,  ///< OrCAD Capture XML symbol library
-    LibrePcb = 9,  ///< LibrePCB 2 native library
-    Horizon = 10  ///< Horizon EDA Pool source library
-};
 
 /**
  * @brief 导出选项配置
@@ -65,12 +48,9 @@ struct ExportOptions {
      * 这些目标获取并嵌入 STEP。
      */
     constexpr bool needsEmbeddedModel3DStep() const {
-        if (!exportModel3D || targetFormat == TargetEdaFormat::Xpedition || targetFormat == TargetEdaFormat::Pads ||
-            targetFormat == TargetEdaFormat::Eagle || targetFormat == TargetEdaFormat::Pcad)
-            return false;
-        return needsModel3DStep() || targetFormat == TargetEdaFormat::Altium ||
-               targetFormat == TargetEdaFormat::Allegro || targetFormat == TargetEdaFormat::LibrePcb ||
-               targetFormat == TargetEdaFormat::Horizon;
+        const auto route = targetRouting(targetFormat);  ///< 目标的模型写入能力。
+        return exportModel3D &&
+               (route.embedded() || (route.models == LocalModelMode::ExternalFiles && needsModel3DStep()));
     }
 
     static constexpr int normalizePathMode(int mode) {

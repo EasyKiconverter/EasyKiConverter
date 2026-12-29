@@ -34,25 +34,28 @@ inline QList<TargetCapability> targetCapabilities() {
     const QStringList overwrite = {QStringLiteral("overwrite")};  ///< 完整重写模式。
     const QStringList kicad = {
         QStringLiteral("overwrite"), QStringLiteral("append"), QStringLiteral("update")};  ///< KiCad 写入模式。
-    // 三维能力按格式声明：embeddedModel 表示写入库内，否则输出独立模型文件。
-    return {{QStringLiteral("kicad"), TargetEdaFormat::KiCad, true, true, false, true, standalone, kicad},
-            {QStringLiteral("altium"),
-             TargetEdaFormat::Altium,
-             true,
-             true,
-             true,
-             true,
-             embedded,
-             {QStringLiteral("overwrite"), QStringLiteral("append")}},
-            {QStringLiteral("xpedition"), TargetEdaFormat::Xpedition, false, true, false, true, standalone, overwrite},
-            {QStringLiteral("allegro"), TargetEdaFormat::Allegro, false, true, true, true, embedded, overwrite},
-            {QStringLiteral("pads"), TargetEdaFormat::Pads, false, true, false, true, standalone, overwrite},
-            {QStringLiteral("eagle"), TargetEdaFormat::Eagle, false, true, false, true, standalone, overwrite},
-            {QStringLiteral("pcad"), TargetEdaFormat::Pcad, false, true, false, true, standalone, overwrite},
-            {QStringLiteral("cadstar"), TargetEdaFormat::Cadstar, false, true, false, true, standalone, overwrite},
-            {QStringLiteral("orcad"), TargetEdaFormat::Orcad, false, false, false, true, standalone, overwrite},
-            {QStringLiteral("librepcb"), TargetEdaFormat::LibrePcb, true, true, true, true, embedded, overwrite},
-            {QStringLiteral("horizon"), TargetEdaFormat::Horizon, true, true, true, true, embedded, overwrite}};
+    const auto describe = [&](const QString& id, TargetEdaFormat format, bool visible, const QStringList& modes) {
+        const auto route = targetRouting(format);  ///< 由实际路由提供封装和模型字段。
+        return TargetCapability{id,
+                                format,
+                                visible,
+                                route.footprint(),
+                                route.embedded(),
+                                true,
+                                route.embedded() ? embedded : standalone,
+                                modes};
+    };  ///< 保持原有公开范围和持久化标识。
+    return {describe("kicad", TargetEdaFormat::KiCad, true, kicad),
+            describe("altium", TargetEdaFormat::Altium, true, {"overwrite", "append"}),
+            describe("xpedition", TargetEdaFormat::Xpedition, false, overwrite),
+            describe("allegro", TargetEdaFormat::Allegro, false, overwrite),
+            describe("pads", TargetEdaFormat::Pads, false, overwrite),
+            describe("eagle", TargetEdaFormat::Eagle, false, overwrite),
+            describe("pcad", TargetEdaFormat::Pcad, false, overwrite),
+            describe("cadstar", TargetEdaFormat::Cadstar, false, overwrite),
+            describe("orcad", TargetEdaFormat::Orcad, false, overwrite),
+            describe("librepcb", TargetEdaFormat::LibrePcb, true, overwrite),
+            describe("horizon", TargetEdaFormat::Horizon, true, overwrite)};
 }
 
 /**

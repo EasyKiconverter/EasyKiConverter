@@ -1633,6 +1633,18 @@ private slots:
                 bool(ExporterFactory::createFootprintExporter(capability.format));  ///< 工厂中的封装导出支持。
             QCOMPARE(target.value(QStringLiteral("outputs")).toArray().contains(QStringLiteral("footprint")),
                      hasFootprint);
+            const auto local = target.value("library").toObject();  ///< 本地库能力与在线下载能力独立。
+            QCOMPARE(local.value("footprint_only").toBool(), hasFootprint);
+            QCOMPARE(local.value("combined").toBool(),
+                     QStringList({"eagle", "cadstar", "allegro", "librepcb", "horizon"}).contains(id));
+            QCOMPARE(local.value("model_mode").toString(),
+                     id == "kicad"              ? QString("external_files")
+                     : capability.embeddedModel ? QString("embedded_step")
+                                                : QString("unsupported"));
+            QCOMPARE(local.value("append").toBool(), id == "altium" || id == "kicad");
+            QCOMPARE(local.value("update").toBool(), id == "kicad");
+            if (id == "cadstar" || id == "librepcb")
+                QCOMPARE(local.value("multipart").toString(), QString("unsupported"));
             ExportOptions options;  ///< 生成仅用于能力核对的导出阶段计划。
             options.targetFormat = capability.format;
             options.exportSymbol = false;

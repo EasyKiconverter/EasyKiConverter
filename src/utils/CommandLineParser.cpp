@@ -491,13 +491,9 @@ QString CommandLineParser::validationError() const {
             errors.append(QStringLiteral("至少选择一种导出内容"));
         if (targetFormat() == QStringLiteral("orcad") && m_parser.isSet(m_footprintOption))
             errors.append(QStringLiteral("OrCAD 暂不支持封装导出，请使用 --no-footprint"));
-        if (export3DModel() && !exportFootprint() &&
-            (targetFormat() == QStringLiteral("altium") || targetFormat() == QStringLiteral("allegro") ||
-             targetFormat() == QStringLiteral("librepcb") || targetFormat() == QStringLiteral("horizon")))
+        if (export3DModel() && !exportFootprint() && capability.embeddedModel)
             errors.append(QStringLiteral("所选目标将 3D 模型嵌入封装，不能同时使用 --3d-model 和 --no-footprint"));
-        if (export3DModel() && m_parser.isSet(m_3dModelFormatOption) &&
-            (targetFormat() == QStringLiteral("altium") || targetFormat() == QStringLiteral("allegro") ||
-             targetFormat() == QStringLiteral("librepcb") || targetFormat() == QStringLiteral("horizon")) &&
+        if (export3DModel() && m_parser.isSet(m_3dModelFormatOption) && capability.embeddedModel &&
             model3DFormat() != QStringLiteral("step"))
             errors.append(QStringLiteral("所选目标的 3D 模型仅支持 STEP，请使用 --3d-model-format step"));
         if (m_parser.isSet(m_3dModelFormatOption)) {

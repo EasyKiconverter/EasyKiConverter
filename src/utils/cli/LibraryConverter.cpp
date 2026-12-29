@@ -187,9 +187,7 @@ bool LibraryConverter::execute() {
 
     // 组合库目标由封装阶段统一写出符号+封装；其余目标分阶段执行。
     const TargetEdaFormat target = static_cast<TargetEdaFormat>(options.targetFormat);  ///< 目标格式。
-    const bool combinedTarget = target == TargetEdaFormat::Eagle || target == TargetEdaFormat::Cadstar ||
-                                target == TargetEdaFormat::Allegro || target == TargetEdaFormat::LibrePcb ||
-                                target == TargetEdaFormat::Horizon;  ///< 是否组合库目标。
+    const bool combinedTarget = targetRouting(target).combined();  ///< 是否组合库目标。
 
     if (hasFootprints || (combinedTarget && hasSymbols)) {
         FootprintExportStage stage(nullptr);  ///< 封装/组合库导出阶段。

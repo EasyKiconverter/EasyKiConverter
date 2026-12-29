@@ -432,9 +432,7 @@ void ParallelExportService::registerStageAndStart(ExportTypeStage* stage,
 
     // 组合库只勾选符号和模型时，封装阶段以 Symbol 注册，实际模型信号仍由封装对象发出。
     if (m_options.exportModel3D &&
-        (!m_prebuiltTaskContext.footprintIrs.isEmpty() || m_options.targetFormat == TargetEdaFormat::Altium ||
-         m_options.targetFormat == TargetEdaFormat::Allegro || m_options.targetFormat == TargetEdaFormat::LibrePcb ||
-         m_options.targetFormat == TargetEdaFormat::Horizon)) {
+        (!m_prebuiltTaskContext.footprintIrs.isEmpty() || targetRouting(m_options.targetFormat).embedded())) {
         if (auto* footprintStage = qobject_cast<FootprintExportStage*>(stage)) {
             connect(footprintStage,
                     &FootprintExportStage::embeddedModel3DStatusChanged,
@@ -739,8 +737,7 @@ void ParallelExportService::onExportItemStatusChanged(const QString& componentId
     // 只有在 3D 尚未收到独立结果时才使用封装状态兜底，避免封装成功覆盖
     // STEP 缺失等真实的 Model3D 失败状态。
     if (typeName == QStringLiteral("Footprint") && m_options.exportModel3D &&
-        (m_options.targetFormat == TargetEdaFormat::Altium || m_options.targetFormat == TargetEdaFormat::Allegro ||
-         m_options.targetFormat == TargetEdaFormat::LibrePcb || m_options.targetFormat == TargetEdaFormat::Horizon)) {
+        (targetRouting(m_options.targetFormat).embedded())) {
         const auto modelProgress =
             m_progress.exportTypeProgress.constFind(QStringLiteral("Model3D"));  ///< 独立 Model3D 阶段进度迭代器。
         shouldMirrorAltiumModel3DStatus =

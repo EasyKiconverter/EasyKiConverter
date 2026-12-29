@@ -268,6 +268,8 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
     QList<IR::SymbolComponentIR> symbolList;  ///< 已收集的符号 IR 列表。
     QStringList collectedIds;  ///< 已成功收集数据的元器件编号。
     QMap<QString, ExportItemStatus> embeddedResults;  ///< 等待库事务提交的嵌入式模型状态。
+    const auto route = targetRouting(m_options.targetFormat);  ///< 收集和写入必须使用同一目标策略。
+    const bool combinedTarget = route.combined();  ///< 组合库写入入口。
     const bool altium = m_options.targetFormat == TargetEdaFormat::Altium;  ///< 是否输出 PcbLib。
     const bool embedStep = m_options.needsEmbeddedModel3DStep();  ///< 是否嵌入 STEP 模型。
     QMap<QString, QString> footprintNames = m_altiumFootprintNames;  ///< 与 SchLib 共用的封装名称映射。
@@ -315,10 +317,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
 
     // Altium、Allegro、LibrePCB 和 Horizon 将 3D 模型写入封装输出，阶段提前失败时也必须结束对应状态。
     const auto publishEmbeddedModelFailure = [this](const QString& componentId, const QString& errorMessage) {
-        if ((!m_prebuiltFootprintIrs.contains(componentId) && m_options.targetFormat != TargetEdaFormat::Altium &&
-             m_options.targetFormat != TargetEdaFormat::Allegro &&
-             m_options.targetFormat != TargetEdaFormat::LibrePcb &&
-             m_options.targetFormat != TargetEdaFormat::Horizon) ||
+        if ((!m_prebuiltFootprintIrs.contains(componentId) && !targetRouting(m_options.targetFormat).embedded()) ||
             !m_options.exportModel3D) {
             return;
         }
@@ -369,10 +368,6 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         }
         const bool hasPrebuiltIr = hasPrebuiltSymbolIr || hasPrebuiltFootprintIr;  ///< 是否已有预构建 IR。
 
-        const bool combinedTarget =  // 是否为需要组合符号和封装输出的目标格式。
-            m_options.targetFormat == TargetEdaFormat::Eagle || m_options.targetFormat == TargetEdaFormat::Cadstar ||
-            m_options.targetFormat == TargetEdaFormat::Allegro || m_options.targetFormat == TargetEdaFormat::LibrePcb ||
-            m_options.targetFormat == TargetEdaFormat::Horizon;
         const bool needsSymbol = combinedTarget && m_options.exportSymbol;  ///< 当前任务是否需要符号数据。
         const bool needsFootprint =
             m_options.exportFootprint || m_options.exportModel3D;  ///< 当前任务是否需要封装数据。
@@ -518,10 +513,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
             qWarning() << "FootprintExportStage: Input diagnostics for" << componentId << status.diagnostics;
         publishItemStatus(componentId, status);
 
-        const bool embedTarget = m_options.targetFormat == TargetEdaFormat::Altium ||
-                                 m_options.targetFormat == TargetEdaFormat::Allegro ||
-                                 m_options.targetFormat == TargetEdaFormat::LibrePcb ||
-                                 m_options.targetFormat == TargetEdaFormat::Horizon;  ///< 是否将模型嵌入库文件。
+        const bool embedTarget = route.embedded();  ///< 是否将模型嵌入库文件。
         if (m_options.exportModel3D && hasPrebuiltFootprintIr) {
             if (hasSelectedLocalModel(*m_prebuiltFootprintIrs.constFind(componentId), m_options)) {
                 // 仅记录待发布；Success 在库事务提交后按实际嵌入结果确认。
@@ -579,40 +571,38 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
 
     // 标记所有已收集的封装为失败（参照 SymbolExportStage 的 failCollectedSymbols 模式）
     auto failure = ExportItemStatus::Failure::Export;  ///< 在具体失败分支指定分类，不分析原始错误。
-    const auto failCollectedFootprints = [this, &failure, &collectedIds, &failedIds, &successCount, &publishItemStatus](
-                                             const QString& errorMessage) {
-        for (const QString& componentId : collectedIds) {  // 当前已收集元器件编号。
-            failedIds.append(componentId);
-            ExportItemStatus status;  ///< 当前元器件的最终失败状态。
-            status.status = ExportItemStatus::Status::Failed;
-            status.errorMessage = errorMessage;
-            status.failure = failure;
-            status.endTime = QDateTime::currentDateTime();
-            publishItemStatus(componentId, status);
+    const auto failCollectedFootprints =
+        [this, route, &failure, &collectedIds, &failedIds, &successCount, &publishItemStatus](
+            const QString& errorMessage) {
+            for (const QString& componentId : collectedIds) {  // 当前已收集元器件编号。
+                failedIds.append(componentId);
+                ExportItemStatus status;  ///< 当前元器件的最终失败状态。
+                status.status = ExportItemStatus::Status::Failed;
+                status.errorMessage = errorMessage;
+                status.failure = failure;
+                status.endTime = QDateTime::currentDateTime();
+                publishItemStatus(componentId, status);
 
-            // Altium 的 3D 状态可能已经在收集阶段报告成功，但最终 PcbLib
-            // 写入或提交失败时，模型实际上没有进入最终库，必须同步回写失败。
-            if ((m_prebuiltFootprintIrs.contains(componentId) || m_options.targetFormat == TargetEdaFormat::Altium ||
-                 m_options.targetFormat == TargetEdaFormat::Allegro ||
-                 (m_options.targetFormat == TargetEdaFormat::LibrePcb ||
-                  m_options.targetFormat == TargetEdaFormat::Horizon)) &&
-                m_options.exportModel3D) {
-                ExportItemStatus modelStatus;  ///< 当前元器件嵌入式模型的最终失败状态。
-                modelStatus.status = ExportItemStatus::Status::Failed;
-                modelStatus.errorMessage = m_options.targetFormat == TargetEdaFormat::Allegro
-                                               ? QStringLiteral("Allegro Import Package 导出失败，3D 模型未写入最终包")
-                                           : m_options.targetFormat == TargetEdaFormat::LibrePcb
-                                               ? QStringLiteral("LibrePCB 导出失败，3D 模型未写入最终库")
-                                           : m_options.targetFormat == TargetEdaFormat::Horizon
-                                               ? QStringLiteral("Horizon Pool 导出失败，3D 模型未写入最终库")
-                                               : QStringLiteral("Altium PcbLib 导出失败，3D 模型未写入最终库");
-                modelStatus.propagatedFromFootprint = true;
-                modelStatus.endTime = status.endTime;
-                emit embeddedModel3DStatusChanged(componentId, modelStatus);
+                // Altium 的 3D 状态可能已经在收集阶段报告成功，但最终 PcbLib
+                // 写入或提交失败时，模型实际上没有进入最终库，必须同步回写失败。
+                if ((m_prebuiltFootprintIrs.contains(componentId) || route.embedded()) && m_options.exportModel3D) {
+                    ExportItemStatus modelStatus;  ///< 当前元器件嵌入式模型的最终失败状态。
+                    modelStatus.status = ExportItemStatus::Status::Failed;
+                    modelStatus.errorMessage =
+                        m_options.targetFormat == TargetEdaFormat::Allegro
+                            ? QStringLiteral("Allegro Import Package 导出失败，3D 模型未写入最终包")
+                        : m_options.targetFormat == TargetEdaFormat::LibrePcb
+                            ? QStringLiteral("LibrePCB 导出失败，3D 模型未写入最终库")
+                        : m_options.targetFormat == TargetEdaFormat::Horizon
+                            ? QStringLiteral("Horizon Pool 导出失败，3D 模型未写入最终库")
+                            : QStringLiteral("Altium PcbLib 导出失败，3D 模型未写入最终库");
+                    modelStatus.propagatedFromFootprint = true;
+                    modelStatus.endTime = status.endTime;
+                    emit embeddedModel3DStatusChanged(componentId, modelStatus);
+                }
             }
-        }
-        successCount = 0;
-    };
+            successCount = 0;
+        };
 
     // 统一的中止导出 lambda
     const auto abortExport = [&](const QString& errorMessage) {
@@ -874,10 +864,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
             collect(prebuilt);
         for (const FootprintData& fd : footprintList)  // 在线数据转换的封装。
             collect(IR::toFootprintIR(fd));
-        const bool combinedTarget =
-            m_options.targetFormat == TargetEdaFormat::Eagle || m_options.targetFormat == TargetEdaFormat::Cadstar ||
-            m_options.targetFormat == TargetEdaFormat::Allegro || m_options.targetFormat == TargetEdaFormat::LibrePcb ||
-            m_options.targetFormat == TargetEdaFormat::Horizon;
+
         if (combinedTarget && m_options.exportSymbol && m_options.exportFootprint) {
             exportSuccess = exporter->exportComponentLibrary(
                 componentIrList, libName, tempPath, m_options.exportModel3D, outputDir);

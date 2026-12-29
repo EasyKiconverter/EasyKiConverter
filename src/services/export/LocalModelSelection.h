@@ -2,7 +2,6 @@
 
 #include "ExportProgress.h"
 #include "core/ir/FootprintIR.h"
-#include "utils/TargetCapabilities.h"
 
 namespace EasyKiConverter {
 
@@ -31,11 +30,8 @@ inline bool hasSelectedLocalModel(const IR::FootprintComponentIR& footprint, con
 inline void selectLocalModels(ExportOptions& options, const QMap<QString, IR::FootprintComponentIR>& footprints) {
     if (!options.exportModel3D)
         return;
-    bool supported = options.targetFormat == TargetEdaFormat::KiCad;  ///< 仅已接入本地写入的目标可以消费快照。
-    for (const auto& target : targetCapabilities()) {  // 嵌入式目标按能力表过滤。
-        if (target.format == options.targetFormat && target.embeddedModel)
-            supported = true;
-    }
+    const bool supported =
+        targetRouting(options.targetFormat).models != LocalModelMode::Unsupported;  ///< 当前目标具有本地写入路径。
     if (supported) {
         for (const auto& footprint : footprints) {  // 至少一个封装包含请求的格式。
             if (hasSelectedLocalModel(footprint, options))

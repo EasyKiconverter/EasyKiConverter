@@ -211,8 +211,25 @@ QJsonObject CliMachine::capabilities(const QString& version) {
             outputs.append(QStringLiteral("3d"));
         outputs.append(QStringLiteral("preview"));
         outputs.append(QStringLiteral("datasheet"));
+        const auto route = targetRouting(capability.format);  ///< 与实际写入器共用的本地能力。
+        const QJsonObject local{{"symbol_only", true},
+                                {"footprint_only", route.footprint()},
+                                {"combined", route.combined()},
+                                {"component",
+                                 route.combined()    ? "limited"
+                                 : route.footprint() ? "separate"
+                                                     : "unsupported"},
+                                {"multipart", route.multipart ? "limited" : "unsupported"},
+                                {"model_mode",
+                                 route.embedded()                                ? "embedded_step"
+                                 : route.models == LocalModelMode::ExternalFiles ? "external_files"
+                                                                                 : "unsupported"},
+                                {"append", capability.writeModes.contains("append")},
+                                {"update", capability.writeModes.contains("update")},
+                                {"retry", route.retry}};  ///< 本地文件转换能力不能等同于在线下载能力。
         targets.append(
             QJsonObject{{QStringLiteral("id"), capability.id},
+                        {"library", local},
                         {QStringLiteral("availability"),
                          capability.publiclyVisible ? QStringLiteral("public") : QStringLiteral("experimental")},
                         {QStringLiteral("outputs"), outputs},
