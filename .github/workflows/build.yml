@@ -42,7 +42,8 @@ on:
         default: false
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  # 前缀区分 Build/Test，避免被同一 PR CI 并行调用时因 github.workflow 相同而互相取消
+  group: build-${{ github.event_name }}-${{ github.ref }}-${{ inputs.target_sha || github.sha }}
   cancel-in-progress: true
 
 permissions:

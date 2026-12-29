@@ -134,6 +134,23 @@ flowchart TD
   Build/Test 真正成功或确认无需耗时任务时通过，skipped/cancelled 不能绕过合并。
 - Fork PR 同样先走 `pr-ci.yml` 门禁；`build.yml`/`test.yml` 在 `skip_review_gate=true`
   时不再重复 `external-pr-build-approval`，避免双重审批。
+- 放行后校验：`pr_review_gate.py --validate-workflow-gate` 拒绝草稿/关闭 PR、作者自批，
+  并记录放行人来源。建议将 `external-pr-build-approval` 的 `prevent_self_review` 设为 true（仓库设置，需维护者授权）。
+- 发布预检 `release-preflight.yml` 的三平台打包同样依赖 `review-gate`，与 PR CI 共用一次初审语义。
+
+### 必需检查迁移（master）
+
+master 当前 required status checks 含六个平台 `Build *` 名称。`pr-ci.yml` 通过 `workflow_call`
+调用 Build/Test 后，检查名变为 `PR CI / Build / Build Linux (amd64)` 等嵌套形态，**不会**与旧
+`Build Linux (amd64)` 字面匹配。
+
+过渡方案（需维护者授权修改分支保护，禁止先删旧检查）：
+
+1. 在 master required checks 中**新增** `PR Validation`（稳定汇总，覆盖轻量/放行/完整/失败语义）。
+2. 保留旧六条 `Build *` 与 `Check clang-format` 等，观察一个版本周期。
+3. 确认 `PR Validation` 在各类 PR（文档/资源/QML/全量/Fork）均按预期完成后，
+   再申请移除已由汇总覆盖的六条 `Build *`，避免轻量 PR 永久 pending。
+4. 版本分支直接 push 仍由 `build.yml`/`test.yml` 生成原名称检查，master 推送场景不受影响。
 
 ## 触发条件
 

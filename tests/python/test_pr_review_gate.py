@@ -216,5 +216,71 @@ class OutputsTest(unittest.TestCase):
             Path(path).unlink(missing_ok=True)
 
 
+class WorkflowGateValidationTest(unittest.TestCase):
+    """工作流内放行校验。"""
+
+    def test_rejects_self_approval_from_author(self) -> None:
+        from pr_review_gate import validate_workflow_gate
+
+        ok, reason = validate_workflow_gate(
+            repo="EasyKiconverter/EasyKiConverter",
+            run_id="1",
+            event_actor="alice",
+            head_sha="sha1",
+            author="alice",
+            pr_state="open",
+            pr_draft=False,
+            token="",
+        )
+        self.assertFalse(ok)
+        self.assertIn("自批", reason)
+
+    def test_rejects_draft(self) -> None:
+        from pr_review_gate import validate_workflow_gate
+
+        ok, reason = validate_workflow_gate(
+            repo="EasyKiconverter/EasyKiConverter",
+            run_id="1",
+            event_actor="bob",
+            head_sha="sha1",
+            author="alice",
+            pr_state="open",
+            pr_draft=True,
+            token="",
+        )
+        self.assertFalse(ok)
+        self.assertIn("草稿", reason)
+
+    def test_rejects_closed(self) -> None:
+        from pr_review_gate import validate_workflow_gate
+
+        ok, _ = validate_workflow_gate(
+            repo="EasyKiconverter/EasyKiConverter",
+            run_id="1",
+            event_actor="bob",
+            head_sha="sha1",
+            author="alice",
+            pr_state="closed",
+            pr_draft=False,
+            token="",
+        )
+        self.assertFalse(ok)
+
+    def test_allows_distinct_approver_on_fallback(self) -> None:
+        from pr_review_gate import validate_workflow_gate
+
+        ok, reason = validate_workflow_gate(
+            repo="EasyKiconverter/EasyKiConverter",
+            run_id="1",
+            event_actor="bob",
+            head_sha="sha1",
+            author="alice",
+            pr_state="open",
+            pr_draft=False,
+            token="",
+        )
+        self.assertTrue(ok, reason)
+
+
 if __name__ == "__main__":
     unittest.main()
