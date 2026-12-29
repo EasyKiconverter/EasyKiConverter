@@ -219,14 +219,25 @@ AltiumSchLibImportResult AltiumSchLibImporter::importFile(const QString& filePat
             }
             if (record.recordType != 2)
                 continue;
-            const auto pin =
-                record.hasParameters
-                    ? convertPinRecord(record, &result.diagnostics)
-                    : convertBinaryPinPayload(record.payload, &result.diagnostics);  ///< 完整校验后才接收该引脚。
+            if (record.ownerPartDisplayMode > 0) {
+                result.diagnostics.add(
+                    Parser::ParseSeverity::Error,
+                    Parser::ParseScope::Symbol,
+                    QStringLiteral("Altium 引脚使用尚不能独立表达的显示模式 %1").arg(record.ownerPartDisplayMode),
+                    info.name);
+                damaged = true;
+                break;
+            }
+            auto pin = record.hasParameters ? convertPinRecord(record, &result.diagnostics)
+                                            : convertBinaryPinPayload(
+                                                  record.payload, &result.diagnostics);  ///< 完整校验后才接收该引脚。
             if (!pin) {
                 damaged = true;
                 break;
             }
+            // 读取器已按组件目录校验上界，公共部件不占用 IR 单元编号。
+            pin->commonToAllParts = record.ownerPartId <= 0;
+            pin->partIndex = qMax(0, record.ownerPartId - 1);
             symbol.pins.append(*pin);
         }
         if (damaged)

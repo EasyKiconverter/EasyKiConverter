@@ -623,6 +623,53 @@ private slots:
     }
 
     /**
+     * @brief 核对双运放、多门逻辑器件、独立电源单元和多部件控制器的引脚分组。
+     */
+    void schPinPartOwnership() {
+        QTemporaryDir root;  ///< 隔离各类库的往返文件。
+        QVERIFY(root.isValid());
+        for (int count : {2, 4, 5, 8}) {  // 两个放大单元、四门、附电源单元及八组端口。
+            AltiumSchComponent source;  ///< 部件编号从一开始，公共引脚另外编码。
+            source.name = "Multi";
+            source.partCount = count;
+            for (int owner = 0; owner <= count; ++owner) {  // 第零组为公共电源。
+                AltiumSchPin pin;  ///< 每个单元独立编号，不能根据名称推断归属。
+                pin.name = owner == 0 || (count == 5 && owner == 5) ? "VDD" : "IN";
+                pin.designator = QString::number(100 + owner);
+                pin.ownerPartId = owner == 0 ? -1 : owner;
+                pin.length = 1000000;
+                source.pins.append(pin);
+            }
+            AltiumSchLibWriter writer;  ///< 原生二进制引脚写入器。
+            const QString path = root.filePath(QString::number(count) + ".SchLib");  ///< 当前部件数对应的文件。
+            QVERIFY(writer.write({source}, path, "Parts"));
+            const auto result = AltiumSchLibImporter::importFile(path);  ///< 组件目录与引脚记录的联合解析。
+            QVERIFY(!result.diagnostics.hasErrors());
+            QCOMPARE(result.symbols.size(), 1);
+            const auto& symbol = result.symbols.first();  ///< 唯一的多单元符号。
+            QCOMPARE(symbol.partCount, count);
+            QCOMPARE(symbol.pins.size(), count + 1);
+            for (const auto& pin : symbol.pins) {  // 以编号交叉检查归属，不依赖记录顺序。
+                const int owner = pin.designator.toInt() - 100;  ///< 预期原始部件。
+                QCOMPARE(pin.commonToAllParts, owner == 0);
+                QCOMPARE(pin.partIndex, qMax(0, owner - 1));
+                QCOMPARE(AltiumSymbolPinConverter::convert(pin).ownerPartId, owner == 0 ? -1 : owner);
+            }
+        }
+        for (const auto& field :
+             QStringList{"OWNERPARTID", "OWNERPARTDISPLAYMODE"}) {  // 非法部件或不支持的替代显示模式。
+            QByteArray records;  ///< 只有一个部件的文本库。
+            AltiumBinaryWriter text(records);  ///< 不能将异常记录并入默认单元。
+            text.writeCStringParameterBlock({{"RECORD", "2"}, {"PINLENGTH", "10"}, {"DESIGNATOR", "1"}, {field, "2"}});
+            const QString path = root.filePath("Invalid.SchLib");  ///< 异常文本记录的文件。
+            QVERIFY(writePinLibrary(path, records));
+            const auto result = AltiumSchLibImporter::importFile(path);  ///< 仅允许明确拒绝。
+            QVERIFY(result.diagnostics.hasErrors());
+            QVERIFY(result.symbols.isEmpty());
+        }
+    }
+
+    /**
      * @brief 验证 Altium SchLib 写入后可被导入为符号 IR（往返互转）。
      */
     void importsAltiumSchLibRoundTrip() {
