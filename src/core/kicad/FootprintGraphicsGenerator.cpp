@@ -1,6 +1,7 @@
 #include "FootprintGraphicsGenerator.h"
 
 #include "KiCadTypeMap.h"
+#include "KicadFootprintFields.h"
 
 #include <QDebug>
 #include <QRegularExpression>
@@ -162,7 +163,7 @@ QString FootprintGraphicsGenerator::generatePad(const IR::FootprintPadIR& pad, d
                    .arg(number(height))
                    .arg(layers)
                    .arg(drillStr)
-                   .arg(polygonStr);
+                   .arg(polygonStr + KicadFootprintFields::aperture(pad.margins));
 
     return content;
 }

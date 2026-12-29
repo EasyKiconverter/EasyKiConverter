@@ -1,6 +1,7 @@
 #include "ExporterFootprint.h"
 
 #include "KiCadExportMetadata.h"
+#include "KicadFootprintFields.h"
 #include "utils/PathSecurity.h"
 
 #include <QCryptographicHash>
@@ -422,7 +423,14 @@ void ExporterFootprint::generateFootprintBaseContent(const IR::FootprintComponen
                                                      const QString& libraryDescription,
                                                      const QString& libraryKeywords) const {
     content += QString("(footprint easykiconverter:%1\n").arg(footprint.name);
-    content += "  (version 20221018)\n";
+    // 使用能够区分零开窗与继承的文件版本，未使用开窗字段的封装保持原有兼容性。
+    const bool hasMargins = footprint.margins.specified() ||
+                            std::any_of(footprint.pads.cbegin(), footprint.pads.cend(), [](const auto& pad) {
+                                return pad.margins.specified();
+                            });
+    content += hasMargins ? "  (version 20241229)\n" : "  (version 20221018)\n";
+    if (footprint.margins.specified())
+        content += " " + KicadFootprintFields::aperture(footprint.margins) + "\n";
 
     // 导出封装描述 (descr)
     const QString fpDescription = footprint.description.trimmed();

@@ -36,6 +36,40 @@ class TestKicadFootprintParser final : public QObject {
 private slots:
 
     /**
+     * @brief 回读封装默认开窗、局部覆盖、显式零和旧版继承。
+     */
+    void apertureOverrides() {
+        QTemporaryDir dir;  ///< 隔离导出目录。
+        QVERIFY(dir.isValid());
+        const QString source = R"((footprint Masks (version 20241229)
+          (solder_mask_margin 0.05) (solder_paste_margin -0.03) (solder_paste_margin_ratio -0.12)
+          (pad 1 smd rect (at 0 0) (size 1 1) (layers F.Cu F.Mask F.Paste)
+            (solder_mask_margin 0.15) (solder_paste_margin -0.1) (solder_paste_margin_ratio -0.2))
+          (pad 2 smd rect (at 2 0) (size 1 1) (layers F.Cu F.Mask F.Paste) (solder_mask_margin 0))))";  ///< 第二个焊盘只覆盖阻焊。
+        const auto parsed = KicadFootprintParser::parse(source);  ///< 新版显式零值。
+        QVERIFY(!parsed.diagnostics.hasErrors());
+        ExporterFootprint writer;  ///< 实际封装导出器。
+        const auto path = dir.filePath("Masks.kicad_mod");  ///< 回读目标。
+        QVERIFY(writer.exportFootprint(parsed.footprint, path));
+        const auto back = KicadFootprintParser::parseBytes(TestPaths::readBytes(path), path);  ///< 磁盘开窗数据。
+        QVERIFY(!back.diagnostics.hasErrors());
+        QCOMPARE(back.footprint.margins.maskMm.value_or(1), 0.05);
+        QCOMPARE(back.footprint.margins.pasteMm.value_or(1), -0.03);
+        QCOMPARE(back.footprint.margins.pasteRatio.value_or(1), -0.12);
+        QCOMPARE(back.footprint.pads.size(), 2);
+        const auto& local = back.footprint.pads.first().margins;  ///< 三项覆盖值。
+        QCOMPARE(local.maskMm.value_or(1), 0.15);
+        QCOMPARE(local.pasteMm.value_or(1), -0.1);
+        QCOMPARE(local.pasteRatio.value_or(1), -0.2);
+        QCOMPARE(back.footprint.pads.last().margins.maskMm.value_or(1), 0.0);
+        QVERIFY(!back.footprint.pads.last().margins.pasteMm);
+        const auto old =
+            KicadFootprintParser::parse(QString(source).replace("20241229", "20221018"));  ///< 旧版零值继承。
+        QCOMPARE(old.footprint.pads.size(), 2);
+        QVERIFY(!old.footprint.pads.last().margins.specified());
+    }
+
+    /**
      * @brief 原生矩形、空心多边形和圆形往返后保留各自的铜面与描边。
      */
     void closedCopperStyles() {

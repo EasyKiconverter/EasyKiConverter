@@ -13,6 +13,8 @@ namespace EasyKiConverter {
  */
 inline QString localFootprintConflict(const IR::FootprintComponentIR& footprint, TargetEdaFormat target) {
     if (target != TargetEdaFormat::KiCad) {
+        if (footprint.margins.specified())
+            return QStringLiteral("目标格式无法保留封装 %1 的默认阻焊或钢网开窗参数").arg(footprint.name);
         const auto hasCopperStyle = [](const auto& shapes) {  // 其他写入器不能同时承诺闭合铜形、填充及线宽。
             for (const auto& shape : shapes) {
                 if (shape.filled.has_value() &&
@@ -26,6 +28,9 @@ inline QString localFootprintConflict(const IR::FootprintComponentIR& footprint,
             return QStringLiteral("目标格式无法保留封装 %1 的铜层填充和描边").arg(footprint.name);
     }
     for (const auto& pad : footprint.pads) {  // 必须保留孔相对铜形的局部几何关系。
+        if (target != TargetEdaFormat::KiCad && pad.margins.specified())
+            return QStringLiteral("目标格式无法保留封装 %1 焊盘 %2 的阻焊或钢网开窗参数")
+                .arg(footprint.name, pad.number);
         if (target != TargetEdaFormat::KiCad && pad.localGeometry && pad.shape == IR::PadShape::Polygon)
             return QStringLiteral("目标格式无法同时保留封装 %1 焊盘 %2 的多边形、描边及锚点铜形")
                 .arg(footprint.name, pad.number);

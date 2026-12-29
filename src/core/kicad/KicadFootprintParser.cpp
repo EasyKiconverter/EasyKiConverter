@@ -410,15 +410,57 @@ void parseFpTextNode(const SExpressionNode& node, IR::FootprintComponentIR& foot
 bool parseCustomPadPrimitives(const SExpressionNode& padNode, IR::FootprintPadIR& pad, ParseDiagnostics* diagnostics);
 
 /**
+ * @brief 按源文件版本解析独立的开窗覆盖值。
+ * @param node 封装或焊盘记录。
+ * @param legacyZero 旧版零值是否表示继承。
+ * @param diagnostics 字段格式错误。
+ */
+IR::ApertureMargins parseMargins(const SExpressionNode& node, bool legacyZero, ParseDiagnostics* diagnostics) {
+    IR::ApertureMargins margins;  ///< 保留来源层级，不把默认值复制到每个焊盘。
+    for (const auto& field : node.children) {  // 只读取当前层级的开窗字段。
+        if (!field.isList())
+            continue;
+        std::optional<double>* target = nullptr;  ///< 当前字段对应的可选值。
+        if (field.atom == "solder_mask_margin")
+            target = &margins.maskMm;
+        else if (field.atom == "solder_paste_margin")
+            target = &margins.pasteMm;
+        else if (field.atom == "solder_paste_margin_ratio" || field.atom == "solder_paste_ratio")
+            target = &margins.pasteRatio;
+        else
+            continue;
+        const auto args = scalarArgs(field);  ///< 开窗量必须是单个有限数值。
+        if (args.size() != 1 || target->has_value()) {
+            if (diagnostics)
+                diagnostics->add(ParseSeverity::Error,
+                                 ParseScope::Field,
+                                 QStringLiteral("开窗参数 %1 重复或缺少数值").arg(field.atom),
+                                 {},
+                                 field.line);
+            continue;
+        }
+        const double value = parseNum(args.first(), diagnostics, field.atom, field.line);  ///< 保留原始符号和比例。
+        if (value != 0 || !legacyZero)
+            *target = value;
+    }
+    return margins;
+}
+
+/**
  * @brief 解析焊盘编号、形状、层和钻孔属性。
  * @param node 焊盘节点。
  * @param footprint 接收焊盘的封装。
+ * @param legacyZero 旧版开窗零值表示继承。
  * @param diagnostics 解析诊断。
  */
-void parsePadNode(const SExpressionNode& node, IR::FootprintComponentIR& footprint, ParseDiagnostics* diagnostics) {
+void parsePadNode(const SExpressionNode& node,
+                  IR::FootprintComponentIR& footprint,
+                  bool legacyZero,
+                  ParseDiagnostics* diagnostics) {
     const QStringList scalars = scalarArgs(node);  ///< 标量：number type shape。
     IR::FootprintPadIR pad;  ///< 焊盘 IR。
     pad.localGeometry = true;
+    pad.margins = parseMargins(node, legacyZero, diagnostics);
     pad.number = scalars.value(0);
     const auto reject = [&](const QString& reason) {  // 错误必须能定位到具体焊盘。
         if (diagnostics)
@@ -844,11 +886,14 @@ KicadFootprintDocument KicadFootprintParser::parse(const QString& content, const
             document.footprint.description = descrArgs.first();
     }
 
+    const auto* version = findListChild(*root, "version");  ///< 旧文件用零值表示沿用默认开窗。
+    const bool legacyZero = version && scalarArgs(*version).value(0).toInt() <= 20240201;  ///< 区分显式零和未指定。
+    document.footprint.margins = parseMargins(*root, legacyZero, &document.diagnostics);
     for (const SExpressionNode& child : root->children) {  ///< 遍历封装子节点。
         if (!child.isList())
             continue;
         if (child.atom == QStringLiteral("pad"))
-            parsePadNode(child, document.footprint, &document.diagnostics);
+            parsePadNode(child, document.footprint, legacyZero, &document.diagnostics);
         else if (child.atom == QStringLiteral("fp_line"))
             parseFpLineNode(child, document.footprint, &document.diagnostics);
         else if (child.atom == QStringLiteral("fp_rect"))
