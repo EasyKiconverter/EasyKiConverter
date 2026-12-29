@@ -8,6 +8,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QTextStream>
 
 #include <limits>
@@ -187,6 +188,12 @@ bool ExporterFootprint::exportFootprintLibrary(const QList<IR::FootprintComponen
     qDebug() << "Library description:" << libraryDescription;
     qDebug() << "Library keywords:" << libraryKeywords;
 
+    m_diagnostics.clear();
+    const QFileInfo root(filePath);  ///< 目录链接不能成为库的真实写入根。
+    if (filePath.isEmpty() || root.isSymLink() || root.isJunction() || !PathSecurity::isValidPathComponent(libName)) {
+        m_diagnostics.append(QStringLiteral("KiCad: invalid library path %1 (%2)").arg(filePath, libName));
+        return false;
+    }
     QDir libDir(filePath);  // 封装库输出目录。
 
     if (!libDir.exists()) {
@@ -197,16 +204,36 @@ bool ExporterFootprint::exportFootprintLibrary(const QList<IR::FootprintComponen
         }
     }
 
-    QSet<QString> existingFootprintNames;  // 已存在的封装名称。
-    QStringList existingFiles = libDir.entryList(QStringList("*.kicad_mod"), QDir::Files);  // 已存在封装文件。
-    for (const QString& fileName : existingFiles) {
-        QString fpName = fileName;  // 去除扩展名后的封装名称。
-        fpName.remove(".kicad_mod");
-        existingFootprintNames.insert(fpName);
-        qDebug() << "Found existing footprint:" << fpName;
+    // 先验证整批，避免后面的非法条目导致前面的文件被部分写入。
+    QHash<QString, QString> owners;  ///< 跨平台等价文件名到首个实际文件名的映射。
+    const auto key = [](const QString& name) {  // 文件系统可能对大小写与组合字符不敏感。
+        return name.normalized(QString::NormalizationForm_C).toCaseFolded();
+    };
+    for (const QString& file :
+         libDir.entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System)) {  // 既有条目。
+        const QString folded = key(file);  ///< 目录内可移植的文件键。
+        if (owners.contains(folded))
+            owners[folded].clear();
+        else
+            owners.insert(folded, file);
     }
-
-    qDebug() << "Existing footprints count:" << existingFootprintNames.count();
+    for (const auto& footprint : footprints) {  // 写入前验证每个原始名称。
+        const QString file = footprint.name + QStringLiteral(".kicad_mod");  ///< 仅允许库根下的直接子文件。
+        const QString folded = key(file);  ///< 批内与既有条目共用的文件键。
+        if (!PathSecurity::isValidPathComponent(footprint.name) ||
+            (owners.contains(folded) && owners.value(folded) != file)) {
+            m_diagnostics.append(
+                QStringLiteral("KiCad: invalid or conflicting footprint name [%1]").arg(footprint.name));
+            return false;
+        }
+        const QFileInfo target(libDir.filePath(file));  ///< 显式检查悬空链接，不能只依赖 exists。
+        if (target.isSymLink() || target.isJunction() || (target.exists() && !target.isFile()) ||
+            !PathSecurity::isSafePathCanonical(target.absoluteFilePath(), libDir.absolutePath())) {
+            m_diagnostics.append(QStringLiteral("KiCad: unsafe footprint destination %1").arg(target.filePath()));
+            return false;
+        }
+        owners.insert(folded, file);
+    }
 
     const QString safeLibName = PathSecurity::sanitizeFilename(libName);  // 安全化后的库名称。
     const QString resolvedBaseDir =
@@ -219,7 +246,7 @@ bool ExporterFootprint::exportFootprintLibrary(const QList<IR::FootprintComponen
         QString fileName = fpName + ".kicad_mod";  // 当前封装文件名。
         QString fullPath = libDir.filePath(fileName);  // 当前封装完整路径。
 
-        bool exists = existingFootprintNames.contains(fpName);  // 当前封装是否已存在。
+        bool exists = QFileInfo::exists(fullPath);  // 当前封装是否已存在。
         if (exists) {
             qDebug() << "Overwriting existing footprint:" << fpName;
             overwrittenCount++;

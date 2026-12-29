@@ -10,6 +10,7 @@
 #include "core/ir/FootprintDataConverter.h"
 #include "models/ComponentData.h"
 #include "services/ComponentCacheService.h"
+#include "utils/PathSecurity.h"
 
 #include <QDateTime>
 #include <QDebug>
@@ -608,6 +609,10 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
 
     QString libName =
         m_options.libName.isEmpty() ? QStringLiteral("EasyKiConverter") : m_options.libName;  ///< 输出库名称。
+    if (m_options.targetFormat == TargetEdaFormat::KiCad && !PathSecurity::isValidPathComponent(libName)) {
+        abortExport(QStringLiteral("KiCad: invalid library name [%1]").arg(libName));
+        return;
+    }
     QString outputDir = m_options.outputPath;  ///< 用户指定的输出目录。
     if (outputDir.isEmpty()) {
         outputDir = QDir::currentPath() + QStringLiteral("/export");
@@ -662,6 +667,11 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
     }
     const bool finalOutputExists = QFileInfo::exists(finalPath);  ///< 最终库是否已存在。
 
+    if (m_options.targetFormat == TargetEdaFormat::KiCad &&
+        (QFileInfo(finalPath).isSymLink() || QFileInfo(finalPath).isJunction())) {
+        abortExport(QStringLiteral("KiCad: linked library directory %1").arg(finalPath));
+        return;
+    }
     if (m_options.targetFormat == TargetEdaFormat::Xpedition && (m_options.updateMode || m_options.retryMode)) {
         abortExport(QStringLiteral("Xpedition 封装 ZIP 暂不支持更新或重试模式，请选择覆盖导出"));
         return;
@@ -823,6 +833,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         // 两种来源共用暂存快照判断，重试继承原请求的同名文件策略。
         const auto collect = [&](const IR::FootprintComponentIR& footprint) {  // 本次候选封装。
             if (kicad && !m_options.overwriteExistingFiles && !m_options.updateMode &&
+                PathSecurity::isValidPathComponent(footprint.name) &&
                 QFileInfo(QDir(tempPath).filePath(footprint.name + ".kicad_mod")).isFile()) {
                 reusedFootprintNames.insert(footprint.name);
                 return;

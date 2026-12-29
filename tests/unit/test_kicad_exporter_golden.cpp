@@ -20,6 +20,61 @@ class TestKiCadExporterGolden : public QObject {
 
 private slots:
 
+    /**
+     * @brief 不安全或跨平台冲突的封装名必须在写入批次首项前被拒绝。
+     */
+    void rejectUnsafeLibraryNames() {
+        for (const auto& name : QStringList{"../outside",
+                                            "a/b",
+                                            "a\\b",
+                                            "",
+                                            "CON",
+                                            "aux.txt",
+                                            "a.",
+                                            "a ",
+                                            "a:b",
+                                            "first"}) {  // 外部名称及大小写冲突。
+            QTemporaryDir root;  ///< 隔离每次导出可能触及的目录。
+            QVERIFY(root.isValid());
+            const QDir library(root.filePath("Safe.pretty"));  ///< 唯一允许的写入位置。
+            QVERIFY(library.mkpath("."));
+            IR::FootprintComponentIR valid;  ///< 排在错误条目前的有效封装。
+            valid.name = "First";
+            IR::FootprintComponentIR invalid;  ///< 来自源库的危险名称。
+            invalid.name = name;
+            ExporterFootprint writer;  ///< 直接调用底层库写入器。
+            QVERIFY2(!writer.exportFootprintLibrary({valid, invalid}, "Safe", library.path()), qPrintable(name));
+            QVERIFY(!writer.diagnostics().isEmpty());
+            QVERIFY(library.isEmpty());
+            QVERIFY(!QFileInfo::exists(root.filePath("outside.kicad_mod")));
+        }
+    }
+
+#ifdef Q_OS_UNIX
+    /**
+     * @brief 拒绝已存在和悬空的封装文件链接，禁止影响外部文件。
+     */
+    void rejectLinkedFootprintOutput() {
+        QTemporaryDir root;  ///< 隔离链接与目标文件。
+        QVERIFY(root.isValid());
+        const QDir library(root.filePath("Safe.pretty"));  ///< 封装库目录。
+        QVERIFY(library.mkpath("."));
+        QFile target(root.filePath("external"));  ///< 原本不存在的链接目标。
+        QVERIFY(QFile::link(target.fileName(), library.filePath("Entry.kicad_mod")));
+        IR::FootprintComponentIR fp;  ///< 将要写入链接位置的封装。
+        fp.name = "Entry";
+        ExporterFootprint writer;  ///< 直接验证写入边界。
+        QVERIFY(!writer.exportFootprintLibrary({fp}, "Safe", library.path()));
+        QVERIFY(!target.exists());
+        QVERIFY(target.open(QIODevice::WriteOnly));
+        QCOMPARE(target.write("user"), 4);
+        target.close();
+        QVERIFY(!writer.exportFootprintLibrary({fp}, "Safe", library.path()));
+        QVERIFY(target.open(QIODevice::ReadOnly));
+        QCOMPARE(target.readAll(), QByteArray("user"));
+    }
+#endif
+
     // 验证基本符号库导出结果与黄金文件一致。
     /**
      * @brief 验证 testSymbolLibraryMatchesGolden 测试场景。
