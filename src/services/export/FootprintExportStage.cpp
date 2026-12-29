@@ -94,15 +94,22 @@ QString librePcbWorkspaceLibraryPath(const QString& workspaceRoot, const QString
  */
 bool copyDirectoryTree(const QString& sourcePath, const QString& targetPath) {
     const QDir source(sourcePath);  ///< 源目录对象。
-    if (!source.exists())
-        return true;
+    const QFileInfo root(sourcePath);  ///< 不能把不可枚举的目录当作空库。
+    if (!source.exists() || root.isSymLink() || root.isJunction() || !source.isReadable())
+        return false;
+#ifdef Q_OS_UNIX
+    if (!root.isExecutable())
+        return false;
+#endif
+    if (QFileInfo(targetPath).isSymLink() || QFileInfo(targetPath).isJunction())
+        return false;
     if (!QDir().mkpath(targetPath))
         return false;
 
     const QFileInfoList entries =  // 源目录中的所有可见及隐藏目录项。
         source.entryInfoList(QDir::NoDotAndDotDot | QDir::AllEntries | QDir::Hidden | QDir::System);
     for (const QFileInfo& entry : entries) {  // 当前目录项。
-        if (entry.isSymLink())
+        if (entry.isSymLink() || entry.isJunction() || (!entry.isDir() && !entry.isFile()))
             return false;
 
         const QString target = QDir(targetPath).filePath(entry.fileName());  ///< 当前目录项的目标路径。
@@ -127,14 +134,14 @@ bool copyDirectoryTree(const QString& sourcePath, const QString& targetPath) {
  * @return 合并成功时返回 true。
  */
 bool mergeLibrePcbLibrary(const QString& generatedPath, const QString& projectLibraryPath, const QString& mergedPath) {
-    if (!copyDirectoryTree(projectLibraryPath, mergedPath))
+    if (QFileInfo::exists(projectLibraryPath) && !copyDirectoryTree(projectLibraryPath, mergedPath))
         return false;
 
     for (const QString& kind :  // 当前 LibrePCB 库元素目录类型。
          {QStringLiteral("cmp"), QStringLiteral("dev"), QStringLiteral("pkg"), QStringLiteral("sym")}) {
         const QString source = QDir(generatedPath).filePath(kind);  ///< 新生成元素目录。
         const QString target = QDir(mergedPath).filePath(kind);  ///< 合并目标元素目录。
-        if (!copyDirectoryTree(source, target))
+        if (QFileInfo::exists(source) && !copyDirectoryTree(source, target))
             return false;
     }
     return true;
@@ -787,37 +794,14 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         }
     }
 
-    // 目录输出时：追加/更新封装库，先将已有文件复制到临时目录
-    if (isDirOutput) {
-        if (m_options.targetFormat == TargetEdaFormat::Horizon && QDir(finalPath).exists() &&
-            (!m_options.overwriteExistingFiles || m_options.updateMode || m_options.retryMode)) {
-            if (!copyDirectoryTree(finalPath, tempPath)) {
-                abortExport(
-                    QStringLiteral("Horizon Pool 现有内容无法安全复制到临时目录，已保留原库: %1").arg(finalPath));
-                return;
-            }
-        }
-        const bool preserveExistingFootprints =
-            QDir(finalPath).exists() &&
-            (!m_options.overwriteExistingFiles || m_options.updateMode || m_options.retryMode);
-        if (preserveExistingFootprints) {
-            if (!QDir().mkpath(tempPath)) {
-                abortExport(QStringLiteral("Failed to create temp dir for merge: %1").arg(tempPath));
-                return;
-            }
-            if (m_options.targetFormat != TargetEdaFormat::Horizon) {
-                const QStringList existingFiles =
-                    QDir(finalPath).entryList({"*.kicad_mod", "ekc-model-*.step", "ekc-model-*.wrl"},
-                                              QDir::Files | QDir::NoSymLinks);  ///< 已存在的 KiCad 封装文件名。
-                for (const QString& file : existingFiles) {  // 当前既有封装文件名。
-                    if (!QFile::copy(finalPath + QDir::separator() + file, tempPath + QDir::separator() + file)) {
-                        abortExport(QStringLiteral("Failed to preserve existing footprint: %1").arg(file));
-                        return;
-                    }
-                }
-                qDebug() << "FootprintExportStage: Preserved" << existingFiles.size() << "existing footprints";
-            }
-        }
+    // KiCad 用户文件可能与封装并存，只替换本次明确请求的条目。
+    const bool kicad = m_options.targetFormat == TargetEdaFormat::KiCad;  ///< 是否写入独立封装目录。
+    const bool mergePool =
+        m_options.targetFormat == TargetEdaFormat::Horizon &&
+        (!m_options.overwriteExistingFiles || m_options.updateMode || m_options.retryMode);  ///< 是否保留池内容。
+    if (isDirOutput && (kicad || mergePool) && finalOutputExists && !copyDirectoryTree(finalPath, tempPath)) {
+        abortExport(QStringLiteral("Failed to preserve existing library directory: %1").arg(finalPath));
+        return;
     }
 
     qDebug() << "FootprintExportStage: Exporting" << footprintList.size() << "footprints to temp:" << tempPath;
@@ -836,18 +820,19 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         // 转换旧类型列表到 IR 类型
         QList<IR::FootprintComponentIR> irFootprintList;  ///< 转换后的封装 IR 列表。
         irFootprintList.reserve(footprintList.size() + prebuiltFootprintList.size());
-        for (const IR::FootprintComponentIR& prebuilt : prebuiltFootprintList) {  // 预构建封装 IR。
-            irFootprintList.append(prebuilt);
-        }
-        for (const FootprintData& fd : footprintList) {  // 当前封装数据。
-            const IR::FootprintComponentIR footprint = IR::toFootprintIR(fd);  ///< 当前封装的中间表示。
-            if (m_options.targetFormat == TargetEdaFormat::KiCad && !m_options.overwriteExistingFiles &&
-                !m_options.updateMode && QFileInfo::exists(QDir(finalPath).filePath(footprint.name + ".kicad_mod"))) {
+        // 两种来源共用暂存快照判断，重试继承原请求的同名文件策略。
+        const auto collect = [&](const IR::FootprintComponentIR& footprint) {  // 本次候选封装。
+            if (kicad && !m_options.overwriteExistingFiles && !m_options.updateMode &&
+                QFileInfo(QDir(tempPath).filePath(footprint.name + ".kicad_mod")).isFile()) {
                 reusedFootprintNames.insert(footprint.name);
-                continue;
+                return;
             }
             irFootprintList.append(footprint);
-        }
+        };
+        for (const auto& prebuilt : prebuiltFootprintList)  // 本地库提供的封装。
+            collect(prebuilt);
+        for (const FootprintData& fd : footprintList)  // 在线数据转换的封装。
+            collect(IR::toFootprintIR(fd));
         const bool combinedTarget =
             m_options.targetFormat == TargetEdaFormat::Eagle || m_options.targetFormat == TargetEdaFormat::Cadstar ||
             m_options.targetFormat == TargetEdaFormat::Allegro || m_options.targetFormat == TargetEdaFormat::LibrePcb ||
@@ -1017,15 +1002,21 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
     for (const QString& componentId : collectedIds) {
         ExportItemStatus status = getProgress().itemStatus.value(componentId);  ///< 当前元器件的最终状态。
         status.status = ExportItemStatus::Status::Success;
-        const auto component = cachedData.value(componentId);  ///< 当前元器件的源数据。
-        if (component && component->footprintData() &&
-            reusedFootprintNames.contains(component->footprintData()->info().name))
-            status.reusedOutput = true;
         status.filePath = finalPath;
+        QString artifactPath = finalPath;  ///< 保留库路径契约，明细列出实际条目。
+        if (kicad && (m_prebuiltFootprintIrs.contains(componentId) || cachedData.value(componentId)->footprintData())) {
+            const auto local = m_prebuiltFootprintIrs.constFind(componentId);  ///< 本地条目的最终名称来自 IR。
+            const QString name =
+                local != m_prebuiltFootprintIrs.constEnd()
+                    ? local->name
+                    : cachedData.value(componentId)->footprintData()->info().name;  ///< 实际写入的封装名。
+            status.reusedOutput = reusedFootprintNames.contains(name);
+            artifactPath = QDir(finalPath).filePath(name + ".kicad_mod");
+        }
         if (status.reusedOutput)
-            status.reusedPaths = {finalPath};
+            status.reusedPaths = {artifactPath};
         else
-            status.generatedPaths = {finalPath};
+            status.generatedPaths = {artifactPath};
         status.endTime = QDateTime::currentDateTime();
         publishItemStatus(componentId, status);
     }

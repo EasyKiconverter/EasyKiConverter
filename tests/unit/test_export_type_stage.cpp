@@ -370,6 +370,103 @@ private slots:
 
     // 验证非覆盖模式会保留已有封装文件。
     /**
+     * @brief 按写入策略验证本地封装、手工内容和模型是否一起提交。
+     */
+    void prebuiltFootprintWritePolicy() {
+        for (const QString& mode :
+             QStringList{"append", "overwrite", "update", "retry", "retryAppend"}) {  // 本次写入策略。
+            QTemporaryDir root;  ///< 每种策略使用独立的原始库。
+            QVERIFY(root.isValid());
+            const QDir library(root.filePath("Parts.pretty"));  ///< 待替换的封装目录。
+            QVERIFY(library.mkpath("manual"));
+            const QByteArray original(
+                "(footprint \"Edited\" (model \"custom.step\") (model \"custom.wrl\"))\n");  ///< 用户维护的封装。
+            const QStringList names{
+                "Edited.kicad_mod", "Other.kicad_mod", "custom.step", "custom.wrl", "manual/.notes"};  ///< 既有文件。
+            for (const QString& name : names) {  // 逐项构造可逐字节核对的原始内容。
+                QFile file(library.filePath(name));  ///< 写入前的目标文件。
+                QVERIFY(file.open(QIODevice::WriteOnly));
+                QCOMPARE(file.write(original), original.size());
+            }
+            ExportOptions options;  ///< 模拟覆盖导出后重试和追加导出后重试。
+            options.outputPath = root.path();
+            options.libName = "Parts";
+            options.overwriteExistingFiles = mode == "overwrite" || mode == "retry";
+            options.updateMode = mode == "update";
+            options.retryMode = mode.startsWith("retry");
+            FootprintExportStage stage;  ///< 使用界面和命令行共用的封装阶段。
+            stage.setOptions(options);
+            IR::FootprintComponentIR edited;  ///< 与手工修改的封装同名。
+            edited.name = "Edited";
+            IR::FootprintComponentIR fresh;  ///< 同批新增封装。
+            fresh.name = "Fresh";
+            stage.setPrebuiltFootprintIrs({{"local", edited}, {"new", fresh}});
+            StageCompletionRelay relay(&stage);  ///< 切回测试线程核对最终结果。
+            QSignalSpy done(&relay, &StageCompletionRelay::completed);  ///< 事务完成通知。
+            stage.start(
+                {"local", "new"},
+                {{"local", QSharedPointer<ComponentData>::create()}, {"new", QSharedPointer<ComponentData>::create()}});
+            QTRY_COMPARE_WITH_TIMEOUT(done.count(), 1, 3000);
+            QVERIFY(stage.waitForFinished(3000));
+            QCOMPARE(done.first().first().toInt(), 2);
+            const bool reuse = mode == "append" || mode == "retryAppend";  ///< 禁止覆盖时保留手工版本。
+            for (const QString& name : names) {  // 验证原目录中每个条目的字节。
+                QFile file(library.filePath(name));  ///< 提交后的文件。
+                QVERIFY(file.open(QIODevice::ReadOnly));
+                if (!reuse && name == "Edited.kicad_mod") {
+                    const QByteArray content = file.readAll();  ///< 更新后的封装必须可识别。
+                    QVERIFY(content.contains("Edited") && content != original);
+                } else {
+                    QCOMPARE(file.readAll(), original);
+                }
+            }
+            const auto items = stage.getProgress().itemStatus;  ///< 每个条目的产物归属。
+            const auto local = items.value("local");  ///< 同名条目的状态。
+            QCOMPARE(local.reusedOutput, reuse);
+            QCOMPARE(local.reusedPaths.isEmpty(), !reuse);
+            QCOMPARE(local.generatedPaths.isEmpty(), reuse);
+            QCOMPARE((reuse ? local.reusedPaths : local.generatedPaths),
+                     QStringList{library.filePath("Edited.kicad_mod")});
+            QCOMPARE(items.value("new").generatedPaths, QStringList{library.filePath("Fresh.kicad_mod")});
+            QVERIFY(library.exists("Fresh.kicad_mod"));
+        }
+    }
+
+#ifdef Q_OS_UNIX
+    /**
+     * @brief 复制遇到嵌套链接时拒绝提交，原库和外部文件保持原样。
+     */
+    void unsafeFootprintSnapshotPreservesLibrary() {
+        QTemporaryDir root;  ///< 隔离原库和链接目标。
+        QVERIFY(root.isValid());
+        const QDir library(root.filePath("Parts.pretty"));  ///< 已有用户库。
+        QVERIFY(library.mkpath("manual"));
+        QFile original(library.filePath("Old.kicad_mod"));  ///< 必须保留的原库条目。
+        QVERIFY(original.open(QIODevice::WriteOnly));
+        QCOMPARE(original.write("edited"), 6);
+        original.close();
+        const QString link = library.filePath("manual/link");  ///< 不能跟随或丢弃的链接。
+        QVERIFY(QFile::link(root.path(), link));
+        ExportOptions options;  ///< 禁止覆盖的混合目录。
+        options.outputPath = root.path();
+        options.libName = "Parts";
+        FootprintExportStage stage;  ///< 通过真实事务验证失败路径。
+        stage.setOptions(options);
+        StageCompletionRelay relay(&stage);  ///< 回到测试线程。
+        QSignalSpy done(&relay, &StageCompletionRelay::completed);  ///< 收敛后的计数。
+        stage.start({"C2040"}, {{"C2040", makeFootprintComponent("C2040", "New")}});
+        QTRY_COMPARE_WITH_TIMEOUT(done.count(), 1, 3000);
+        QVERIFY(stage.waitForFinished(3000));
+        QCOMPARE(done.first().at(0).toInt(), 0);
+        QCOMPARE(done.first().at(1).toInt(), 1);
+        QVERIFY(QFileInfo(link).isSymLink());
+        QVERIFY(!library.exists("New.kicad_mod"));
+        QVERIFY(original.open(QIODevice::ReadOnly));
+        QCOMPARE(original.readAll(), QByteArray("edited"));
+    }
+#endif
+
+    /**
      * @brief 验证 footprintLibraryExportPreservesExistingFilesWhenNotOverwriting 测试场景。
      */
     void footprintLibraryExportPreservesExistingFilesWhenNotOverwriting() {
