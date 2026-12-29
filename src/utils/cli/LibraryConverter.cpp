@@ -31,7 +31,7 @@ namespace {
  * @param stage 导出阶段。
  * @param componentIds 参与导出的条目编号。
  * @param cachedData 元数据缓存。
- * @param timeoutMs 超时毫秒数。
+ * @param deadline 预检与所有导出阶段共享的截止时间。
  * @param successCount 输出成功数量。
  * @param exportFailedCount 输出失败数量。
  * @param printFailure 失败条目打印回调。
@@ -40,13 +40,17 @@ namespace {
 bool waitForStage(ExportTypeStage& stage,
                   const QStringList& componentIds,
                   const QMap<QString, QSharedPointer<ComponentData>>& cachedData,
-                  int timeoutMs,
+                  const QDeadlineTimer& deadline,
                   int& successCount,
                   int& exportFailedCount,
                   const std::function<void(const QString&, const ExportItemStatus&)>& printFailure) {
+    if (deadline.hasExpired())
+        return false;
+    stage.setLibraryDeadline(deadline);
     QEventLoop waitLoop;  ///< 导出完成等待循环。
     bool finished = false;  ///< 是否已收到完成信号。
     QTimer timeoutTimer;  ///< 超时定时器。
+    timeoutTimer.setTimerType(Qt::PreciseTimer);
     timeoutTimer.setSingleShot(true);
     QObject::connect(&timeoutTimer, &QTimer::timeout, &waitLoop, &QEventLoop::quit);
     QObject::connect(
@@ -70,12 +74,17 @@ bool waitForStage(ExportTypeStage& stage,
                 printFailure(componentId, status);
         },
         Qt::QueuedConnection);
+    if (!deadline.isForever())
+        timeoutTimer.start(static_cast<int>(deadline.remainingTime()));
     stage.start(componentIds, cachedData);
-    if (!finished) {
-        timeoutTimer.start(timeoutMs);
+    if (!finished)
         waitLoop.exec();
-    }
-    return finished;
+    if (!finished)
+        stage.cancel();
+    // 即使超时也必须等待进行中的事务结束，处理已提交但仍排队的完成通知。
+    stage.waitForFinished(-1);
+    QCoreApplication::sendPostedEvents(&waitLoop, QEvent::MetaCall);
+    return finished && (!deadline.hasExpired() || successCount > 0);
 }
 
 }  // namespace
@@ -106,7 +115,8 @@ bool LibraryConverter::execute() {
 
     auto plan = context()->parser().libraryPlan();  ///< 正式进程复用已验证快照，直接调用时使用同一决策。
     if (!plan)
-        plan = QSharedPointer<LibraryConversionPlan>::create(inputFiles, context()->createExportOptions());
+        plan = QSharedPointer<LibraryConversionPlan>::create(
+            inputFiles, context()->createExportOptions(), context()->parser().exportTimeoutSeconds());
     const auto& importResult = plan->inputs;  ///< 同一次读取的输入结果。
     const int failedFiles = plan->failedInputs + context()
                                                      ->parser()
@@ -163,10 +173,6 @@ bool LibraryConverter::execute() {
         printMessage(QStringLiteral("%1: %2").arg(componentId, status.errorMessage));
     };  ///< 失败条目打印。
 
-    // 导出最长等待毫秒数。
-    const int timeoutMs =
-        context()->parser().exportTimeoutSeconds() > 0 ? context()->parser().exportTimeoutSeconds() * 1000 : 60000;
-
     int successCount = 0;  ///< 导出成功数量累计。
     int exportFailedCount = 0;  ///< 导出失败数量累计。
     bool anyStageTimedOut = false;  ///< 是否有阶段超时。
@@ -187,8 +193,7 @@ bool LibraryConverter::execute() {
         ids.removeDuplicates();
         int stageSuccess = 0;  ///< 本阶段成功数。
         int stageFailed = 0;  ///< 本阶段失败数。
-        if (!waitForStage(stage, ids, cachedData, timeoutMs, stageSuccess, stageFailed, printFailure)) {
-            stage.cancel();
+        if (!waitForStage(stage, ids, cachedData, plan->deadline, stageSuccess, stageFailed, printFailure)) {
             anyStageTimedOut = true;
         }
         // 有损转换与写入诊断汇总到 CLI 报告，避免静默丢弃。
@@ -202,7 +207,7 @@ bool LibraryConverter::execute() {
         exportFailedCount += stageFailed;
     }
 
-    if (hasSymbols && !combinedTarget) {
+    if (!anyStageTimedOut && hasSymbols && !combinedTarget) {
         SymbolExportStage stage;  ///< 符号库导出阶段（IR 直通）。
         stage.setPrebuiltComponents(tasks.componentIrs);
         stage.setOptions(options);
@@ -210,8 +215,7 @@ bool LibraryConverter::execute() {
         stage.setPrebuiltFootprintIrs(prebuiltFootprintIrs);
         int stageSuccess = 0;  ///< 本阶段成功数。
         int stageFailed = 0;  ///< 本阶段失败数。
-        if (!waitForStage(stage, symbolTaskIds, cachedData, timeoutMs, stageSuccess, stageFailed, printFailure)) {
-            stage.cancel();
+        if (!waitForStage(stage, symbolTaskIds, cachedData, plan->deadline, stageSuccess, stageFailed, printFailure)) {
             anyStageTimedOut = true;
         }
         for (const QString& diagnostic : stage.getProgress().diagnostics) {  // 当前阶段诊断。
@@ -225,9 +229,14 @@ bool LibraryConverter::execute() {
     }
 
     if (anyStageTimedOut) {
-        setError(QCoreApplication::translate("CliConverter", "符号库导出超时"));
+        setError(QStringLiteral("Library conversion timed out"));
         setJsonResult(QJsonObject{{QStringLiteral("status"), QStringLiteral("timeout")},
                                   {QStringLiteral("reason_code"), QStringLiteral("timeout")},
+                                  {"success", false},
+                                  {"success_count", successCount},
+                                  {"failed_count", exportFailedCount},
+                                  {"imported_count", importedArtifactCount},
+                                  {"diagnostics", QJsonArray::fromStringList(diagnosticMessages)},
                                   {QStringLiteral("error"), errorMessage()},
                                   {QStringLiteral("input_files"), QJsonArray::fromStringList(inputFiles)}});
         return false;

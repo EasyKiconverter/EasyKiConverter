@@ -211,7 +211,12 @@ void FootprintExportStage::start(const QStringList& componentIds,
 
     m_isExporting.store(true);
     m_workerThread = QThread::create([this, componentIds, cachedData]() { doLibraryExport(componentIds, cachedData); });
-    connect(m_workerThread, &QThread::finished, this, [this]() { m_workerThread = nullptr; });
+    m_workerThread->setParent(this);
+    connect(m_workerThread, &QThread::finished, m_workerThread, &QObject::deleteLater);
+    connect(m_workerThread, &QThread::finished, this, [this, worker = m_workerThread]() {
+        if (m_workerThread == worker)
+            m_workerThread = nullptr;
+    });
     m_workerThread->start();
 }
 
@@ -225,9 +230,8 @@ void FootprintExportStage::cancel() {
 
     qDebug() << "FootprintExportStage: Cancelling...";
 
+    // 由写入线程在提交边界回滚，避免在仍写文件时从调用线程删除暂存目录。
     m_cancelled.store(true);
-    m_tempManager.rollbackAll();
-    m_isExporting.store(false);
 
     qDebug() << "FootprintExportStage: Cancelled";
 }
@@ -327,7 +331,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
     };
 
     for (const QString& componentId : componentIds) {  // 当前元器件编号。
-        if (m_cancelled.load()) {
+        if (m_cancelled.load() || m_libraryDeadline.hasExpired()) {
             qDebug() << "FootprintExportStage: Export cancelled during data collection";
             break;
         }
@@ -557,7 +561,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         qDebug() << "FootprintExportStage: Collected footprint for" << componentId;
     }
 
-    if (m_cancelled.load()) {
+    if (m_cancelled.load() || m_libraryDeadline.hasExpired()) {
         m_isExporting.store(false);
         m_isRunning.store(false);
         emit completed(0, componentIds.size(), 0);
@@ -920,7 +924,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         qDebug() << "FootprintExportStage: exportFootprintLibrary result:" << exportSuccess;
     }
 
-    if (m_cancelled.load()) {
+    if (m_cancelled.load() || m_libraryDeadline.hasExpired()) {
         abortExport(QStringLiteral("Export cancelled"));
         return;
     }
@@ -965,6 +969,12 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         tempPath = mergedTempPath;
     }
 
+    // 附件和项目库准备也消耗预算，事务开始后必须由原提交逻辑完整收敛。
+    if (m_cancelled.load() || m_libraryDeadline.hasExpired()) {
+        abortExport(m_libraryDeadline.hasExpired() ? QStringLiteral("Library deadline exceeded")
+                                                   : QStringLiteral("Export cancelled"));
+        return;
+    }
     // 提交临时文件/目录到最终路径
     bool commitSuccess = false;  ///< 临时输出是否已成功提交到最终路径。
     if (exportIntoLibrePcbProject) {

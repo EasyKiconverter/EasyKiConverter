@@ -714,7 +714,7 @@ QJsonObject CliMachine::preflight(const CommandLineParser& parser,
     auto options = CliContext::optionsFor(parser);  ///< 与正式执行相同的写入模式和目标。
     QSharedPointer<LibraryConversionPlan> library;  ///< 模型字节只加载一次。
     if (error.isEmpty() && libraryMode) {
-        library = QSharedPointer<LibraryConversionPlan>::create(normalized, options);
+        library = QSharedPointer<LibraryConversionPlan>::create(normalized, options, parser.exportTimeoutSeconds());
         options = library->options;
         // 全部解析失败的实际调用仍由转换器输出 import_failed 和退出码 4。
         if (library->tasks.isEmpty() && (parser.dryRun() || library->inputs.hasSuccessfulImport()))

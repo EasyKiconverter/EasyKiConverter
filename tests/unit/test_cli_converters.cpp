@@ -3734,6 +3734,44 @@ private slots:
     }
 
     /**
+     * @brief 预检耗尽总预算后两个阶段都不能重新获得完整超时。
+     */
+    void libraryDeadlineIncludesPreflight() {
+        QTemporaryDir root;  ///< 仅检查本次调用目标。
+        QVERIFY(root.isValid());
+        const auto fp =
+            EasyKiConverter::Test::TestPaths::goldenPath("kicad/golden_footprint.kicad_mod");  ///< 封装阶段。
+        const auto sym =
+            EasyKiConverter::Test::TestPaths::goldenPath("kicad/golden_symbol_library.kicad_sym");  ///< 符号阶段。
+        std::unique_ptr<CommandLineParser> parser(makeParser({"easykiconverter",
+                                                              "convert",
+                                                              "library",
+                                                              "-i",
+                                                              fp,
+                                                              "-i",
+                                                              sym,
+                                                              "--timeout",
+                                                              "1",
+                                                              "--lib-name",
+                                                              "Limited",
+                                                              "-o",
+                                                              root.path()}));  ///< 有限预算的混合输入。
+        QVERIFY(parser->parse());
+        QString error;  ///< 预检错误。
+        QSharedPointer<const LibraryConversionPlan> snapshot;  ///< 绑定任务时限的解析结果。
+        const auto plan = CliMachine::preflight(*parser, "test", error, {}, &snapshot);  ///< 取得可执行的计划。
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        parser->setInputPlan(plan, snapshot);
+        QTest::qWait(1050);
+        CliConverter converter(*parser);  ///< 两个阶段均不得提交。
+        QVERIFY(!converter.execute());
+        QCOMPARE(converter.jsonResult().value("status").toString(), QString("timeout"));
+        QCOMPARE(converter.jsonResult().value("success_count").toInt(-1), 0);
+        QVERIFY(!QFileInfo::exists(root.filePath("Limited.kicad_sym")));
+        QVERIFY(!QFileInfo::exists(root.filePath("Limited.pretty")));
+    }
+
+    /**
      * @brief 报告和库路径都不得覆盖本次选中的输入库及其目录内容。
      */
     void libraryRejectsInputOverlap() {

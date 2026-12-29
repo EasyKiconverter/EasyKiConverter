@@ -80,7 +80,12 @@ void SymbolExportStage::start(const QStringList& componentIds,
 
     m_isExporting.store(true);
     m_workerThread = QThread::create([this, componentIds, cachedData]() { doLibraryExport(componentIds, cachedData); });
-    connect(m_workerThread, &QThread::finished, this, [this]() { m_workerThread = nullptr; });
+    m_workerThread->setParent(this);
+    connect(m_workerThread, &QThread::finished, m_workerThread, &QObject::deleteLater);
+    connect(m_workerThread, &QThread::finished, this, [this, worker = m_workerThread]() {
+        if (m_workerThread == worker)
+            m_workerThread = nullptr;
+    });
     m_workerThread->start();
 }
 
@@ -94,9 +99,8 @@ void SymbolExportStage::cancel() {
 
     qDebug() << "SymbolExportStage: Cancelling...";
 
+    // 由写入线程在提交边界回滚，避免在仍写文件时从调用线程删除暂存目录。
     m_cancelled.store(true);
-    m_tempManager.rollbackAll();
-    m_isExporting.store(false);
 
     qDebug() << "SymbolExportStage: Cancelled";
 }
@@ -175,7 +179,7 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
     };
 
     for (const QString& componentId : componentIds) {  // 当前元器件编号。
-        if (m_cancelled.load()) {
+        if (m_cancelled.load() || m_libraryDeadline.hasExpired()) {
             qDebug() << "SymbolExportStage: Export cancelled during data collection";
             break;
         }
@@ -273,7 +277,7 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
         qDebug() << "SymbolExportStage: Collected symbol for" << componentId;
     }
 
-    if (m_cancelled.load()) {
+    if (m_cancelled.load() || m_libraryDeadline.hasExpired()) {
         m_isExporting.store(false);
         m_isRunning.store(false);
         emit completed(0, componentIds.size(), 0);
@@ -499,7 +503,7 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
         }
     }
 
-    if (m_cancelled.load()) {
+    if (m_cancelled.load() || m_libraryDeadline.hasExpired()) {
         m_tempManager.rollbackAll();
         m_isExporting.store(false);
         m_isRunning.store(false);
@@ -553,6 +557,12 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
         companionFile.close();
         m_tempManager.registerTempFile(companionTempPath);
         commitItems.append({companionTempPath, companionFinalPath, false});
+    }
+    // 附件和项目库准备也消耗预算，事务开始后必须由原提交逻辑完整收敛。
+    if (m_cancelled.load() || m_libraryDeadline.hasExpired()) {
+        abortExport(m_libraryDeadline.hasExpired() ? QStringLiteral("Library deadline exceeded")
+                                                   : QStringLiteral("Export cancelled"));
+        return;
     }
     // 提交临时文件是否成功。
     const bool commitSuccess = isDirOutput ? m_tempManager.commitDirectoryWithBackup(tempPath, finalPath)

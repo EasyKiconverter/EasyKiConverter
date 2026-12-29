@@ -2,6 +2,7 @@
 
 #include "ExportProgress.h"
 
+#include <QDeadlineTimer>
 #include <QMap>
 #include <QMutex>
 #include <QObject>
@@ -65,6 +66,14 @@ public:
      * @details 确保在销毁前取消所有任务并等待线程池完成
      */
     ~ExportTypeStage() override;
+
+    /**
+     * @brief 启动库导出前设置共享截止时间，默认不限制。
+     * @param deadline 所有库阶段共用的单调时钟截止点。
+     */
+    void setLibraryDeadline(QDeadlineTimer deadline) {
+        m_libraryDeadline = deadline;
+    }
 
     /**
      * @brief 开始导出任务
@@ -234,6 +243,7 @@ public:
     QString m_typeName;  ///< 导出类型名称
     QThreadPool m_threadPool;  ///< 线程池，用于管理并行导出任务
     std::atomic<bool> m_isRunning{false};  ///< 任务是否正在运行的原子标志
+    QDeadlineTimer m_libraryDeadline{QDeadlineTimer::Forever};  ///< 写入线程在收集和提交边界检查。
     std::atomic<bool> m_cancelled{false};  ///< 取消请求的原子标志
     std::atomic<bool> m_isExporting{false};  ///< 是否正在导出（子类可直接读写）
     QStringList m_componentIds;  ///< 需要导出的元器件ID列表
