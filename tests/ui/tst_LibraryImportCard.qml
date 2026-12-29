@@ -69,6 +69,21 @@ TestCase {
         signalName: "openImportFileDialog"
     }
 
+    SignalSpy {
+        id: buttonPressedSpy
+        signalName: "pressed"
+    }
+
+    SignalSpy {
+        id: buttonReleasedSpy
+        signalName: "released"
+    }
+
+    SignalSpy {
+        id: buttonClickedSpy
+        signalName: "clicked"
+    }
+
     function findByObjectName(item, objectName) {
         if (item.objectName === objectName)
             return item
@@ -134,6 +149,9 @@ TestCase {
         resetController();
         // 结果列表注入后卡片会重新布局，等待控件几何稳定再执行点击类用例。
         tryCompare(card, "visible", true);
+        // Card 入场含 opacity/scale 动画，动画未结束时 Linux 可能无法命中真实点击区域。
+        tryCompare(card, "opacity", 1);
+        tryCompare(card, "scale", 1.0);
     }
 
     /** 判断控件中心点是否落在所有 clip 祖先的可见区域内。 */
@@ -151,24 +169,46 @@ TestCase {
     /** 等待控件具备可点击几何：可见、启用、非零尺寸且未被裁剪。 */
     function waitForInteractiveHit(item) {
         tryVerify(function () {
-            return item.visible && item.enabled && item.width > 0 && item.height > 0 && isUnclipped(item);
+            return item.visible && item.enabled && item.opacity > 0.99 && item.width > 0 && item.height > 0 && isUnclipped(item);
         }, 2000);
         var localPoint = item.mapToItem(card, item.width / 2, item.height / 2);
+        var scenePoint = item.mapToItem(null, item.width / 2, item.height / 2);
         console.log("interactive-hit objectName=" + item.objectName + " w=" + item.width + " h=" + item.height
-                    + " enabled=" + item.enabled + " visible=" + item.visible + " unclipped=" + isUnclipped(item)
+                    + " enabled=" + item.enabled + " visible=" + item.visible + " opacity=" + item.opacity
+                    + " unclipped=" + isUnclipped(item)
                     + " centerInCard=" + localPoint.x + "," + localPoint.y
-                    + " card.height=" + card.height);
+                    + " centerInScene=" + scenePoint.x + "," + scenePoint.y
+                    + " card.height=" + card.height + " card.opacity=" + card.opacity + " card.scale=" + card.scale);
         verify(item.enabled, "control must be enabled before click");
         verify(item.visible, "control must be visible before click");
         verify(item.width > 0 && item.height > 0, "control must have non-zero size before click");
         verify(isUnclipped(item), "control must be inside visible clip region before click");
     }
 
+    /** 在控件中心发送真实按下/抬起序列，避免一次 mouseClick 在部分平台丢边沿。 */
+    function clickCenter(item) {
+        var x = item.width / 2;
+        var y = item.height / 2;
+        mousePress(item, x, y);
+        wait(20);
+        mouseRelease(item, x, y);
+    }
+
     function test_importButtonEmitsFileDialogSignal() {
         var button = findByObjectName(card, "libraryImportButton");
         verify(button !== null, "import button should be discoverable");
+        buttonPressedSpy.target = button;
+        buttonReleasedSpy.target = button;
+        buttonClickedSpy.target = button;
+        buttonPressedSpy.clear();
+        buttonReleasedSpy.clear();
+        buttonClickedSpy.clear();
         waitForInteractiveHit(button);
-        mouseClick(button, button.width / 2, button.height / 2);
+        clickCenter(button);
+        console.log("import-button spies pressed=" + buttonPressedSpy.count
+                    + " released=" + buttonReleasedSpy.count
+                    + " clicked=" + buttonClickedSpy.count
+                    + " openImportFileDialog=" + importDialogSpy.count);
 
         compare(importDialogSpy.count, 1);
     }
@@ -197,7 +237,7 @@ TestCase {
 
         // 结果列表刷新时卡片会展开，等全选框脱离裁剪区域后再点击。
         waitForInteractiveHit(selectAll);
-        mouseClick(selectAll, selectAll.width / 2, selectAll.height / 2);
+        clickCenter(selectAll);
         compare(importController.selectAllCalls, 1);
         compare(importController.selectedCount, 0);
 
@@ -208,7 +248,7 @@ TestCase {
         importController.selectAllResults(true);
         tryCompare(exportButton, "enabled", true);
         waitForInteractiveHit(exportButton);
-        mouseClick(exportButton, exportButton.width / 2, exportButton.height / 2);
+        clickCenter(exportButton);
         compare(importController.exportCalls, 1);
     }
 

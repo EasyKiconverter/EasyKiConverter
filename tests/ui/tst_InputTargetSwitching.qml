@@ -434,14 +434,29 @@ TestCase {
         tryVerify(function () {
             return reveal.revealed === true && isExpandedHeight(reveal.height) && isExpandedHeight(reveal.Layout.preferredHeight) && heightsAgree(reveal.height, reveal.Layout.preferredHeight);
         }, 3000);
-        console.log("wait-expanded objectName=" + reveal.objectName + " height=" + reveal.height
-                    + " preferredHeight=" + reveal.Layout.preferredHeight
-                    + " revealed=" + reveal.revealed + " visible=" + reveal.visible);
+        console.log("wait-expanded " + describeReveal(reveal));
         verify(reveal.revealed === true, "reveal should be expanded");
         verify(isExpandedHeight(reveal.height), "expanded height should be positive, actual=" + reveal.height);
         verify(isExpandedHeight(reveal.Layout.preferredHeight), "expanded preferredHeight should be positive, actual=" + reveal.Layout.preferredHeight);
         verify(heightsAgree(reveal.height, reveal.Layout.preferredHeight),
                "expanded height should track preferredHeight, height=" + reveal.height + " preferredHeight=" + reveal.Layout.preferredHeight);
+    }
+
+    /** 输出展开容器的完整高度诊断，供 CI 失败定位。 */
+    function describeReveal(reveal) {
+        return "objectName=" + reveal.objectName
+            + " revealed=" + reveal.revealed
+            + " visible=" + reveal.visible
+            + " enabled=" + reveal.enabled
+            + " height=" + reveal.height
+            + " implicitHeight=" + reveal.implicitHeight
+            + " animatedHeight=" + reveal.animatedHeight
+            + " minHeight=" + reveal.Layout.minimumHeight
+            + " preferredHeight=" + reveal.Layout.preferredHeight
+            + " maxHeight=" + reveal.Layout.maximumHeight
+            + " parentW=" + (reveal.parent ? reveal.parent.width : -1)
+            + " parentH=" + (reveal.parent ? reveal.parent.height : -1)
+            + " input=" + sourceModel.currentContentKind;
     }
 
     /** 等待展开容器实际 height 与 preferredHeight 均收起。 */
@@ -450,9 +465,7 @@ TestCase {
         tryVerify(function () {
             return reveal.revealed === false && isCollapsedHeight(reveal.height) && isCollapsedHeight(reveal.Layout.preferredHeight) && heightsAgree(reveal.height, reveal.Layout.preferredHeight);
         }, 3000);
-        console.log("wait-collapsed objectName=" + reveal.objectName + " height=" + reveal.height
-                    + " preferredHeight=" + reveal.Layout.preferredHeight
-                    + " revealed=" + reveal.revealed + " visible=" + reveal.visible);
+        console.log("wait-collapsed " + describeReveal(reveal));
         verify(reveal.revealed === false, "reveal should be collapsed");
         verify(isCollapsedHeight(reveal.height),
                "collapsed height should be near zero, actual=" + reveal.height + " preferredHeight=" + reveal.Layout.preferredHeight);

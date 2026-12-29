@@ -1178,9 +1178,22 @@ private slots:
             invalid.setProcessEnvironment(environment);
             invalid.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE), arguments);
             QVERIFY(invalid.waitForFinished(10000));
-            QCOMPARE(invalid.exitCode(), 4);
+            const QByteArray invalidOut = invalid.readAllStandardOutput();  ///< 失败进程的标准输出。
+            const QByteArray invalidErr = invalid.readAllStandardError();  ///< 失败进程的标准错误。
+            // 区分正常退出与崩溃退出，避免把信号编号误认为业务退出码。
+            const QString invalidDiag =
+                QStringLiteral("sync=%1 exitStatus=%2 exitCode=%3 error=%4 errorString=%5 stdout=%6 stderr=%7")
+                    .arg(sync)
+                    .arg(static_cast<int>(invalid.exitStatus()))
+                    .arg(invalid.exitCode())
+                    .arg(static_cast<int>(invalid.error()))
+                    .arg(invalid.errorString(),
+                         QString::fromUtf8(invalidOut),
+                         QString::fromUtf8(invalidErr.right(1200)));
+            QVERIFY2(invalid.exitStatus() == QProcess::NormalExit, qPrintable(invalidDiag));
+            QVERIFY2(invalid.exitCode() == 4, qPrintable(invalidDiag));
             QJsonParseError parseError;  ///< 初始化错误的 JSON 解析状态。
-            const QJsonObject result = QJsonDocument::fromJson(invalid.readAllStandardOutput(), &parseError).object();
+            const QJsonObject result = QJsonDocument::fromJson(invalidOut, &parseError).object();
             QCOMPARE(parseError.error, QJsonParseError::NoError);
             QCOMPARE(result.value(QStringLiteral("reason_code")).toString(), QStringLiteral("log_file_error"));
             QVERIFY(result.value(QStringLiteral("message")).toString().contains(temp.path()));

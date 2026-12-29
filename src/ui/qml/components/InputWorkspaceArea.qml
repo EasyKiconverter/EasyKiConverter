@@ -47,7 +47,7 @@ ColumnLayout {
         enabled: revealed
         Layout.preferredHeight: animatedHeight
         Layout.maximumHeight: animatedHeight
-        visible: animatedHeight > 0
+        visible: revealed || height > 0
         Behavior on animatedHeight {
             NumberAnimation {
                 duration: AppStyle.durations.slow
@@ -78,7 +78,7 @@ ColumnLayout {
         enabled: revealed
         Layout.preferredHeight: animatedHeight
         Layout.maximumHeight: animatedHeight
-        visible: animatedHeight > 0
+        visible: revealed || height > 0
         Behavior on animatedHeight {
             NumberAnimation {
                 duration: AppStyle.durations.slow
@@ -112,7 +112,7 @@ ColumnLayout {
         enabled: revealed
         Layout.preferredHeight: animatedHeight
         Layout.maximumHeight: animatedHeight
-        visible: animatedHeight > 0
+        visible: revealed || height > 0
         Behavior on animatedHeight {
             NumberAnimation {
                 duration: AppStyle.durations.slow
