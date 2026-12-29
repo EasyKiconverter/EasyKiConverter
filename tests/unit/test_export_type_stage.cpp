@@ -1253,6 +1253,52 @@ private slots:
     /**
      * @brief 验证零线宽走线/圆弧在 Altium 封装导出时被钳制，不拒绝整库。
      */
+    /**
+     * @brief 验证混合批次中类型不匹配条目跳过后进度可收敛到 100%。
+     */
+    void skippedItemsConvergeProgressTo100() {
+        // tempDir：输出目录。
+        QTemporaryDir outputDir;
+        QVERIFY(outputDir.isValid());
+        // cachedData：一符号一封装混合批次。
+        QMap<QString, QSharedPointer<ComponentData>> cachedData;
+        cachedData[QStringLiteral("C1001")] = makeSymbolComponent(QStringLiteral("C1001"), QStringLiteral("SYM_ONLY"));
+        cachedData[QStringLiteral("C1002")] =
+            makeFootprintComponent(QStringLiteral("C1002"), QStringLiteral("FP_ONLY"));
+
+        SymbolExportStage symbolStage;
+        ExportOptions symbolOptions;
+        symbolOptions.outputPath = outputDir.path();
+        symbolOptions.libName = QStringLiteral("MixSym");
+        symbolOptions.targetFormat = TargetEdaFormat::KiCad;
+        symbolOptions.exportSymbol = true;
+        symbolOptions.exportFootprint = false;
+        symbolStage.setOptions(symbolOptions);
+        StageCompletionRelay symRelay(&symbolStage);
+        QSignalSpy symCompleted(&symRelay, &StageCompletionRelay::completed);
+        symbolStage.start({QStringLiteral("C1001"), QStringLiteral("C1002")}, cachedData);
+        QTRY_COMPARE_WITH_TIMEOUT(symCompleted.count(), 1, 30000);
+        // 纯符号成功 1，纯封装跳过 1，进度应收敛。
+        QCOMPARE(symCompleted.first().at(0).toInt(), 1);
+        QCOMPARE(symCompleted.first().at(2).toInt(), 1);
+
+        FootprintExportStage footprintStage;
+        ExportOptions fpOptions;
+        fpOptions.outputPath = outputDir.path();
+        fpOptions.libName = QStringLiteral("MixFp");
+        fpOptions.targetFormat = TargetEdaFormat::KiCad;
+        fpOptions.exportSymbol = false;
+        fpOptions.exportFootprint = true;
+        footprintStage.setOptions(fpOptions);
+        StageCompletionRelay fpRelay(&footprintStage);
+        QSignalSpy fpCompleted(&fpRelay, &StageCompletionRelay::completed);
+        footprintStage.start({QStringLiteral("C1001"), QStringLiteral("C1002")}, cachedData);
+        QTRY_COMPARE_WITH_TIMEOUT(fpCompleted.count(), 1, 30000);
+        // 纯封装成功 1，纯符号跳过 1。
+        QCOMPARE(fpCompleted.first().at(0).toInt(), 1);
+        QCOMPARE(fpCompleted.first().at(2).toInt(), 1);
+    }
+
     void zeroWidthTrackClampedForAltium() {
         // tempDir：输出目录。
         QTemporaryDir outputDir;

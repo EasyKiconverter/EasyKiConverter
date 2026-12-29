@@ -364,7 +364,14 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         if (needsFootprint && !hasFootprintIr) {
             if (hasSymbolIr && !combinedTarget) {
                 // 独立封装库路径：纯符号条目跳过，由符号阶段负责其产物。
+                // 必须发布 Skipped 状态并收敛进度，否则条目停在「导出中」。
                 qWarning() << "FootprintExportStage: Skip component without footprint:" << componentId;
+                ++skippedCount;
+                ExportItemStatus skipStatus;  ///< 当前元器件的跳过状态。
+                skipStatus.status = ExportItemStatus::Status::Skipped;
+                skipStatus.errorMessage = QStringLiteral("No footprint data; skipped in footprint stage");
+                skipStatus.endTime = QDateTime::currentDateTime();
+                publishItemStatus(componentId, skipStatus);
                 continue;
             }
             if (!hasSymbolIr) {

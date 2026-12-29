@@ -198,11 +198,23 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
         if (!data->symbolData() && !hasPrebuiltIr) {
             if (data->footprintData() || hasPrebuiltFootprintIr) {
                 // 纯封装条目（含预构建封装）在符号阶段跳过，不记失败；由封装阶段负责其产物。
+                // 必须写入阶段进度并收敛计数，否则条目会永远停留在「导出中」。
                 qWarning() << "SymbolExportStage: Skip component without symbol:" << componentId;
                 ++skippedCount;
                 ExportItemStatus status;  ///< 当前元器件的跳过状态。
                 status.status = ExportItemStatus::Status::Skipped;
                 status.errorMessage = QStringLiteral("No symbol data; skipped in symbol stage");
+                status.endTime = QDateTime::currentDateTime();
+                {
+                    QMutexLocker locker(&m_progressMutex);
+                    auto statusIt = m_progress.itemStatus.find(componentId);  ///< 阶段状态记录。
+                    if (statusIt != m_progress.itemStatus.end()) {
+                        *statusIt = status;
+                        ++m_progress.completedCount;
+                        ++m_progress.skippedCount;
+                        m_progress.inProgressCount = qMax(0, m_progress.inProgressCount - 1);
+                    }
+                }
                 emit itemStatusChanged(componentId, status);
                 continue;
             }
