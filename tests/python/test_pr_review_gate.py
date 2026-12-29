@@ -267,6 +267,31 @@ class WorkflowGateValidationTest(unittest.TestCase):
         )
         self.assertFalse(ok)
 
+    def test_missing_live_pr_rejects(self) -> None:
+        """fetch_pr_live 读不到状态或 head 时必须拒绝放行。"""
+        from unittest import mock
+
+        import pr_review_gate as gate
+
+        with mock.patch.object(
+            gate, "resolve_environment_approver", return_value=("Feng083", "runs-approvals:approved")
+        ), mock.patch.object(
+            gate, "fetch_pr_live", return_value=("", "", "")
+        ):
+            ok, reason = gate.validate_workflow_gate(
+                repo="EasyKiconverter/EasyKiConverter",
+                run_id="1",
+                event_actor="Feng083",
+                head_sha="a" * 40,
+                author="alice",
+                pr_state="open",
+                pr_draft=False,
+                token="t",
+                pr_number="307",
+            )
+        self.assertFalse(ok)
+        self.assertIn("无法读取 PR", reason)
+
     def test_no_token_rejects_gate(self) -> None:
         from pr_review_gate import validate_workflow_gate
 

@@ -333,11 +333,14 @@ def validate_workflow_gate(
     if not head_sha:
         return False, "缺少 head SHA"
 
-    # 放行后重新读取 PR，防止等待期间改为草稿/关闭/推送新提交
+    # 放行后重新读取 PR，防止等待期间改为草稿/关闭/推送新提交；
+    # 查不到状态或 head 时必须停止放行，不得沿用触发时快照
     live_state, live_draft, live_head = fetch_pr_live(repo, pr_number, token)
-    if live_state and live_state != "open":
+    if not live_state or not live_head:
+        return False, "放行后无法读取 PR 状态或 head SHA，拒绝放行"
+    if live_state != "open":
         return False, f"放行后 PR 状态为 {live_state}，拒绝放行"
-    if live_head and live_head != head_sha:
+    if live_head != head_sha:
         return False, f"放行后 head 变为 {live_head}，与本次运行 {head_sha} 不一致，需重新初审"
     if str(live_draft).lower() == "true" or pr_draft:
         return False, "草稿 PR 不接受放行"
