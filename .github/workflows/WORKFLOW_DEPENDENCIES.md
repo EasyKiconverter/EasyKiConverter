@@ -3,6 +3,7 @@
 ## 工作流分类
 
 ### 持续集成 (CI)
+- `pr-ci.yml` - PR 分级检查编排：变更分类、人工初审门禁、并行调用 Build/Test、汇总 `PR Validation`
 - `build.yml` - 变更范围分类、分类器回归测试、QML 检查和多平台应用构建
 - `test.yml` - 与应用构建并行的快速反馈及多平台 CTest 测试
 - `docs-check.yml` - MkDocs 文档构建检查
@@ -103,19 +104,44 @@ flowchart TD
   混合变更时仍回退到完整验证。
 - 跨类型变更：同时运行所有适用检查；只要包含无法安全分类的路径，就执行完整验证。
 
-文档-only PR 仍会启动 `build.yml`、`clang-format.yml`、`actionlint.yml`、`comment-policy.yml` 和
-`security.yml` 的轻量入口，以保证分支保护所需的检查始终生成；分类器会在工作流内部跳过平台构建、格式和
+文档-only PR 由 `pr-ci.yml` 分类为 `docs-only`，跳过 `review-gate` 与 Build/Test 调用；
+`clang-format.yml`、`actionlint.yml`、`comment-policy.yml`、`security.yml` 和 `docs-check.yml`
+仍直接在 `pull_request` 上运行轻量入口，保证必需检查稳定生成。分类器会在工作流内部跳过平台构建、格式和
 注释重任务，注释策略在没有 C/C++ 变更时直接成功，依赖审查则正常完成无依赖差异的检查。
 工作流 YAML 变更会由 `docs-check.yml` 校验依赖文档一致性，并由 `security.yml` 校验 Action 依赖风险。
 `docs-check.yml` 本身也始终生成 `check-docs`，同时覆盖 AI 一致性、验证策略和测试样本校验；这些工作流的 PR
 入口不使用路径过滤，因此不会因 required check 缺少运行而长期处于 pending。
 
+### PR 人工初审与分级放行
+
+```mermaid
+flowchart TD
+    PREvent[PR opened / synchronize / ready_for_review] --> Fast[快速检查 workflow 并行]
+    PREvent --> Scope[pr-ci 变更分类]
+    Scope -->|docs-only / resources-only 等轻量| Light[PR Validation 直接成功]
+    Scope -->|full / mixed / qml-only 等| Gate[review-gate 等待环境审批]
+    Gate -->|contributors 团队放行当前 head SHA| Build[Build 平台矩阵]
+    Gate -->|放行后| Test[Test 平台矩阵]
+    Build --> Agg[PR Validation 汇总]
+    Test --> Agg
+```
+
+- 放行入口：GitHub Environments `external-pr-build-approval`（Required Reviewers = `contributors`）。
+- 一次放行同时解锁 `pr-ci.yml` 中的 Build 与 Test，无需按平台或按工作流重复审批。
+- SHA 绑定：审批作用在具体 workflow run 上；PR 有新 head 提交时 `concurrency: pr-ci-PR号`
+  会取消仍在等待的旧 run，旧批准不能授权新提交。
+- 同一提交重复审批或重新运行失败 Job 不会再开第二套矩阵；`PR Validation` 只在
+  Build/Test 真正成功或确认无需耗时任务时通过，skipped/cancelled 不能绕过合并。
+- Fork PR 同样先走 `pr-ci.yml` 门禁；`build.yml`/`test.yml` 在 `skip_review_gate=true`
+  时不再重复 `external-pr-build-approval`，避免双重审批。
+
 ## 触发条件
 
 | 工作流 | Push | PR | Tag | Schedule | Manual |
 |--------|------|-----|-----|----------|--------|
-| build.yml | ✓ | ✓ | ✗ | ✗ | ✓ |
-| test.yml | ✓ | ✓ | ✗ | ✗ | ✓ |
+| pr-ci.yml | ✗ | ✓ | ✗ | ✗ | ✗ |
+| build.yml | ✓ | ✗ | ✗ | ✗ | ✓ |
+| test.yml | ✓ | ✗ | ✗ | ✗ | ✓ |
 | actionlint.yml | ✓ | ✓ | ✗ | ✗ | ✓ |
 | clang-format.yml | ✓ | ✓ | ✗ | ✗ | ✓ |
 | comment-policy.yml | ✗ | ✓ | ✗ | ✗ | ✗ |
@@ -134,10 +160,11 @@ flowchart TD
 | deploy-docs.yml | ✓ | ✗ | ✗ | ✗ | ✓ |
 
 `label.yml` 使用 `pull_request_target` 事件处理来自 fork 的 PR，并只读取目标分支的标签配置。
-表中的 `✓` 表示工作流具备该事件触发器。当前分支保护所需的 `build.yml`、`clang-format.yml`、`actionlint.yml`、
-`comment-policy.yml`、`security.yml` 和 `docs-check.yml` 均不使用 PR 级路径过滤；前五个工作流在工作流内部
-根据分类结果跳过或执行任务，`docs-check.yml` 始终执行一致性、验证策略和样本校验。`push` 事件的构建与格式
-工作流仍可使用文档忽略规则节省资源。
+表中的 `✓` 表示工作流具备该事件触发器。`build.yml` 与 `test.yml` 的 PR 路径统一由 `pr-ci.yml`
+通过 `workflow_call` 调用，避免双入口重复平台矩阵；Nightly 与 Release 仍直接 `workflow_call`
+或按标签/定时触发。PR 路径的快速检查（clang-format、comment-policy、actionlint、docs-check、
+security）仍直接挂载 `pull_request`，无需人工初审。耗时 Build/Test 在 `pr-ci.yml` 的
+`review-gate`（`external-pr-build-approval` 环境）放行后并行启动，一次放行覆盖两个矩阵。
 
 ### 正式版打包验收
 

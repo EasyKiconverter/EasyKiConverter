@@ -1,0 +1,237 @@
+# PR 分级检查与人工初审编排入口。
+# 阶段 A：自动快速检查（独立轻量 workflow）在 PR 事件上同步运行。
+# 阶段 B：本 workflow 在需要耗时验证时等待外部环境审批。
+# 阶段 C：初审绑定当前 head SHA 通过后，并行启动 Build 与 Test。
+name: PR CI
+
+on:
+  pull_request:
+    branches: ['master', 'dev', 'ci_test', 'v*']
+    types: [opened, synchronize, reopened, ready_for_review]
+
+concurrency:
+  group: pr-ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: read
+  checks: write
+
+env:
+  BUILD_TYPE: RelWithDebInfo
+  QT_VERSION: '6.10.2'
+  CMAKE_VERSION: '3.22'
+
+jobs:
+  change-scope:
+    name: 'Determine CI change scope'
+    runs-on: ubuntu-24.04
+    outputs:
+      classification: ${{ steps.scope.outputs.classification }}
+      run_full: ${{ steps.scope.outputs.run_full }}
+      run_ui: ${{ steps.scope.outputs.run_ui }}
+      run_resources: ${{ steps.scope.outputs.run_resources }}
+      run_classifier_tests: ${{ steps.scope.outputs.run_classifier_tests }}
+      safe_fallback: ${{ steps.scope.outputs.safe_fallback }}
+      needs_review_gate: ${{ steps.gate.outputs.needs_review_gate }}
+      gate_reason: ${{ steps.gate.outputs.reason }}
+    steps:
+      - name: 'Checkout source code'
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      - name: 'Set up Python'
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+
+      - name: 'Classify changed files'
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 tools/python/classify_ci_changes.py \
+            --base "$BASE_SHA" \
+            --head "$HEAD_SHA" \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: 'Validate unified verification plan'
+        env:
+          CLASSIFICATION: ${{ steps.scope.outputs.classification }}
+        run: python3 tools/python/verification_plan.py --classification "$CLASSIFICATION"
+
+      - name: 'Evaluate review gate'
+        id: gate
+        env:
+          CLASSIFICATION: ${{ steps.scope.outputs.classification }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_FULL: ${{ steps.scope.outputs.run_full }}
+          RUN_UI: ${{ steps.scope.outputs.run_ui }}
+          SAFE_FALLBACK: ${{ steps.scope.outputs.safe_fallback }}
+        run: |
+          EXTRA=""
+          if [ "$SAFE_FALLBACK" = "true" ]; then
+            EXTRA="--safe-fallback"
+          fi
+          python3 tools/python/pr_review_gate.py \
+            --classification "$CLASSIFICATION" \
+            --head-sha "$HEAD_SHA" \
+            --run-full "$RUN_FULL" \
+            --run-ui "$RUN_UI" \
+            $EXTRA \
+            --github-output "$GITHUB_OUTPUT"
+
+  classifier-tests:
+    name: 'Test CI change classifier'
+    needs: change-scope
+    if: needs.change-scope.outputs.run_classifier_tests == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: 'Checkout source code'
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 1
+
+      - name: 'Set up Python'
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+
+      - name: 'Run classifier and gate regression tests'
+        run: |
+          python3 -m unittest discover -s tests/python -p 'test_classify_ci_changes.py'
+          python3 -m unittest discover -s tests/python -p 'test_pr_review_gate.py'
+
+  # 人工初审：一次放行同时覆盖后续 Build 与 Test。
+  # environment 的 required_reviewers 绑定在本 workflow run 上，
+  # 即绑定 github.event.pull_request.head.sha；新提交会因 concurrency 取消旧 run。
+  review-gate:
+    name: 'Wait for review gate'
+    needs: change-scope
+    if: needs.change-scope.outputs.needs_review_gate == 'true'
+    runs-on: ubuntu-24.04
+    environment: external-pr-build-approval
+    steps:
+      - name: 'Record approved head SHA'
+        run: |
+          echo "PR: ${{ github.event.pull_request.number }}"
+          echo "head: ${{ github.event.pull_request.head.sha }}"
+          echo "base: ${{ github.event.pull_request.base.sha }}"
+          echo "classification: ${{ needs.change-scope.outputs.classification }}"
+          echo "run_full: ${{ needs.change-scope.outputs.run_full }}"
+          echo "run_ui: ${{ needs.change-scope.outputs.run_ui }}"
+          echo "Approved for full verification."
+
+  build:
+    name: Build
+    needs: [change-scope, review-gate]
+    if: >-
+      always() &&
+      needs.change-scope.result == 'success' &&
+      (needs.review-gate.result == 'success' || needs.review-gate.result == 'skipped') &&
+      (needs.change-scope.outputs.run_full == 'true' || needs.change-scope.outputs.run_ui == 'true')
+    uses: ./.github/workflows/build.yml
+    with:
+      target_sha: ${{ github.event.pull_request.head.sha }}
+      platform: all
+      skip_review_gate: true
+    secrets: inherit
+
+  test:
+    name: Test
+    needs: [change-scope, review-gate]
+    if: >-
+      always() &&
+      needs.change-scope.result == 'success' &&
+      (needs.review-gate.result == 'success' || needs.review-gate.result == 'skipped') &&
+      (needs.change-scope.outputs.run_full == 'true' || needs.change-scope.outputs.run_ui == 'true')
+    uses: ./.github/workflows/test.yml
+    with:
+      target_sha: ${{ github.event.pull_request.head.sha }}
+      platform: all
+      scope: all
+      test_name: ''
+      skip_review_gate: true
+    secrets: inherit
+
+  # 稳定汇总检查：供 branch protection 依赖。
+  # 只有真正跑完 Build/Test 或确认无需耗时任务时才成功。
+  pr-validation:
+    name: 'PR Validation'
+    needs: [change-scope, review-gate, build, test, classifier-tests]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: 'Aggregate verification result'
+        env:
+          SCOPE: ${{ needs.change-scope.result }}
+          GATE: ${{ needs.review-gate.result }}
+          BUILD: ${{ needs.build.result }}
+          TEST: ${{ needs.test.result }}
+          CLASSIFIER_TESTS: ${{ needs.classifier-tests.result }}
+          RUN_FULL: ${{ needs.change-scope.outputs.run_full }}
+          RUN_UI: ${{ needs.change-scope.outputs.run_ui }}
+          NEEDS_GATE: ${{ needs.change-scope.outputs.needs_review_gate }}
+          GATE_REASON: ${{ needs.change-scope.outputs.gate_reason }}
+          PR_STATE: ${{ github.event.pull_request.state }}
+          PR_DRAFT: ${{ github.event.pull_request.draft }}
+        run: |
+          echo "PR state=$PR_STATE draft=$PR_DRAFT"
+          echo "scope=$SCOPE gate=$GATE build=$BUILD test=$TEST classifier_tests=$CLASSIFIER_TESTS"
+          echo "needs_gate=$NEEDS_GATE run_full=$RUN_FULL run_ui=$RUN_UI"
+          echo "gate_reason=$GATE_REASON"
+
+          if [ "$SCOPE" != "success" ]; then
+            echo "::error::变更分类失败，无法确认验证范围"
+            exit 1
+          fi
+
+          if [ "$CLASSIFIER_TESTS" = "failure" ] || [ "$CLASSIFIER_TESTS" = "cancelled" ]; then
+            echo "::error::分类器回归测试未通过"
+            exit 1
+          fi
+
+          if [ "$GATE" = "failure" ] || [ "$GATE" = "cancelled" ]; then
+            echo "::error::初审门禁失败或被取消"
+            exit 1
+          fi
+
+          # 无需耗时任务：轻量分类已由独立 workflow 覆盖，这里允许通过
+          if [ "$RUN_FULL" != "true" ] && [ "$RUN_UI" != "true" ]; then
+            echo "轻量变更，无需完整构建，PR Validation 通过"
+            exit 0
+          fi
+
+          # 仍处于等待初审
+          if [ "$NEEDS_GATE" = "true" ] && [ "$GATE" = "skipped" ]; then
+            echo "::error::等待初审但门禁被跳过，状态不一致"
+            exit 1
+          fi
+
+          if [ "$BUILD" = "cancelled" ] || [ "$TEST" = "cancelled" ]; then
+            echo "::error::Build/Test 被取消，不能视为通过"
+            exit 1
+          fi
+
+          if [ "$BUILD" = "failure" ] || [ "$TEST" = "failure" ]; then
+            echo "::error::必要构建或测试失败"
+            exit 1
+          fi
+
+          if [ "$BUILD" = "skipped" ] || [ "$TEST" = "skipped" ]; then
+            echo "::error::需要完整验证但 Build/Test 被跳过，不能放行合并"
+            exit 1
+          fi
+
+          if [ "$BUILD" = "success" ] && [ "$TEST" = "success" ]; then
+            echo "完整验证通过"
+            exit 0
+          fi
+
+          echo "::error::验证未完成 build=$BUILD test=$TEST"
+          exit 1
