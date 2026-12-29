@@ -467,6 +467,50 @@ private slots:
 #endif
 
     /**
+     * @brief 单条文件创建失败时回滚整批，不能发布已经暂存的封装。
+     */
+    void footprintWriteFailureRollsBackBatch() {
+        QTemporaryDir root;  ///< 独立的封装库事务目录。
+        QVERIFY(root.isValid());
+        const QDir library(root.filePath("Parts.pretty"));  ///< 已有的原库。
+        QVERIFY(library.mkpath("."));
+        QFile original(library.filePath("Edited.kicad_mod"));  ///< 覆盖失败后必须保持原值。
+        QVERIFY(original.open(QIODevice::WriteOnly));
+        QCOMPARE(original.write("user"), 4);
+        original.close();
+        ExportOptions options;  ///< 使用覆盖模式重新生成已有条目。
+        options.outputPath = root.path();
+        options.libName = "Parts";
+        options.overwriteExistingFiles = true;
+        FootprintExportStage stage;  ///< 两个条目共享目录提交事务。
+        stage.setOptions(options);
+        IR::FootprintComponentIR valid;  ///< 可写入的首个条目。
+        valid.name = "Edited";
+        IR::FootprintComponentIR invalid;  ///< 超出单个文件名长度限制，触发实际打开错误。
+        invalid.name = QString(4096, QLatin1Char('X'));
+        stage.setPrebuiltFootprintIrs({{"first", valid}, {"second", invalid}});
+        StageCompletionRelay relay(&stage);  ///< 在测试线程读取事务结果。
+        QSignalSpy done(&relay, &StageCompletionRelay::completed);  ///< 事务的成功与失败数量。
+        stage.start(
+            {"first", "second"},
+            {{"first", QSharedPointer<ComponentData>::create()}, {"second", QSharedPointer<ComponentData>::create()}});
+        QTRY_COMPARE_WITH_TIMEOUT(done.count(), 1, 3000);
+        QVERIFY(stage.waitForFinished(3000));
+        QCOMPARE(done.first().at(0).toInt(), 0);
+        QCOMPARE(done.first().at(1).toInt(), 2);
+        const auto items = stage.getProgress().itemStatus;  ///< 事务失败后的每项状态。
+        QCOMPARE(items.size(), 2);
+        for (const auto& item : items) {  // 任何一项都不应宣称已落盘。
+            QCOMPARE(item.status, ExportItemStatus::Status::Failed);
+            QCOMPARE(item.failure, ExportItemStatus::Failure::Write);
+            QVERIFY(item.generatedPaths.isEmpty());
+            QVERIFY(item.errorMessage.contains(".kicad_mod"));
+        }
+        QVERIFY(original.open(QIODevice::ReadOnly));
+        QCOMPARE(original.readAll(), QByteArray("user"));
+    }
+
+    /**
      * @brief 验证 footprintLibraryExportPreservesExistingFilesWhenNotOverwriting 测试场景。
      */
     void footprintLibraryExportPreservesExistingFilesWhenNotOverwriting() {

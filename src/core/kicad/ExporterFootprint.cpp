@@ -9,6 +9,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
+#include <QSaveFile>
 #include <QTextStream>
 
 #include <limits>
@@ -98,6 +99,27 @@ ExporterFootprint::ExporterFootprint() {}
 ExporterFootprint::~ExporterFootprint() {}
 
 /**
+ * @brief 原子写入封装文本，提交时一并检查关闭临时文件的结果。
+ * @param path 单个封装的路径。
+ * @param content 已生成的封装文本。
+ * @param diagnostics 本次导出的失败原因。
+ */
+static bool saveFootprint(const QString& path, const QString& content, QStringList& diagnostics) {
+    const QFileInfo target(path);  ///< 独立文件接口也必须拒绝链接。
+    if (target.isSymLink() || target.isJunction()) {
+        diagnostics.append(QStringLiteral("KiCad: linked footprint %1").arg(path));
+        return false;
+    }
+    QSaveFile file(path);  ///< 不允许打开失败后回退到直接覆盖。
+    const QByteArray bytes = content.toUtf8();  ///< 用字节数检测短写。
+    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.flush() || !file.commit()) {
+        diagnostics.append(QStringLiteral("KiCad: cannot write %1: %2").arg(path, file.errorString()));
+        return false;
+    }
+    return true;
+}
+
+/**
  * @brief 导出单个封装文件。
  * @param footprint 封装组件 IR。
  * @param filePath 输出文件路径。
@@ -107,23 +129,8 @@ ExporterFootprint::~ExporterFootprint() {}
 bool ExporterFootprint::exportFootprint(const IR::FootprintComponentIR& footprint,
                                         const QString& filePath,
                                         const QString& model3DPath) {
-    QFile file(filePath);  // 封装输出文件。
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        qWarning() << "Failed to open file for writing:" << filePath;
-        return false;
-    }
-
-    QTextStream out(&file);  // UTF-8 输出流。
-    out.setEncoding(QStringConverter::Utf8);
-
-    QString content = generateFootprintContent(footprint, model3DPath);  // 生成的封装文本。
-
-    out << content;
-    file.flush();
-    file.close();
-
-    qDebug() << "Footprint exported to:" << filePath;
-    return true;
+    m_diagnostics.clear();
+    return saveFootprint(filePath, generateFootprintContent(footprint, model3DPath), m_diagnostics);
 }
 
 /**
@@ -138,23 +145,8 @@ bool ExporterFootprint::exportFootprint(const IR::FootprintComponentIR& footprin
                                         const QString& filePath,
                                         const QString& model3DWrlPath,
                                         const QString& model3DStepPath) {
-    QFile file(filePath);  // 封装输出文件。
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        qWarning() << "Failed to open file for writing:" << filePath;
-        return false;
-    }
-
-    QTextStream out(&file);  // UTF-8 输出流。
-    out.setEncoding(QStringConverter::Utf8);
-
-    QString content = generateFootprintContent(footprint, model3DWrlPath, model3DStepPath);  // 生成的封装文本。
-
-    out << content;
-    file.flush();
-    file.close();
-
-    qDebug() << "Footprint exported to:" << filePath << "with 2 3D models";
-    return true;
+    m_diagnostics.clear();
+    return saveFootprint(filePath, generateFootprintContent(footprint, model3DWrlPath, model3DStepPath), m_diagnostics);
 }
 
 /**
@@ -199,7 +191,7 @@ bool ExporterFootprint::exportFootprintLibrary(const QList<IR::FootprintComponen
     if (!libDir.exists()) {
         qDebug() << "Creating footprint library directory:" << filePath;
         if (!libDir.mkpath(".")) {
-            qWarning() << "Failed to create footprint library directory:" << filePath;
+            m_diagnostics.append(QStringLiteral("KiCad: cannot create library directory %1").arg(filePath));
             return false;
         }
     }
@@ -296,13 +288,26 @@ bool ExporterFootprint::exportFootprintLibrary(const QList<IR::FootprintComponen
                         .arg(QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex()),
                              step ? QStringLiteral("step") : QStringLiteral("wrl"));  ///< 同名不同内容不互相覆盖。
                 QFile output(libDir.filePath(asset));  ///< 仅使用生成的文件名。
-                if (QFileInfo(output).isSymLink())
+                if (QFileInfo(output).isSymLink() || QFileInfo(output).isJunction()) {
+                    m_diagnostics.append(QStringLiteral("KiCad: linked model %1").arg(asset));
                     return false;
+                }
                 if (output.exists()) {
-                    if (!output.open(QIODevice::ReadOnly) || output.size() != bytes.size() || output.readAll() != bytes)
+                    if (!output.open(QIODevice::ReadOnly) || output.size() != bytes.size() ||
+                        output.readAll() != bytes) {
+                        m_diagnostics.append(QStringLiteral("KiCad: incompatible existing model %1").arg(asset));
                         return false;
+                    }
                 } else if (!output.open(QIODevice::WriteOnly | QIODevice::NewOnly) ||
                            output.write(bytes) != bytes.size() || !output.flush()) {
+                    m_diagnostics.append(
+                        QStringLiteral("KiCad: cannot write model %1: %2").arg(asset, output.errorString()));
+                    return false;
+                }
+                output.close();
+                if (output.error() != QFileDevice::NoError) {
+                    m_diagnostics.append(
+                        QStringLiteral("KiCad: cannot close model %1: %2").arg(asset, output.errorString()));
                     return false;
                 }
                 const auto vector = [](const IR::Model3DVec3& value) {
@@ -350,16 +355,8 @@ bool ExporterFootprint::exportFootprintLibrary(const QList<IR::FootprintComponen
             content = generateFootprintContent(footprint, QString(), libraryDescription, libraryKeywords);
         }
 
-        QFile file(fullPath);  // 当前封装输出文件。
-        if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-            qWarning() << "Failed to open file for writing:" << fullPath;
-            continue;
-        }
-
-        QTextStream out(&file);  // UTF-8 输出流。
-        out.setEncoding(QStringConverter::Utf8);
-        out << content;
-        file.close();
+        if (!saveFootprint(fullPath, content, m_diagnostics))
+            return false;
 
         qDebug() << "  Exported to:" << fullPath;
     }
