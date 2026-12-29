@@ -219,8 +219,8 @@ class OutputsTest(unittest.TestCase):
 class WorkflowGateValidationTest(unittest.TestCase):
     """工作流内放行校验。"""
 
-    def test_allows_maintainer_even_if_same_as_author(self) -> None:
-        """维护者/有权贡献者可以放行自己的 PR。"""
+    def test_fails_when_approvals_api_unavailable(self) -> None:
+        """无法确认放行人时必须失败，禁止猜测。"""
         from pr_review_gate import validate_workflow_gate
 
         ok, reason = validate_workflow_gate(
@@ -233,8 +233,8 @@ class WorkflowGateValidationTest(unittest.TestCase):
             pr_draft=False,
             token="",
         )
-        self.assertTrue(ok, reason)
-        self.assertIn("信任环境门禁", reason)
+        self.assertFalse(ok)
+        self.assertIn("放行人", reason)
 
     def test_rejects_draft(self) -> None:
         from pr_review_gate import validate_workflow_gate
@@ -267,7 +267,7 @@ class WorkflowGateValidationTest(unittest.TestCase):
         )
         self.assertFalse(ok)
 
-    def test_allows_distinct_approver_on_fallback(self) -> None:
+    def test_no_token_rejects_gate(self) -> None:
         from pr_review_gate import validate_workflow_gate
 
         ok, reason = validate_workflow_gate(
@@ -280,7 +280,7 @@ class WorkflowGateValidationTest(unittest.TestCase):
             pr_draft=False,
             token="",
         )
-        self.assertTrue(ok, reason)
+        self.assertFalse(ok, reason)
 
     def test_author_self_approval_is_allowed_for_associate(self) -> None:
         """is_approval_event_valid：作者与操作者相同但有权时应放行。"""
@@ -298,80 +298,97 @@ class WorkflowGateValidationTest(unittest.TestCase):
 
 
 class CommentApprovalTest(unittest.TestCase):
-    """/ci-approved 评论放行。"""
+    """/ci-approved <sha> 评论放行。"""
 
-    def test_parse_plain_command(self) -> None:
+    SHA = "a" * 40
+
+    def test_parse_requires_explicit_sha(self) -> None:
         from pr_review_gate import parse_approve_comment
 
-        self.assertTrue(parse_approve_comment("/ci-approved"))
-        self.assertTrue(parse_approve_comment("  /ci-approved  "))
-        self.assertTrue(parse_approve_comment("/ci-approved looks good"))
+        ok, sha = parse_approve_comment(f"/ci-approved {self.SHA}")
+        self.assertTrue(ok)
+        self.assertEqual(sha, self.SHA)
+        ok, sha = parse_approve_comment(f"/ci-approved {self.SHA} looks good")
+        self.assertTrue(ok)
+        self.assertEqual(sha, self.SHA)
 
-    def test_parse_rejects_other_text(self) -> None:
+    def test_parse_rejects_missing_or_bad_sha(self) -> None:
         from pr_review_gate import parse_approve_comment
 
-        self.assertFalse(parse_approve_comment("please approve"))
-        self.assertFalse(parse_approve_comment("/ci-approve"))
-        self.assertFalse(parse_approve_comment("/ci-approved2"))
-        self.assertFalse(parse_approve_comment(""))
+        self.assertFalse(parse_approve_comment("/ci-approved")[0])
+        self.assertFalse(parse_approve_comment("/ci-approved not-a-sha")[0])
+        self.assertFalse(parse_approve_comment("/ci-approved abc")[0])
+        self.assertFalse(parse_approve_comment("")[0])
 
-    def test_maintainer_association(self) -> None:
+    def test_parse_ignores_code_blocks_and_quotes(self) -> None:
+        from pr_review_gate import parse_approve_comment
+
+        doc = f"""用法：
+```
+/ci-approved {self.SHA}
+```
+说明文字。
+"""
+        self.assertFalse(parse_approve_comment(doc)[0])
+        quoted = f"> /ci-approved {self.SHA}\n"
+        self.assertFalse(parse_approve_comment(quoted)[0])
+
+    def test_maintainer_association_helper(self) -> None:
         from pr_review_gate import is_maintainer_association
 
         self.assertTrue(is_maintainer_association("OWNER"))
         self.assertTrue(is_maintainer_association("MEMBER"))
         self.assertTrue(is_maintainer_association("COLLABORATOR"))
         self.assertFalse(is_maintainer_association("CONTRIBUTOR"))
-        self.assertFalse(is_maintainer_association("NONE"))
-        self.assertFalse(is_maintainer_association(""))
 
-    def test_maintainer_may_approve_own_pr(self) -> None:
+    def test_comment_sha_must_match_head(self) -> None:
         from pr_review_gate import validate_comment_approval
 
         ok, reason = validate_comment_approval(
-            body="/ci-approved",
+            body=f"/ci-approved {'b'*40}",
             author_association="MEMBER",
             author="alice",
             pr_state="open",
             pr_draft=False,
-            head_sha="sha1",
+            head_sha=self.SHA,
         )
-        self.assertTrue(ok, reason)
-        self.assertIn("alice", reason)
+        self.assertFalse(ok)
+        self.assertIn("不一致", reason)
 
-    def test_non_maintainer_rejected(self) -> None:
+    def test_write_access_required_member_not_enough(self) -> None:
         from pr_review_gate import validate_comment_approval
 
         ok, reason = validate_comment_approval(
-            body="/ci-approved",
-            author_association="CONTRIBUTOR",
-            author="mallory",
+            body=f"/ci-approved {self.SHA}",
+            author_association="MEMBER",
+            author="alice",
             pr_state="open",
             pr_draft=False,
-            head_sha="sha1",
+            head_sha=self.SHA,
         )
+        # 无 token 时 has_repo_write_access 返回 False
         self.assertFalse(ok)
-        self.assertIn("无放行权限", reason)
+        self.assertIn("写权限", reason)
 
     def test_draft_and_closed_rejected(self) -> None:
         from pr_review_gate import validate_comment_approval
 
         ok, _ = validate_comment_approval(
-            body="/ci-approved",
+            body=f"/ci-approved {self.SHA}",
             author_association="OWNER",
             author="alice",
             pr_state="open",
             pr_draft=True,
-            head_sha="sha1",
+            head_sha=self.SHA,
         )
         self.assertFalse(ok)
         ok, _ = validate_comment_approval(
-            body="/ci-approved",
+            body=f"/ci-approved {self.SHA}",
             author_association="OWNER",
             author="alice",
             pr_state="closed",
             pr_draft=False,
-            head_sha="sha1",
+            head_sha=self.SHA,
         )
         self.assertFalse(ok)
 
