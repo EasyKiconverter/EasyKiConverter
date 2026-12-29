@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Window
 import QtQuick.Effects
 import EasyKiconverter_Cpp_Version.src.ui.qml.styles 1.0
 
@@ -38,7 +39,21 @@ ToolTip {
     /** 计算提示框垂直位置，默认位于父项下方。 */
     readonly property real resolvedY: parent ? parent.height + offsetY : offsetY
 
-    x: Math.max(0, resolvedX)
+    /** 父项在窗口内容坐标中的位置，用于边缘避让。 */
+    readonly property point parentInWindow: {
+        if (!parent || !parent.Window.window)
+            return Qt.point(0, 0);
+        return parent.mapToItem(parent.Window.window.contentItem, 0, 0);
+    }
+
+    // 水平方向做窗口内夹取，靠右/靠左时自动回收到可见区域。
+    x: {
+        if (!parent || !parent.Window.window)
+            return Math.max(0, resolvedX);
+        var absoluteX = parentInWindow.x + resolvedX;
+        var clampedAbsolute = Math.max(0, Math.min(absoluteX, parent.Window.window.width - width));
+        return clampedAbsolute - parentInWindow.x;
+    }
     y: resolvedY
 
     background: Rectangle {
@@ -49,7 +64,7 @@ ToolTip {
         layer.enabled: true
         layer.effect: MultiEffect {
             shadowEnabled: true
-            shadowBlur: 8
+            // shadowBlur 取值范围 0~1，使用默认强度，避免按像素误填。
             shadowColor: AppStyle.isDarkMode ? "#00000088" : "#33000000"
             shadowVerticalOffset: 2
         }

@@ -260,6 +260,32 @@ TestCase {
         narrowTitleBar.width = previousBarWidth;
     }
 
+    function test_tooltipClampsToRightEdge() {
+        // 将 tipHost 贴到窗口右侧，使默认居中位置越界，验证提示被回收进窗口。
+        var previousHostX = tipHost.x;
+        var previousHostY = tipHost.y;
+        tipHost.x = Math.max(0, testCase.width - tipHost.width);
+        tipHost.y = 200;
+        standaloneTip.hovered = true;
+        standaloneTip.visible = true;
+        tryCompare(standaloneTip, "visible", true);
+        var topLeft = standaloneTip.contentItem.mapToItem(testCase, -standaloneTip.leftPadding, -standaloneTip.topPadding);
+        var bottomRight = standaloneTip.contentItem.mapToItem(testCase, standaloneTip.width - standaloneTip.leftPadding, standaloneTip.height - standaloneTip.topPadding);
+        var left = Math.min(topLeft.x, bottomRight.x);
+        var right = Math.max(topLeft.x, bottomRight.x);
+        var defaultAbsoluteX = tipHost.x + standaloneTip.resolvedX;
+        console.log("right-edge tipHost.x=" + tipHost.x + " defaultX=" + defaultAbsoluteX
+                    + " actualLeft=" + left + " actualRight=" + right + " windowW=" + testCase.width);
+        verify(defaultAbsoluteX + standaloneTip.width > testCase.width || right <= testCase.width + 2,
+               "fixture should stress right edge or already fit");
+        verify(right <= testCase.width + 2, "tooltip must be clamped inside window right edge, right=" + right);
+        verify(left >= -2, "tooltip must stay inside window left edge, left=" + left);
+        standaloneTip.visible = false;
+        standaloneTip.hovered = false;
+        tipHost.x = previousHostX;
+        tipHost.y = previousHostY;
+    }
+
     /** 按 objectName 递归查找控件；Popup 类对象挂在 data/resources 而非 children。 */
     function findByName(item, objectName) {
         if (!item)
