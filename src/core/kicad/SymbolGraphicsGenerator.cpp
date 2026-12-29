@@ -417,18 +417,11 @@ QString SymbolGraphicsGenerator::generateText(const IR::SymbolTextIR& text) cons
     double fontSize = text.fontSizeMm > 0.0 ? text.fontSizeMm : 1.27;  // 文本字号，单位为毫米。
 
     // 处理粗体和斜体（IR 中 italic 已为 bool）
-    QString fontStyle = "";
-    if (text.bold) {
-        fontStyle += "bold ";
-    }
-    if (text.italic) {
-        fontStyle += "italic ";
-    }
-    if (fontStyle.isEmpty()) {
-        fontStyle = "normal";
-    } else {
-        fontStyle = fontStyle.trimmed();
-    }
+    QString fontStyle;  ///< 普通字体不写标志，只有启用的属性才有原生关键字。
+    if (text.bold)
+        fontStyle += " bold";
+    if (text.italic)
+        fontStyle += " italic";
 
     // 处理旋转角度
     double rotation = text.rotation;
@@ -450,7 +443,7 @@ QString SymbolGraphicsGenerator::generateText(const IR::SymbolTextIR& text) cons
     content += "    (text\n";
     content += QString("      \"%1\"\n").arg(textContent);
     content += QString("      (at %1 %2 %3)\n").arg(x, 0, 'f', 2).arg(y, 0, 'f', 2).arg(rotation, 0, 'f', 0);
-    content += QString("      (effects (font (size %1 %2) (thickness 0.1) %3) %4)\n")
+    content += QString("      (effects (font (size %1 %2) (thickness 0.1)%3) %4)\n")
                    .arg(fontSize, 0, 'f', 2)
                    .arg(fontSize, 0, 'f', 2)
                    .arg(fontStyle)

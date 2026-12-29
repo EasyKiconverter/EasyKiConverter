@@ -11,6 +11,21 @@ class TestKiCadGraphicsGenerators : public QObject {
 private slots:
 
     /**
+     * @brief 普通字形省略样式标记，粗体与斜体仍按原生标志写出。
+     */
+    void nativeFontFlags() {
+        SymbolGraphicsGenerator generator;  ///< 使用真实符号文本写入器。
+        IR::SymbolTextIR label;  ///< 默认普通字体。
+        label.text = "A";
+        const auto plain = generator.generateText(label);  ///< 不允许写出 KiCad 无法识别的 normal。
+        QVERIFY(!plain.contains("normal"));
+        QVERIFY(plain.contains("(thickness 0.1))"));
+        label.bold = true;
+        label.italic = true;
+        QVERIFY(generator.generateText(label).contains("(thickness 0.1) bold italic)"));
+    }
+
+    /**
      * @brief 验证 generatePadHandlesSmdRect 测试场景。
      */
     void generatePadHandlesSmdRect() {
