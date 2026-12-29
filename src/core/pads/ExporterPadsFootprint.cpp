@@ -1,5 +1,7 @@
 #include "ExporterPadsFootprint.h"
 
+#include "utils/PathSecurity.h"
+
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -336,19 +338,31 @@ bool ExporterPadsFootprint::exportFootprintLibrary(const QList<IR::FootprintComp
         m_diagnostics.append(QStringLiteral("PADS: 没有可导出的封装"));
         return false;
     }
-    if (!QDir().mkpath(filePath)) {
+    if (QFileInfo(filePath).isSymLink() || QFileInfo(filePath).isJunction() || !QDir().mkpath(filePath)) {
         m_diagnostics.append(QStringLiteral("PADS: 无法创建输出目录 %1").arg(filePath));
         return false;
     }
     QSet<QString> names;  ///< 已占用的清洗后封装名称集合。
     for (const IR::FootprintComponentIR& footprint : footprints) {
         const QString name = safeDecalName(footprint.name);  ///< 当前封装的输出名称。
-        if (name.isEmpty() || names.contains(name)) {
-            m_diagnostics.append(QStringLiteral("PADS: 封装名称清洗后冲突或为空：%1").arg(footprint.name));
+        if (!PathSecurity::isValidPathComponent(name) || names.contains(name.toCaseFolded())) {
+            m_diagnostics.append(QStringLiteral("PADS: 封装名称清洗后冲突或无效：%1").arg(footprint.name));
             return false;
         }
-        names.insert(name);
+        names.insert(name.toCaseFolded());
         const QString path = QDir(filePath).filePath(name + QStringLiteral(".d"));  ///< 当前封装的输出文件路径。
+        const QFileInfo target(path);  ///< 不允许输出到已有链接或目录。
+        if (target.isSymLink() || target.isJunction() || (target.exists() && !target.isFile()) ||
+            !PathSecurity::isSafePathCanonical(path, filePath)) {
+            m_diagnostics.append(QStringLiteral("PADS: 无效的封装路径 %1").arg(path));
+            return false;
+        }
+        if (name != footprint.name)
+            m_diagnostics.append(QStringLiteral("PADS: 封装文件名 %1 → %2.d").arg(footprint.name, name));
+    }
+    for (const auto& footprint : footprints) {  // 整批名称验证后才开始写入。
+        const QString path =
+            QDir(filePath).filePath(safeDecalName(footprint.name) + QStringLiteral(".d"));  ///< 已验证的目标路径。
         if (!writeFootprint(footprint, path, m_diagnostics))
             return false;
     }

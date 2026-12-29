@@ -17,4 +17,6 @@ target_link_libraries(EasyKiConverterPads
     PUBLIC
         EasyKiConverterIR
         EasyKiConverterUtils
+    PRIVATE
+        EasyKiConverterSafeUtils
 )
