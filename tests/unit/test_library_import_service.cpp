@@ -470,6 +470,24 @@ private slots:
         QVERIFY(!result.symbols.isEmpty() || !result.footprints.isEmpty() || !result.components.isEmpty());
         QCOMPARE(result.components.size(), 1);
         const auto& part = result.components.first();  ///< 来源中显式声明的符号与封装关联。
+        QTemporaryDir dir;  ///< 原始槽孔在 KiCad 中的往返目录。
+        QVERIFY(dir.isValid());
+        const auto path = dir.filePath("Sample.pretty");  ///< 单器件目标库。
+        ExporterFootprint writer;  ///< 验证最终钻孔而非仅检查源模型。
+        QVERIFY(writer.exportFootprintLibrary({part.footprint}, "Sample", path, false, true));
+        const auto back = service.importFiles({path});  ///< 从磁盘重新解析孔轴。
+        QCOMPARE(back.footprints.size(), 1);
+        QCOMPARE(back.footprints.first().pads.size(), 2);
+        const auto& slot = back.footprints.first().pads.at(1);  ///< 原样本的二号焊盘。
+        QCOMPARE(slot.number, QString("2"));
+        QCOMPARE(slot.holeSize, 0.6);
+        QCOMPARE(slot.holeLength, 1.2);
+        QCOMPARE(slot.drillAxis, IR::DrillAxis::LocalY);
+        auto malformed = TestPaths::readBytes(cadstarPath);  ///< 保留其余结构，仅移除一个孔轴。
+        malformed.replace("HOLE SLOT 0.6 1.2", "HOLE SLOT 0.6");
+        const auto invalid = service.importFile(writeTempFile(dir, "Bad.lib", malformed));  ///< 缺轴不能导出残缺器件。
+        QVERIFY(invalid.diagnostics.hasErrors());
+        QVERIFY(!invalid.hasExportableIr());
         QCOMPARE(part.symbol.pins.size(), 2);
         QCOMPARE(part.symbol.pins.at(0).designator, QString("1"));
         QCOMPARE(part.symbol.pins.at(1).designator, QString("2"));

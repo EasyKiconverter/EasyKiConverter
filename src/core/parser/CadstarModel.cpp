@@ -489,6 +489,12 @@ CadstarLibrary CadstarParser::parse(const QString& content, const QString& fileP
                                                 &library.diagnostics,
                                                 QStringLiteral("PAD.HOLE.HEIGHT"),
                                                 child.line);
+                        if (pad.holeWidth <= 0 || pad.holeHeight <= 0)
+                            library.diagnostics.add(ParseSeverity::Error,
+                                                    ParseScope::Field,
+                                                    QStringLiteral("Cadstar 槽孔必须提供正的孔宽和孔高"),
+                                                    pad.name,
+                                                    child.line);
                     } else {
                         pad.holeDiameter = number(child.arguments.value(1),
                                                   &library.diagnostics,

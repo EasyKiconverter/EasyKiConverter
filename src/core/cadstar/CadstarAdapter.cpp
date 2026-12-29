@@ -121,21 +121,14 @@ IR::FootprintPadIR makePad(const Parser::CadstarPad& source,
     if (source.holeDiameter > 0.0 || source.holeWidth > 0.0 || source.holeHeight > 0.0) {
         result.padType = IR::PadType::ThroughHole;
         result.layer = IR::LayerType::MultiLayer;
-        result.holeSize = millimeters(source.holeDiameter, unit);
-        result.holeLength = millimeters(qMax(source.holeWidth, source.holeHeight), unit);
-        // 通孔必须有正孔径；仅给出槽孔时以槽长回退，避免导出端判为非法焊盘。
-        if (result.holeSize <= 0.0)
-            result.holeSize = result.holeLength > 0.0 ? result.holeLength : millimeters(source.diameter, unit);
-        if (result.holeSize <= 0.0) {
-            result.holeSize = 0.8;
-            if (diagnostics) {
-                diagnostics->add(Parser::ParseSeverity::Warning,
-                                 Parser::ParseScope::Field,
-                                 QStringLiteral("Cadstar 焊盘 %1 无有效孔径，已使用默认通孔 0.8mm").arg(result.number));
-            }
+        if (source.holeWidth > 0 || source.holeHeight > 0) {
+            result.holeSize = millimeters(qMin(source.holeWidth, source.holeHeight), unit);
+            result.holeLength = millimeters(qMax(source.holeWidth, source.holeHeight), unit);
+            result.drillAxis = source.holeWidth > source.holeHeight ? IR::DrillAxis::LocalX : IR::DrillAxis::LocalY;
+        } else {
+            result.holeSize = millimeters(source.holeDiameter, unit);
+            result.drillAxis = IR::DrillAxis::Round;
         }
-        if (result.holeLength <= 0.0)
-            result.holeLength = result.holeSize;
     }
     // 按来源形状设置统一焊盘形状和尺寸。
     switch (source.shape) {

@@ -111,6 +111,10 @@ Parser::ImportOutcome parseCadstarAsciiLibrary(const QString& fileName,
                                                Parser::ParseDiagnostics* diagnostics) {
     Parser::ImportOutcome outcome;  ///< 解析结果。
     const Parser::CadstarLibrary library = Parser::CadstarParser::parseBytes(content, fileName);  ///< 格式模型。
+    if (diagnostics)
+        diagnostics->append(library.diagnostics);
+    if (library.diagnostics.hasErrors())
+        return outcome;
     const CadstarConversionResult converted = CadstarAdapter::toIR(library, diagnostics);  ///< IR 转换结果。
     outcome.symbols = converted.symbols;
     outcome.footprints = converted.footprints;

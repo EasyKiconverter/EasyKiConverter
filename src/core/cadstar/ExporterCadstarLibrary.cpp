@@ -155,7 +155,9 @@ bool writePad(QTextStream& stream, const QString& name, const IR::FootprintPadIR
             return false;
     }
     if (pad.isThroughHole()) {
-        if (pad.holeLength > 0.0)
+        if (pad.holeLength > 0.0 && pad.drillAxis == IR::DrillAxis::LocalX)
+            stream << "HOLE SLOT " << number(pad.holeLength) << ' ' << number(pad.holeSize) << '\n';
+        else if (pad.holeLength > 0.0)
             stream << "HOLE SLOT " << number(pad.holeSize) << ' ' << number(pad.holeLength) << '\n';
         else if (pad.holeSize > 0.0)
             stream << "HOLE ROUND " << number(pad.holeSize) << '\n';

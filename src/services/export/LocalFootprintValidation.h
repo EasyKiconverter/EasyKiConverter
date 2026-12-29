@@ -22,6 +22,8 @@ inline QString localFootprintConflict(const IR::FootprintComponentIR& footprint,
         if (target != TargetEdaFormat::KiCad && !pad.copperOffset.isNull())
             reason = QStringLiteral("铜形偏移");
         else if (target != TargetEdaFormat::KiCad && target != TargetEdaFormat::Altium &&
+                 // CADSTAR 已回读验证长圆焊盘的双轴记录，其余形状保持拒绝策略。
+                 !(target == TargetEdaFormat::Cadstar && pad.shape == IR::PadShape::Oval) &&
                  (pad.drillAxis == IR::DrillAxis::LocalX || pad.drillAxis == IR::DrillAxis::LocalY))
             reason = QStringLiteral("槽孔局部轴向");
         else if (!pad.isPlated && (target == TargetEdaFormat::Cadstar || target == TargetEdaFormat::Eagle ||
