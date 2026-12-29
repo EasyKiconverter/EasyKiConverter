@@ -329,6 +329,90 @@ def validate_workflow_gate(
     return ok, f"{reason} (approver={approver}, source={source})"
 
 
+# 允许放行的 comment 正文命令（整行匹配，允许 Markdown 包裹）
+APPROVE_COMMENT_PREFIX = "/ci-approved"
+
+# GitHub author_association 中视为维护者/有权贡献者的值
+MAINTAINER_ASSOCIATIONS = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
+
+
+def parse_approve_comment(body: str) -> bool:
+    """判断评论正文是否为放行命令。
+
+    Args:
+        body: issue/comment 正文。
+
+    Returns:
+        是否包含放行命令。
+    """
+    if not body:
+        return False
+    for raw_line in body.splitlines():
+        line = raw_line.strip().strip("`").strip().lower()
+        if line == APPROVE_COMMENT_PREFIX or line == f"{APPROVE_COMMENT_PREFIX} ":
+            return True
+        # 允许后跟简短理由，例如 /ci-approved looks good
+        if line.startswith(APPROVE_COMMENT_PREFIX) and (
+            len(line) == len(APPROVE_COMMENT_PREFIX)
+            or line[len(APPROVE_COMMENT_PREFIX)] in " \t:：,"
+        ):
+            return True
+    return False
+
+
+def is_maintainer_association(author_association: str) -> bool:
+    """作者关联是否属于可放行的维护者/贡献者。"""
+    return (author_association or "").upper() in MAINTAINER_ASSOCIATIONS
+
+
+def validate_comment_approval(
+    body: str,
+    author_association: str,
+    author: str,
+    pr_state: str,
+    pr_draft: bool,
+    head_sha: str,
+    comment_created_at: str = "",
+    head_pushed_at: str = "",
+) -> tuple[bool, str]:
+    """校验 /ci-approved 评论放行是否有效。
+
+    规则：
+    - 评论命令为 /ci-approved
+    - 评论者为 OWNER/MEMBER/COLLABORATOR（维护者即可）
+    - 允许放行自己的 PR
+    - PR 必须 open 且非草稿
+    - 绑定评论时的 head SHA（调用方传入）
+
+    Args:
+        body: 评论正文。
+        author_association: GitHub author_association。
+        author: 评论者登录名。
+        pr_state: PR 状态。
+        pr_draft: 是否草稿。
+        head_sha: 当前 PR head SHA。
+        comment_created_at: 评论时间（可选）。
+        head_pushed_at: head 提交时间（可选，用于审计）。
+
+    Returns:
+        (是否放行, 原因)。
+    """
+    if not parse_approve_comment(body):
+        return False, "评论不是 /ci-approved 放行命令"
+    if not is_maintainer_association(author_association):
+        return False, f"{author}（{author_association}）无放行权限，仅维护者/贡献者可放行"
+    if pr_state != "open":
+        return False, f"PR 状态为 {pr_state}，不接受放行"
+    if pr_draft:
+        return False, "草稿 PR 不接受放行"
+    if not head_sha:
+        return False, "缺少 head SHA"
+    detail = f"approved_sha={head_sha} by {author}"
+    if comment_created_at:
+        detail += f" at {comment_created_at}"
+    return True, f"评论放行有效：{detail}"
+
+
 def write_github_outputs(decision: GateDecision, output_path: str | None) -> dict[str, str]:
     """将决策写入 GITHUB_OUTPUT 或 stdout。
 
@@ -377,7 +461,35 @@ def main() -> int:
         action="store_true",
         help="在 review-gate 步骤中校验真实放行人与 PR 状态",
     )
+    parser.add_argument(
+        "--validate-comment-approval",
+        action="store_true",
+        help="校验 /ci-approved 评论放行（维护者即可，允许自放行）",
+    )
     args = parser.parse_args()
+
+    if args.validate_comment_approval:
+        import os
+
+        body = os.environ.get("COMMENT_BODY", "")
+        association = os.environ.get("COMMENT_ASSOCIATION", "")
+        author = os.environ.get("COMMENT_AUTHOR", "")
+        pr_state = os.environ.get("PR_STATE", "open")
+        pr_draft = os.environ.get("PR_DRAFT", "false")
+        head_sha = os.environ.get("HEAD_SHA", "")
+        ok, reason = validate_comment_approval(
+            body=body,
+            author_association=association,
+            author=author,
+            pr_state=pr_state,
+            pr_draft=str(pr_draft).lower() == "true",
+            head_sha=head_sha,
+        )
+        print(reason)
+        if not ok:
+            print(f"::error::{reason}")
+            return 1
+        return 0
 
     if args.validate_workflow_gate:
         import os

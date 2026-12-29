@@ -1,0 +1,123 @@
+# /ci-approved 评论放行：维护者/贡献者即可，允许放行自己的 PR。
+# 与 external-pr-build-approval 环境放行并行，二者任一即可启动耗时矩阵。
+# 本工作流始终从默认分支解析，不检出或执行 PR 代码。
+name: PR Comment Approve
+
+on:
+  issue_comment:
+    types: [created]
+
+concurrency:
+  group: pr-comment-approve-${{ github.event.issue.number }}-${{ github.event.comment.id }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pull-requests: write
+  actions: write
+  checks: write
+
+jobs:
+  validate:
+    name: 'Validate /ci-approved'
+    # 仅处理 PR 上的评论（issue.pull_request 存在）
+    if: >-
+      github.event.issue.pull_request != null &&
+      contains(github.event.comment.body, '/ci-approved')
+    runs-on: ubuntu-24.04
+    outputs:
+      head_sha: ${{ steps.meta.outputs.head_sha }}
+      pr_number: ${{ steps.meta.outputs.pr_number }}
+      comment_author: ${{ steps.meta.outputs.comment_author }}
+    steps:
+      - name: 'Checkout gate tools (default branch)'
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          # 不使用 PR head，避免执行不可信工作流逻辑
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 1
+
+      - name: 'Set up Python'
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+
+      - name: 'Load PR metadata and validate comment'
+        id: meta
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.issue.number }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+          COMMENT_AUTHOR: ${{ github.event.comment.user.login }}
+          COMMENT_ASSOCIATION: ${{ github.event.comment.author_association }}
+        run: |
+          set -euo pipefail
+          PR_JSON=$(gh api "repos/$REPO/pulls/$PR_NUMBER")
+          PR_STATE=$(printf '%s' "$PR_JSON" | python3 -c 'import json,sys; print(json.load(sys.stdin)["state"])')
+          PR_DRAFT=$(printf '%s' "$PR_JSON" | python3 -c 'import json,sys; print(str(json.load(sys.stdin)["draft"]).lower())')
+          HEAD_SHA=$(printf '%s' "$PR_JSON" | python3 -c 'import json,sys; print(json.load(sys.stdin)["head"]["sha"])')
+          echo "head_sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
+          echo "pr_number=$PR_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "comment_author=$COMMENT_AUTHOR" >> "$GITHUB_OUTPUT"
+          export PR_STATE PR_DRAFT HEAD_SHA
+          python3 tools/python/pr_review_gate.py --validate-comment-approval
+
+  # 一次评论放行并行启动 Build 与 Test，skip_review_gate 避免再次环境审批
+  build:
+    name: Build
+    needs: validate
+    if: needs.validate.result == 'success'
+    permissions:
+      contents: read
+      pull-requests: read
+      packages: read
+    uses: ./.github/workflows/build.yml
+    with:
+      target_sha: ${{ needs.validate.outputs.head_sha }}
+      platform: all
+      skip_review_gate: true
+
+  test:
+    name: Test
+    needs: validate
+    if: needs.validate.result == 'success'
+    permissions:
+      contents: read
+      pull-requests: read
+      packages: read
+      checks: write
+    uses: ./.github/workflows/test.yml
+    with:
+      target_sha: ${{ needs.validate.outputs.head_sha }}
+      platform: all
+      scope: all
+      skip_review_gate: true
+
+  announce:
+    name: 'Announce approval'
+    needs: [validate, build, test]
+    if: always() && needs.validate.result == 'success'
+    runs-on: ubuntu-24.04
+    permissions:
+      pull-requests: write
+    steps:
+      - name: 'Comment on PR'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ needs.validate.outputs.pr_number }}
+          HEAD_SHA: ${{ needs.validate.outputs.head_sha }}
+          APPROVER: ${{ needs.validate.outputs.comment_author }}
+          BUILD: ${{ needs.build.result }}
+          TEST: ${{ needs.test.result }}
+        run: |
+          gh pr comment "$PR_NUMBER" --repo "$REPO" --body "$(printf '%s' \
+            "### /ci-approved 放行记录" \
+            "" \
+            "- 放行人：$APPROVER（维护者/贡献者）" \
+            "- head SHA：\`$HEAD_SHA\`" \
+            "- Build：$BUILD" \
+            "- Test：$TEST" \
+            "" \
+            "耗时矩阵已通过评论放行启动。新提交需重新评论 \`/ci-approved\`。")"

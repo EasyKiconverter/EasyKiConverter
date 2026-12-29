@@ -4,6 +4,7 @@
 
 ### 持续集成 (CI)
 - `pr-ci.yml` - PR 分级检查编排：变更分类、人工初审门禁、并行调用 Build/Test、汇总 `PR Validation`
+- `pr-review-approve.yml` - `/ci-approved` 评论放行，维护者可启动耗时矩阵（允许自放行）
 - `build.yml` - 变更范围分类、分类器回归测试、QML 检查和多平台应用构建
 - `test.yml` - 与应用构建并行的快速反馈及多平台 CTest 测试
 - `docs-check.yml` - MkDocs 文档构建检查
@@ -134,8 +135,14 @@ flowchart TD
   Build/Test 真正成功或确认无需耗时任务时通过，skipped/cancelled 不能绕过合并。
 - Fork PR 同样先走 `pr-ci.yml` 门禁；`build.yml`/`test.yml` 在 `skip_review_gate=true`
   时不再重复 `external-pr-build-approval`，避免双重审批。
-- 放行后校验：`pr_review_gate.py --validate-workflow-gate` 拒绝草稿/关闭 PR、作者自批，
-  并记录放行人来源。建议将 `external-pr-build-approval` 的 `prevent_self_review` 设为 true（仓库设置，需维护者授权）。
+- **评论放行**：在 PR 评论 `/ci-approved` 即可启动耗时矩阵（`pr-review-approve.yml`）。
+  评论者需为 OWNER / MEMBER / COLLABORATOR，**允许维护者放行自己的 PR**。
+  命令绑定评论时的 head SHA，新提交需重新评论。与环境放行二选一即可，
+  concurrency 按 `target_sha` 去重，避免同一 SHA 双套矩阵。
+- 放行后校验：`pr_review_gate.py --validate-workflow-gate` 校验 PR 开放/非草稿与 head 绑定；
+  评论路径由 `--validate-comment-approval` 校验命令、权限与 PR 状态。
+  建议将 `external-pr-build-approval` 的 `prevent_self_review` 保持 false 或 true 均可
+  （与“维护者即可自放行”策略一致）。
 - 发布预检 `release-preflight.yml` 的三平台打包同样依赖 `review-gate`，与 PR CI 共用一次初审语义。
 
 ### 必需检查迁移（master）
@@ -157,6 +164,7 @@ master 当前 required status checks 含六个平台 `Build *` 名称。`pr-ci.y
 | 工作流 | Push | PR | Tag | Schedule | Manual |
 |--------|------|-----|-----|----------|--------|
 | pr-ci.yml | ✗ | ✓ | ✗ | ✗ | ✗ |
+| pr-review-approve.yml | ✗ | ✗ | ✗ | ✗ | ✗ |
 | build.yml | ✓ | ✗ | ✗ | ✗ | ✓ |
 | test.yml | ✓ | ✗ | ✗ | ✗ | ✓ |
 | actionlint.yml | ✓ | ✓ | ✗ | ✗ | ✓ |
