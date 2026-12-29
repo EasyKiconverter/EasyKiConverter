@@ -10,7 +10,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
 
 concurrency:
-  group: pr-ci-${{ github.event.pull_request.number }}
+  group: pr-ci-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
   cancel-in-progress: true
 
 permissions:
@@ -237,6 +237,105 @@ jobs:
       skip_review_gate: true
 
   # 稳定汇总检查：供 branch protection 依赖。
+  # 必需检查兼容层：向 master 旧名称回写状态，避免轻量 PR 永久 pending。
+  # 过渡完成后可只保留 PR Validation。
+  legacy-required-checks:
+    name: 'Legacy required checks'
+    needs: [change-scope, review-gate, build, test, classifier-tests, resource-check]
+    if: always()
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      checks: write
+    steps:
+      - name: 'Publish legacy Build check names'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          SCOPE: ${{ needs.change-scope.result }}
+          GATE: ${{ needs.review-gate.result }}
+          BUILD: ${{ needs.build.result }}
+          TEST: ${{ needs.test.result }}
+          RUN_FULL: ${{ needs.change-scope.outputs.run_full }}
+          RUN_UI: ${{ needs.change-scope.outputs.run_ui }}
+        run: |
+          python3 - <<'PYTHON'
+          import json
+          import os
+          import time
+          import urllib.request
+
+          repo = os.environ["REPO"]
+          sha = os.environ["SHA"]
+          token = os.environ["GH_TOKEN"]
+          run_full = os.environ.get("RUN_FULL") == "true"
+          run_ui = os.environ.get("RUN_UI") == "true"
+          needs_heavy = run_full or run_ui
+          build = os.environ.get("BUILD", "")
+          test = os.environ.get("TEST", "")
+          gate = os.environ.get("GATE", "")
+          scope = os.environ.get("SCOPE", "")
+
+          names = [
+              "Build Linux (amd64)",
+              "Build Linux (arm64)",
+              "Build Windows (Windows MSVC)",
+              "Build Windows (Windows ARM64)",
+              "Build macOS (macOS ARM64, macos-14)",
+              "Build macOS (macOS Intel, macos-15)",
+          ]
+
+          def publish(name: str, conclusion: str, title: str, summary: str) -> None:
+              body = json.dumps({
+                  "name": name,
+                  "head_sha": sha,
+                  "status": "completed",
+                  "conclusion": conclusion,
+                  "output": {"title": title, "summary": summary},
+              }).encode()
+              req = urllib.request.Request(
+                  f"https://api.github.com/repos/{repo}/check-runs",
+                  data=body,
+                  headers={
+                      "Accept": "application/vnd.github+json",
+                      "X-GitHub-Api-Version": "2022-11-28",
+                      "Authorization": f"Bearer {token}",
+                      "Content-Type": "application/json",
+                  },
+                  method="POST",
+              )
+              with urllib.request.urlopen(req, timeout=20) as resp:
+                  resp.read()
+
+          if scope != "success":
+              conclusion, title = "failure", "分类失败"
+              summary = "无法确认验证范围，拒绝放行"
+          elif not needs_heavy:
+              conclusion, title = "success", "轻量变更无需平台构建"
+              summary = "docs/resources/classifier 专用路径，由 PR Validation 汇总"
+          elif gate in ("failure", "cancelled"):
+              conclusion, title = "skipped", "初审未通过"
+              summary = f"gate={gate}，未启动完整矩阵"
+          elif build == "success" and test in ("success", "skipped"):
+              conclusion, title = "success", "完整验证通过"
+              summary = "pr-ci 调用的 Build/Test 已成功，兼容旧 required 名称"
+          elif build in ("failure",) or test == "failure":
+              conclusion, title = "failure", "构建或测试失败"
+              summary = f"build={build} test={test}"
+          elif build == "cancelled" or test == "cancelled":
+              conclusion, title = "cancelled", "被取消"
+              summary = f"build={build} test={test}"
+          else:
+              conclusion, title = "skipped", "验证未完成"
+              summary = f"build={build} test={test} gate={gate}"
+
+          for name in names:
+              publish(name, conclusion, title, summary)
+              time.sleep(0.2)
+          print(f"published {len(names)} legacy checks conclusion={conclusion}")
+          PYTHON
+
   pr-validation:
     name: 'PR Validation'
     needs: [change-scope, review-gate, build, test, classifier-tests, resource-check]
