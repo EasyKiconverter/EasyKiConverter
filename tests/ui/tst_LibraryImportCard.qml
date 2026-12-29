@@ -181,25 +181,11 @@ TestCase {
         }, 2000);
         var localPoint = item.mapToItem(card, item.width / 2, item.height / 2);
         var scenePoint = item.mapToItem(null, item.width / 2, item.height / 2);
-        console.log("interactive-hit objectName=" + item.objectName + " w=" + item.width + " h=" + item.height
-                    + " enabled=" + item.enabled + " visible=" + item.visible + " opacity=" + item.opacity
-                    + " unclipped=" + isUnclipped(item)
-                    + " centerInCard=" + localPoint.x + "," + localPoint.y
-                    + " centerInScene=" + scenePoint.x + "," + scenePoint.y
-                    + " card.height=" + card.height + " card.opacity=" + card.opacity + " card.scale=" + card.scale);
+        console.log("interactive-hit objectName=" + item.objectName + " w=" + item.width + " h=" + item.height + " enabled=" + item.enabled + " visible=" + item.visible + " opacity=" + item.opacity + " unclipped=" + isUnclipped(item) + " centerInCard=" + localPoint.x + "," + localPoint.y + " centerInScene=" + scenePoint.x + "," + scenePoint.y + " card.height=" + card.height + " card.opacity=" + card.opacity + " card.scale=" + card.scale);
         verify(item.enabled, "control must be enabled before click");
         verify(item.visible, "control must be visible before click");
         verify(item.width > 0 && item.height > 0, "control must have non-zero size before click");
         verify(isUnclipped(item), "control must be inside visible clip region before click");
-    }
-
-    /** 在控件中心发送真实按下/抬起序列，避免一次 mouseClick 在部分平台丢边沿。 */
-    function clickCenter(item) {
-        var x = item.width / 2;
-        var y = item.height / 2;
-        mousePress(item, x, y);
-        wait(20);
-        mouseRelease(item, x, y);
     }
 
     function test_kicadFolderControls() {
@@ -213,6 +199,15 @@ TestCase {
         card.sourceId = "";
     }
 
+    /** 在控件中心发送真实按下/抬起序列，避免一次 mouseClick 在部分平台丢边沿。 */
+    function clickCenter(item) {
+        var x = item.width / 2;
+        var y = item.height / 2;
+        mousePress(item, x, y);
+        wait(20);
+        mouseRelease(item, x, y);
+    }
+
     function test_importButtonEmitsFileDialogSignal() {
         var button = findByObjectName(card, "libraryImportButton");
         verify(button !== null, "import button should be discoverable");
@@ -224,12 +219,26 @@ TestCase {
         buttonClickedSpy.clear();
         waitForInteractiveHit(button);
         clickCenter(button);
-        console.log("import-button spies pressed=" + buttonPressedSpy.count
-                    + " released=" + buttonReleasedSpy.count
-                    + " clicked=" + buttonClickedSpy.count
-                    + " openImportFileDialog=" + importDialogSpy.count);
+        console.log("import-button spies pressed=" + buttonPressedSpy.count + " released=" + buttonReleasedSpy.count + " clicked=" + buttonClickedSpy.count + " openImportFileDialog=" + importDialogSpy.count);
 
         compare(importDialogSpy.count, 1);
+    }
+
+    function test_componentRowLabel() {
+        importController.importResults = [
+            {
+                "kind": "component",
+                "name": "PART_TEST",
+                "index": 0,
+                "selected": true,
+                "sourceFile": "parts.lib",
+                "modelCount": 2
+            }
+        ];
+        tryVerify(function () {
+            var label = findByObjectName(card, "libraryEntryLabel");
+            return label && label.text === qsTranslate("MainWindow", "器件 · %1").arg("PART_TEST") + "  ·  3D × 2";
+        }, 1000);
     }
 
     function test_resultRowsBindNamesAndToggleSelection() {

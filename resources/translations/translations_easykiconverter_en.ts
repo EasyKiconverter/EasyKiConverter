@@ -850,6 +850,10 @@ Output: Symbols %1 · Footprints %2 · 3D %3</translation>
         <translation>Symbol · %1</translation>
     </message>
     <message>
+        <source>器件 · %1</source>
+        <translation>Component · %1</translation>
+    </message>
+    <message>
         <source>封装 · %1</source>
         <translation>Footprint · %1</translation>
     </message>

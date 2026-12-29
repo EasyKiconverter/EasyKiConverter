@@ -930,6 +930,10 @@
         <translation>符号 · %1</translation>
     </message>
     <message>
+        <source>器件 · %1</source>
+        <translation>器件 · %1</translation>
+    </message>
+    <message>
         <source>封装 · %1</source>
         <translation>封装 · %1</translation>
     </message>

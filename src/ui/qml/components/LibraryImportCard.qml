@@ -158,7 +158,13 @@ Card {
 
                     Text {
                         Layout.fillWidth: true
-                        text: modelData.kind === "footprint" ? qsTranslate("MainWindow", "封装 · %1").arg(modelData.name) + (modelData.modelCount ? "  ·  3D × " + modelData.modelCount : "") : qsTranslate("MainWindow", "符号 · %1").arg(modelData.name)
+                        objectName: "libraryEntryLabel"
+                        text: {
+                            if (modelData.kind !== "component" && modelData.kind !== "footprint")
+                                return qsTranslate("MainWindow", "符号 · %1").arg(modelData.name);
+                            const label = modelData.kind === "component" ? qsTranslate("MainWindow", "器件 · %1") : qsTranslate("MainWindow", "封装 · %1");
+                            return label.arg(modelData.name) + (modelData.modelCount ? "  ·  3D × " + modelData.modelCount : "");
+                        }
                         font.pixelSize: AppStyle.fontSizes.sm
                         font.bold: true
                         color: AppStyle.colors.textPrimary
