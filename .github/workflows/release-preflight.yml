@@ -43,8 +43,40 @@ jobs:
                   print(f"value={version.display}", file=output)
           PYTHON
 
-  package-linux:
+  # 与 PR CI 共用 external-pr-build-approval：发布预检打包前同样等待一次初审
+  review-gate:
     needs: candidate
+    if: needs.candidate.outputs.version != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    environment: external-pr-build-approval
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Validate approver and head SHA binding
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_STATE: ${{ github.event.pull_request.state }}
+          PR_DRAFT: ${{ github.event.pull_request.draft }}
+          RUN_ID: ${{ github.run_id }}
+          EVENT_ACTOR: ${{ github.actor }}
+        run: python3 tools/python/pr_review_gate.py --validate-workflow-gate
+
+  package-linux:
+    needs: [candidate, review-gate]
     if: needs.candidate.outputs.version != ''
     uses: ./.github/workflows/pack-linux.yml
     with:
@@ -54,7 +86,7 @@ jobs:
       artifact_retention_days: 3
 
   package-windows:
-    needs: candidate
+    needs: [candidate, review-gate]
     if: needs.candidate.outputs.version != ''
     uses: ./.github/workflows/pack-windows.yml
     with:
@@ -64,7 +96,7 @@ jobs:
       artifact_retention_days: 3
 
   package-macos:
-    needs: candidate
+    needs: [candidate, review-gate]
     if: needs.candidate.outputs.version != ''
     uses: ./.github/workflows/pack-macos.yml
     with:
@@ -74,7 +106,7 @@ jobs:
       artifact_retention_days: 3
 
   verify:
-    needs: [candidate, package-linux, package-windows, package-macos]
+    needs: [candidate, review-gate, package-linux, package-windows, package-macos]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

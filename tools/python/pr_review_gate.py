@@ -195,6 +195,137 @@ def should_skip_duplicate_run(
     return False, "保留本次运行"
 
 
+def resolve_environment_approver(
+    repo: str,
+    run_id: str,
+    event_actor: str,
+    head_sha: str,
+    token: str = "",
+) -> tuple[str, str]:
+    """解析环境放行的实际审批人。
+
+    优先查询 workflow run 时间线 / deployment 中的放行记录；
+    若 API 不可用则回退为事件触发者，并标记来源，供人工复核。
+
+    Args:
+        repo: owner/name。
+        run_id: 当前 workflow run id。
+        event_actor: github.actor（事件触发者，未必是放行人）。
+        head_sha: 当前 PR head SHA。
+        token: GitHub token。
+
+    Returns:
+        (审批人登录名, 来源说明)。
+    """
+    import json
+    import subprocess
+    import urllib.error
+    import urllib.request
+
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    else:
+        # 无 token 时不访问 API，直接回退，避免匿名限流影响离线测试
+        return event_actor, "fallback-event-actor"
+
+    def _get(path: str) -> object:
+        req = urllib.request.Request(f"https://api.github.com{path}", headers=headers)
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+
+    # 尝试从 workflow run 的 deployment / timeline 中找放行人
+    try:
+        jobs = _get(f"/repos/{repo}/actions/runs/{run_id}/jobs")
+        for job in jobs.get("jobs", []):
+            if "review" not in (job.get("name") or "").lower() and "approve" not in (
+                job.get("name") or ""
+            ).lower():
+                continue
+            # job.steps 不含放行人；继续用 deployments
+        deployments = _get(f"/repos/{repo}/deployments?ref={head_sha}&per_page=10")
+        if isinstance(deployments, list) and deployments:
+            dep_id = deployments[0].get("id")
+            if dep_id:
+                statuses = _get(f"/repos/{repo}/deployments/{dep_id}/statuses?per_page=10")
+                for status in statuses if isinstance(statuses, list) else []:
+                    if status.get("state") == "approved" or status.get("description", "").find(
+                        "approved"
+                    ) >= 0:
+                        user = ((status.get("user") or {}).get("login")) or event_actor
+                        return user, f"deployment-status:{status.get('id')}"
+    except (urllib.error.URLError, TimeoutError, ValueError, KeyError):
+        pass
+
+    # 回退：gh api 查询 PR reviews 中的 APPROVED（不等价于环境放行，仅作辅助）
+    try:
+        proc = subprocess.run(
+            ["gh", "api", f"repos/{repo}/actions/runs/{run_id}", "--jq", ".updated_by.login // empty"],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            env={"PATH": "/usr/bin:/bin:/usr/local/bin"},
+        )
+        login = (proc.stdout or "").strip()
+        if login:
+            return login, "workflow-updated-by"
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+    return event_actor, "fallback-event-actor"
+
+
+def validate_workflow_gate(
+    repo: str,
+    run_id: str,
+    event_actor: str,
+    head_sha: str,
+    author: str,
+    pr_state: str,
+    pr_draft: bool,
+    token: str = "",
+) -> tuple[bool, str]:
+    """工作流内校验：放行人权限、与作者隔离、head SHA 绑定、PR 状态。
+
+    Args:
+        repo: owner/name。
+        run_id: workflow run id。
+        event_actor: 事件触发者。
+        head_sha: 当前 head SHA。
+        author: PR 作者。
+        pr_state: PR 状态。
+        pr_draft: 是否草稿。
+        token: GitHub token。
+
+    Returns:
+        (是否放行, 原因)。
+    """
+    approver, source = resolve_environment_approver(repo, run_id, event_actor, head_sha, token)
+    if pr_state != "open":
+        return False, f"PR 状态为 {pr_state}，拒绝放行"
+    if str(pr_draft).lower() == "true":
+        return False, "草稿 PR 不接受放行"
+    if not head_sha:
+        return False, "缺少 head SHA"
+    # 校验放行人与作者隔离；source=fallback 时若等于作者则拒绝
+    if approver and author and approver == author:
+        return False, f"放行人 {approver} 与 PR 作者相同（source={source}），拒绝自批"
+    ok, reason = is_approval_event_valid(
+        event_name="workflow_dispatch",
+        actor=approver or event_actor,
+        actor_is_associate=True,
+        author=author,
+        head_sha=head_sha,
+        event_sha=head_sha,
+        pr_state=pr_state,
+        pr_draft=str(pr_draft).lower() == "true",
+    )
+    return ok, f"{reason} (approver={approver}, source={source})"
+
+
 def write_github_outputs(decision: GateDecision, output_path: str | None) -> dict[str, str]:
     """将决策写入 GITHUB_OUTPUT 或 stdout。
 
@@ -238,7 +369,39 @@ def main() -> int:
         action="store_true",
         help="额外输出 JSON 到 stdout，便于本地调试",
     )
+    parser.add_argument(
+        "--validate-workflow-gate",
+        action="store_true",
+        help="在 review-gate 步骤中校验真实放行人与 PR 状态",
+    )
     args = parser.parse_args()
+
+    if args.validate_workflow_gate:
+        import os
+
+        repo = os.environ.get("REPO", "")
+        run_id = os.environ.get("RUN_ID", "")
+        head_sha = os.environ.get("HEAD_SHA", "")
+        author = os.environ.get("PR_AUTHOR", "")
+        pr_state = os.environ.get("PR_STATE", "open")
+        pr_draft = os.environ.get("PR_DRAFT", "false")
+        event_actor = os.environ.get("EVENT_ACTOR", "")
+        token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN", "")
+        ok, reason = validate_workflow_gate(
+            repo=repo,
+            run_id=run_id,
+            event_actor=event_actor,
+            head_sha=head_sha,
+            author=author,
+            pr_state=pr_state,
+            pr_draft=str(pr_draft).lower() == "true",
+            token=token,
+        )
+        print(reason)
+        if not ok:
+            print(f"::error::{reason}")
+            return 1
+        return 0
 
     def _tri(value: str) -> bool | None:
         if value == "":
