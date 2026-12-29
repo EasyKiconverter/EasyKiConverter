@@ -196,16 +196,35 @@ class ReleasePushTest(unittest.TestCase):
 
     def test_workflow_wiring(self):
         workflows = Path(__file__).resolve().parents[2] / ".github/workflows"
-        for filename in ("build.yml", "test.yml", "clang-format.yml"):
+        # 版本分支 push 入口：Build/Test 保留 push + 路径忽略
+        for filename in ("build.yml", "test.yml"):
             text = (workflows / filename).read_text(encoding="utf-8")
-            push, rest = text.split("  push:\n", 1)[1].split("  pull_request:", 1)
+            push = text.split("  push:\n", 1)[1]
             self.assertIn("branches: ['v[0-9]+.[0-9]+', 'v[0-9]+.[0-9]+.[0-9]+']", push)
             self.assertIn("paths-ignore:", push)
-            self.assertNotIn("paths", rest.split("  workflow_dispatch:", 1)[0])
+            # PR 路径已迁移到 pr-ci.yml，避免双入口重复矩阵
+            self.assertNotIn("pull_request:", text.split("  workflow_dispatch:", 1)[0])
+            self.assertIn("workflow_call:", text)
+            self.assertIn("skip_review_gate", text)
             scope = text.split("  change-scope:", 1)[1]
             self.assertIn("pull-requests: read", scope)
             self.assertIn("--deduplicate-version-push", scope)
             self.assertIn("github.event_name == 'push' && github.token", scope)
+
+        # 轻量快速检查仍直接挂在 pull_request 上
+        clang = (workflows / "clang-format.yml").read_text(encoding="utf-8")
+        self.assertIn("pull_request:", clang)
+        self.assertIn("--deduplicate-version-push", clang)
+
+        # PR 编排入口：分类 + 人工初审 + workflow_call Build/Test + 汇总检查
+        pr_ci = (workflows / "pr-ci.yml").read_text(encoding="utf-8")
+        self.assertIn("pull_request:", pr_ci)
+        self.assertIn("external-pr-build-approval", pr_ci)
+        self.assertIn("pr_review_gate.py", pr_ci)
+        self.assertIn("uses: ./.github/workflows/build.yml", pr_ci)
+        self.assertIn("uses: ./.github/workflows/test.yml", pr_ci)
+        self.assertIn("name: 'PR Validation'", pr_ci)
+        self.assertIn("skip_review_gate: true", pr_ci)
 
 
 if __name__ == "__main__":
