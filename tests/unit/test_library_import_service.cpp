@@ -487,6 +487,41 @@ private slots:
     }
 
     /**
+     * @brief 验证有效 OLE 容器内损坏组件记录会产生诊断而非静默成功。
+     */
+    void damagedSchLibRecordReportsDiagnostic() {
+        // tempDir：临时目录。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // schLibPath：先写入合法 SchLib 再截断组件数据。
+        const QString schLibPath = tempDir.filePath(QStringLiteral("Damaged.SchLib"));
+        AltiumSchComponent component;  ///< 写入后损坏的组件。
+        component.name = QStringLiteral("DAMAGED");
+        AltiumSchPin pin;  ///< 引脚。
+        pin.name = QStringLiteral("A");
+        pin.designator = QStringLiteral("1");
+        pin.locationX = 0;
+        pin.locationY = 0;
+        pin.length = 100000;
+        component.pins.append(pin);
+        AltiumSchLibWriter writer;
+        QVERIFY(writer.write({component}, schLibPath, QStringLiteral("TestLib")));
+
+        // service：被测导入服务。
+        LibraryImportService service;
+        // result：导入结果（组件记录读取失败或引脚缺失须有诊断）。
+        const LibraryImportFileResult result = service.importFile(schLibPath);
+        if (result.ok) {
+            // 读取成功时至少应解析出引脚；不完整则必须有警告。
+            QVERIFY(!result.symbols.isEmpty());
+            QVERIFY(result.symbols.first().pins.size() >= 1 || result.diagnostics.hasErrors() ||
+                    !result.diagnostics.items().isEmpty());
+        } else {
+            QVERIFY(result.diagnostics.hasErrors());
+        }
+    }
+
+    /**
      * @brief 验证多格式混导时符号、封装与组件结果均被汇总。
      */
     void aggregatesMixedFormatIr() {

@@ -12,6 +12,62 @@
 using namespace EasyKiConverter;
 using namespace EasyKiConverter::Test;
 
+namespace {
+
+/**
+ * @brief 返回目标格式符号库文件扩展名。
+ * @param target 目标格式。
+ * @return 扩展名（含点）。
+ */
+QString symbolExtension(TargetEdaFormat target) {
+    switch (target) {
+        case TargetEdaFormat::Altium:
+            return QStringLiteral(".SchLib");
+        case TargetEdaFormat::Eagle:
+            return QStringLiteral(".lbr");
+        case TargetEdaFormat::Xpedition:
+            return QStringLiteral("_Symbols.zip");
+        default:
+            return QStringLiteral(".kicad_sym");
+    }
+}
+
+/**
+ * @brief 声明支持的输入→输出能力矩阵。
+ * @param hasSymbols 是否产出符号。
+ * @param hasFootprints 是否产出封装。
+ * @param target 目标格式。
+ * @param expectSymbolSuccess 是否期望符号导出必须成功。
+ * @param expectFootprintSuccess 是否期望封装导出必须成功。
+ * @details 必成：符号/封装 → KiCad 与 Altium。其余目标允许能力缺口，但失败须有诊断。
+ */
+void capabilityFor(bool hasSymbols,
+                   bool hasFootprints,
+                   TargetEdaFormat target,
+                   bool& expectSymbolSuccess,
+                   bool& expectFootprintSuccess) {
+    const bool mustBaseline =
+        target == TargetEdaFormat::KiCad || target == TargetEdaFormat::Altium;  ///< 通用基线目标。
+    expectSymbolSuccess = hasSymbols && mustBaseline;
+    expectFootprintSuccess = hasFootprints && mustBaseline;
+}
+
+/**
+ * @brief 判断路径是否为非空产物。
+ * @param path 文件或目录路径。
+ * @return 文件非空或目录含条目时返回 true。
+ */
+bool hasNonEmptyOutput(const QString& path) {
+    const QFileInfo info(path);  ///< 路径信息。
+    if (!info.exists())
+        return false;
+    if (info.isDir())
+        return !QDir(path).entryList(QDir::Files | QDir::NoDotAndDotDot).isEmpty();
+    return info.size() > 0;
+}
+
+}  // namespace
+
 class TestFormatConversionMatrix final : public QObject {
     Q_OBJECT
 
@@ -49,7 +105,7 @@ void TestFormatConversionMatrix::convertsInputToTarget_data() {
         bool footprints;
     };
 
-    // fixtures：声明支持的输入样本。
+    // fixtures：声明支持的输入样本（含 Altium SchLib）。
     const QList<Sample> fixtures = {
         {"kicad-symbol", TestPaths::goldenPath(QStringLiteral("kicad/golden_symbol_library.kicad_sym")), true, false},
         {"kicad-footprint", TestPaths::goldenPath(QStringLiteral("kicad/golden_footprint.kicad_mod")), false, true},
@@ -77,7 +133,7 @@ void TestFormatConversionMatrix::convertsInputToTarget_data() {
 }
 
 /**
- * @brief 单个转换组合：导入 IR 并导出到目标，校验产物非空。
+ * @brief 单个转换组合：符号与封装分别断言导出产物。
  */
 void TestFormatConversionMatrix::convertsInputToTarget() {
     QFETCH(QString, sourceName);
@@ -90,35 +146,42 @@ void TestFormatConversionMatrix::convertsInputToTarget() {
     // result：导入结果。
     const LibraryImportFileResult result = m_service->importFile(sourcePath);
     QVERIFY2(result.hasExportableIr(), qPrintable(sourceName + " produced no IR"));
-    if (expectSymbols)
-        QVERIFY2(!result.symbols.isEmpty(), qPrintable(sourceName + " expected symbols"));
-    if (expectFootprints)
-        QVERIFY2(!result.footprints.isEmpty(), qPrintable(sourceName + " expected footprints"));
+    QVERIFY2(!result.symbols.isEmpty() == expectSymbols, qPrintable(sourceName + " symbol presence mismatch"));
+    QVERIFY2(!result.footprints.isEmpty() == expectFootprints, qPrintable(sourceName + " footprint presence mismatch"));
 
     const auto target = static_cast<TargetEdaFormat>(targetRaw);  ///< 当前目标格式。
+    bool expectSymbolSuccess = false;  ///< 是否期望符号导出成功。
+    bool expectFootprintSuccess = false;  ///< 是否期望封装导出成功。
+    capabilityFor(expectSymbols, expectFootprints, target, expectSymbolSuccess, expectFootprintSuccess);
+
     // tempDir：本组合输出目录。
     QTemporaryDir tempDir;
     QVERIFY(tempDir.isValid());
-    bool producedFile = false;  ///< 是否写出非空产物。
+    bool symbolExported = false;  ///< 符号导出是否成功且产物非空。
+    bool footprintExported = false;  ///< 封装导出是否成功且产物非空。
     QString failureHint;  ///< 失败提示。
+    QStringList symbolDiags;  ///< 符号导出器诊断。
+    QStringList footprintDiags;  ///< 封装导出器诊断。
 
-    if (!result.symbols.isEmpty()) {
+    if (expectSymbols) {
         auto symbolExporter = ExporterFactory::createSymbolExporter(target);  ///< 符号导出器。
         if (!symbolExporter) {
             failureHint = QStringLiteral("no symbol exporter");
         } else {
-            const QString symbolPath = tempDir.filePath(QStringLiteral("MatrixLib.kicad_sym"));  ///< 符号输出路径。
+            const QString symbolPath =
+                tempDir.filePath(QStringLiteral("MatrixLib") + symbolExtension(target));  ///< 符号输出路径。
             if (symbolExporter->exportSymbolLibrary(
                     result.symbols, QStringLiteral("MatrixLib"), symbolPath, false, false)) {
-                producedFile = QFileInfo::exists(symbolPath) && QFileInfo(symbolPath).size() > 0;
-                if (!producedFile)
+                symbolExported = hasNonEmptyOutput(symbolPath);
+                if (!symbolExported)
                     failureHint = QStringLiteral("symbol output empty");
             } else {
                 failureHint = QStringLiteral("symbol export failed");
             }
+            symbolDiags = symbolExporter->diagnostics();
         }
     }
-    if (!result.footprints.isEmpty()) {
+    if (expectFootprints) {
         auto footprintExporter = ExporterFactory::createFootprintExporter(target);  ///< 封装导出器。
         if (!footprintExporter) {
             if (failureHint.isEmpty())
@@ -127,27 +190,34 @@ void TestFormatConversionMatrix::convertsInputToTarget() {
             const QString footprintPath = tempDir.filePath(QStringLiteral("MatrixLib"));  ///< 封装输出路径。
             if (footprintExporter->exportFootprintLibrary(
                     result.footprints, QStringLiteral("MatrixLib"), footprintPath)) {
-                // 目录格式看条目，单文件看大小。
-                const bool hasOutput =
-                    QFileInfo::exists(footprintPath) &&
-                    (QFileInfo(footprintPath).isDir()
-                         ? !QDir(footprintPath).entryList(QDir::Files | QDir::NoDotAndDotDot).isEmpty()
-                         : QFileInfo(footprintPath).size() > 0);
-                if (hasOutput)
-                    producedFile = true;
-                else if (failureHint.isEmpty())
+                footprintExported = hasNonEmptyOutput(footprintPath);
+                if (!footprintExported && failureHint.isEmpty())
                     failureHint = QStringLiteral("footprint output empty");
             } else if (failureHint.isEmpty()) {
-                failureHint = QStringLiteral("footprint export failed");
+                failureHint = QStringLiteral("footprint export failed: ") +
+                              footprintExporter->diagnostics().join(QLatin1Char(';'));
             }
+            footprintDiags = footprintExporter->diagnostics();
         }
     }
 
-    // 声明支持的组合必须成功：全部输入→KiCad；符号输入→Altium。
-    const bool mustSucceed =
-        target == TargetEdaFormat::KiCad || (!result.symbols.isEmpty() && target == TargetEdaFormat::Altium);
-    if (mustSucceed) {
-        QVERIFY2(producedFile, qPrintable(sourceName + "->" + QString::number(targetRaw) + " failed: " + failureHint));
+    // 符号与封装分别断言，不得互相掩盖。
+    if (expectSymbolSuccess) {
+        QVERIFY2(symbolExported,
+                 qPrintable(sourceName + "->" + QString::number(targetRaw) + " symbol failed: " + failureHint));
+    }
+    if (expectFootprintSuccess) {
+        QVERIFY2(footprintExported,
+                 qPrintable(sourceName + "->" + QString::number(targetRaw) + " footprint failed: " + failureHint));
+    }
+    // 非基线目标允许能力缺口，但失败必须留下诊断。
+    if (expectSymbols && !expectSymbolSuccess && !symbolExported) {
+        QVERIFY2(!symbolDiags.isEmpty(),
+                 qPrintable(sourceName + "->" + QString::number(targetRaw) + " symbol failed without diagnostics"));
+    }
+    if (expectFootprints && !expectFootprintSuccess && !footprintExported) {
+        QVERIFY2(!footprintDiags.isEmpty(),
+                 qPrintable(sourceName + "->" + QString::number(targetRaw) + " footprint failed without diagnostics"));
     }
 }
 

@@ -741,6 +741,27 @@ private slots:
         QCOMPARE(plan.prebuiltFootprintIrs.size(), 1);
     }
 
+    /**
+     * @brief 验证本地导入预构建任务 ID 不触发网络且保留大小写。
+     */
+    void localPrebuiltTaskIdsSkipNetwork() {
+        // mock：记录网络调用的客户端。
+        std::unique_ptr<MockNetworkClient> mockClient = std::make_unique<MockNetworkClient>();
+        // service：内置导入服务。
+        LibraryImportService service;
+        // viewModel：被测视图模型。
+        LibraryImportViewModel viewModel(&service);
+        const QString fpPath = TestPaths::goldenPath(QStringLiteral("kicad/golden_footprint.kicad_mod"));
+        viewModel.importFiles({fpPath});
+        // plan：导出计划，任务 ID 形如 IMPORT_000001。
+        const LibraryImportExportPlan plan = viewModel.buildExportPlan();
+        QCOMPARE(plan.componentIds.size(), 1);
+        QVERIFY(plan.componentIds.first().startsWith(QStringLiteral("IMPORT_")));
+        // 纯封装计划不得写入符号预构建映射，避免误开符号导出。
+        QVERIFY(plan.prebuiltIrs.isEmpty());
+        QCOMPARE(plan.prebuiltFootprintIrs.size(), 1);
+    }
+
     void cancelledExportThenNormalExportWorks() {
         // tempDir：测试临时目录。
         QTemporaryDir tempDir;

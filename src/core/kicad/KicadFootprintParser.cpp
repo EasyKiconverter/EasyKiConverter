@@ -14,6 +14,9 @@ namespace EasyKiConverter::Parser {
 
 namespace {
 
+/** 圆周率，避免依赖 M_PI 的平台差异。 */
+constexpr double kPi = 3.14159265358979323846;
+
 /**
  * @brief 查找关键字匹配的列表子节点。
  * @param node 父 S 表达式节点。
@@ -581,8 +584,25 @@ void parseFpArcNode(const SExpressionNode& node, IR::FootprintComponentIR& footp
     IR::FootprintArcIR arc;  ///< 圆弧 IR。
     arc.center = QPointF(ux, uy);
     arc.radius = std::hypot(sx - ux, sy - uy);
-    arc.startAngle = std::atan2(sy - uy, sx - ux) * 180.0 / M_PI;
-    arc.endAngle = std::atan2(ey - uy, ex - ux) * 180.0 / M_PI;
+    // IR 约定：startAngle→endAngle 为逆时针扫掠；用中间点判定真实扫掠方向与角程。
+    const double a0 = std::atan2(sy - uy, sx - ux) * 180.0 / kPi;  ///< 起点极角（度）。
+    const double a1 = std::atan2(my - uy, mx - ux) * 180.0 / kPi;  ///< 中点极角（度）。
+    const double a2 = std::atan2(ey - uy, ex - ux) * 180.0 / kPi;  ///< 终点极角（度）。
+    const auto ccwDelta = [](double from, double to) {  ///< 从 from 逆时针到 to 的角程（0..360）。
+        double delta = std::fmod(to - from, 360.0);
+        if (delta < 0.0)
+            delta += 360.0;
+        return delta;
+    };
+    if (ccwDelta(a0, a1) <= ccwDelta(a0, a2)) {
+        // 中点落在 start→end 的逆时针路径上。
+        arc.startAngle = a0;
+        arc.endAngle = a0 + ccwDelta(a0, a2);
+    } else {
+        // 实际为顺时针扫掠，按逆时针等价表示为 end→start。
+        arc.startAngle = a2;
+        arc.endAngle = a2 + ccwDelta(a2, a0);
+    }
     if (strokeNode) {
         const SExpressionNode* widthNode = findListChild(*strokeNode, QStringLiteral("width"));  ///< width 子节点。
         if (widthNode) {
@@ -633,8 +653,23 @@ void parseFpPolyNode(const SExpressionNode& node, IR::FootprintComponentIR& foot
         const SExpressionNode* widthNode = findListChild(*strokeNode, QStringLiteral("width"));  ///< width 子节点。
         if (widthNode) {
             const QStringList widthArgs = scalarArgs(*widthNode);  ///< width 参数。
-            if (!widthArgs.isEmpty())
-                parseNum(widthArgs.first(), diagnostics, QStringLiteral("fp_poly.width"), widthNode->line);
+            if (!widthArgs.isEmpty()) {
+                const double width =
+                    parseNum(widthArgs.first(), diagnostics, QStringLiteral("fp_poly.width"), widthNode->line);
+                // FootprintRegionIR 不承载线宽；非零线宽记诊断以免静默丢失。
+                if (width > 0.0 && diagnostics) {
+                    diagnostics->add(ParseSeverity::Warning,
+                                     ParseScope::Field,
+                                     QStringLiteral("fp_poly 线宽 %1 暂无法写入区域 IR").arg(width));
+                }
+            }
+        }
+    }
+    const SExpressionNode* fillNode = findListChild(node, QStringLiteral("fill"));  ///< fill 子节点。
+    if (fillNode) {
+        const QStringList fillArgs = scalarArgs(*fillNode);  ///< fill 参数。
+        if (!fillArgs.isEmpty() && fillArgs.first() != QLatin1String("none") && diagnostics) {
+            diagnostics->add(ParseSeverity::Info, ParseScope::Field, QStringLiteral("fp_poly 填充属性按实心区域处理"));
         }
     }
     if (layerNode) {
@@ -656,25 +691,60 @@ void parseCustomPadPrimitives(const SExpressionNode& padNode, IR::FootprintPadIR
     const SExpressionNode* primitives = findListChild(padNode, QStringLiteral("primitives"));  ///< primitives 子节点。
     if (!primitives)
         return;
+    int polygonCount = 0;  ///< 已处理的 gr_poly 数量。
     for (const SExpressionNode& prim : primitives->children) {  // 当前图元。
-        if (!prim.isList() || prim.atom != QStringLiteral("gr_poly"))
+        if (!prim.isList())
             continue;
+        if (prim.atom != QStringLiteral("gr_poly")) {
+            // 其它自定义图元无法无损映射到 IR 单轮廓焊盘，必须记诊断而非静默丢弃。
+            if (diagnostics) {
+                diagnostics->add(ParseSeverity::Warning,
+                                 ParseScope::Field,
+                                 QStringLiteral("自定义焊盘图元 %1 暂不支持，已跳过").arg(prim.atom),
+                                 pad.number,
+                                 prim.line);
+            }
+            continue;
+        }
+        ++polygonCount;
+        if (polygonCount > 1) {
+            // IR 的 customShapePoints 仅能承载单一轮廓，多 gr_poly 无法无损合并。
+            if (diagnostics) {
+                diagnostics->add(ParseSeverity::Warning,
+                                 ParseScope::Field,
+                                 QStringLiteral("自定义焊盘 %1 含多个 gr_poly，仅保留首个轮廓").arg(pad.number),
+                                 pad.number,
+                                 prim.line);
+            }
+            continue;
+        }
         const SExpressionNode* ptsNode = findListChild(prim, QStringLiteral("pts"));  ///< pts 子节点。
         if (!ptsNode)
             continue;
+        QList<QPointF> polyPoints;  ///< 当前多边形顶点。
         for (const SExpressionNode& xy : ptsNode->children) {  // 当前顶点。
             if (!xy.isList() || xy.atom != QStringLiteral("xy"))
                 continue;
             const QStringList args = scalarArgs(xy);  ///< xy 参数。
             if (args.size() >= 2) {
-                pad.customShapePoints.append(
+                polyPoints.append(
                     QPointF(parseNum(args.at(0), diagnostics, QStringLiteral("pad.primitives"), xy.line),
                             parseNum(args.at(1), diagnostics, QStringLiteral("pad.primitives"), xy.line)));
             }
         }
-    }
-    if (pad.customShapePoints.size() >= 3)
+        if (polyPoints.size() < 3) {
+            if (diagnostics) {
+                diagnostics->add(ParseSeverity::Warning,
+                                 ParseScope::Field,
+                                 QStringLiteral("自定义焊盘 gr_poly 顶点不足 3 个"),
+                                 pad.number,
+                                 prim.line);
+            }
+            continue;
+        }
+        pad.customShapePoints = polyPoints;
         pad.shape = IR::PadShape::Polygon;
+    }
 }
 
 }  // namespace

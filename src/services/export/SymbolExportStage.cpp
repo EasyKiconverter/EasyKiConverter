@@ -194,9 +194,10 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
         QSharedPointer<ComponentData> data = it.value();  ///< 当前元器件缓存数据。
 
         const bool hasPrebuiltIr = m_prebuiltSymbolIrs.contains(componentId);  ///< 是否已有预构建符号 IR。
+        const bool hasPrebuiltFootprintIr = m_prebuiltFootprintIrs.contains(componentId);  ///< 是否已有预构建封装 IR。
         if (!data->symbolData() && !hasPrebuiltIr) {
-            if (data->footprintData()) {
-                // 纯封装条目在符号阶段跳过，不记失败；由封装阶段负责其产物。
+            if (data->footprintData() || hasPrebuiltFootprintIr) {
+                // 纯封装条目（含预构建封装）在符号阶段跳过，不记失败；由封装阶段负责其产物。
                 qWarning() << "SymbolExportStage: Skip component without symbol:" << componentId;
                 ++skippedCount;
                 ExportItemStatus status;  ///< 当前元器件的跳过状态。

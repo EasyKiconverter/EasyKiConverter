@@ -359,20 +359,27 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
                 continue;
             }
         }
-        if (needsFootprint && !data->footprintData() && !hasPrebuiltFootprintIr) {
-            if (hasPrebuiltSymbolIr || data->symbolData()) {
-                // 纯符号条目在封装阶段跳过，不记失败；由符号阶段负责其产物。
+        const bool hasSymbolIr = hasPrebuiltSymbolIr || (data && data->symbolData());  ///< 是否有符号产物。
+        const bool hasFootprintIr = hasPrebuiltFootprintIr || (data && data->footprintData());  ///< 是否有封装产物。
+        if (needsFootprint && !hasFootprintIr) {
+            if (hasSymbolIr && !combinedTarget) {
+                // 独立封装库路径：纯符号条目跳过，由符号阶段负责其产物。
                 qWarning() << "FootprintExportStage: Skip component without footprint:" << componentId;
                 continue;
             }
-            qWarning() << "FootprintExportStage: No footprint data for component:" << componentId;
-            failedIds.append(componentId);
-            ExportItemStatus status;  ///< 当前元器件的封装数据缺失状态。
-            status.status = ExportItemStatus::Status::Failed;
-            status.errorMessage = "No footprint data";
-            publishItemStatus(componentId, status);
-            publishEmbeddedModelFailure(componentId, QStringLiteral("No footprint data"));
-            continue;
+            if (!hasSymbolIr) {
+                qWarning() << "FootprintExportStage: No footprint data for component:" << componentId;
+                failedIds.append(componentId);
+                ExportItemStatus status;  ///< 当前元器件的封装数据缺失状态。
+                status.status = ExportItemStatus::Status::Failed;
+                status.errorMessage = "No footprint data";
+                publishItemStatus(componentId, status);
+                publishEmbeddedModelFailure(componentId, QStringLiteral("No footprint data"));
+                continue;
+            }
+            // 组合库路径：纯符号条目仍进入 componentIrList，避免符号产物丢失。
+            qWarning() << "FootprintExportStage: Component has symbol but no footprint (combined target):"
+                       << componentId;
         }
 
         FootprintData footprint;  ///< 当前元器件将要导出的封装副本。
@@ -412,7 +419,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
                 }
             }
         }
-        if (combinedTarget && (data->symbolData() || hasPrebuiltSymbolIr)) {
+        if (combinedTarget && hasSymbolIr) {
             const auto prebuiltIt = m_prebuiltSymbolIrs.constFind(componentId);  ///< 预构建符号 IR 查找结果。
             const auto prebuiltFpIt = m_prebuiltFootprintIrs.constFind(componentId);  ///< 预构建封装 IR 查找结果。
             if (prebuiltIt != m_prebuiltSymbolIrs.constEnd()) {
@@ -441,6 +448,13 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
             const auto prebuiltFp = m_prebuiltFootprintIrs.constFind(componentId);  ///< 预构建封装 IR。
             if (prebuiltFp != m_prebuiltFootprintIrs.constEnd()) {
                 prebuiltFootprintList.append(prebuiltFp.value());
+                // 组合库只读 componentIrList，纯封装条目也必须构造组合 IR。
+                if (combinedTarget && !hasSymbolIr) {
+                    IR::ComponentIR componentIr;  ///< 纯封装组合 IR。
+                    componentIr.name = prebuiltFp.value().name;
+                    componentIr.footprint = prebuiltFp.value();
+                    componentIrList.append(componentIr);
+                }
             }
         }
         collectedIds.append(componentId);

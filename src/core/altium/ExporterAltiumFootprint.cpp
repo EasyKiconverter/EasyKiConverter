@@ -186,6 +186,9 @@ bool ExporterAltiumFootprint::exportFootprintLibrary(const QList<IR::FootprintCo
     }
     m_diagnostics.append(m_writer.diagnostics());
     if (!ok) {
+        if (m_diagnostics.isEmpty()) {
+            m_diagnostics.append(QStringLiteral("Altium PcbLib 封装库写入失败: %1").arg(filePath));
+        }
         qWarning() << "ExporterAltiumFootprint: Failed to write footprint library to" << filePath;
     }
     return ok;
@@ -271,7 +274,8 @@ AltiumPcbComponent ExporterAltiumFootprint::convertFootprint(const IR::Footprint
         for (int i = 1; i < outline.points.size(); ++i) {
             IR::FootprintTrackIR segment;  // 当前板框线段的临时 IR 表示。
             segment.points = {outline.points[i - 1], outline.points[i]};
-            segment.width = outline.strokeWidth;
+            // 轮廓线宽可能为 0（来源未声明），导出端回退到最小合法线宽。
+            segment.width = outline.strokeWidth > 0.0 ? outline.strokeWidth : 0.1;
             segment.layer = outline.layer;
             segment.isLocked = outline.isLocked;
             component.tracks.append(convertTrack(segment));
