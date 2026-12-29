@@ -32,8 +32,9 @@ namespace {
  * @brief 在最小独立库中写入待验证的原始记录，避免导出器预先规范化字段。
  * @param path 输出路径。
  * @param records 组件头之后的完整记录块。
+ * @param modes 组件声明的显示模式数。
  */
-bool writePinLibrary(const QString& path, const QByteArray& records) {
+bool writePinLibrary(const QString& path, const QByteArray& records, int modes = 1) {
     OLECompoundWriter ole;  ///< 仅创建原生库容器。
     QByteArray header;  ///< 单组件目录。
     AltiumBinaryWriter catalog(header);  ///< 写入库头参数。
@@ -44,7 +45,10 @@ bool writePinLibrary(const QString& path, const QByteArray& records) {
          {"PartCount0", "2"}});
     QByteArray data;  ///< 组件头与原始引脚记录。
     AltiumBinaryWriter component(data);  ///< 创建组件描述。
-    component.writeCStringParameterBlock({{"RECORD", "1"}, {"LIBREFERENCE", "Pins"}, {"OWNERPARTID", "-1"}});
+    component.writeCStringParameterBlock({{"RECORD", "1"},
+                                          {"LIBREFERENCE", "Pins"},
+                                          {"OWNERPARTID", "-1"},
+                                          {"DISPLAYMODECOUNT", QString::number(modes)}});
     return ole.create() && ole.writeStream("FileHeader", header) && ole.addStorage("Pins") &&
            ole.writeStream("Pins", "Data", data + records) && ole.saveToFile(path);
 }
@@ -1178,6 +1182,47 @@ private slots:
                 QCOMPARE(parsed.symbols.first().models.size(), 1);
                 QCOMPARE(parsed.symbols.first().models.first().pinMappings.value("2"), QString("1"));
             }
+        }
+    }
+
+    /**
+     * @brief 多显示模式不重复引脚，只有物理编号和电气类型一致时才保留默认外形。
+     */
+    void schAlternativeDisplayModes() {
+        QTemporaryDir root;  ///< 模式和部件相互独立。
+        QVERIFY(root.isValid());
+        const auto path = root.filePath("Modes.SchLib");  ///< 测试库文件。
+        for (const auto& number : QStringList{"1", "2"}) {  // 正常替代外形及错误的物理编号。
+            QByteArray records;  ///< 先写替代外形，不能取流中的第一项。
+            AltiumBinaryWriter text(records);  ///< 原生显示模式记录。
+            for (int mode : {1, 0}) {  // 模式零是首选外形。
+                text.writeCStringParameterBlock({{"RECORD", "2"},
+                                                 {"DESIGNATOR", mode ? number : QString("1")},
+                                                 {"NAME", mode ? "ALT" : "PRIMARY"},
+                                                 {"PINLENGTH", "10"},
+                                                 {"LOCATION.X", mode ? "30" : "10"},
+                                                 {"OWNERPARTID", "1"},
+                                                 {"OWNERPARTDISPLAYMODE", QString::number(mode)}});
+                text.writeCStringParameterBlock({{"RECORD", "14"},
+                                                 {"CORNER.X", mode ? "30" : "10"},
+                                                 {"CORNER.Y", "5"},
+                                                 {"OWNERPARTDISPLAYMODE", QString::number(mode)}});
+            }
+            QVERIFY(writePinLibrary(path, records, 2));
+            const auto result = AltiumSchLibImporter::importFile(path);  ///< 不能让替代图形干扰电气数据。
+            QCOMPARE(result.diagnostics.hasErrors(), number == "2");
+            if (number == "2") {
+                QVERIFY(result.symbols.isEmpty());
+                continue;
+            }
+            QVERIFY(!result.diagnostics.items().isEmpty());
+            QCOMPARE(result.symbols.size(), 1);
+            const auto& symbol = result.symbols.first();  ///< 只保留模式零。
+            QCOMPARE(symbol.pins.size(), 1);
+            QCOMPARE(symbol.pins.first().name, QString("PRIMARY"));
+            QCOMPARE(symbol.pins.first().position, QPointF(5.08, 0));
+            QCOMPARE(symbol.rectangles.size(), 1);
+            QCOMPARE(symbol.rectangles.first().x1, 2.54);
         }
     }
 

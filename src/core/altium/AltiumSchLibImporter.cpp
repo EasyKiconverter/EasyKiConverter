@@ -388,6 +388,18 @@ AltiumSchLibImportResult AltiumSchLibImporter::importFile(const QString& filePat
         symbol.preserveLogicalOrigin = true;
         AltiumSchGraphicImporter graphics(
             symbol, result.diagnostics, reader.fonts(), images);  ///< 与引脚共用原始记录顺序。
+        const QString declared =
+            paramValue(records.first().parameters, "DISPLAYMODECOUNT");  ///< 仅在组件头显式声明时接受替代外形。
+        const int modes = declared.isEmpty() ? 1 : declared.toInt();  ///< 显示外形与部件数无关。
+        if (modes < 1) {
+            result.diagnostics.add(Parser::ParseSeverity::Error,
+                                   Parser::ParseScope::Symbol,
+                                   QStringLiteral("SchLib 显示模式数量非法"),
+                                   info.name);
+            continue;
+        }
+        QMap<int, QMap<QString, int>> pinSets;  ///< 各模式按部件、物理编号和电气类型比较多重集。
+        bool alternative = false;  ///< 是否忽略了明确标记的替代外形。
         bool damaged = false;  ///< 禁止将部分引脚丢失的组件暴露为可用符号。
         for (const AltiumSchLibReader::Record& record : records) {  // 当前记录。
             if (!record.hasParameters &&
@@ -398,6 +410,20 @@ AltiumSchLibImportResult AltiumSchLibImporter::importFile(const QString& filePat
                                        info.name);
                 damaged = true;
                 break;
+            }
+            const int mode = qMax(0, record.ownerPartDisplayMode);  ///< 省略的模式号按默认模式处理。
+            if (mode >= modes) {
+                result.diagnostics.add(Parser::ParseSeverity::Error,
+                                       Parser::ParseScope::Symbol,
+                                       QStringLiteral("SchLib 记录超出声明的显示模式范围"),
+                                       info.name);
+                damaged = true;
+                break;
+            }
+            if (mode > 0) {
+                alternative = true;
+                if (record.recordType != 2)
+                    continue;
             }
             if (record.hasParameters && record.recordType >= 44 && record.recordType <= 48) {
                 if (!appendImplementation(symbol, record, result.diagnostics)) {
@@ -413,21 +439,21 @@ AltiumSchLibImportResult AltiumSchLibImporter::importFile(const QString& filePat
                 }
                 continue;
             }
-            if (record.ownerPartDisplayMode > 0) {
-                result.diagnostics.add(
-                    Parser::ParseSeverity::Error,
-                    Parser::ParseScope::Symbol,
-                    QStringLiteral("Altium 引脚使用尚不能独立表达的显示模式 %1").arg(record.ownerPartDisplayMode),
-                    info.name);
-                damaged = true;
-                break;
-            }
             auto pin = record.hasParameters ? convertPinRecord(record, &result.diagnostics)
                                             : convertBinaryPinPayload(
                                                   record.payload, &result.diagnostics);  ///< 完整校验后才接收该引脚。
             if (!pin) {
                 damaged = true;
                 break;
+            }
+            if (modes > 1) {
+                const QString key = QString("%1/%2/%3")
+                                        .arg(record.ownerPartId)
+                                        .arg(int(pin->electricalType))
+                                        .arg(pin->designator);  ///< 显示文字和图形位置允许不同。
+                ++pinSets[mode][key];
+                if (mode > 0)
+                    continue;
             }
             // 读取器已按组件目录校验上界，公共部件不占用 IR 单元编号。
             pin->commonToAllParts = record.ownerPartId <= 0;
@@ -437,6 +463,25 @@ AltiumSchLibImportResult AltiumSchLibImporter::importFile(const QString& filePat
         }
         if (damaged)
             continue;
+        if (alternative) {
+            const auto primary = pinSets.value(0);  ///< 默认外形的全部物理端点。
+            for (auto it = pinSets.cbegin(); it != pinSets.cend(); ++it) {  // 禁止替代外形改变实际接线。
+                if (it.value() != primary) {
+                    result.diagnostics.add(Parser::ParseSeverity::Error,
+                                           Parser::ParseScope::Symbol,
+                                           QStringLiteral("SchLib 不同显示模式的物理引脚不一致"),
+                                           info.name);
+                    damaged = true;
+                    break;
+                }
+            }
+            if (damaged)
+                continue;
+            result.diagnostics.add(Parser::ParseSeverity::Warning,
+                                   Parser::ParseScope::Symbol,
+                                   QStringLiteral("SchLib %1 仅导入默认显示模式，未保留替代外形").arg(info.name),
+                                   info.name);
+        }
         if (symbol.pins.isEmpty()) {
             result.diagnostics.add(Parser::ParseSeverity::Warning,
                                    Parser::ParseScope::Symbol,
