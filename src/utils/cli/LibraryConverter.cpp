@@ -153,6 +153,7 @@ bool LibraryConverter::execute() {
                                   {QStringLiteral("error"), errorMessage()},
                                   {QStringLiteral("input_files"), QJsonArray::fromStringList(inputFiles)},
                                   {QStringLiteral("diagnostics"), QJsonArray::fromStringList(diagnosticMessages)}});
+        saveRequestedReport();
         return false;
     }
 
@@ -254,6 +255,7 @@ bool LibraryConverter::execute() {
                                   {"diagnostics", QJsonArray::fromStringList(diagnosticMessages)},
                                   {QStringLiteral("error"), errorMessage()},
                                   {QStringLiteral("input_files"), QJsonArray::fromStringList(inputFiles)}});
+        saveRequestedReport();
         return false;
     }
 
@@ -297,7 +299,7 @@ bool LibraryConverter::execute() {
                               {QStringLiteral("error"), errorMessage()},
                               {QStringLiteral("input_files"), QJsonArray::fromStringList(inputFiles)},
                               {QStringLiteral("diagnostics"), QJsonArray::fromStringList(diagnosticMessages)}});
-    return allOk;
+    return saveRequestedReport() && allOk;
 }
 
 }  // namespace EasyKiConverter

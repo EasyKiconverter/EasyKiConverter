@@ -3822,6 +3822,39 @@ private slots:
     }
 
     /**
+     * @brief 本地库转换的 JSON 文件与标准输出必须一致，禁止覆盖时保留已有报告。
+     */
+    void libraryJsonReport() {
+        QTemporaryDir root;  ///< 独立命令输出。
+        QVERIFY(root.isValid());
+        const auto input =
+            EasyKiConverter::Test::TestPaths::goldenPath("kicad/golden_symbol_library.kicad_sym");  ///< 符号输入。
+        const auto report = root.filePath("report.json");  ///< 与目标库分开的报告路径。
+        QProcess process;  ///< 模拟脚本同时获取标准输出和持久报告。
+        const QStringList args = {"convert",
+                                  "library",
+                                  "-i",
+                                  input,
+                                  "-o",
+                                  root.filePath("out"),
+                                  "--json",
+                                  "--json-report",
+                                  report};  ///< 原生命令参数。
+        process.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE), args);
+        QVERIFY(process.waitForFinished(10000));
+        QCOMPARE(process.exitCode(), 0);
+        const auto bytes = EasyKiConverter::Test::TestPaths::readBytes(report);  ///< 实际存储的机器报告。
+        QVERIFY(!bytes.isEmpty());
+        const auto result = QJsonDocument::fromJson(bytes).object();  ///< 核对业务状态和报告状态。
+        QCOMPARE(result, QJsonDocument::fromJson(process.readAllStandardOutput()).object());
+        QCOMPARE(result.value("report").toObject().value("status").toString(), QString("success"));
+        process.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE), args + QStringList{"--no-overwrite"});
+        QVERIFY(process.waitForFinished(10000));
+        QCOMPARE(process.exitCode(), 2);
+        QCOMPARE(EasyKiConverter::Test::TestPaths::readBytes(report), bytes);
+    }
+
+    /**
      * @brief 报告和库路径都不得覆盖本次选中的输入库及其目录内容。
      */
     void libraryRejectsInputOverlap() {

@@ -306,49 +306,55 @@ bool BaseConverter::runExport(const QStringList& componentIds) {
             m_jsonResult.insert(QStringLiteral("selected_outputs"),
                                 context()->parser().inputPlan().value(QStringLiteral("outputs")));
         }
-        if (!context()->parser().jsonReportPath().isEmpty()) {
-            m_jsonResult.insert(QStringLiteral("report"),
-                                QJsonObject{{QStringLiteral("status"), QStringLiteral("success")},
-                                            {QStringLiteral("path"), context()->parser().jsonReportPath()}});
-            const QByteArray data = QJsonDocument(m_jsonResult).toJson();  ///< 序列化后的报告内容。
-            QString reportError = CliMachine::reportPathError(context()->parser());  ///< 写入前重新检查报告路径。
-            if (reportError.isEmpty() && context()->parser().overwriteExistingFiles()) {
-                QSaveFile file(context()->parser().jsonReportPath());  ///< 原子替换的报告文件。
-                if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit())
-                    reportError = file.errorString();
-            } else if (reportError.isEmpty()) {
-                QFile file(context()->parser().jsonReportPath());  ///< 仅在文件不存在时创建报告。
-                if (!file.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
-                    reportError = file.errorString();
-                } else if (file.write(data) != data.size() || !file.flush()) {
-                    reportError = file.errorString();
-                    file.close();
-                    file.remove();
-                }
-            }
-            if (!reportError.isEmpty()) {
-                setError(QCoreApplication::translate("CliConverter", "无法写入 JSON 报告: %1").arg(reportError));
-                m_exportSuccess = false;
-                m_jsonResult.insert(QStringLiteral("export_status"), m_jsonResult.value(QStringLiteral("status")));
-                m_jsonResult.insert(QStringLiteral("export_success"), m_jsonResult.value(QStringLiteral("success")));
-                m_jsonResult.insert(QStringLiteral("export_error"), m_jsonResult.value(QStringLiteral("error")));
-                m_jsonResult.insert(QStringLiteral("status"), QStringLiteral("report_failed"));
-                m_jsonResult.insert(QStringLiteral("success"), false);
-                m_jsonResult.insert(QStringLiteral("reason_code"), QStringLiteral("report_write_failed"));
-                m_jsonResult.insert(QStringLiteral("error"), errorMessage());
-                m_jsonResult.insert(QStringLiteral("report"),
-                                    QJsonObject{{QStringLiteral("status"), QStringLiteral("failed")},
-                                                {QStringLiteral("path"), context()->parser().jsonReportPath()},
-                                                {QStringLiteral("error"), reportError}});
-                if (previousHandler != SIG_ERR)
-                    std::signal(SIGINT, previousHandler);
-                return false;
-            }
-        }
+        saveRequestedReport();
     }
     if (previousHandler != SIG_ERR)
         std::signal(SIGINT, previousHandler);
     return m_exportSuccess;
+}
+
+/**
+ * @brief 所有转换入口在实际落盘前再次进行路径安全检查。
+ */
+bool BaseConverter::saveRequestedReport() {
+    if (!context()->parser().jsonReportPath().isEmpty()) {
+        m_jsonResult.insert(QStringLiteral("report"),
+                            QJsonObject{{QStringLiteral("status"), QStringLiteral("success")},
+                                        {QStringLiteral("path"), context()->parser().jsonReportPath()}});
+        const QByteArray data = QJsonDocument(m_jsonResult).toJson();  ///< 序列化后的报告内容。
+        QString reportError = CliMachine::reportPathError(context()->parser());  ///< 写入前重新检查报告路径。
+        if (reportError.isEmpty() && context()->parser().overwriteExistingFiles()) {
+            QSaveFile file(context()->parser().jsonReportPath());  ///< 原子替换的报告文件。
+            if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit())
+                reportError = file.errorString();
+        } else if (reportError.isEmpty()) {
+            QFile file(context()->parser().jsonReportPath());  ///< 仅在文件不存在时创建报告。
+            if (!file.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
+                reportError = file.errorString();
+            } else if (file.write(data) != data.size() || !file.flush()) {
+                reportError = file.errorString();
+                file.close();
+                file.remove();
+            }
+        }
+        if (!reportError.isEmpty()) {
+            setError(QCoreApplication::translate("CliConverter", "无法写入 JSON 报告: %1").arg(reportError));
+            m_exportSuccess = false;
+            m_jsonResult.insert(QStringLiteral("export_status"), m_jsonResult.value(QStringLiteral("status")));
+            m_jsonResult.insert(QStringLiteral("export_success"), m_jsonResult.value(QStringLiteral("success")));
+            m_jsonResult.insert(QStringLiteral("export_error"), m_jsonResult.value(QStringLiteral("error")));
+            m_jsonResult.insert(QStringLiteral("status"), QStringLiteral("report_failed"));
+            m_jsonResult.insert(QStringLiteral("success"), false);
+            m_jsonResult.insert(QStringLiteral("reason_code"), QStringLiteral("report_write_failed"));
+            m_jsonResult.insert(QStringLiteral("error"), errorMessage());
+            m_jsonResult.insert(QStringLiteral("report"),
+                                QJsonObject{{QStringLiteral("status"), QStringLiteral("failed")},
+                                            {QStringLiteral("path"), context()->parser().jsonReportPath()},
+                                            {QStringLiteral("error"), reportError}});
+            return false;
+        }
+    }
+    return true;
 }
 
 /**
