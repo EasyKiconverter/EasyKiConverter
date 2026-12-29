@@ -81,6 +81,17 @@ QString FootprintGraphicsGenerator::generatePad(const IR::FootprintPadIR& pad, d
     QString kicadType = padTypeToKicad(pad);  // KiCad 焊盘电气类型。
     QString layers = padLayersToKicad(pad.layer);  // KiCad 焊盘层列表。
 
+    if (pad.localGeometry) {
+        const QString side = pad.isThroughHole()                        ? "*"
+                             : pad.layer == IR::LayerType::BottomCopper ? "B"
+                                                                        : "F";  ///< 局部焊盘已按铜层和开窗分别解析。
+        layers = side + ".Cu";
+        if (pad.pasteMaskEnabled)
+            layers += " " + side + ".Paste";
+        if (pad.solderMaskEnabled)
+            layers += " " + side + ".Mask";
+    }
+
     QString drillStr;  // 钻孔描述文本。
     if (pad.isThroughHole() && pad.drillAxis != IR::DrillAxis::Unspecified) {
         const bool horizontal = pad.drillAxis == IR::DrillAxis::LocalX;  ///< 钻孔沿焊盘局部坐标表达，不重复旋转。

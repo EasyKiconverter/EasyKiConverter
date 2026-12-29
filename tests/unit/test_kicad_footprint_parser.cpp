@@ -36,6 +36,34 @@ class TestKicadFootprintParser final : public QObject {
 private slots:
 
     /**
+     * @brief 铜层不必位于首项，阻焊与钢网分别保留，冲突层组合不能继续导出。
+     */
+    void padLayerSets() {
+        const auto parse = [](const QString& layers) {  // 同一贴片焊盘使用不同的层列表。
+            return KicadFootprintParser::parse(
+                QString("(footprint Layers (pad 1 smd rect (at 0 0) (size 1 1) (layers %1)))").arg(layers));
+        };
+        for (const auto& layers :
+             QStringList{"B.Mask B.Cu", "B.Paste B.Cu", "B.Cu", "B.Mask B.Paste B.Cu"}) {  // 背面铜及开窗组合。
+            const auto doc = parse(layers);  ///< 解析待验证的层。
+            QVERIFY(!doc.diagnostics.hasErrors());
+            QCOMPARE(doc.footprint.pads.size(), 1);
+            const auto& pad = doc.footprint.pads.first();  ///< 主铜层与独立开窗。
+            QCOMPARE(pad.layer, IR::LayerType::BottomCopper);
+            const QString output = FootprintGraphicsGenerator().generatePad(pad, 0, 0);  ///< 目标层集合。
+            QVERIFY(output.contains("B.Cu") && !output.contains("F.Cu"));
+            QCOMPARE(output.contains("B.Mask"), layers.contains("B.Mask"));
+            QCOMPARE(output.contains("B.Paste"), layers.contains("B.Paste"));
+        }
+        for (const auto& invalid : QStringList{
+                 "F.Mask", "F.Cu B.Cu", "F.Cu B.Mask", "F.Cu In1.Cu", "*.Cu"}) {  // 不能折算成单面贴片的层组合。
+            const auto bad = parse(invalid);  ///< 不允许隐式回退到顶层。
+            QVERIFY2(bad.diagnostics.hasErrors(), qPrintable(invalid));
+            QVERIFY(bad.footprint.pads.isEmpty());
+        }
+    }
+
+    /**
      * @brief 保存本地封装的逻辑原点及微米级焊盘几何，不能按包围盒重新居中。
      */
     void localPadPrecision() {

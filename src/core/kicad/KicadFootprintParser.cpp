@@ -476,22 +476,26 @@ void parsePadNode(const SExpressionNode& node, IR::FootprintComponentIR& footpri
     }
 
     const SExpressionNode* layersNode = findListChild(node, QStringLiteral("layers"));  ///< layers 子节点。
-    if (layersNode) {
-        const QStringList layerArgs = scalarArgs(*layersNode);  ///< layers 参数。
-        if (!layerArgs.isEmpty()) {
-            const QString firstLayer = layerArgs.first();  ///< 首层名（铜层归属）。
-            pad.layer = parseLayerName(firstLayer, diagnostics, QStringLiteral("pad.layers"), layersNode->line);
-            // 阻焊/锡膏按整层集合判断，*.Mask / *.Paste 与 F/B 层均视为启用。
-            pad.solderMaskEnabled = false;
-            pad.pasteMaskEnabled = false;
-            for (const QString& layerName : layerArgs) {  // 当前焊盘层名。
-                if (layerName.contains(QLatin1String("Mask")) || layerName == QLatin1String("*.Mask"))
-                    pad.solderMaskEnabled = true;
-                if (layerName.contains(QLatin1String("Paste")) || layerName == QLatin1String("*.Paste"))
-                    pad.pasteMaskEnabled = true;
-            }
+    const auto layers = layersNode ? scalarArgs(*layersNode) : QStringList{};  ///< 不能用首层推断整个层集合。
+    const QString side = pad.isThroughHole()       ? "*"
+                         : layers.contains("B.Cu") ? "B"
+                                                   : "F";  ///< 通孔跨所有铜层，贴片只能位于一侧。
+    const QString copper = side + ".Cu";  ///< 必须出现的铜层。
+    const QString mask = side + ".Mask";  ///< 与铜层同侧的阻焊。
+    const QString paste = side + ".Paste";  ///< 与铜层同侧的钢网。
+    if (!layers.contains(copper)) {
+        reject(QStringLiteral("缺少匹配的铜层 %1").arg(copper));
+        return;
+    }
+    for (const auto& layer : layers) {  // 不把额外铜层、异侧开窗或未知层静默丢弃。
+        if (layer != copper && layer != mask && layer != paste) {
+            reject(QStringLiteral("不支持的层组合 %1").arg(layers.join(' ')));
+            return;
         }
     }
+    pad.layer = parseLayerName(copper, diagnostics, "pad.layers", node.line);
+    pad.solderMaskEnabled = layers.contains(mask);
+    pad.pasteMaskEnabled = layers.contains(paste);
 
     parseCustomPadPrimitives(node, pad, diagnostics);
     footprint.pads.append(pad);
