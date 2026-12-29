@@ -269,6 +269,68 @@ std::optional<IR::SymbolPinIR> convertBinaryPinPayload(const QByteArray& payload
     return pin;
 }
 
+/**
+ * @brief 读取连续的实现及映射记录，仅依据显式封装类型建立关联。
+ * @param symbol 当前组件。
+ * @param record 实现、映射或参数记录。
+ * @param diagnostics 不可表达的多文件关联和损坏映射。
+ */
+bool appendImplementation(IR::SymbolComponentIR& symbol,
+                          const AltiumSchLibReader::Record& record,
+                          Parser::ParseDiagnostics& diagnostics) {
+    const auto value = [&](const QString& key) {
+        return paramValue(record.parameters, key);
+    };  ///< 不区分字段名大小写。
+    const auto reject = [&](const QString& message) {  // 不将含错误映射的符号交给下游。
+        diagnostics.add(Parser::ParseSeverity::Error, Parser::ParseScope::Symbol, message, symbol.name);
+        return false;
+    };
+    if (record.recordType == 44)
+        return true;
+    if (record.recordType == 45) {
+        IR::SymbolModelIR model;  ///< 当前实现，紧随的映射与参数从属于此项。
+        model.name = value("MODELNAME").trimmed();
+        model.type = value("MODELTYPE").trimmed().toUpper();
+        if (model.name.isEmpty() || model.type.isEmpty())
+            return reject(QStringLiteral("SchLib 实现缺少模型名称或类型"));
+        const QString count = value("DATAFILECOUNT");  ///< IR 仅能保留一个文件引用。
+        if (!count.isEmpty() && count != "1" && count != "0")
+            return reject(QStringLiteral("SchLib 模型文件数量无法表达：%1").arg(count));
+        model.fileKind = value("MODELDATAFILEKIND1");
+        model.fileEntity = value("MODELDATAFILEENTITY1");
+        if (model.type == "PCBLIB") {
+            if (symbol.footprintNames.contains(model.name))
+                return reject(QStringLiteral("SchLib 重复的封装实现 %1").arg(model.name));
+            if (value("ISCURRENT").compare("T", Qt::CaseInsensitive) == 0) {
+                if (!symbol.footprintName.isEmpty())
+                    return reject(QStringLiteral("SchLib 具有多个当前封装"));
+                symbol.footprintName = model.name;
+                symbol.footprintNames.prepend(model.name);
+            } else
+                symbol.footprintNames.append(model.name);
+        }
+        symbol.models.append(model);
+        return true;
+    }
+    if (symbol.models.isEmpty())
+        return reject(QStringLiteral("SchLib 映射没有所属模型"));
+    auto& model = symbol.models.last();  ///< 当前实现作用域。
+    if (record.recordType == 47) {
+        const QString pin = value("DESINTF");  ///< 来源接口编号。
+        const QString pad = value("DESIMP0");  ///< 目标焊盘编号。
+        if (pin.isEmpty() || pad.isEmpty() || value("DESIMPCOUNT") != "1" || model.pinMappings.contains(pin))
+            return reject(QStringLiteral("SchLib 引脚 %1 的模型映射缺失、重复或非一对一").arg(pin));
+        model.pinMappings.insert(pin, pad);
+    } else if (record.recordType == 48) {
+        for (auto it = record.parameters.cbegin(); it != record.parameters.cend(); ++it) {  // 保留模型参数的原始键名。
+            if (it.key().compare("RECORD", Qt::CaseInsensitive) != 0 &&
+                it.key().compare("OWNERINDEX", Qt::CaseInsensitive) != 0)
+                model.parameters.insert(it.key(), it.value());
+        }
+    }
+    return true;
+}
+
 }  // namespace
 
 /**
@@ -329,6 +391,13 @@ AltiumSchLibImportResult AltiumSchLibImporter::importFile(const QString& filePat
                 damaged = true;
                 break;
             }
+            if (record.hasParameters && record.recordType >= 44 && record.recordType <= 48) {
+                if (!appendImplementation(symbol, record, result.diagnostics)) {
+                    damaged = true;
+                    break;
+                }
+                continue;
+            }
             if (record.recordType != 2) {
                 if (!graphics.append(record)) {
                     damaged = true;
@@ -366,6 +435,13 @@ AltiumSchLibImportResult AltiumSchLibImporter::importFile(const QString& filePat
                                    QStringLiteral("Altium 组件 %1 未解析出引脚").arg(info.name),
                                    info.name);
         }
+        if (symbol.footprintName.isEmpty() && symbol.footprintNames.size() == 1)
+            symbol.footprintName = symbol.footprintNames.first();
+        if (symbol.footprintName.isEmpty() && symbol.footprintNames.size() > 1)
+            result.diagnostics.add(Parser::ParseSeverity::Warning,
+                                   Parser::ParseScope::Symbol,
+                                   QStringLiteral("SchLib 存在多个封装但没有标记当前实现"),
+                                   info.name);
         result.symbols.append(symbol);
     }
     return result;

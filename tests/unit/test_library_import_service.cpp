@@ -1,5 +1,6 @@
 #include "../common/TestPaths.hpp"
 #include "core/altium/AltiumSchLibImporter.h"
+#include "core/altium/AltiumSymbolImplementationConverter.h"
 #include "core/altium/AltiumSymbolPinConverter.h"
 #include "core/altium/compound/OLECompoundWriter.h"
 #include "core/altium/models/AltiumSchComponent.h"
@@ -906,6 +907,48 @@ private slots:
         QVERIFY(symbol.parameters.first().readOnly);
         QCOMPARE(symbol.parameters.last().value, QString("Model X"));
         QVERIFY(!symbol.parameters.last().visible);
+    }
+
+    /**
+     * @brief 以当前实现而非记录顺序确定首选封装，回写不能重复生成同名实现。
+     */
+    void schFootprintImplementations() {
+        QTemporaryDir root;  ///< 含两个候选封装的库。
+        QVERIFY(root.isValid());
+        const QString path = root.filePath("Models.SchLib");  ///< 模型映射记录。
+        QByteArray records;  ///< 显式指定第二个实现为默认封装。
+        AltiumBinaryWriter text(records);  ///< 原始参数记录。
+        text.writeCStringParameterBlock({{"RECORD", "2"}, {"DESIGNATOR", "1"}, {"PINLENGTH", "10"}});
+        text.writeCStringParameterBlock({{"RECORD", "44"}});
+        for (const auto& name : QStringList{"QFN", "BGA"}) {  // 默认实现与备用实现具有不同焊盘编号。
+            text.writeCStringParameterBlock({{"RECORD", "45"},
+                                             {"MODELTYPE", "PCBLIB"},
+                                             {"MODELNAME", name},
+                                             {"ISCURRENT", name == "BGA" ? "T" : "F"},
+                                             {"DATAFILECOUNT", "1"},
+                                             {"MODELDATAFILEENTITY1", "Parts.PcbLib"},
+                                             {"MODELDATAFILEKIND1", "PCBLib"}});
+            text.writeCStringParameterBlock({{"RECORD", "46"}});
+            text.writeCStringParameterBlock(
+                {{"RECORD", "47"}, {"DESINTF", "1"}, {"DESIMPCOUNT", "1"}, {"DESIMP0", name == "BGA" ? "A1" : "1"}});
+            text.writeCStringParameterBlock({{"RECORD", "48"}, {"Variant", name}});
+        }
+        QVERIFY(writePinLibrary(path, records));
+        const auto result = AltiumSchLibImporter::importFile(path);  ///< 回读实体和模型。
+        QVERIFY(!result.diagnostics.hasErrors());
+        QCOMPARE(result.symbols.size(), 1);
+        const auto& symbol = result.symbols.first();  ///< 首选实现应独立于读取顺序。
+        QCOMPARE(symbol.footprintName, QString("BGA"));
+        QCOMPARE(symbol.footprintNames, QStringList({"BGA", "QFN"}));
+        QCOMPARE(symbol.models.size(), 2);
+        const auto implementations =
+            AltiumSymbolImplementationConverter::convert(symbol);  ///< 重建时合并同名候选与显式记录。
+        QCOMPARE(implementations.size(), 2);
+        QCOMPARE(implementations.first().modelName, QString("BGA"));
+        QCOMPARE(implementations.first().dataFileEntity, QString("Parts.PcbLib"));
+        QCOMPARE(implementations.first().pinMappings.value("1"), QString("A1"));
+        QCOMPARE(implementations.first().parameters.value("Variant"), QString("BGA"));
+        QCOMPARE(implementations.last().pinMappings.value("1"), QString("1"));
     }
 
     /**
