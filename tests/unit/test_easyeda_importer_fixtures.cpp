@@ -924,7 +924,7 @@ private slots:
         const QString outputPath = outputDir.filePath(QStringLiteral("body-outline.PcbLib"));
         // exporter：负责生成测试输出的导出器实例。
         ExporterAltiumFootprint exporter;
-        QVERIFY(exporter.exportFootprintLibrary({footprint}, QStringLiteral("body-outline"), outputPath));
+        QVERIFY(exporter.exportFootprintLibrary({footprint}, QStringLiteral("body-outline"), outputPath, false, true));
         QVERIFY2(exporter.diagnostics().isEmpty(), qPrintable(exporter.diagnostics().join('\n')));
 
         // reader：负责回读生成内容的 reader 实例。
