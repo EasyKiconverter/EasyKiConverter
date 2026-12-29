@@ -1,0 +1,33 @@
+#pragma once
+
+#include "ExportProgress.h"
+#include "core/ir/FootprintIR.h"
+
+namespace EasyKiConverter {
+
+/**
+ * @brief 检查本地封装在目标库中无法保留的钻孔制造属性。
+ * @param footprint 已完成来源格式解析的封装。
+ * @param target 实际选中的目标格式。
+ * @return 首个无法表达的焊盘和原因，空串表示未发现冲突。
+ */
+inline QString localFootprintConflict(const IR::FootprintComponentIR& footprint, TargetEdaFormat target) {
+    for (const auto& pad : footprint.pads) {  // 必须保留孔相对铜形的局部几何关系。
+        if (!pad.isThroughHole())
+            continue;
+        QString reason;  ///< 不允许以生成不同制造数据为代价继续写入。
+        if (target != TargetEdaFormat::KiCad && !pad.copperOffset.isNull())
+            reason = QStringLiteral("铜形偏移");
+        else if (target != TargetEdaFormat::KiCad && target != TargetEdaFormat::Altium &&
+                 (pad.drillAxis == IR::DrillAxis::LocalX || pad.drillAxis == IR::DrillAxis::LocalY))
+            reason = QStringLiteral("槽孔局部轴向");
+        else if (!pad.isPlated && (target == TargetEdaFormat::Cadstar || target == TargetEdaFormat::Eagle ||
+                                   target == TargetEdaFormat::LibrePcb))
+            reason = QStringLiteral("非镀通孔属性");
+        if (!reason.isEmpty())
+            return QStringLiteral("目标格式无法保留封装 %1 焊盘 %2 的%3").arg(footprint.name, pad.number, reason);
+    }
+    return {};
+}
+
+}  // namespace EasyKiConverter

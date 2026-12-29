@@ -3,6 +3,7 @@
 #include "AltiumFootprintNames.h"
 #include "FootprintModel3DPreparation.h"
 #include "KiCadLibraryTableManager.h"
+#include "LocalFootprintValidation.h"
 #include "core/ExporterFactory.h"
 #include "core/horizon/HorizonPoolIntegration.h"
 #include "core/interfaces/ISymbolExporter.h"
@@ -343,6 +344,22 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         QSharedPointer<ComponentData> data = it.value();  ///< 当前元器件缓存数据。
         const bool hasPrebuiltSymbolIr = m_prebuiltSymbolIrs.contains(componentId);  ///< 是否已有预构建符号 IR。
         const bool hasPrebuiltFootprintIr = m_prebuiltFootprintIrs.contains(componentId);  ///< 是否已有预构建封装 IR。
+        if (hasPrebuiltFootprintIr && m_options.exportFootprint) {
+            const auto conflict =
+                localFootprintConflict(*m_prebuiltFootprintIrs.constFind(componentId),
+                                       m_options.targetFormat);  ///< 在加入合并列表之前拒绝不安全的条目。
+            if (!conflict.isEmpty()) {
+                failedIds.append(componentId);
+                ExportItemStatus rejected;  ///< 失败信息随条目传递给界面和机器报告。
+                rejected.status = ExportItemStatus::Status::Failed;
+                rejected.errorMessage = conflict;
+                rejected.diagnostics.append(conflict);
+                rejected.endTime = QDateTime::currentDateTime();
+                publishItemStatus(componentId, rejected);
+                publishEmbeddedModelFailure(componentId, conflict);
+                continue;
+            }
+        }
         const bool hasPrebuiltIr = hasPrebuiltSymbolIr || hasPrebuiltFootprintIr;  ///< 是否已有预构建 IR。
 
         const bool combinedTarget =  // 是否为需要组合符号和封装输出的目标格式。

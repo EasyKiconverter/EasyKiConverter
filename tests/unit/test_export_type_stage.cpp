@@ -511,6 +511,62 @@ private slots:
     }
 
     /**
+     * @brief 本地制造数据超出写入能力时按条目报告，不能静默写出不同的孔。
+     */
+    void unsupportedLocalHolesFailBeforeWriting() {
+        for (const auto target : {TargetEdaFormat::Eagle,
+                                  TargetEdaFormat::Cadstar,
+                                  TargetEdaFormat::LibrePcb,
+                                  TargetEdaFormat::Horizon,
+                                  TargetEdaFormat::Pads,
+                                  TargetEdaFormat::Pcad,
+                                  TargetEdaFormat::Xpedition,
+                                  TargetEdaFormat::Allegro}) {  // 未验证偏移与明确槽向的目标。
+            for (const auto& kind : QStringList{"偏移", "槽孔", "非镀"}) {  // 本次不支持的制造属性。
+                if (kind == "非镀" && target != TargetEdaFormat::Cadstar && target != TargetEdaFormat::Eagle &&
+                    target != TargetEdaFormat::LibrePcb)
+                    continue;
+                QTemporaryDir root;  ///< 每种组合均无既有产物。
+                QVERIFY(root.isValid());
+                IR::FootprintComponentIR fp;  ///< 单个本地封装。
+                fp.name = "Mount";
+                IR::FootprintPadIR pad;  ///< 标识可定位的孔。
+                pad.number = "A1";
+                pad.size = QSizeF(3, 3);
+                pad.layer = IR::LayerType::MultiLayer;
+                pad.padType = IR::PadType::ThroughHole;
+                pad.isPlated = kind != "非镀";
+                pad.holeSize = 0.8;
+                pad.holeLength = kind == "槽孔" ? 2 : 0;
+                pad.drillAxis = kind == "槽孔" ? IR::DrillAxis::LocalY : IR::DrillAxis::Round;
+                if (kind == "偏移")
+                    pad.copperOffset = QPointF(0.1, 0);
+                fp.pads.append(pad);
+                ExportOptions options;  ///< 仅导出封装。
+                options.outputPath = root.path();
+                options.exportSymbol = false;
+                options.exportModel3D = false;
+                options.exportFootprint = true;
+                options.targetFormat = target;
+                FootprintExportStage stage;  ///< GUI 和 CLI 共用的阶段。
+                stage.setOptions(options);
+                stage.setPrebuiltFootprintIrs({{"local", fp}});
+                StageCompletionRelay relay(&stage);  ///< 通过事件队列收集结果。
+                QSignalSpy done(&relay, &StageCompletionRelay::completed);  ///< 本批次完成计数。
+                stage.start({"local"}, {{"local", QSharedPointer<ComponentData>::create()}});
+                QTRY_COMPARE_WITH_TIMEOUT(done.count(), 1, 3000);
+                QVERIFY(stage.waitForFinished(3000));
+                QCOMPARE(done.first().at(1).toInt(), 1);
+                const auto item = stage.getProgress().itemStatus.value("local");  ///< 拒绝时必须提供可定位原因。
+                QVERIFY2(item.errorMessage.contains(kind) && item.errorMessage.contains("Mount") &&
+                             item.errorMessage.contains("A1"),
+                         qPrintable(item.errorMessage));
+                QVERIFY(item.generatedPaths.isEmpty());
+            }
+        }
+    }
+
+    /**
      * @brief 验证 footprintLibraryExportPreservesExistingFilesWhenNotOverwriting 测试场景。
      */
     void footprintLibraryExportPreservesExistingFilesWhenNotOverwriting() {
