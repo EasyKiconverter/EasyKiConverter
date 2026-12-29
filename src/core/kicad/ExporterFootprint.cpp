@@ -12,6 +12,7 @@
 #include <QSaveFile>
 #include <QTextStream>
 
+#include <algorithm>
 #include <limits>
 
 namespace EasyKiConverter {
@@ -262,13 +263,13 @@ bool ExporterFootprint::exportFootprintLibrary(const QList<IR::FootprintComponen
         }
 
         QString content;  // 当前封装生成内容。
-        const bool useWrl = preferWrl && hasModel3D;  // 是否生成 WRL 模型引用。
-        const bool useStep = exportStep && hasModel3D;  // 是否生成 STEP 模型引用。
-
-        // 文件库模型与封装在同一个暂存目录提交，避免先生成引用、后续却没有模型文件。
-        // 仅在启用对应 3D 格式时写出模型文件与引用，关闭 3D 导出不得产生模型产物。
-        const bool hasLocalModelFiles = !footprint.models3d.isEmpty() &&
-                                        !footprint.models3d.first().sourceReference.isEmpty() && (useWrl || useStep);
+        // 来源与启用状态分开判断。即使禁用模型，也不能退回在线模型名拼接路径。
+        const bool hasLocalModelFiles =
+            std::any_of(footprint.models3d.cbegin(), footprint.models3d.cend(), [](const auto& model) {
+                return !model.sourceReference.isEmpty();
+            });  ///< 已登记的本地文件引用。
+        const bool useWrl = preferWrl && (hasLocalModelFiles || hasModel3D);  // 是否生成 WRL 模型引用。
+        const bool useStep = exportStep && (hasLocalModelFiles || hasModel3D);  // 是否生成 STEP 模型引用。
         if (hasLocalModelFiles) {
             double originX = 0;  ///< 封装横向原点。
             double originY = 0;  ///< 封装纵向原点。

@@ -19,6 +19,18 @@ class TestKiCadExporterGolden : public QObject {
     Q_OBJECT
 
 private slots:
+    /**
+     * @brief 关闭三维写入时不得产生模型或引用。
+     */
+    void localModelExportRespectsDisabled3D();
+    /**
+     * @brief 独立检查 STEP 与 WRL 文件格式筛选。
+     */
+    void localModelExportRespectsFormatFlags();
+    /**
+     * @brief 绝对路径必须指向最终库而非暂存目录。
+     */
+    void localModelAbsoluteRefResolvesToFinalLibrary();
 
     /**
      * @brief 不安全或跨平台冲突的封装名必须在写入批次首项前被拒绝。
@@ -835,7 +847,7 @@ private:
 /**
      * @brief 验证关闭 3D 导出时不写本地模型文件与引用。
      */
-void localModelExportRespectsDisabled3D() {
+void TestKiCadExporterGolden::localModelExportRespectsDisabled3D() {
     // tempDir：输出目录。
     QTemporaryDir tempDir;
     QVERIFY(tempDir.isValid());
@@ -872,7 +884,7 @@ void localModelExportRespectsDisabled3D() {
 /**
      * @brief 验证仅 STEP / 仅 WRL / 双格式写出对应模型文件。
      */
-void localModelExportRespectsFormatFlags() {
+void TestKiCadExporterGolden::localModelExportRespectsFormatFlags() {
     // tempDir：输出根目录。
     QTemporaryDir tempDir;
     QVERIFY(tempDir.isValid());
@@ -931,7 +943,7 @@ void localModelExportRespectsFormatFlags() {
 /**
      * @brief 验证绝对模型引用指向最终库目录且文件真实存在。
      */
-void localModelAbsoluteRefResolvesToFinalLibrary() {
+void TestKiCadExporterGolden::localModelAbsoluteRefResolvesToFinalLibrary() {
     // root：独立测试根（可位于任意路径，不限 /tmp）。
     QTemporaryDir root;
     QVERIFY(root.isValid());
