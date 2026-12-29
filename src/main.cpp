@@ -31,6 +31,7 @@
 #include "utils/cli/CliConverter.h"
 #include "utils/cli/CliMachine.h"
 #include "utils/cli/CompletionGenerator.h"
+#include "utils/cli/LibraryInterrupt.h"
 #include "utils/logging/ErrorLogAppender.h"
 #include "utils/logging/FileLogWorker.h"
 #include "utils/logging/Log.h"
@@ -723,6 +724,9 @@ int main(int argc, char* argv[]) {
             return 2;
         }
 
+        EasyKiConverter::LibraryInterrupt libraryInterrupt(
+            cmdParser.cliMode() ==
+            EasyKiConverter::CommandLineParser::CliMode::ConvertLibrary);  ///< 预检和两个库阶段共用中断处理。
         const QString logPath = configuredLogPath(cmdParser);  ///< 本次任务实际使用的普通日志路径。
         if (isCliMode) {
             QString preflightError;  ///< 本地输入和输出路径检查错误。

@@ -212,10 +212,10 @@ void FootprintExportStage::start(const QStringList& componentIds,
     m_isExporting.store(true);
     m_workerThread = QThread::create([this, componentIds, cachedData]() { doLibraryExport(componentIds, cachedData); });
     m_workerThread->setParent(this);
-    connect(m_workerThread, &QThread::finished, m_workerThread, &QObject::deleteLater);
     connect(m_workerThread, &QThread::finished, this, [this, worker = m_workerThread]() {
         if (m_workerThread == worker)
             m_workerThread = nullptr;
+        worker->deleteLater();
     });
     m_workerThread->start();
 }
@@ -331,7 +331,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
     };
 
     for (const QString& componentId : componentIds) {  // 当前元器件编号。
-        if (m_cancelled.load() || m_libraryDeadline.hasExpired()) {
+        if (libraryStopRequested()) {
             qDebug() << "FootprintExportStage: Export cancelled during data collection";
             break;
         }
@@ -561,7 +561,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         qDebug() << "FootprintExportStage: Collected footprint for" << componentId;
     }
 
-    if (m_cancelled.load() || m_libraryDeadline.hasExpired()) {
+    if (libraryStopRequested()) {
         m_isExporting.store(false);
         m_isRunning.store(false);
         emit completed(0, componentIds.size(), 0);
@@ -924,7 +924,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         qDebug() << "FootprintExportStage: exportFootprintLibrary result:" << exportSuccess;
     }
 
-    if (m_cancelled.load() || m_libraryDeadline.hasExpired()) {
+    if (libraryStopRequested()) {
         abortExport(QStringLiteral("Export cancelled"));
         return;
     }
@@ -970,7 +970,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
     }
 
     // 附件和项目库准备也消耗预算，事务开始后必须由原提交逻辑完整收敛。
-    if (m_cancelled.load() || m_libraryDeadline.hasExpired()) {
+    if (libraryStopRequested()) {
         abortExport(m_libraryDeadline.hasExpired() ? QStringLiteral("Library deadline exceeded")
                                                    : QStringLiteral("Export cancelled"));
         return;

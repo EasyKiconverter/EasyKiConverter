@@ -3733,6 +3733,44 @@ private slots:
         delete parser;
     }
 
+#ifdef Q_OS_LINUX
+    /**
+     * @brief 等待第一个阶段时中断，符号阶段不得继续执行，信号处理器必须恢复。
+     */
+    void interruptLibraryStages() {
+        QTemporaryDir root;  ///< 两个独立产物所在目录。
+        QVERIFY(root.isValid());
+        const auto fp =
+            EasyKiConverter::Test::TestPaths::goldenPath("kicad/golden_footprint.kicad_mod");  ///< 封装输入。
+        const auto sym =
+            EasyKiConverter::Test::TestPaths::goldenPath("kicad/golden_symbol_library.kicad_sym");  ///< 符号输入。
+        std::unique_ptr<CommandLineParser> parser(makeParser({"easykiconverter",
+                                                              "convert",
+                                                              "library",
+                                                              "-i",
+                                                              fp,
+                                                              "-i",
+                                                              sym,
+                                                              "--lib-name",
+                                                              "Stop",
+                                                              "-o",
+                                                              root.path()}));  ///< 与控制台一致的参数。
+        QVERIFY(parser->parse());
+        CliConverter converter(*parser);  ///< 仅中断本次调用。
+        const auto saved = std::signal(SIGINT, SIG_IGN);  ///< 旧实现未注册时避免终止测试进程。
+        QVERIFY(saved != SIG_ERR);
+        QTimer::singleShot(0, &converter, []() { std::raise(SIGINT); });
+        const bool ok = converter.execute();  ///< 在等待循环内触发中断。
+        const auto restored = std::signal(SIGINT, saved);  ///< 立即恢复测试进程信号设置。
+        QVERIFY(restored == SIG_IGN);
+        QVERIFY(!ok);
+        QCOMPARE(converter.jsonResult().value("status").toString(), QString("cancelled"));
+        QVERIFY(!QFileInfo::exists(root.filePath("Stop.kicad_sym")));
+        QCOMPARE(converter.jsonResult().value("success_count").toInt(-1),
+                 int(QFileInfo::exists(root.filePath("Stop.pretty"))));
+    }
+#endif
+
     /**
      * @brief 预检耗尽总预算后两个阶段都不能重新获得完整超时。
      */

@@ -1,6 +1,7 @@
 #include "LibraryConverter.h"
 
 #include "CliContext.h"
+#include "LibraryInterrupt.h"
 #include "core/ir/FootprintIR.h"
 #include "core/ir/SymbolIR.h"
 #include "core/parser/ParseDiagnostics.h"
@@ -44,9 +45,9 @@ bool waitForStage(ExportTypeStage& stage,
                   int& successCount,
                   int& exportFailedCount,
                   const std::function<void(const QString&, const ExportItemStatus&)>& printFailure) {
-    if (deadline.hasExpired())
+    if (deadline.hasExpired() || LibraryInterrupt::requested.load())
         return false;
-    stage.setLibraryDeadline(deadline);
+    stage.setLibraryDeadline(deadline, &LibraryInterrupt::requested);
     QEventLoop waitLoop;  ///< 导出完成等待循环。
     bool finished = false;  ///< 是否已收到完成信号。
     QTimer timeoutTimer;  ///< 超时定时器。
@@ -74,6 +75,12 @@ bool waitForStage(ExportTypeStage& stage,
                 printFailure(componentId, status);
         },
         Qt::QueuedConnection);
+    QTimer interruptTimer;  ///< 主线程接管中断清理，工作线程也在提交前检查同一标志。
+    QObject::connect(&interruptTimer, &QTimer::timeout, &waitLoop, [&]() {
+        if (LibraryInterrupt::requested.load())
+            waitLoop.quit();
+    });
+    interruptTimer.start(25);
     if (!deadline.isForever())
         timeoutTimer.start(static_cast<int>(deadline.remainingTime()));
     stage.start(componentIds, cachedData);
@@ -84,7 +91,7 @@ bool waitForStage(ExportTypeStage& stage,
     // 即使超时也必须等待进行中的事务结束，处理已提交但仍排队的完成通知。
     stage.waitForFinished(-1);
     QCoreApplication::sendPostedEvents(&waitLoop, QEvent::MetaCall);
-    return finished && (!deadline.hasExpired() || successCount > 0);
+    return finished && !deadline.hasExpired() && !LibraryInterrupt::requested.load();
 }
 
 }  // namespace
@@ -101,6 +108,7 @@ LibraryConverter::LibraryConverter(CliContext* context, QObject* parent) : BaseC
  * @return 输入与导出全部成功时返回 true；部分失败或全部失败均返回 false。
  */
 bool LibraryConverter::execute() {
+    LibraryInterrupt interrupt;  ///< 直接调用转换器时同样处理 Ctrl+C。
     printMessage(QCoreApplication::translate("CliConverter", "开始转换库..."));
 
     QStringList inputFiles;  ///< 规范化后的输入库文件列表。
@@ -175,7 +183,7 @@ bool LibraryConverter::execute() {
 
     int successCount = 0;  ///< 导出成功数量累计。
     int exportFailedCount = 0;  ///< 导出失败数量累计。
-    bool anyStageTimedOut = false;  ///< 是否有阶段超时。
+    bool interrupted = false;  ///< 是否收到取消或超时请求。
 
     // 组合库目标由封装阶段统一写出符号+封装；其余目标分阶段执行。
     const TargetEdaFormat target = static_cast<TargetEdaFormat>(options.targetFormat);  ///< 目标格式。
@@ -194,7 +202,7 @@ bool LibraryConverter::execute() {
         int stageSuccess = 0;  ///< 本阶段成功数。
         int stageFailed = 0;  ///< 本阶段失败数。
         if (!waitForStage(stage, ids, cachedData, plan->deadline, stageSuccess, stageFailed, printFailure)) {
-            anyStageTimedOut = true;
+            interrupted = true;
         }
         // 有损转换与写入诊断汇总到 CLI 报告，避免静默丢弃。
         for (const QString& diagnostic : stage.getProgress().diagnostics) {  // 当前阶段诊断。
@@ -207,7 +215,7 @@ bool LibraryConverter::execute() {
         exportFailedCount += stageFailed;
     }
 
-    if (!anyStageTimedOut && hasSymbols && !combinedTarget) {
+    if (!interrupted && hasSymbols && !combinedTarget) {
         SymbolExportStage stage;  ///< 符号库导出阶段（IR 直通）。
         stage.setPrebuiltComponents(tasks.componentIrs);
         stage.setOptions(options);
@@ -216,7 +224,7 @@ bool LibraryConverter::execute() {
         int stageSuccess = 0;  ///< 本阶段成功数。
         int stageFailed = 0;  ///< 本阶段失败数。
         if (!waitForStage(stage, symbolTaskIds, cachedData, plan->deadline, stageSuccess, stageFailed, printFailure)) {
-            anyStageTimedOut = true;
+            interrupted = true;
         }
         for (const QString& diagnostic : stage.getProgress().diagnostics) {  // 当前阶段诊断。
             if (!diagnosticMessages.contains(diagnostic)) {
@@ -228,10 +236,13 @@ bool LibraryConverter::execute() {
         exportFailedCount += stageFailed;
     }
 
-    if (anyStageTimedOut) {
-        setError(QStringLiteral("Library conversion timed out"));
-        setJsonResult(QJsonObject{{QStringLiteral("status"), QStringLiteral("timeout")},
-                                  {QStringLiteral("reason_code"), QStringLiteral("timeout")},
+    if (interrupted) {
+        const bool cancelled = LibraryInterrupt::requested.load();  ///< 中断与超时使用不同的机器状态和退出码。
+        const QString reason = cancelled ? "cancelled" : "timeout";  ///< 稳定终止原因。
+        setError(cancelled ? QStringLiteral("Library conversion cancelled")
+                           : QStringLiteral("Library conversion timed out"));
+        setJsonResult(QJsonObject{{QStringLiteral("status"), reason},
+                                  {QStringLiteral("reason_code"), reason},
                                   {"success", false},
                                   {"success_count", successCount},
                                   {"failed_count", exportFailedCount},
