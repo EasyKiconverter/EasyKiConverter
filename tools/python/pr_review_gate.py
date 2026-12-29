@@ -481,6 +481,26 @@ def main() -> int:
         action="store_true",
         help="在 review-gate 步骤中校验真实放行人与 PR 状态",
     )
+    parser.add_argument(
+        "--require-fast-checks",
+        action="store_true",
+        help="放行前核对快速检查结果",
+    )
+    args = parser.parse_args()
+
+    if args.require_fast_checks:
+        import os
+
+        repo = os.environ.get("REPO", "")
+        sha = os.environ.get("HEAD_SHA", "")
+        token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN", "")
+        ok, reason = require_fast_checks_pass(repo, sha, token)
+        print(reason)
+        if not ok:
+            print(f"::error::{reason}")
+            return 1
+        return 0
+
     if args.validate_workflow_gate:
         import os
 
