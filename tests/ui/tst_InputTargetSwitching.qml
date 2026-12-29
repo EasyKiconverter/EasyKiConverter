@@ -212,6 +212,23 @@ TestCase {
 
     function init() {
         resetState();
+        // 等待上一用例遗留的高度动画结束，避免跨用例动画残留影响断言。
+        waitAllRevealsSettled();
+    }
+
+    /** 等待所有展开容器的 height 与 Layout.preferredHeight 对齐。 */
+    function waitAllRevealsSettled() {
+        var names = ["easyedaInputReveal", "libraryImportReveal", "componentListReveal"];
+        tryVerify(function () {
+            for (var i = 0; i < names.length; ++i) {
+                var reveal = findByName(workspace, names[i]);
+                if (!reveal)
+                    return false;
+                if (!heightsAgree(reveal.height, reveal.Layout.preferredHeight))
+                    return false;
+            }
+            return true;
+        }, 3000);
     }
 
     function test_selectorsShareUnifiedLayout() {
@@ -374,8 +391,8 @@ TestCase {
         verify(libraryReveal.revealed === false, "library card collapsed with empty source");
     }
 
-    // 高度断言容差（像素），避免浮点严格相等误判。
-    readonly property real heightEpsilon: 0.5
+    // 高度断言容差（像素）。需覆盖 macOS/高 DPI 布局取整，同时仍能捕获真实高度残留。
+    readonly property real heightEpsilon: 1.0
 
     /** 通过真实键盘事件向当前焦点控件输入文本。 */
     function typeText(text) {
@@ -415,15 +432,34 @@ TestCase {
     /** 等待展开容器同时满足实际 height 与 preferredHeight 的预期。 */
     function waitExpanded(reveal) {
         tryVerify(function () {
-            return isExpandedHeight(reveal.height) && isExpandedHeight(reveal.Layout.preferredHeight) && heightsAgree(reveal.height, reveal.Layout.preferredHeight);
-        }, 1500);
+            return reveal.revealed === true && isExpandedHeight(reveal.height) && isExpandedHeight(reveal.Layout.preferredHeight) && heightsAgree(reveal.height, reveal.Layout.preferredHeight);
+        }, 3000);
+        console.log("wait-expanded objectName=" + reveal.objectName + " height=" + reveal.height
+                    + " preferredHeight=" + reveal.Layout.preferredHeight
+                    + " revealed=" + reveal.revealed + " visible=" + reveal.visible);
+        verify(reveal.revealed === true, "reveal should be expanded");
+        verify(isExpandedHeight(reveal.height), "expanded height should be positive, actual=" + reveal.height);
+        verify(isExpandedHeight(reveal.Layout.preferredHeight), "expanded preferredHeight should be positive, actual=" + reveal.Layout.preferredHeight);
+        verify(heightsAgree(reveal.height, reveal.Layout.preferredHeight),
+               "expanded height should track preferredHeight, height=" + reveal.height + " preferredHeight=" + reveal.Layout.preferredHeight);
     }
 
     /** 等待展开容器实际 height 与 preferredHeight 均收起。 */
     function waitCollapsed(reveal) {
+        // 时长需覆盖 AppStyle.durations.slow 动画 + CI 调度抖动；断言要求 height 与 preferredHeight 同时归零且一致。
         tryVerify(function () {
-            return isCollapsedHeight(reveal.height) && isCollapsedHeight(reveal.Layout.preferredHeight);
-        }, 1500);
+            return reveal.revealed === false && isCollapsedHeight(reveal.height) && isCollapsedHeight(reveal.Layout.preferredHeight) && heightsAgree(reveal.height, reveal.Layout.preferredHeight);
+        }, 3000);
+        console.log("wait-collapsed objectName=" + reveal.objectName + " height=" + reveal.height
+                    + " preferredHeight=" + reveal.Layout.preferredHeight
+                    + " revealed=" + reveal.revealed + " visible=" + reveal.visible);
+        verify(reveal.revealed === false, "reveal should be collapsed");
+        verify(isCollapsedHeight(reveal.height),
+               "collapsed height should be near zero, actual=" + reveal.height + " preferredHeight=" + reveal.Layout.preferredHeight);
+        verify(isCollapsedHeight(reveal.Layout.preferredHeight),
+               "collapsed preferredHeight should be near zero, actual=" + reveal.Layout.preferredHeight + " height=" + reveal.height);
+        verify(heightsAgree(reveal.height, reveal.Layout.preferredHeight),
+               "collapsed height should track preferredHeight, height=" + reveal.height + " preferredHeight=" + reveal.Layout.preferredHeight);
     }
 
     function test_cardRevealUsesProjectAnimationTokens() {
