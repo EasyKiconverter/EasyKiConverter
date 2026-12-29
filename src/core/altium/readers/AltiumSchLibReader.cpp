@@ -446,7 +446,19 @@ bool AltiumSchLibReader::open(const QString& filePath) {
     QSet<QString> resolvedSectionKeys;  // 已解析的组件存储键集合。
     for (int i = 0; i < names.size(); ++i) {
         const QString& name = names.at(i);  // 当前组件名称。
-        const QString sectionKey = sectionKeys.value(name, name);  // 当前组件存储键。
+        QString sectionKey = sectionKeys.value(name, name);  ///< 显式节名映射优先。
+        if (!sectionKeys.contains(name) && !m_oleReader.containsStream(name + "/Data")) {
+            const QString candidate = AltiumWriterUtils::getSectionKey(name);  ///< 旧库可能省略规范化名称表。
+            QByteArray data;  ///< 不能仅依据清理后同名自动绑定。
+            if (candidate != name && m_oleReader.readStream(candidate + "/Data", &data)) {
+                AltiumBinaryReader component(data);  ///< 仅检查首条组件记录。
+                QMap<QString, QString> fields;  ///< 组件声明的原始名称。
+                if (component.readCStringParameterBlock(&fields) &&
+                    AltiumWriterUtils::parameterIntIgnoreCase(fields, "RECORD", -1) == 1 &&
+                    AltiumWriterUtils::parameterValueIgnoreCase(fields, "LIBREFERENCE") == name)
+                    sectionKey = candidate;
+            }
+        }
         const QString foldedSectionKey = sectionKey.toCaseFolded();  // 用于重复检查的折叠存储键。
         if (resolvedSectionKeys.contains(foldedSectionKey))
             return fail(QStringLiteral("SchLib 组件存储键重复: %1").arg(sectionKey));

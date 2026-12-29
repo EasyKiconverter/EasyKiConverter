@@ -1093,6 +1093,38 @@ private slots:
     }
 
     /**
+     * @brief 无 SectionKeys 时只接受组件头证实的规范化存储键。
+     */
+    void schImplicitStorageKey() {
+        QTemporaryDir root;  ///< 不复制外部库，仅构造目录边界。
+        QVERIFY(root.isValid());
+        for (const bool matches : {true, false}) {  // 同一物理键可能属于另一逻辑名称。
+            const auto path = root.filePath(matches ? "OK.SchLib" : "Wrong.SchLib");  ///< 当前库。
+            QByteArray header;  ///< 逻辑名称含目录分隔符。
+            AltiumBinaryWriter catalog(header);  ///< 无 SectionKeys 的参数头。
+            catalog.writeCStringParameterBlock(
+                {{"HEADER", "Protel for Windows - Schematic Library Editor Binary File Version 5.0"},
+                 {"COMPCOUNT", "1"},
+                 {"LIBREF0", "A/B?"},
+                 {"PARTCOUNT0", "2"}});
+            QByteArray data;  ///< 物理存储使用下划线。
+            AltiumBinaryWriter record(data);  ///< 组件自身必须确认原引用。
+            record.writeCStringParameterBlock({{"RECORD", "1"}, {"LIBREFERENCE", matches ? "A/B?" : "A_B_"}});
+            OLECompoundWriter ole;  ///< 独立复合文件。
+            QVERIFY(ole.create());
+            QVERIFY(ole.writeStream("FileHeader", header));
+            QVERIFY(ole.addStorage("A_B_"));
+            QVERIFY(ole.writeStream("A_B_", "Data", data));
+            QVERIFY(ole.saveToFile(path));
+            const auto result = AltiumSchLibImporter::importFile(path);  ///< 不能用错误对象冒充所需组件。
+            QCOMPARE(result.recognized, matches);
+            QCOMPARE(result.symbols.size(), matches ? 1 : 0);
+            if (matches)
+                QCOMPARE(result.symbols.first().name, QString("A/B?"));
+        }
+    }
+
+    /**
      * @brief 验证 Altium SchLib 写入后可被导入为符号 IR（往返互转）。
      */
     void importsAltiumSchLibRoundTrip() {

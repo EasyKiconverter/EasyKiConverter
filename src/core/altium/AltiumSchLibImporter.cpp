@@ -352,7 +352,7 @@ AltiumSchLibImportResult AltiumSchLibImporter::importFile(const QString& filePat
     if (!reader.open(filePath)) {
         result.diagnostics.add(Parser::ParseSeverity::Error,
                                Parser::ParseScope::File,
-                               QStringLiteral("无法解析 SchLib 文件: %1").arg(filePath));
+                               QStringLiteral("无法解析 SchLib 文件 %1：%2").arg(filePath, reader.errorString()));
         return result;
     }
     result.recognized = true;
