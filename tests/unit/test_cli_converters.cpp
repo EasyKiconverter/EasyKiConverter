@@ -3956,6 +3956,45 @@ private slots:
     }
 
     /**
+     * @brief 一个器件生成两类文件时区分唯一条目、阶段次数和实际复用路径。
+     */
+    void libraryEntryAndArtifactCounts() {
+        QTemporaryDir root;  ///< 同目录重复导出。
+        QVERIFY(root.isValid());
+        const auto source = EasyKiConverter::Test::TestPaths::fixturePath("cadstar/Sample.lib");  ///< 显式关联的器件。
+        for (bool repeat : {false, true}) {  // 追加时检查两个库的独立复用结果。
+            QStringList args = {"easykiconverter",
+                                "convert",
+                                "library",
+                                "-i",
+                                source,
+                                "-o",
+                                root.path(),
+                                "--lib-name",
+                                "Parts",
+                                "--target-format",
+                                "kicad"};  ///< 使用分库目标。
+            if (repeat)
+                args.append("--no-overwrite");
+            std::unique_ptr<CommandLineParser> parser(makeParser(args));  ///< 与调用脚本一致的参数。
+            QVERIFY(parser->parse());
+            CliConverter converter(*parser);  ///< 实际执行两个阶段。
+            QVERIFY(converter.execute());
+            const auto result = converter.jsonResult();  ///< 保留已有计数，增补独立条目结果。
+            QCOMPARE(result.value("success_count").toInt(-1), 2);
+            QCOMPARE(result.value("entry_success_count").toInt(-1), 1);
+            QCOMPARE(result.value("entry_failed_count").toInt(-1), 0);
+            QCOMPARE(result.value("entry_skipped_count").toInt(-1), 0);
+            QCOMPARE(result.value("generated_paths").toArray().size(), repeat ? 0 : 2);
+            QCOMPARE(result.value("reused_paths").toArray().size(), repeat ? 2 : 0);
+            const auto entries = result.value("entries").toArray();  ///< 每个器件保留一次关联结果。
+            QCOMPARE(entries.size(), 1);
+            QCOMPARE(entries.first().toObject().value("name").toString(), QString("PART_TEST"));
+            QCOMPARE(entries.first().toObject().value("status").toString(), QString("success"));
+        }
+    }
+
+    /**
      * @brief 原始 CADSTAR 组件不能被拆成两条无关联任务。
      */
     void libraryConverterPreservesExplicitPart() {

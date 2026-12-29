@@ -2,6 +2,7 @@
 
 #include "CliContext.h"
 #include "LibraryInterrupt.h"
+#include "LibraryResult.h"
 #include "core/ir/FootprintIR.h"
 #include "core/ir/SymbolIR.h"
 #include "core/parser/ParseDiagnostics.h"
@@ -188,6 +189,7 @@ bool LibraryConverter::execute() {
         printMessage(QStringLiteral("%1: %2").arg(componentId, status.errorMessage));
     };  ///< 失败条目打印。
 
+    LibraryResult results;  ///< 保留已完成的事务结果，供中断与正常路径共用。
     int successCount = 0;  ///< 导出成功数量累计。
     int exportFailedCount = 0;  ///< 导出失败数量累计。
     bool interrupted = false;  ///< 是否收到取消或超时请求。
@@ -209,6 +211,7 @@ bool LibraryConverter::execute() {
         if (!waitForStage(stage, ids, cachedData, plan->deadline, stageSuccess, stageFailed, printFailure)) {
             interrupted = true;
         }
+        results.footprints = stage.getProgress();
         // 有损转换与写入诊断汇总到 CLI 报告，避免静默丢弃。
         for (const QString& diagnostic : stage.getProgress().diagnostics) {  // 当前阶段诊断。
             if (!diagnosticMessages.contains(diagnostic)) {
@@ -231,6 +234,7 @@ bool LibraryConverter::execute() {
         if (!waitForStage(stage, symbolTaskIds, cachedData, plan->deadline, stageSuccess, stageFailed, printFailure)) {
             interrupted = true;
         }
+        results.symbols = stage.getProgress();
         for (const QString& diagnostic : stage.getProgress().diagnostics) {  // 当前阶段诊断。
             if (!diagnosticMessages.contains(diagnostic)) {
                 diagnosticMessages.append(diagnostic);
@@ -255,6 +259,9 @@ bool LibraryConverter::execute() {
                                   {"diagnostics", QJsonArray::fromStringList(diagnosticMessages)},
                                   {QStringLiteral("error"), errorMessage()},
                                   {QStringLiteral("input_files"), QJsonArray::fromStringList(inputFiles)}});
+        auto report = jsonResult();  ///< 保留已完成的事务及未执行的阶段。
+        results.append(*plan, reason, report);
+        setJsonResult(report);
         saveRequestedReport();
         return false;
     }
@@ -299,6 +306,9 @@ bool LibraryConverter::execute() {
                               {QStringLiteral("error"), errorMessage()},
                               {QStringLiteral("input_files"), QJsonArray::fromStringList(inputFiles)},
                               {QStringLiteral("diagnostics"), QJsonArray::fromStringList(diagnosticMessages)}});
+    auto report = jsonResult();  ///< 追加按条目合并及去重的结果。
+    results.append(*plan, {}, report);
+    setJsonResult(report);
     return saveRequestedReport() && allOk;
 }
 
