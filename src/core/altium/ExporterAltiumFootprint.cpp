@@ -236,6 +236,11 @@ uint8_t toAltiumLayerOrInvalid(int layer) {
     return static_cast<uint8_t>(layer);
 }
 
+/**
+ * @brief 将封装及模型转换为原生记录，无法保留制造属性时设置失败状态。
+ * @param data 来源封装及局部钻孔几何。
+ * @param model3DPath 可选的外部模型路径。
+ */
 AltiumPcbComponent ExporterAltiumFootprint::convertFootprint(const IR::FootprintComponentIR& data,
                                                              const QString& model3DPath) {
     m_convertFailed = false;  ///< 本次转换是否遇到不可恢复错误。
@@ -247,6 +252,12 @@ AltiumPcbComponent ExporterAltiumFootprint::convertFootprint(const IR::Footprint
 
     // 转换焊盘：任一焊盘层映射失败则整封装转换失败，不写入电气属性错误的库。
     for (const IR::FootprintPadIR& pad : data.pads) {
+        if (!pad.copperOffset.isNull()) {
+            m_diagnostics.append(
+                QStringLiteral("Altium PcbLib 暂无法保留封装 %1 焊盘 %2 的钻孔与铜形偏移").arg(data.name, pad.number));
+            m_convertFailed = true;
+            return component;
+        }
         AltiumPcbPad altiumPad = convertPad(pad);  ///< 转换后的焊盘。
         if (m_convertFailed) {
             return component;
@@ -569,22 +580,20 @@ AltiumPcbPad ExporterAltiumFootprint::convertPad(const IR::FootprintPadIR& pad) 
         // 通孔焊盘
         altiumPad.layer = AltiumConstants::PCB_LAYER_MULTI;
         altiumPad.holeSize = AltiumCoord::mmToRaw(pad.holeSize);
-        // 焊盘自身旋转（画布 CCW 角，Altium 渲染系与图元同一 Y 镜像约定）。IR size
-        // 是未旋转的比例，槽孔长轴角按它推得——孔与铜都随该旋转落到画面上。圆形
-        // 焊盘旋转不可见（对称），椭圆/矩形通孔焊盘缺了它会转错方向：Ø0.9×2.6
-        // 的竖槽丢了旋转就成了横槽，安装环穿不过孔、被顶在板面上。
-        // 表贴焊盘不写：其铜箔形状另有源多边形，按现有渲染约定不动。
+        // 焊盘统一旋转一次，钻孔方向始终使用旋转之前的局部坐标。
         altiumPad.rotation = std::fmod(pad.rotation, 360.0);
         if (altiumPad.rotation < 0.0) {
             altiumPad.rotation += 360.0;
         }
 
-        // 槽孔检测：holeLength > holeSize 时为槽孔
-        if (pad.holeLength > pad.holeSize + 0.001) {
+        const bool explicitSlot =
+            pad.drillAxis == IR::DrillAxis::LocalX || pad.drillAxis == IR::DrillAxis::LocalY;  ///< 来源明确指定的槽孔。
+        if (explicitSlot || (pad.drillAxis == IR::DrillAxis::Unspecified && pad.holeLength > pad.holeSize + 0.001)) {
             altiumPad.holeType = 2;  // Slot
             altiumPad.holeSlotLengthRaw = AltiumCoord::mmToRaw(pad.holeLength);
-            // 槽孔旋转：长轴方向（焊盘自身坐标系，未旋转的 IR size 比例给出）。
-            altiumPad.holeRotation = (pad.size.height() > pad.size.width()) ? 90.0 : 0.0;
+            const bool vertical = explicitSlot ? pad.drillAxis == IR::DrillAxis::LocalY
+                                               : pad.size.height() > pad.size.width();  ///< 仅未提供方向时使用旧规则。
+            altiumPad.holeRotation = vertical ? 90.0 : 0.0;
         }
     } else {
         // 表贴焊盘：从 IR LayerType 映射到 Altium 层字节

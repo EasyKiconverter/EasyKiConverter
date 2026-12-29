@@ -2,12 +2,16 @@
 #include "core/altium/AltiumSchLibImporter.h"
 #include "core/altium/AltiumSymbolImplementationConverter.h"
 #include "core/altium/AltiumSymbolPinConverter.h"
+#include "core/altium/ExporterAltiumFootprint.h"
 #include "core/altium/compound/OLECompoundWriter.h"
 #include "core/altium/models/AltiumSchComponent.h"
+#include "core/altium/readers/AltiumPcbLibReader.h"
 #include "core/altium/utils/AltiumBinaryWriter.h"
+#include "core/altium/utils/AltiumCoord.h"
 #include "core/altium/writers/AltiumSchLibWriter.h"
 #include "core/kicad/ExporterFootprint.h"
 #include "core/kicad/ExporterSymbol.h"
+#include "core/kicad/KicadFootprintParser.h"
 #include "core/parser/ImporterRegistry.h"
 #include "services/LibraryImportService.h"
 #include "ui/viewmodels/LibraryImportViewModel.h"
@@ -994,6 +998,47 @@ private slots:
         QCOMPARE(symbol.ieeeSymbols.first().position, QPointF(5.08, 0));
         QCOMPARE(symbol.ieeeSymbols.first().orientation, 2);
         QVERIFY(symbol.ieeeSymbols.first().mirrored);
+    }
+
+    /**
+     * @brief 读取真实 PcbLib 字段，槽孔局部轴不随铜形与旋转变化。
+     */
+    void kicadSlotInPcbLib() {
+        QTemporaryDir root;  ///< 隔离槽孔库。
+        QVERIFY(root.isValid());
+        const auto path = root.filePath("Slots.PcbLib");  ///< 写出后按原生字段回读。
+        const auto doc = KicadFootprintParser::parseBytes(
+            "(footprint Slots (pad 1 thru_hole rect (at 0 0 45) (size 3 4) (drill oval 2 0.8) (layers *.Cu *.Mask)) "
+            "(pad 2 np_thru_hole oval (at 6 0 90) (size 4 3) (drill oval 0.8 2) (layers *.Cu *.Mask)))",
+            "Slots.kicad_mod");  ///< 两个槽轴均与铜形长轴垂直。
+        QVERIFY(!doc.diagnostics.hasErrors());
+        QCOMPARE(doc.footprint.pads.size(), 2);
+        ExporterAltiumFootprint exporter;  ///< 原生 PcbLib 转换器。
+        QVERIFY(exporter.exportFootprintLibrary({doc.footprint}, "Slots", path));
+        AltiumPcbLibReader reader;  ///< 校验方向及孔型。
+        QVERIFY(reader.open(path));
+        QVector<AltiumPcbLibReader::PrimitiveRecord> records;  ///< 回读的焊盘记录。
+        QVERIFY(reader.readFootprintObjects("Slots", &records));
+        int count = 0;  ///< 避免空库误通过。
+        for (const auto& record : records) {  // 仅检查真实焊盘。
+            if (!record.hasPadFields)
+                continue;
+            const bool horizontal = record.designator == "1";  ///< 以编号确定期望值。
+            QCOMPARE(record.pad.holeType, quint8(2));
+            QCOMPARE(record.pad.holeRotation, horizontal ? 0.0 : 90.0);
+            QCOMPARE(record.pad.rotation, horizontal ? -45.0 : -90.0);
+            QCOMPARE(record.pad.isPlated, quint8(horizontal));
+            QCOMPARE(record.pad.holeSize, AltiumCoord::mmToRaw(0.8));
+            QCOMPARE(record.pad.holeSlotLengthRaw, AltiumCoord::mmToRaw(2.0));
+            ++count;
+        }
+        QCOMPARE(count, 2);
+        auto offset = doc.footprint;  ///< 偏移孔无可靠原生写入字段时必须阻止误制。
+        offset.pads.first().copperOffset = QPointF(0.1, 0);
+        const auto prior = TestPaths::readBytes(path);  ///< 被拒绝前的完整文件。
+        QVERIFY(!exporter.exportFootprintLibrary({offset}, "Slots", path));
+        QVERIFY(exporter.diagnostics().join(' ').contains("偏移"));
+        QCOMPARE(TestPaths::readBytes(path), prior);
     }
 
     /**
