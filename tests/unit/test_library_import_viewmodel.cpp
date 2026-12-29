@@ -118,6 +118,47 @@ class TestLibraryImportViewModel final : public QObject {
 private slots:
 
     /**
+     * @brief 同一来源两个器件写到独立库时，仅写一次共享符号和封装。
+     */
+    void sharedStandaloneDefinitions() {
+        QTemporaryDir root;  ///< 隔离两种目标。
+        QVERIFY(root.isValid());
+        auto source =
+            TestPaths::readBytes(TestPaths::fixturePath("cadstar/Sample.lib"));  ///< 增加一个明确指向原对象的器件。
+        source += "\nPART SECOND\nCOMPONENT SYM_TEST\nPACKAGE PKG_TEST\nENDPART\n";
+        LibraryImportService importer;  ///< 构造与界面相同的选择集。
+        LibraryImportViewModel view(&importer);  ///< GUI 导出入口。
+        view.importFiles({writeTempFile(root, "Shared.lib", source)});
+        const auto plan = view.buildExportPlan();  ///< 两个任务对应共享实体。
+        QCOMPARE(plan.componentIds.size(), 2);
+        for (const auto target : {TargetEdaFormat::KiCad, TargetEdaFormat::Altium}) {  // 分库写出。
+            MockNetworkClient network;  ///< 本地导出不访问线上服务。
+            ParallelExportService service(nullptr, &network);  ///< 双阶段执行。
+            ExportOptions options;  ///< 关闭无关的模型请求。
+            options.outputPath = root.path();
+            options.libName = "SharedParts";
+            options.targetFormat = target;
+            options.exportSymbol = true;
+            options.exportFootprint = true;
+            options.exportModel3D = false;
+            service.setOptions(options);
+            QSignalSpy done(&service, &ParallelExportService::completed);  ///< 等待真实提交。
+            service.startPreload(plan.componentIds, plan.prebuiltTaskContext());
+            service.startExport();
+            QTRY_COMPARE_WITH_TIMEOUT(done.count(), 1, 10000);
+            QCOMPARE(network.requestCount(), 0);
+            QCOMPARE(done.first().at(1).toInt(), 0);
+            const auto path =
+                root.filePath(target == TargetEdaFormat::KiCad ? "SharedParts.kicad_sym"
+                                                               : "SharedParts.SchLib");  ///< 回读独立符号库。
+            const auto back = importer.importFile(path);  ///< 两个器件不能重复写定义。
+            QCOMPARE(back.symbols.size(), 1);
+            QCOMPARE(back.symbols.first().name, QString("SYM_TEST"));
+            QCOMPARE(back.symbols.first().pins.size(), 2);
+        }
+    }
+
+    /**
      * @brief 只允许同一文件中具有明确引用的器件共享定义，跨文件同名不得合并。
      */
     void sharedComponentProvenance() {

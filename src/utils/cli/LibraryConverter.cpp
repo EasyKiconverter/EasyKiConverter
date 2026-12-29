@@ -233,6 +233,7 @@ bool LibraryConverter::execute() {
 
     if (hasSymbols && !combinedTarget) {
         SymbolExportStage stage;  ///< 符号库导出阶段（IR 直通）。
+        stage.setPrebuiltComponents(tasks.componentIrs);
         stage.setOptions(options);
         stage.setPrebuiltSymbolIrs(prebuiltIrs);
         stage.setPrebuiltFootprintIrs(prebuiltFootprintIrs);

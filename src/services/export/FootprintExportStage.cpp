@@ -257,6 +257,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
     const uint64_t gen = ComponentCacheService::instance()->currentGeneration();  ///< 当前缓存代次。
 
     QList<FootprintData> footprintList;  ///< 已收集的封装数据列表。
+    QHash<QString, QString> sourceTasks;  ///< 首次登记共享封装的任务键。
     QList<IR::FootprintComponentIR> prebuiltFootprintList;  ///< 已收集的预构建封装 IR 列表。
     QList<IR::ComponentIR> componentIrList;  ///< 已收集的组合器件 IR 列表。
     QList<IR::SymbolComponentIR> symbolList;  ///< 已收集的符号 IR 列表。
@@ -481,7 +482,14 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         if (hasPrebuiltFootprintIr) {
             const auto prebuiltFp = m_prebuiltFootprintIrs.constFind(componentId);  ///< 预构建封装 IR。
             if (prebuiltFp != m_prebuiltFootprintIrs.constEnd()) {
-                prebuiltFootprintList.append(prebuiltFp.value());
+                const auto owner = m_prebuiltComponents.constFind(componentId);  ///< 当前器件的来源。
+                const auto prior =
+                    m_prebuiltComponents.constFind(sourceTasks.value(prebuiltFp->name));  ///< 首个引用该封装的器件。
+                if (owner == m_prebuiltComponents.cend() || prior == m_prebuiltComponents.cend() ||
+                    !owner->sharesFootprintWith(*prior)) {
+                    prebuiltFootprintList.append(prebuiltFp.value());
+                    sourceTasks.insert(prebuiltFp->name, componentId);
+                }
                 // 组合库只读 componentIrList，纯封装条目也必须构造组合 IR。
                 if (combinedTarget && !hasSymbolIr) {
                     IR::ComponentIR componentIr;  ///< 纯封装组合 IR。

@@ -449,11 +449,35 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
         // 转换旧类型列表到 IR 类型
         QList<IR::SymbolComponentIR> irSymbolList;  ///< 转换后的符号 IR 列表。
         irSymbolList.reserve(symbolList.size());
+        QStringList exporterDiagnostics;  ///< 合并关联与实际写入产生的诊断。
+        QHash<QString, int> sourceIndices;  ///< 记录来源符号对应的首次写入位置。
+        QHash<QString, QString> sourceTasks;  ///< 保存首个引用任务用于校验来源。
         for (int symbolIndex = 0; symbolIndex < symbolList.size(); ++symbolIndex) {  // 当前收集到的符号下标。
             const QString componentId = collectedIds.value(symbolIndex);  ///< 当前符号对应的元器件编号。
             const auto prebuiltIt = m_prebuiltSymbolIrs.constFind(componentId);  ///< 预构建 IR 查找结果。
             if (prebuiltIt != m_prebuiltSymbolIrs.constEnd()) {
                 // 导入链路已提供 IR，跳过 toSymbolIR，保持源 IR 原样进入导出器。
+                const auto source = m_prebuiltComponents.constFind(componentId);  ///< 仅合并来源明确的共享对象。
+                if (source != m_prebuiltComponents.cend()) {
+                    const QString name = prebuiltIt->name;  ///< 已分配的符号名。
+                    const auto first =
+                        m_prebuiltComponents.constFind(sourceTasks.value(name));  ///< 当前批次的首次引用。
+                    if (first != m_prebuiltComponents.cend() && source->sharesSymbolWith(*first)) {
+                        auto& shared = irSymbolList[sourceIndices.value(name)];  ///< 保留所有显式候选封装。
+                        for (const auto& candidate : prebuiltIt->footprintNames) {  // 单值字段不能代表多个封装。
+                            if (!shared.footprintNames.contains(candidate))
+                                shared.footprintNames.append(candidate);
+                        }
+                        if (shared.footprintName != prebuiltIt->footprintName) {
+                            shared.footprintName.clear();
+                            exporterDiagnostics.append(
+                                QStringLiteral("共享符号 %1 关联多个封装，未指定唯一首选封装").arg(name));
+                        }
+                        continue;
+                    }
+                    sourceIndices.insert(name, irSymbolList.size());
+                    sourceTasks.insert(name, componentId);
+                }
                 irSymbolList.append(prebuiltIt.value());
             } else {
                 irSymbolList.append(IR::toSymbolIR(symbolList.at(symbolIndex)));
@@ -462,7 +486,7 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
         exportSuccess = exporter->exportSymbolLibrary(
             irSymbolList, libName, tempPath, appendMode, m_options.updateMode, libraryDescription);
         companionFiles = exporter->companionFiles();
-        const QStringList exporterDiagnostics = exporter->diagnostics();  ///< 导出器诊断信息。
+        exporterDiagnostics.append(exporter->diagnostics());  ///< 导出器诊断信息。
         if (!exporterDiagnostics.isEmpty()) {
             QMutexLocker locker(&m_progressMutex);
             for (const QString& diagnostic : exporterDiagnostics) {  // 当前导出诊断。

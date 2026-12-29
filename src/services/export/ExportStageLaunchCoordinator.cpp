@@ -164,6 +164,7 @@ void ExportStageLaunchCoordinator::start(ParallelExportService& owner) {
         auto* stage = new SymbolExportStage(&owner);  ///< 新建的符号导出阶段。
         stage->setOptions(owner.m_options);
         stage->setAltiumFootprintNames(altiumNames);
+        stage->setPrebuiltComponents(owner.m_prebuiltTaskContext.componentIrs);
         stage->setPrebuiltSymbolIrs(owner.m_prebuiltTaskContext.symbolIrs);
         stage->setPrebuiltFootprintIrs(owner.m_prebuiltTaskContext.footprintIrs);
         owner.registerStageAndStart(stage, QStringLiteral("Symbol"), plan.exportableComponentIds, runGeneration);
