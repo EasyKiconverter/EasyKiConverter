@@ -531,10 +531,19 @@ AltiumPcbPad ExporterAltiumFootprint::convertPad(const IR::FootprintPadIR& pad) 
  * @param track 封装走线 IR。
  * @return 转换后的 Altium 走线记录。
  */
+/**
+ * @brief 将图形线宽钳制为 Altium 合法正数。
+ * @param width 源线宽（mm）。
+ * @return 正数线宽；非法值回退 0.1mm。
+ */
+double clampStrokeWidthMm(double width) {
+    return (std::isfinite(width) && width > 0.0) ? width : 0.1;
+}
+
 AltiumPcbTrack ExporterAltiumFootprint::convertTrack(const IR::FootprintTrackIR& track) {
     AltiumPcbTrack altiumTrack;  // 转换后的 Altium 走线记录。
     altiumTrack.layer = static_cast<uint8_t>(AltiumLayerMap::fromLayerTypeToAltium(track.layer));
-    altiumTrack.width = AltiumCoord::mmToRaw(track.width);
+    altiumTrack.width = AltiumCoord::mmToRaw(clampStrokeWidthMm(track.width));
 
     // IR points 已经是解析后的 QList<QPointF>，单位 mm
     if (track.points.size() >= 2) {
@@ -559,7 +568,7 @@ AltiumPcbArc ExporterAltiumFootprint::convertCircle(const IR::FootprintCircleIR&
     altiumArc.radius = AltiumCoord::mmToRaw(circle.radius);
     altiumArc.startAngle = 0.0;
     altiumArc.endAngle = 360.0;
-    altiumArc.width = AltiumCoord::mmToRaw(circle.strokeWidth);
+    altiumArc.width = AltiumCoord::mmToRaw(clampStrokeWidthMm(circle.strokeWidth));
     altiumArc.layer = static_cast<uint8_t>(AltiumLayerMap::fromLayerTypeToAltium(circle.layer));
     return altiumArc;
 }
@@ -576,7 +585,7 @@ AltiumPcbArc ExporterAltiumFootprint::convertArc(const IR::FootprintArcIR& arc) 
     altiumArc.radius = AltiumCoord::mmToRaw(arc.radius);
     altiumArc.startAngle = arc.startAngle;
     altiumArc.endAngle = arc.endAngle;
-    altiumArc.width = AltiumCoord::mmToRaw(arc.width);
+    altiumArc.width = AltiumCoord::mmToRaw(clampStrokeWidthMm(arc.width));
     altiumArc.layer = static_cast<uint8_t>(AltiumLayerMap::fromLayerTypeToAltium(arc.layer));
     return altiumArc;
 }

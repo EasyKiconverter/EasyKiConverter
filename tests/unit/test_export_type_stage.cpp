@@ -1250,6 +1250,44 @@ private slots:
      *        编号必须与 footprintList 平行（collectedIds 含“只有符号没有封装”
      *        的元件，直接按下标取会错位）；真实名撞上既往改名结果时也要改名。
      */
+    /**
+     * @brief 验证零线宽走线/圆弧在 Altium 封装导出时被钳制，不拒绝整库。
+     */
+    void zeroWidthTrackClampedForAltium() {
+        // tempDir：输出目录。
+        QTemporaryDir outputDir;
+        QVERIFY(outputDir.isValid());
+        // fp：含零线宽图形的封装 IR。
+        IR::FootprintComponentIR fp;
+        fp.name = QStringLiteral("ZERO_WIDTH");
+        IR::FootprintPadIR pad;  ///< 最小焊盘。
+        pad.number = QStringLiteral("1");
+        pad.position = QPointF(0, 0);
+        pad.size = QSizeF(1, 1);
+        fp.pads.append(pad);
+        IR::FootprintTrackIR track;  ///< 零线宽走线。
+        track.points = {QPointF(-1, 0), QPointF(1, 0)};
+        track.width = 0.0;
+        track.layer = IR::LayerType::TopSilk;
+        fp.tracks.append(track);
+        IR::FootprintArcIR arc;  ///< 零线宽圆弧。
+        arc.center = QPointF(0, 0);
+        arc.radius = 1.0;
+        arc.startAngle = 0;
+        arc.endAngle = 90;
+        arc.width = 0.0;
+        arc.layer = IR::LayerType::TopSilk;
+        fp.arcs.append(arc);
+
+        auto exporter = ExporterFactory::createFootprintExporter(TargetEdaFormat::Altium);  ///< Altium 封装导出器。
+        QVERIFY(exporter);
+        // pcbPath：PcbLib 输出路径。
+        const QString pcbPath = outputDir.filePath(QStringLiteral("ZeroWidth.PcbLib"));
+        QVERIFY2(exporter->exportFootprintLibrary({fp}, QStringLiteral("ZeroWidth"), pcbPath),
+                 qPrintable(exporter->diagnostics().join(QLatin1Char(';'))));
+        QVERIFY(QFileInfo::exists(pcbPath));
+    }
+
     void altiumFootprintDedupFoldsKeyAndKeepsIdsAligned() {
         QTemporaryDir outputDir;
         QTemporaryDir cacheDir;

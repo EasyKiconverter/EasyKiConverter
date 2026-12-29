@@ -226,8 +226,18 @@ void ParallelExportService::startPreload(const QStringList& componentIds,
      * @brief 新一轮验证/导出开始，解除全局 tombstone
      * @brief 旧回调靠 generation token 被拒绝，新请求携带新 token 可正常写入
      */
-    ComponentCacheService::instance()->clearGlobalTombstone();
-    qDebug() << "ParallelExportService: Starting preload for" << normalizedComponentIds.size() << "components";
+    // 本地库转换（全部预构建）不触碰 EasyEDA 组件缓存，仅在线元件需要缓存/网络。
+    bool allPrebuilt = !normalizedComponentIds.isEmpty();  ///< 是否全部为预构建条目。
+    for (const QString& id : normalizedComponentIds) {  // 当前条目编号。
+        if (!prebuiltContext.symbolIrs.contains(id) && !prebuiltContext.footprintIrs.contains(id)) {
+            allPrebuilt = false;
+            break;
+        }
+    }
+    if (!allPrebuilt)
+        ComponentCacheService::instance()->clearGlobalTombstone();
+    qDebug() << "ParallelExportService: Starting preload for" << normalizedComponentIds.size() << "components"
+             << (allPrebuilt ? "(local prebuilt, no network/cache)" : "(online)");
 
     m_componentIds = normalizedComponentIds;
     // 任务被接受后整体接管传入的预构建上下文；普通导出传空映射，不可能继承上一任务残留。
