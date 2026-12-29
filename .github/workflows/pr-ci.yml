@@ -6,9 +6,33 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
-  hello:
+  change-scope:
+    name: 'Determine CI change scope'
     runs-on: ubuntu-24.04
     steps:
-      - run: echo "startup ok"
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: 'Classify changed files'
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 tools/python/classify_ci_changes.py \
+            --base "$BASE_SHA" --head "$HEAD_SHA" --github-output "$GITHUB_OUTPUT"
+
+  review-gate:
+    name: 'Wait for review gate'
+    needs: change-scope
+    runs-on: ubuntu-24.04
+    environment: external-pr-build-approval
+    steps:
+      - run: echo 'approved ${{ github.event.pull_request.head.sha }}'
