@@ -213,7 +213,6 @@ QJsonObject CliMachine::capabilities(const QString& version) {
                         {QStringLiteral("availability"),
                          capability.publiclyVisible ? QStringLiteral("public") : QStringLiteral("experimental")},
                         {QStringLiteral("outputs"), outputs},
-                        {QStringLiteral("model_formats"), QJsonArray::fromStringList(capability.modelFormats)},
                         {QStringLiteral("write_modes"), QJsonArray::fromStringList(capability.writeModes)},
                         {QStringLiteral("model_in_footprint"), capability.embeddedModel},
                         {QStringLiteral("model3d"), capability.model3D},

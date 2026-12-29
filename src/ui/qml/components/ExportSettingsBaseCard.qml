@@ -251,15 +251,14 @@ Card {
         }
 
         // ==================== 目标特定设置（动态加载） ====================
+        // 库转换也需要目标格式设置，不隐藏。
         SettingsSectionHeader {
-            visible: !baseCard.libraryMode
             title: baseCard.exportTargetModel ? baseCard.exportTargetModel.currentDisplayName + qsTranslate("MainWindow", " 设置") : qsTranslate("MainWindow", "导出选项")
         }
 
         // 目标特定设置（动态加载，带明显过渡动画）
         Item {
             id: targetOptionsContainer
-            visible: !baseCard.libraryMode
             Layout.fillWidth: true
             Layout.preferredHeight: targetOptionsLoader.item ? targetOptionsLoader.item.implicitHeight : 0
             clip: true

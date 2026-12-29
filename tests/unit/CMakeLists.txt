@@ -690,6 +690,7 @@ target_link_libraries(test_library_import_service PRIVATE
     Qt6::Test
     Qt6::Gui
     EasyKiConverterServices
+    EasyKiConverterViewModels
     EasyKiConverterKicad
     EasyKiConverterParser
     EasyKiConverterIR

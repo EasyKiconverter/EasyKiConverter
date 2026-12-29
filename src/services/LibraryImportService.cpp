@@ -346,8 +346,10 @@ LibraryImportResult LibraryImportService::importFiles(const QStringList& filePat
             expanded.append(path);
         }
     }
+    ModelBatchCache batchCache;  ///< 批次级模型缓存：预算与快照跨封装共享。
     for (const QString& filePath : expanded) {  // 当前输入文件路径。
-        const LibraryImportFileResult fileResult = importFile(filePath, modelDirectory);  ///< 当前文件导入结果。
+        const LibraryImportFileResult fileResult =
+            importFile(filePath, modelDirectory, &batchCache);  ///< 当前文件导入结果（共享模型缓存）。
         result.diagnostics.append(fileResult.diagnostics);
         result.files.append(fileResult);
         for (const IR::SymbolComponentIR& symbol : fileResult.symbols) {  // 当前解析出的符号。

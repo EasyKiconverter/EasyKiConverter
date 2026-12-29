@@ -872,5 +872,50 @@ void localModelExportRespectsFormatFlags() {
     QVERIFY(hasWrl);
 }
 
+/**
+     * @brief 验证绝对模型引用指向最终库目录且文件真实存在。
+     */
+void localModelAbsoluteRefResolvesToFinalLibrary() {
+    // tempDir：最终输出根目录。
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    // outDir：最终 .pretty 目录（模拟暂存后提交的布局）。
+    const QString outDir = tempDir.filePath(QStringLiteral("LibAbs.pretty"));
+    QVERIFY(QDir().mkpath(outDir));
+    IR::FootprintComponentIR fp;  ///< 含本地 STEP 的封装。
+    fp.name = QStringLiteral("ABS_FP");
+    IR::FootprintPadIR pad;  ///< 最小焊盘。
+    pad.number = QStringLiteral("1");
+    pad.position = QPointF(0, 0);
+    pad.size = QSizeF(1, 1);
+    fp.pads.append(pad);
+    IR::Model3DIR model;  ///< 本地模型。
+    model.setName(QStringLiteral("m.step"));
+    model.sourceReference = QStringLiteral("m.step");
+    model.setStepData(QByteArrayLiteral("ISO-10303-21;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n"));
+    model.scale = {1, 1, 1};
+    fp.models3d.append(model);
+
+    ExporterFootprint exporter;
+    // 使用最终库目录名 + 绝对路径模式写入。
+    const QString staged = outDir;  ///< 直接写最终目录便于断言。
+    QVERIFY(exporter.exportFootprintLibrary(
+        {fp}, QStringLiteral("LibAbs"), staged, false, true, false, false, QString(), QString(), true, tempDir.path()));
+    // modPath：生成的封装文件。
+    const QString modPath = QDir(outDir).filePath(QStringLiteral("ABS_FP.kicad_mod"));
+    QVERIFY(QFileInfo::exists(modPath));
+    QFile mod(modPath);
+    QVERIFY(mod.open(QIODevice::ReadOnly | QIODevice::Text));
+    // content：封装文本。
+    const QString content = QString::fromUtf8(mod.readAll());
+    // 引用必须指向最终库目录下的资产，而不是裸文件名或临时路径。
+    QVERIFY2(content.contains(outDir) || content.contains(QStringLiteral("LibAbs.pretty")), qPrintable(content));
+    QVERIFY(!content.contains(QStringLiteral("/tmp/")));
+    // 资产文件真实存在。
+    const QStringList assets = QDir(outDir).entryList({QStringLiteral("ekc-model-*")}, QDir::Files);
+    QVERIFY2(!assets.isEmpty(), "model asset written");
+    QVERIFY(QFileInfo::exists(QDir(outDir).filePath(assets.first())));
+}
+
 QTEST_GUILESS_MAIN(TestKiCadExporterGolden)
 #include "test_kicad_exporter_golden.moc"

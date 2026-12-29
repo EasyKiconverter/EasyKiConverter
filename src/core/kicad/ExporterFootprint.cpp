@@ -284,10 +284,19 @@ bool ExporterFootprint::exportFootprintLibrary(const QList<IR::FootprintComponen
                         .arg(value.y, 0, 'g', 15)
                         .arg(value.z, 0, 'g', 15);
                 };  ///< KiCad 输入本身已采用毫米和角度，不能套用在线模型补偿。
-                // 与在线模型路径规则统一：相对路径相对封装库目录，绝对路径前缀 resolvedBaseDir。
+                // 本地模型与 .kicad_mod 同目录提交：相对引用=资产名，迁移安全。
+                // 绝对引用必须指向最终库目录（不得包含事务暂存路径）：
+                // 最终库 = model3DBaseDir / <库目录名>，库目录名取自本次 filePath。
                 QString modelRef = asset;  ///< 写入封装的模型引用路径。
                 if (useAbsolutePaths) {
-                    modelRef = QDir::cleanPath(QDir(resolvedBaseDir).absoluteFilePath(asset));
+                    const QString finalLibName = QFileInfo(filePath).fileName();  ///< 最终库目录名。
+                    if (!model3DBaseDir.isEmpty()) {
+                        modelRef =
+                            QDir::cleanPath(QDir(model3DBaseDir).filePath(finalLibName + QLatin1Char('/') + asset));
+                    } else {
+                        // 无最终目录信息时退回相对引用，避免嵌入临时目录。
+                        modelRef = asset;
+                    }
                 }
                 content +=
                     QStringLiteral("  (model \"%1\" (offset %2) (scale %3) (rotate %4))\n")

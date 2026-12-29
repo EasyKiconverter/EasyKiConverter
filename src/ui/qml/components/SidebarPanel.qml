@@ -187,20 +187,7 @@ Rectangle {
             }
         }
 
-        // 可滚动区域
-        ImportSourceSelector {
-            Layout.fillWidth: true
-            Layout.margins: AppStyle.spacing.lg
-            enabled: !root.isExporting
-            sourceModel: root.inputSourceModel
-        }
-
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 1
-            color: AppStyle.colors.border
-        }
-
+        // 可滚动区域（输入/导出目标在 SidebarSettingsView 内成对展示）
         Flickable {
             id: scrollArea
             Layout.fillWidth: true
