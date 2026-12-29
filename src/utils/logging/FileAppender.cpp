@@ -46,8 +46,14 @@ FileAppender::FileAppender(const QString& filePath,
     // 初始化日志滚动、异步写入和路径状态。
     : m_sharedFile(sharedFile), m_maxSize(maxSize), m_maxFiles(qMax(1, maxFiles)), m_async(async) {
     if (m_async) {
+        // 异步模式也必须先完成路径校验，避免为目录等无效目标启动写线程和日志子进程。
+        if (!validateAndNormalizePath(filePath) || QFileInfo(m_filePath).isDir()) {
+            m_lastError = QStringLiteral("Invalid or unsafe file path: %1").arg(filePath);
+            m_pathValid = false;
+            m_writeFailed = true;
+            return;
+        }
         m_workerInputPath = filePath;
-        m_filePath = filePath.isEmpty() ? QString() : QFileInfo(filePath).absoluteFilePath();
         m_running.storeRelaxed(1);
         m_writerThread = QThread::create([this]() { writerThreadFunc(); });
         if (deferred) {
@@ -149,6 +155,10 @@ bool FileAppender::validateAndNormalizePath(const QString& filePath) {
 
     // 检查绝对路径是否指向系统敏感目录
     QFileInfo fileInfo(cleanPath);  ///< 输入日志路径的文件信息。
+    if (fileInfo.isDir()) {
+        // 目录不能作为日志文件，否则异步子进程打开时行为依赖平台。
+        return false;
+    }
     QString absolutePath = fileInfo.absoluteFilePath();  ///< 日志路径的绝对形式。
 
     // 规范化路径（解析符号链接等）
