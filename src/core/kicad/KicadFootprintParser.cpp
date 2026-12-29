@@ -211,6 +211,46 @@ void parseFpLineNode(const SExpressionNode& node, IR::FootprintComponentIR& foot
 }
 
 /**
+ * @brief 读取闭合图形的描边和填充，避免空心轮廓与实心铜面相互替换。
+ * @param node 闭合图形记录。
+ * @param shape 保留层、线宽及填充状态的目标图元。
+ * @param diagnostics 无法安全解释的样式诊断。
+ */
+template <typename Shape>
+void parseClosedStyle(const SExpressionNode& node, Shape& shape, ParseDiagnostics* diagnostics) {
+    const auto* stroke = findListChild(node, "stroke");  ///< 新版描边列表，旧版线宽直接位于图元下。
+    const auto* width = findListChild(stroke ? *stroke : node, "width");  ///< 单位毫米的边界宽度。
+    const auto* type = stroke ? findListChild(*stroke, "type") : nullptr;  ///< 不支持虚线的实线写入路径。
+    const auto* layer = findListChild(node, "layer");  ///< 原始图层，不能将未知内层回退为丝印。
+    const auto* fill = findListChild(node, "fill");  ///< 显式填充优先于旧版本缺省规则。
+    const auto reject = [&](const QString& reason) {  // 报告图元和行号以便定位。
+        if (diagnostics)
+            diagnostics->add(ParseSeverity::Error, ParseScope::Field, node.atom + ": " + reason, {}, node.line);
+    };
+    if (layer && scalarArgs(*layer).value(0).endsWith(".Cu") && shape.layer != IR::LayerType::TopCopper &&
+        shape.layer != IR::LayerType::BottomCopper)
+        reject(QStringLiteral("无法保留铜层 %1").arg(scalarArgs(*layer).value(0)));
+    if (type && scalarArgs(*type).value(0) != "default" && scalarArgs(*type).value(0) != "solid")
+        reject(QStringLiteral("无法保留描边类型 %1").arg(scalarArgs(*type).value(0)));
+    if (width) {
+        shape.strokeWidth = parseNum(scalarArgs(*width).value(0), diagnostics, node.atom + ".width", width->line);
+        if (shape.strokeWidth < 0)
+            reject(QStringLiteral("描边宽度不能为负"));
+    }
+    if (!fill) {
+        shape.filled = node.atom == "fp_poly" ? shape.layer != IR::LayerType::EdgeCuts : shape.strokeWidth == 0;
+        return;
+    }
+    const auto mode = scalarArgs(*fill).value(0);  ///< 兼容早期的布尔填充标记。
+    if (mode == "solid" || mode == "yes")
+        shape.filled = true;
+    else if (mode == "none" || mode == "no")
+        shape.filled = false;
+    else
+        reject(QStringLiteral("无法保留填充类型 %1").arg(mode));
+}
+
+/**
  * @brief 解析 (fp_rect ...) 矩形。
  * @param node fp_rect 节点。
  * @param footprint 输出封装。
@@ -219,7 +259,6 @@ void parseFpLineNode(const SExpressionNode& node, IR::FootprintComponentIR& foot
 void parseFpRectNode(const SExpressionNode& node, IR::FootprintComponentIR& footprint, ParseDiagnostics* diagnostics) {
     const SExpressionNode* startNode = findListChild(node, QStringLiteral("start"));  ///< start 子节点。
     const SExpressionNode* endNode = findListChild(node, QStringLiteral("end"));  ///< end 子节点。
-    const SExpressionNode* strokeNode = findListChild(node, QStringLiteral("stroke"));  ///< stroke 子节点。
     const SExpressionNode* layerNode = findListChild(node, QStringLiteral("layer"));  ///< layer 子节点。
 
     double sx = 0.0;  ///< 起点 X。
@@ -243,21 +282,13 @@ void parseFpRectNode(const SExpressionNode& node, IR::FootprintComponentIR& foot
 
     IR::FootprintRectangleIR rect;  ///< 矩形 IR。
     rect.bounds = QRectF(QPointF(std::min(sx, ex), std::min(sy, ey)), QPointF(std::max(sx, ex), std::max(sy, ey)));
-    if (strokeNode) {
-        const SExpressionNode* widthNode = findListChild(*strokeNode, QStringLiteral("width"));  ///< width 子节点。
-        if (widthNode) {
-            const QStringList widthArgs = scalarArgs(*widthNode);  ///< width 参数。
-            if (!widthArgs.isEmpty())
-                rect.strokeWidth =
-                    parseNum(widthArgs.first(), diagnostics, QStringLiteral("fp_rect.width"), widthNode->line);
-        }
-    }
     if (layerNode) {
         const QStringList layerArgs = scalarArgs(*layerNode);  ///< layer 参数。
         if (!layerArgs.isEmpty())
             rect.layer =
                 parseLayerName(layerArgs.first(), diagnostics, QStringLiteral("fp_rect.layer"), layerNode->line);
     }
+    parseClosedStyle(node, rect, diagnostics);
     footprint.rectangles.append(rect);
 }
 
@@ -272,7 +303,6 @@ void parseFpCircleNode(const SExpressionNode& node,
                        ParseDiagnostics* diagnostics) {
     const SExpressionNode* centerNode = findListChild(node, QStringLiteral("center"));  ///< center 子节点。
     const SExpressionNode* endNode = findListChild(node, QStringLiteral("end"));  ///< end 子节点。
-    const SExpressionNode* strokeNode = findListChild(node, QStringLiteral("stroke"));  ///< stroke 子节点。
     const SExpressionNode* layerNode = findListChild(node, QStringLiteral("layer"));  ///< layer 子节点。
 
     double cx = 0.0;  ///< 圆心 X。
@@ -297,21 +327,13 @@ void parseFpCircleNode(const SExpressionNode& node,
     IR::FootprintCircleIR circle;  ///< 圆 IR。
     circle.center = QPointF(cx, cy);
     circle.radius = std::hypot(ex - cx, ey - cy);
-    if (strokeNode) {
-        const SExpressionNode* widthNode = findListChild(*strokeNode, QStringLiteral("width"));  ///< width 子节点。
-        if (widthNode) {
-            const QStringList widthArgs = scalarArgs(*widthNode);  ///< width 参数。
-            if (!widthArgs.isEmpty())
-                circle.strokeWidth =
-                    parseNum(widthArgs.first(), diagnostics, QStringLiteral("fp_circle.width"), widthNode->line);
-        }
-    }
     if (layerNode) {
         const QStringList layerArgs = scalarArgs(*layerNode);  ///< layer 参数。
         if (!layerArgs.isEmpty())
             circle.layer =
                 parseLayerName(layerArgs.first(), diagnostics, QStringLiteral("fp_circle.layer"), layerNode->line);
     }
+    parseClosedStyle(node, circle, diagnostics);
     footprint.circles.append(circle);
 }
 
@@ -682,14 +704,17 @@ void parseFpArcNode(const SExpressionNode& node, IR::FootprintComponentIR& footp
  */
 void parseFpPolyNode(const SExpressionNode& node, IR::FootprintComponentIR& footprint, ParseDiagnostics* diagnostics) {
     const SExpressionNode* ptsNode = findListChild(node, QStringLiteral("pts"));  ///< pts 子节点。
-    const SExpressionNode* strokeNode = findListChild(node, QStringLiteral("stroke"));  ///< stroke 子节点。
     const SExpressionNode* layerNode = findListChild(node, QStringLiteral("layer"));  ///< layer 子节点。
 
     IR::FootprintRegionIR region;  ///< 区域 IR。
     if (ptsNode) {
         for (const SExpressionNode& xy : ptsNode->children) {  // 当前顶点节点。
-            if (!xy.isList() || xy.atom != QStringLiteral("xy"))
+            if (!xy.isList() || xy.atom != QStringLiteral("xy")) {
+                if (diagnostics)
+                    diagnostics->add(
+                        ParseSeverity::Error, ParseScope::Field, QStringLiteral("fp_poly 包含不支持的顶点"));
                 continue;
+            }
             const QStringList args = scalarArgs(xy);  ///< xy 参数。
             if (args.size() >= 2) {
                 region.vertices.append(
@@ -700,32 +725,8 @@ void parseFpPolyNode(const SExpressionNode& node, IR::FootprintComponentIR& foot
     }
     if (region.vertices.size() < 3) {
         if (diagnostics)
-            diagnostics->add(
-                ParseSeverity::Warning, ParseScope::Field, QStringLiteral("fp_poly 顶点不足 3 个，已跳过"));
+            diagnostics->add(ParseSeverity::Error, ParseScope::Field, QStringLiteral("fp_poly 顶点不足 3 个"));
         return;
-    }
-    if (strokeNode) {
-        const SExpressionNode* widthNode = findListChild(*strokeNode, QStringLiteral("width"));  ///< width 子节点。
-        if (widthNode) {
-            const QStringList widthArgs = scalarArgs(*widthNode);  ///< width 参数。
-            if (!widthArgs.isEmpty()) {
-                const double width =
-                    parseNum(widthArgs.first(), diagnostics, QStringLiteral("fp_poly.width"), widthNode->line);
-                // FootprintRegionIR 不承载线宽；非零线宽记诊断以免静默丢失。
-                if (width > 0.0 && diagnostics) {
-                    diagnostics->add(ParseSeverity::Warning,
-                                     ParseScope::Field,
-                                     QStringLiteral("fp_poly 线宽 %1 暂无法写入区域 IR").arg(width));
-                }
-            }
-        }
-    }
-    const SExpressionNode* fillNode = findListChild(node, QStringLiteral("fill"));  ///< fill 子节点。
-    if (fillNode) {
-        const QStringList fillArgs = scalarArgs(*fillNode);  ///< fill 参数。
-        if (!fillArgs.isEmpty() && fillArgs.first() != QLatin1String("none") && diagnostics) {
-            diagnostics->add(ParseSeverity::Info, ParseScope::Field, QStringLiteral("fp_poly 填充属性按实心区域处理"));
-        }
     }
     if (layerNode) {
         const QStringList layerArgs = scalarArgs(*layerNode);  ///< layer 参数。
@@ -733,6 +734,7 @@ void parseFpPolyNode(const SExpressionNode& node, IR::FootprintComponentIR& foot
             region.layer =
                 parseLayerName(layerArgs.first(), diagnostics, QStringLiteral("fp_poly.layer"), layerNode->line);
     }
+    parseClosedStyle(node, region, diagnostics);
     footprint.regions.append(region);
 }
 

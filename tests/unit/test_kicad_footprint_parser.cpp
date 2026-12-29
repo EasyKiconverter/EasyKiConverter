@@ -36,6 +36,36 @@ class TestKicadFootprintParser final : public QObject {
 private slots:
 
     /**
+     * @brief 原生矩形、空心多边形和圆形往返后保留各自的铜面与描边。
+     */
+    void closedCopperStyles() {
+        QTemporaryDir dir;  ///< 隔离回读目录。
+        QVERIFY(dir.isValid());
+        const auto parsed = KicadFootprintParser::parse(R"((footprint Copper
+            (fp_rect (start 1 2) (end 3 4) (stroke (width 0.125) (type solid)) (fill solid) (layer F.Cu))
+            (fp_poly (pts (xy 0 0) (xy 1.125 0) (xy 0 1)) (width 0.075) (fill none) (layer F.Cu))
+            (fp_circle (center 5 5) (end 6 5) (width 0) (fill solid) (layer B.Cu))))");  ///< 同一封装的不同铜形。
+        QVERIFY(!parsed.diagnostics.hasErrors());
+        ExporterFootprint writer;  ///< 实际文件写入器。
+        const auto path = dir.filePath("Copper.kicad_mod");  ///< 回读对象。
+        QVERIFY(writer.exportFootprint(parsed.footprint, path));
+        const auto back = KicadFootprintParser::parseBytes(TestPaths::readBytes(path), path);  ///< 重新解析输出图元。
+        QVERIFY(!back.diagnostics.hasErrors());
+        QCOMPARE(back.footprint.rectangles.size(), 1);
+        QCOMPARE(back.footprint.regions.size(), 1);
+        QCOMPARE(back.footprint.circles.size(), 1);
+        QVERIFY(back.footprint.rectangles.first().filled.value_or(false));
+        QCOMPARE(back.footprint.rectangles.first().strokeWidth, 0.125);
+        QVERIFY(!back.footprint.regions.first().filled.value_or(true));
+        QCOMPARE(back.footprint.regions.first().strokeWidth, 0.075);
+        QCOMPARE(back.footprint.regions.first().vertices.at(1), QPointF(1.125, 0));
+        QVERIFY(back.footprint.circles.first().filled.value_or(false));
+        QCOMPARE(back.footprint.circles.first().layer, IR::LayerType::BottomCopper);
+        QVERIFY(
+            KicadFootprintParser::parse("(footprint X (fp_rect (fill hatch) (layer F.Cu)))").diagnostics.hasErrors());
+    }
+
+    /**
      * @brief 区分缺省、零开窗和显式空心，复用封装对象时不残留来源数据。
      */
     void optionalManufacturingFields() {

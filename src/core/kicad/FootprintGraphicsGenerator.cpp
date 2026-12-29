@@ -10,6 +10,25 @@
 namespace EasyKiConverter {
 
 /**
+ * @brief 按来源毫米精度写出闭合图形的控制点。
+ * @param point 相对封装原点的位置。
+ */
+static QString closedPoint(const QPointF& point) {
+    return QString::number(point.x(), 'g', 15) + " " + QString::number(point.y(), 'g', 15);
+}
+
+/**
+ * @brief 写入闭合图元的制造层、实际线宽与填充状态。
+ * @param layer 已映射的目标图层。
+ * @param width 边界宽度，单位毫米。
+ * @param filled 是否填充内部。
+ */
+static QString closedStyle(const QString& layer, double width, bool filled) {
+    return QString(" (layer %1) (width %2) (fill %3))\n")
+        .arg(layer, QString::number(width, 'g', 15), filled ? "solid" : "none");
+}
+
+/**
  * @brief 将 IR 焊盘转换为 KiCad 封装焊盘文本。
  * @param pad 待转换的 IR 焊盘。
  * @param originX 封装原点 X 坐标。
@@ -212,6 +231,13 @@ QString FootprintGraphicsGenerator::generateHole(const IR::FootprintHoleIR& hole
 QString FootprintGraphicsGenerator::generateCircle(const IR::FootprintCircleIR& circle,
                                                    double originX,
                                                    double originY) const {
+    if (circle.filled.has_value()) {
+        const QPointF origin(originX, originY);  ///< 保留未量化的本地坐标。
+        return QString("  (fp_circle (center %1) (end %2)")
+                   .arg(closedPoint(circle.center - origin),
+                        closedPoint(circle.center + QPointF(circle.radius, 0) - origin)) +
+               closedStyle(layerTypeToKicad(circle.layer), circle.strokeWidth, *circle.filled);
+    }
     QString content;  // 当前圆形图元序列化结果。
     double cx = roundTo2(circle.center.x() - originX);  // 圆心相对原点的 X 坐标。
     double cy = roundTo2(circle.center.y() - originY);  // 圆心相对原点的 Y 坐标。
@@ -238,6 +264,13 @@ QString FootprintGraphicsGenerator::generateCircle(const IR::FootprintCircleIR& 
 QString FootprintGraphicsGenerator::generateRectangle(const IR::FootprintRectangleIR& rectangle,
                                                       double originX,
                                                       double originY) const {
+    if (rectangle.filled.has_value()) {
+        const QPointF origin(originX, originY);  ///< 保留未量化的本地坐标。
+        return QString("  (fp_rect (start %1) (end %2)")
+                   .arg(closedPoint(rectangle.bounds.topLeft() - origin),
+                        closedPoint(rectangle.bounds.bottomRight() - origin)) +
+               closedStyle(layerTypeToKicad(rectangle.layer), rectangle.strokeWidth, *rectangle.filled);
+    }
     QString content;  // 当前矩形图元序列化结果。
     double x = roundTo2(rectangle.bounds.left() - originX);  // 矩形左上角相对 X 坐标。
     double y = roundTo2(rectangle.bounds.top() - originY);  // 矩形左上角相对 Y 坐标。
@@ -434,6 +467,14 @@ QString FootprintGraphicsGenerator::generateSolidRegion(const IR::FootprintRegio
     QString content;  // 当前区域序列化结果。
 
     QString layer = layerTypeToKicad(region.layer);  // 区域目标图层名称。
+
+    if (region.filled.has_value() && !region.isKeepOut && region.layer != IR::LayerType::KeepOut) {
+        content = "  (fp_poly (pts";
+        for (const auto& point : region.vertices) {  // 原生多边形自动闭合，无需重复首点。
+            content += " (xy " + closedPoint(point - QPointF(originX, originY)) + ")";
+        }
+        return content + ")" + closedStyle(layer, region.strokeWidth, *region.filled);
+    }
 
     // IR 中顶点已解析为 QList<QPointF>
     QList<QPointF> points;  // 相对封装原点的区域顶点。
