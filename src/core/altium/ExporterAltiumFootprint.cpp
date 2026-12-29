@@ -123,7 +123,7 @@ bool ExporterAltiumFootprint::exportFootprint(const IR::FootprintComponentIR& fo
                                               const QString& model3DPath) {
     m_diagnostics.clear();
     QList<AltiumPcbComponent> components;  // 待写入单个封装文件的组件列表。
-    AltiumPcbComponent converted = convertFootprint(footprint, model3DPath);  ///< 转换结果。
+    AltiumPcbComponent converted = convertFootprint(footprint, model3DPath, true);  ///< 转换结果。
     if (m_convertFailed) {
         return false;
     }
@@ -171,8 +171,8 @@ bool ExporterAltiumFootprint::exportFootprintLibrary(const QList<IR::FootprintCo
     }
     QList<AltiumPcbComponent> components;  // 待写入封装库的组件列表。
     for (const IR::FootprintComponentIR& fp : footprints) {
-        // 对于库级别导出，3D 模型路径在后续处理
-        AltiumPcbComponent converted = convertFootprint(fp);  ///< 转换结果。
+        // 已加载模型只代表数据可用，是否嵌入由本次导出选项决定。
+        AltiumPcbComponent converted = convertFootprint(fp, {}, exportStep);  ///< 转换结果。
         if (m_convertFailed) {
             return false;
         }
@@ -240,9 +240,11 @@ uint8_t toAltiumLayerOrInvalid(int layer) {
  * @brief 将封装及模型转换为原生记录，无法保留制造属性时设置失败状态。
  * @param data 来源封装及局部钻孔几何。
  * @param model3DPath 可选的外部模型路径。
+ * @param exportStep 是否嵌入 STEP 数据。
  */
 AltiumPcbComponent ExporterAltiumFootprint::convertFootprint(const IR::FootprintComponentIR& data,
-                                                             const QString& model3DPath) {
+                                                             const QString& model3DPath,
+                                                             bool exportStep) {
     m_convertFailed = false;  ///< 本次转换是否遇到不可恢复错误。
     AltiumPcbComponent component;  // 转换后的 Altium 封装组件。
     // 名称/描述折算为 Latin-1（与符号导出同一折算，保证 Altium 按名称匹配的两者一致）。
@@ -486,10 +488,10 @@ AltiumPcbComponent ExporterAltiumFootprint::convertFootprint(const IR::Footprint
                                                 : qBound(-padCenterCompensationLimitMm,
                                                          padCenterY - centerRawY / rawUnitsPerMm,
                                                          padCenterCompensationLimitMm);
-    if (!model3DPath.isEmpty()) {
+    if (exportStep && !model3DPath.isEmpty()) {
         stepData = loadStepData(model3DPath);
         modelName = AltiumWriterUtils::ensureStepExtension(QFileInfo(model3DPath).fileName());
-    } else if (!data.models3d.isEmpty()) {
+    } else if (exportStep && !data.models3d.isEmpty()) {
         // 从 IR 的 3D 模型中加载 STEP 数据
         for (const IR::Model3DIR& model3d : data.models3d) {
             if (model3d.hasStepData()) {

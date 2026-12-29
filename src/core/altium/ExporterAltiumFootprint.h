@@ -91,8 +91,11 @@ private:
      * @param data 封装组件 IR。
      * @param model3DPath 可选的 STEP 文件路径。
      * @return 转换后的 Altium 封装组件。
+     * @param exportStep 是否使用封装中已加载的 STEP 数据。
      */
-    AltiumPcbComponent convertFootprint(const IR::FootprintComponentIR& data, const QString& model3DPath = QString());
+    AltiumPcbComponent convertFootprint(const IR::FootprintComponentIR& data,
+                                        const QString& model3DPath,
+                                        bool exportStep);
 
     /**
      * @brief 将 FootprintPadIR 转换为 AltiumPcbPad。

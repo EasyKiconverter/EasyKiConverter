@@ -6640,6 +6640,45 @@ private slots:
     }
 
     /**
+     * @brief 库导出关闭 STEP 时即使已加载模型也不能写入模型流或关联元件体。
+     */
+    void embeddedStepRequiresSelection() {
+        QTemporaryDir dir;  ///< 开启和关闭分别写入独立库。
+        QVERIFY(dir.isValid());
+        IR::FootprintComponentIR fp;  ///< 同一份预加载封装供两次转换使用。
+        fp.name = "Selected";
+        IR::FootprintPadIR pad;  ///< 无模型时仍应存在的铜形。
+        pad.number = "1";
+        pad.size = QSizeF(1, 1);
+        fp.pads.append(pad);
+        IR::Model3DIR model;  ///< 已加载的本地 STEP。
+        model.setName("part.step");
+        model.setStepData(QByteArrayLiteral("ISO-10303-21;"));
+        fp.models3d.append(model);
+        for (const bool enabled : {false, true}) {  // 每种模式读取实际落盘的存储。
+            const auto path = dir.filePath(enabled ? "On.PcbLib" : "Off.PcbLib");  ///< 当前输出。
+            ExporterAltiumFootprint writer;  ///< 真实 PcbLib 写入器。
+            QVERIFY(writer.exportFootprintLibrary({fp}, "Selected", path, false, enabled));
+            OLECompoundReader reader;  ///< 独立核对索引及压缩数据流。
+            QVERIFY(reader.open(path));
+            QByteArray header;  ///< 索引中的模型数量。
+            QByteArray index;  ///< 模型元数据。
+            QVERIFY(reader.readStream("Library/Models/Header", &header));
+            QCOMPARE(readU32(header, 0), enabled ? 1u : 0u);
+            QVERIFY(reader.readStream("Library/Models/Data", &index));
+            QCOMPARE(index.contains("EMBED=TRUE"), enabled);
+            QCOMPARE(reader.containsStream("Library/Models/0"), enabled);
+            AltiumPcbLibReader library;  ///< 核实焊盘和元件体的实际数量。
+            QVERIFY(library.open(path));
+            QVector<AltiumPcbLibReader::PrimitiveRecord> records;  ///< 当前封装所有图元。
+            QVERIFY(library.readFootprintObjects(0, &records));
+            QCOMPARE(records.size(), enabled ? 2 : 1);
+            QCOMPARE(records.first().objectId, AltiumConstants::PCB_OBJECT_PAD);
+            QCOMPARE(records.last().hasComponentBodyFields, enabled);
+        }
+    }
+
+    /**
      * @brief 验证 Altium 3D 元件体把模型网格中心对齐到封装中心放置。
      */
     void altiumFootprintAlignsModelToPadCenter() {
@@ -6676,7 +6715,7 @@ private slots:
         const QString pcbPath = QDir(tempDir.path()).filePath(QStringLiteral("step-offset.PcbLib"));
         // exporter：负责生成测试输出的导出器实例。
         ExporterAltiumFootprint exporter;
-        QVERIFY(exporter.exportFootprintLibrary({footprint}, QStringLiteral("step-offset"), pcbPath));
+        QVERIFY(exporter.exportFootprintLibrary({footprint}, QStringLiteral("step-offset"), pcbPath, false, true));
 
         // reader：负责回读生成内容的 reader 实例。
         AltiumPcbLibReader reader;
@@ -6769,7 +6808,8 @@ private slots:
 
         const QString pcbPath = QDir(tempDir.path()).filePath(QStringLiteral("dollar-step.PcbLib"));
         ExporterAltiumFootprint exporter;
-        QVERIFY(exporter.exportFootprintLibrary({dollarFp, quotedFp}, QStringLiteral("dollar-step"), pcbPath));
+        QVERIFY(
+            exporter.exportFootprintLibrary({dollarFp, quotedFp}, QStringLiteral("dollar-step"), pcbPath, false, true));
 
         AltiumPcbLibReader reader;
         QVERIFY2(reader.open(pcbPath), qPrintable(reader.errorString()));
@@ -6976,7 +7016,7 @@ private slots:
         footprint.models3d.append(model);
         const QString path = directory.filePath(QStringLiteral("rotation.PcbLib"));  ///< 要回读的库文件。
         ExporterAltiumFootprint exporter;  ///< PcbLib 导出器。
-        QVERIFY(exporter.exportFootprintLibrary({footprint}, QStringLiteral("rotation"), path));
+        QVERIFY(exporter.exportFootprintLibrary({footprint}, QStringLiteral("rotation"), path, false, true));
         AltiumPcbLibReader reader;  ///< 库图元读取器。
         QVERIFY(reader.open(path));
         QVector<AltiumPcbLibReader::PrimitiveRecord> records;  ///< 封装中写出的图元。
