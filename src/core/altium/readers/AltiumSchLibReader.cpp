@@ -625,6 +625,14 @@ bool AltiumSchLibReader::readComponentRecords(int componentIndexValue, QVector<R
         record.payload = payload;
         record.encoded = data.mid(startPosition, reader.position() - startPosition);
         if (payload.startsWith('|')) {
+            // 部分旧参数记录会在不同位置重复写入同一隐藏真值。仅清理解析副本，
+            // 原始载荷与编码块保留给追加写入，其他字段继续执行严格判重。
+            if (payload.startsWith("|RECORD=41|") && payload.count("|ISHIDDEN=") == 2) {
+                const auto fields =
+                    payload.chopped(payload.endsWith(char(0)) ? 1 : 0).split('|');  ///< 原始参数的完整边界。
+                if (fields.count("ISHIDDEN=T") == 2)
+                    payload.remove(payload.indexOf("|ISHIDDEN=T"), int(sizeof("|ISHIDDEN=T") - 1));
+            }
             AltiumBinaryReader parameterReader(payload);
             if (!parameterReader.parseCStringParameterData(payload, &record.parameters)) {
                 return failRead(QStringLiteral("SchLib 组件参数记录无效，偏移量 %1: %2")

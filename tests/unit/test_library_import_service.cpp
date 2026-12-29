@@ -1125,6 +1125,30 @@ private slots:
     }
 
     /**
+     * @brief 仅接受参数记录内重复且相同的隐藏真值，冲突或其它重复字段仍为错误。
+     */
+    void schRepeatedHiddenFlag() {
+        QTemporaryDir root;  ///< 隔离原始参数记录。
+        QVERIFY(root.isValid());
+        const auto path = root.filePath("Flags.SchLib");  ///< 输入库。
+        for (const auto& last :
+             QList<QByteArray>{"ISHIDDEN=T", "ISHIDDEN=F", "NAME=Other", "TEXT=Value"}) {  // 只有第一项满足兼容条件。
+            QByteArray records;  ///< 明确保留重复字段。
+            AltiumBinaryWriter writer(records);  ///< 绕过 QMap 去重。
+            writer.writeCStringParameterBlockRaw("|RECORD=41|ISHIDDEN=T|NAME=Field|TEXT=Value|" + last);
+            QVERIFY(writePinLibrary(path, records));
+            const auto result = AltiumSchLibImporter::importFile(path);  ///< 校验严格分支不会被放宽。
+            const bool accepted = last == "ISHIDDEN=T";  ///< 只保留重复隐藏标志。
+            QCOMPARE(result.diagnostics.hasErrors(), !accepted);
+            QCOMPARE(result.symbols.size(), accepted ? 1 : 0);
+            if (accepted) {
+                QCOMPARE(result.symbols.first().parameters.size(), 1);
+                QVERIFY(!result.symbols.first().parameters.first().visible);
+            }
+        }
+    }
+
+    /**
      * @brief 验证 Altium SchLib 写入后可被导入为符号 IR（往返互转）。
      */
     void importsAltiumSchLibRoundTrip() {
