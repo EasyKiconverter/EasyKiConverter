@@ -1042,6 +1042,29 @@ private slots:
     }
 
     /**
+     * @brief 圆角半径为短边八分之一时，PcbLib 半短边百分比应为 25。
+     */
+    void roundRectInPcbLib() {
+        QTemporaryDir root;  ///< 隔离待回读的圆角焊盘。
+        QVERIFY(root.isValid());
+        const auto path = root.filePath("Radius.PcbLib");  ///< 输出封装库。
+        const auto doc = KicadFootprintParser::parse(
+            "(footprint Radius (pad 1 smd roundrect (at 0 0) (size 2 3) (roundrect_rratio 0.125) (layers F.Cu F.Paste "
+            "F.Mask)))");  ///< 非默认半径。
+        QVERIFY(!doc.diagnostics.hasErrors());
+        ExporterAltiumFootprint writer;  ///< 原生焊盘生成器。
+        QVERIFY(writer.exportFootprintLibrary({doc.footprint}, "Radius", path));
+        AltiumPcbLibReader reader;  ///< 回读扩展焊盘字段。
+        QVERIFY(reader.open(path));
+        QVector<AltiumPcbLibReader::PrimitiveRecord> objects;  ///< 目标图元。
+        QVERIFY(reader.readFootprintObjects("Radius", &objects));
+        const auto pad = std::find_if(
+            objects.cbegin(), objects.cend(), [](const auto& item) { return item.hasPadFields; });  ///< 真实焊盘。
+        QVERIFY(pad != objects.cend());
+        QCOMPARE(pad->pad.cornerRadiusPercentage, quint8(25));
+    }
+
+    /**
      * @brief 验证 Altium SchLib 写入后可被导入为符号 IR（往返互转）。
      */
     void importsAltiumSchLibRoundTrip() {

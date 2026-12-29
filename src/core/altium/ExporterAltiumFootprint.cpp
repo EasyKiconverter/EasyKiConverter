@@ -613,9 +613,21 @@ AltiumPcbPad ExporterAltiumFootprint::convertPad(const IR::FootprintPadIR& pad) 
     altiumPad.shapeMid = shape;
     altiumPad.shapeBot = shape;
 
-    // 圆角矩形的默认圆角百分比
+    // 原生百分比以短边的一半为基准，旧来源未指定时仍取 50%。
     if (shape == AltiumConstants::PCB_PAD_SHAPE_ROUNDED_RECT) {
-        altiumPad.cornerRadiusPercentage = 50;
+        const double ratio = pad.cornerRadiusRatio;  ///< 短边比例，负一表示省略。
+        if (!std::isfinite(ratio) || (ratio < 0 && ratio != -1) || ratio > 0.5) {
+            m_convertFailed = true;
+            m_diagnostics.append(QStringLiteral("Altium 焊盘 %1 圆角比例非法").arg(pad.number));
+            return altiumPad;
+        }
+        const double percent = ratio < 0 ? 50 : ratio * 200;  ///< 转换前的精确百分比。
+        altiumPad.cornerRadiusPercentage = static_cast<quint8>(qRound(percent));
+        if (std::abs(percent - altiumPad.cornerRadiusPercentage) > 1e-9)
+            m_diagnostics.append(QStringLiteral("Altium 焊盘 %1 圆角百分比从 %2 舍入为 %3")
+                                     .arg(pad.number)
+                                     .arg(percent)
+                                     .arg(altiumPad.cornerRadiusPercentage));
     }
 
     // 尺寸
