@@ -228,53 +228,73 @@ def resolve_environment_approver(
     if token:
         headers["Authorization"] = f"Bearer {token}"
     else:
-        # 无 token 时不访问 API，直接回退，避免匿名限流影响离线测试
-        return event_actor, "fallback-event-actor"
+        # 无 token 时无法核验放行人，返回空串由调用方拒绝
+        return "", "no-token"
 
     def _get(path: str) -> object:
         req = urllib.request.Request(f"https://api.github.com{path}", headers=headers)
         with urllib.request.urlopen(req, timeout=15) as resp:
             return json.loads(resp.read().decode("utf-8"))
 
-    # 尝试从 workflow run 的 deployment / timeline 中找放行人
+    # 只信任 actions/runs/{id}/approvals 的环境放行记录，不猜测审批人
     try:
-        jobs = _get(f"/repos/{repo}/actions/runs/{run_id}/jobs")
-        for job in jobs.get("jobs", []):
-            if "review" not in (job.get("name") or "").lower() and "approve" not in (
-                job.get("name") or ""
-            ).lower():
-                continue
-            # job.steps 不含放行人；继续用 deployments
-        deployments = _get(f"/repos/{repo}/deployments?ref={head_sha}&per_page=10")
-        if isinstance(deployments, list) and deployments:
-            dep_id = deployments[0].get("id")
-            if dep_id:
-                statuses = _get(f"/repos/{repo}/deployments/{dep_id}/statuses?per_page=10")
-                for status in statuses if isinstance(statuses, list) else []:
-                    if status.get("state") == "approved" or status.get("description", "").find(
-                        "approved"
-                    ) >= 0:
-                        user = ((status.get("user") or {}).get("login")) or event_actor
-                        return user, f"deployment-status:{status.get('id')}"
-    except (urllib.error.URLError, TimeoutError, ValueError, KeyError):
-        pass
+        records = _get(f"/repos/{repo}/actions/runs/{run_id}/approvals")
+    except (urllib.error.URLError, TimeoutError, ValueError, KeyError, OSError):
+        return "", "approvals-api-unavailable"
 
-    # 回退：gh api 查询 PR reviews 中的 APPROVED（不等价于环境放行，仅作辅助）
+    if not isinstance(records, list) or not records:
+        return "", "approvals-api-empty"
+
+    for record in records:
+        state = (record.get("state") or "").lower()
+        login = ((record.get("user") or {}).get("login")) or ""
+        envs = record.get("environments") or []
+        env_names = [e.get("name") for e in envs if isinstance(e, dict)]
+        if state == "approved" and login:
+            if not env_names or "external-pr-build-approval" in env_names:
+                return login, f"runs-approvals:{state}"
+    return "", "approvals-api-no-match"
+
+
+def fetch_pr_live(
+    repo: str,
+    pr_number: str,
+    token: str = "",
+) -> tuple[str, str, str]:
+    """放行后重新读取 PR 的状态、草稿标记与 head SHA。
+
+    Args:
+        repo: owner/name。
+        pr_number: PR 编号。
+        token: GitHub token。
+
+    Returns:
+        (state, draft, head_sha)；任一读取失败则对应字段为空串。
+    """
+    if not repo or not pr_number or not token:
+        return "", "", ""
+    import json
+    import urllib.error
+    import urllib.request
+
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "Authorization": f"Bearer {token}",
+    }
     try:
-        proc = subprocess.run(
-            ["gh", "api", f"repos/{repo}/actions/runs/{run_id}", "--jq", ".updated_by.login // empty"],
-            capture_output=True,
-            text=True,
-            timeout=15,
-            env={"PATH": "/usr/bin:/bin:/usr/local/bin"},
+        req = urllib.request.Request(
+            f"https://api.github.com/repos/{repo}/pulls/{pr_number}", headers=headers
         )
-        login = (proc.stdout or "").strip()
-        if login:
-            return login, "workflow-updated-by"
-    except (OSError, subprocess.SubprocessError):
-        pass
-
-    return event_actor, "fallback-event-actor"
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        return (
+            data.get("state") or "",
+            str(data.get("draft", False)).lower(),
+            ((data.get("head") or {}).get("sha")) or "",
+        )
+    except (urllib.error.URLError, TimeoutError, ValueError, KeyError, OSError):
+        return "", "", ""
 
 
 def validate_workflow_gate(
@@ -286,6 +306,7 @@ def validate_workflow_gate(
     pr_state: str,
     pr_draft: bool,
     token: str = "",
+    pr_number: str = "",
 ) -> tuple[bool, str]:
     """工作流内校验：放行人权限、与作者隔离、head SHA 绑定、PR 状态。
 
@@ -303,30 +324,36 @@ def validate_workflow_gate(
         (是否放行, 原因)。
     """
     approver, source = resolve_environment_approver(repo, run_id, event_actor, head_sha, token)
-    if pr_state != "open":
+    if pr_state and pr_state != "open":
         return False, f"PR 状态为 {pr_state}，拒绝放行"
-    if str(pr_draft).lower() == "true":
+    if pr_draft:
         return False, "草稿 PR 不接受放行"
+    if not approver:
+        return False, f"无法确认环境放行人（source={source}），拒绝放行，避免误判自批"
     if not head_sha:
         return False, "缺少 head SHA"
-    # 维护者放行即可，允许作者本人（contributors 成员）批准自己的 PR。
-    # 环境 required_reviewers 已约束放行权限；此处仅校验状态与 SHA 绑定。
-    if source == "fallback-event-actor":
-        return (
-            True,
-            f"信任环境门禁放行（未能解析具体放行人，event_actor={approver}, head={head_sha}）",
-        )
+
+    # 放行后重新读取 PR，防止等待期间改为草稿/关闭/推送新提交
+    live_state, live_draft, live_head = fetch_pr_live(repo, pr_number, token)
+    if live_state and live_state != "open":
+        return False, f"放行后 PR 状态为 {live_state}，拒绝放行"
+    if live_head and live_head != head_sha:
+        return False, f"放行后 head 变为 {live_head}，与本次运行 {head_sha} 不一致，需重新初审"
+    if str(live_draft).lower() == "true" or pr_draft:
+        return False, "草稿 PR 不接受放行"
+
+    # 维护者放行即可，允许作者本人批准自己的 PR；放行人必须实际存在
     ok, reason = is_approval_event_valid(
         event_name="workflow_dispatch",
-        actor=approver or event_actor,
+        actor=approver,
         actor_is_associate=True,
         author=author,
         head_sha=head_sha,
         event_sha=head_sha,
-        pr_state=pr_state,
-        pr_draft=str(pr_draft).lower() == "true",
+        pr_state="open",
+        pr_draft=False,
     )
-    return ok, f"{reason} (approver={approver}, source={source})"
+    return ok, f"{reason} (approver={approver}, source={source}, live_head={live_head or head_sha})"
 
 
 # 允许放行的 comment 正文命令（整行匹配，允许 Markdown 包裹）
@@ -336,28 +363,53 @@ APPROVE_COMMENT_PREFIX = "/ci-approved"
 MAINTAINER_ASSOCIATIONS = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
 
 
-def parse_approve_comment(body: str) -> bool:
-    """判断评论正文是否为放行命令。
+def parse_approve_comment(body: str) -> tuple[bool, str]:
+    """解析 /ci-approved 放行命令，要求显式提交 SHA。
+
+    仅接受整条评论中的放行指令行；忽略 Markdown 代码块、引用与说明文字。
+    格式：`/ci-approved <40位sha>` 或 `/ci-approved <sha> <可选说明>`。
 
     Args:
         body: issue/comment 正文。
 
     Returns:
-        是否包含放行命令。
+        (是否合法命令, 解析出的 SHA 或空串)。
     """
     if not body:
-        return False
+        return False, ""
+    import re
+
+    in_fence = False
+    command_sha = ""
+    seen_command = False
     for raw_line in body.splitlines():
-        line = raw_line.strip().strip("`").strip().lower()
-        if line == APPROVE_COMMENT_PREFIX or line == f"{APPROVE_COMMENT_PREFIX} ":
-            return True
-        # 允许后跟简短理由，例如 /ci-approved looks good
-        if line.startswith(APPROVE_COMMENT_PREFIX) and (
-            len(line) == len(APPROVE_COMMENT_PREFIX)
-            or line[len(APPROVE_COMMENT_PREFIX)] in " \t:：,"
-        ):
-            return True
-    return False
+        stripped = raw_line.strip()
+        if stripped.startswith("```") or stripped.startswith("~~~"):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        # 忽略引用行
+        if stripped.startswith(">"):
+            continue
+        line = stripped.strip("`").strip().lower()
+        if not line.startswith(APPROVE_COMMENT_PREFIX):
+            if seen_command and line:
+                # 命令行之后的说明不参与解析
+                break
+            continue
+        # 命令后必须是空白 + SHA
+        rest = line[len(APPROVE_COMMENT_PREFIX) :].strip()
+        if not rest:
+            return False, ""
+        sha = rest.split()[0]
+        if not re.fullmatch(r"[0-9a-f]{40}", sha):
+            return False, ""
+        if seen_command:
+            return False, ""
+        seen_command = True
+        command_sha = sha
+    return seen_command, command_sha
 
 
 def is_maintainer_association(author_association: str) -> bool:
@@ -372,45 +424,90 @@ def validate_comment_approval(
     pr_state: str,
     pr_draft: bool,
     head_sha: str,
+    repo: str = "",
+    token: str = "",
     comment_created_at: str = "",
-    head_pushed_at: str = "",
 ) -> tuple[bool, str]:
-    """校验 /ci-approved 评论放行是否有效。
+    """校验 /ci-approved <sha> 评论放行是否有效。
 
     规则：
-    - 评论命令为 /ci-approved
-    - 评论者为 OWNER/MEMBER/COLLABORATOR（维护者即可）
-    - 允许放行自己的 PR
+    - 命令必须带显式 40 位 head SHA
+    - 评论者具备仓库写权限（collaborator/权限 >= write），MEMBER 不够
+    - 允许维护者放行自己的 PR
     - PR 必须 open 且非草稿
-    - 绑定评论时的 head SHA（调用方传入）
+    - 命令中的 SHA 必须等于当前 PR head（执行前再比对）
 
     Args:
         body: 评论正文。
-        author_association: GitHub author_association。
+        author_association: GitHub author_association（仅作辅助）。
         author: 评论者登录名。
         pr_state: PR 状态。
         pr_draft: 是否草稿。
         head_sha: 当前 PR head SHA。
+        repo: owner/name，用于权限核对。
+        token: GitHub token。
         comment_created_at: 评论时间（可选）。
-        head_pushed_at: head 提交时间（可选，用于审计）。
 
     Returns:
         (是否放行, 原因)。
     """
-    if not parse_approve_comment(body):
-        return False, "评论不是 /ci-approved 放行命令"
-    if not is_maintainer_association(author_association):
-        return False, f"{author}（{author_association}）无放行权限，仅维护者/贡献者可放行"
+    ok_cmd, cmd_sha = parse_approve_comment(body)
+    if not ok_cmd:
+        return False, "评论不是合法的 /ci-approved <40位SHA> 放行命令"
+    if not head_sha:
+        return False, "缺少 head SHA"
+    if cmd_sha != head_sha:
+        return False, f"命令 SHA {cmd_sha} 与当前 head {head_sha} 不一致，请对最新提交重新放行"
     if pr_state != "open":
         return False, f"PR 状态为 {pr_state}，不接受放行"
     if pr_draft:
         return False, "草稿 PR 不接受放行"
-    if not head_sha:
-        return False, "缺少 head SHA"
-    detail = f"approved_sha={head_sha} by {author}"
+    if not has_repo_write_access(repo, author, token):
+        return False, f"{author}（{author_association}）无仓库写权限，不能放行 CI"
+    detail = f"approved_sha={cmd_sha} by {author}"
     if comment_created_at:
         detail += f" at {comment_created_at}"
     return True, f"评论放行有效：{detail}"
+
+
+def has_repo_write_access(repo: str, login: str, token: str = "") -> bool:
+    """核对用户对仓库是否具备写权限（与环境审批同一授权范围）。
+
+    Args:
+        repo: owner/name。
+        login: 用户登录名。
+        token: GitHub token。
+
+    Returns:
+        是否具备 push/write/admin 权限。
+    """
+    if not repo or not login or not token:
+        return False
+    import json
+    import urllib.error
+    import urllib.request
+
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "Authorization": f"Bearer {token}",
+    }
+    try:
+        req = urllib.request.Request(
+            f"https://api.github.com/repos/{repo}/collaborators/{login}/permission",
+            headers=headers,
+        )
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        perm = ((data.get("permissions") or {}) or {}).get("admin", False)
+        role = (data.get("role_name") or data.get("permission") or "").lower()
+        if perm or role in ("admin", "maintain", "write", "push"):
+            return True
+        # 组织 Owner/Members with org write
+        return role in ("write", "push", "admin", "maintain")
+    except (urllib.error.URLError, TimeoutError, ValueError, KeyError, OSError):
+        # 无法核对时拒绝，避免 MEMBER 被误当作有权
+        return False
 
 
 def write_github_outputs(decision: GateDecision, output_path: str | None) -> dict[str, str]:
@@ -441,6 +538,80 @@ def write_github_outputs(decision: GateDecision, output_path: str | None) -> dic
     return outputs
 
 
+# 放行前必须成功的快速检查名（与独立轻量 workflow 对齐）
+REQUIRED_FAST_CHECKS = (
+    "Check clang-format",
+    "Check source comment policy",
+    "check-docs",
+    "dependency-review",
+    "Actionlint",
+)
+
+
+def require_fast_checks_pass(
+    repo: str,
+    sha: str,
+    token: str = "",
+    checks: tuple[str, ...] = REQUIRED_FAST_CHECKS,
+) -> tuple[bool, str]:
+    """放行前确认适用快速检查已通过。
+
+    Args:
+        repo: owner/name。
+        sha: 提交 SHA。
+        token: GitHub token。
+        checks: 必须成功的检查名列表。
+
+    Returns:
+        (是否全部通过, 原因)。
+    """
+    if not repo or not sha or not token:
+        return False, "缺少 repo/sha/token，无法核对快速检查"
+    import json
+    import urllib.error
+    import urllib.request
+
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "Authorization": f"Bearer {token}",
+    }
+    try:
+        req = urllib.request.Request(
+            f"https://api.github.com/repos/{repo}/commits/{sha}/check-runs?per_page=100",
+            headers=headers,
+        )
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        runs = data.get("check_runs") or []
+        by_name = {}
+        for run in runs:
+            by_name.setdefault(run.get("name") or "", run)
+        missing = []
+        pending = []
+        failed = []
+        for name in checks:
+            run = by_name.get(name)
+            if not run:
+                missing.append(name)
+                continue
+            status = run.get("status") or ""
+            conclusion = run.get("conclusion") or ""
+            if status != "completed":
+                pending.append(name)
+            elif conclusion not in ("success", "neutral", "skipped"):
+                failed.append(f"{name}={conclusion}")
+        if failed:
+            return False, f"快速检查失败：{', '.join(failed)}"
+        if pending:
+            return False, f"快速检查尚未完成：{', '.join(pending)}"
+        if missing:
+            return False, f"快速检查未运行：{', '.join(missing)}"
+        return True, "快速检查全部通过"
+    except (urllib.error.URLError, TimeoutError, ValueError, KeyError, OSError) as exc:
+        return False, f"无法核对快速检查：{exc}"
+
+
 def main() -> int:
     """命令行入口。"""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -466,7 +637,25 @@ def main() -> int:
         action="store_true",
         help="校验 /ci-approved 评论放行（维护者即可，允许自放行）",
     )
+    parser.add_argument(
+        "--require-fast-checks",
+        action="store_true",
+        help="放行前核对快速检查结果",
+    )
     args = parser.parse_args()
+
+    if args.require_fast_checks:
+        import os
+
+        repo = os.environ.get("REPO", "")
+        sha = os.environ.get("HEAD_SHA", "")
+        token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN", "")
+        ok, reason = require_fast_checks_pass(repo, sha, token)
+        print(reason)
+        if not ok:
+            print(f"::error::{reason}")
+            return 1
+        return 0
 
     if args.validate_comment_approval:
         import os
@@ -477,6 +666,8 @@ def main() -> int:
         pr_state = os.environ.get("PR_STATE", "open")
         pr_draft = os.environ.get("PR_DRAFT", "false")
         head_sha = os.environ.get("HEAD_SHA", "")
+        repo = os.environ.get("REPO", "")
+        token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN", "")
         ok, reason = validate_comment_approval(
             body=body,
             author_association=association,
@@ -484,6 +675,8 @@ def main() -> int:
             pr_state=pr_state,
             pr_draft=str(pr_draft).lower() == "true",
             head_sha=head_sha,
+            repo=repo,
+            token=token,
         )
         print(reason)
         if not ok:
@@ -502,6 +695,7 @@ def main() -> int:
         pr_draft = os.environ.get("PR_DRAFT", "false")
         event_actor = os.environ.get("EVENT_ACTOR", "")
         token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN", "")
+        pr_number = os.environ.get("PR_NUMBER", "")
         ok, reason = validate_workflow_gate(
             repo=repo,
             run_id=run_id,
@@ -511,6 +705,7 @@ def main() -> int:
             pr_state=pr_state,
             pr_draft=str(pr_draft).lower() == "true",
             token=token,
+            pr_number=pr_number,
         )
         print(reason)
         if not ok:
