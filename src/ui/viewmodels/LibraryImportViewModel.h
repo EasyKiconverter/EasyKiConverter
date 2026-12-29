@@ -11,6 +11,7 @@
 #include "core/ir/SymbolIR.h"
 #include "core/parser/ParseDiagnostics.h"
 #include "services/ImportEntryIdentity.h"
+#include "services/LibraryConversionPlan.h"
 #include "services/export/PrebuiltSymbolTaskContext.h"
 
 #include <QMap>
@@ -165,6 +166,11 @@ public:
      * @return 条目编号、预构建 IR 与元数据条目映射；与 LibraryConverter 的组件条目构造规则一致。
      */
     LibraryImportExportPlan buildExportPlan() const;
+    /**
+     * @brief 从界面当前选择生成与 CLI 一致的可执行计划。
+     * @param options 目标和产物配置。
+     */
+    LibraryConversionPlan conversionPlan(const ExportOptions& options) const;
 
 public slots:
     /**
@@ -243,13 +249,10 @@ private:
         QString symbolName;  ///< 源符号名（大小写原样，展示元数据使用）。
         QString sourceFile;  ///< 来源文件路径。
         bool selected = true;  ///< 是否选中待导出；含 Error 诊断的符号导入时默认不选中，可手动勾选。
-        bool hasSymbolIr = true;  ///< 是否携带真实符号 IR；纯封装行为 false，占位 ir 不得写入符号导出。
-        IR::SymbolComponentIR ir;  ///< 预构建符号 IR（name 为批次内唯一目标名）。
+        LibraryImportEntry entry;  ///< 已分配身份的原始条目，选择变化不改变关联。
     };
 
     QList<SymbolRow> m_symbolRows;  ///< 最近一次导入的符号行。
-    QMap<QString, IR::ComponentIR> m_components;  ///< 仅来源有完整关联的条目。
-    QMap<QString, IR::FootprintComponentIR> m_prebuiltFootprints;  ///< 最近一次导入的预构建封装 IR。
     QList<ImportEntryRename> m_renameRecords;  ///< 最近一次导入的目标名重命名记录。
     QVariantList m_importResultsCache;  ///< 界面符号结果缓存。
     QVariantList m_fileResultsCache;  ///< 界面文件结果缓存。

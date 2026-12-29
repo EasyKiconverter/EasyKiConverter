@@ -7,6 +7,7 @@
 #include "services/ComponentCacheService.h"
 #include "services/ComponentService.h"
 #include "services/ImportEntryIdentity.h"
+#include "services/LibraryConversionPlan.h"
 #include "services/LibraryImportService.h"
 #include "services/export/FootprintExportStage.h"
 #include "services/export/ParallelExportService.h"
@@ -116,6 +117,34 @@ class TestLibraryImportViewModel final : public QObject {
     Q_OBJECT
 
 private slots:
+
+    /**
+     * @brief 在相同输入和开关下对照 GUI 选择与 CLI 计划，确认同一条拒绝原因。
+     */
+    void sharedLibraryPlan() {
+        const auto sym = TestPaths::goldenPath("kicad/golden_multi_part_symbol.kicad_sym");  ///< 多单元符号。
+        const auto fp = TestPaths::goldenPath("kicad/golden_footprint.kicad_mod");  ///< 来源不关联的封装。
+        LibraryImportService importer;  ///< 实际 GUI 输入。
+        LibraryImportViewModel view(&importer);  ///< 用户选择模型。
+        const QStringList files{sym, fp};  ///< 输入顺序稳定。
+        view.importFiles(files);
+        ExportOptions options;  ///< 先按两类独立库执行。
+        const LibraryConversionPlan cli(files, options);  ///< CLI 的统一计划。
+        const auto gui = view.conversionPlan(options);  ///< 同一批选中条目。
+        QCOMPARE(gui.symbolIds, cli.symbolIds);
+        QCOMPARE(gui.footprintIds, cli.footprintIds);
+        QVERIFY(gui.error.isEmpty() && cli.error.isEmpty());
+        options.targetFormat = TargetEdaFormat::Cadstar;
+        const auto restricted = view.conversionPlan(options);  ///< 多单元不能在单单元目标中扁平化。
+        QCOMPARE(restricted.error, LibraryConversionPlan(files, options).error);
+        QVERIFY(restricted.error.contains("MULTI_PART_LOGIC"));
+        options.exportSymbol = false;
+        const auto only = view.conversionPlan(options);  ///< 仅选封装时不检查已禁用的符号。
+        QVERIFY(only.error.isEmpty());
+        QVERIFY(only.symbolIds.isEmpty());
+        QCOMPARE(only.footprintIds, gui.footprintIds);
+        QCOMPARE(only.taskIds, only.footprintIds);
+    }
 
     /**
      * @brief 本地模型由封装事务处理，禁用和三种格式选择均不启动网络下载。

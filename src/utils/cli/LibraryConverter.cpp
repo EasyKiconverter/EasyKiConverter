@@ -125,6 +125,12 @@ bool LibraryConverter::execute() {
     if (!plan)
         plan = QSharedPointer<LibraryConversionPlan>::create(
             inputFiles, context()->createExportOptions(), context()->parser().exportTimeoutSeconds());
+    if (!plan->error.isEmpty()) {
+        setError(plan->error);
+        setJsonResult(
+            {{"status", "failed"}, {"success", false}, {"reason_code", "preflight_failed"}, {"error", plan->error}});
+        return false;
+    }
     const auto& importResult = plan->inputs;  ///< 同一次读取的输入结果。
     const int failedFiles = plan->failedInputs + context()
                                                      ->parser()

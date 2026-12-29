@@ -930,6 +930,14 @@
         <translation>符号 · %1</translation>
     </message>
     <message>
+        <source>目标不支持多部件符号 %1</source>
+        <translation>目标不支持多部件符号 %1</translation>
+    </message>
+    <message>
+        <source>组合库需要明确的器件关联，请分开导出独立符号和封装</source>
+        <translation>组合库需要明确的器件关联，请分开导出独立符号和封装</translation>
+    </message>
+    <message>
         <source>器件 · %1</source>
         <translation>器件 · %1</translation>
     </message>

@@ -1,10 +1,12 @@
 #pragma once
 #include "ImportEntryIdentity.h"
 #include "LibraryImportService.h"
+#include "export/LocalFootprintValidation.h"
 #include "export/LocalModelSelection.h"
 #include "export/PrebuiltSymbolTaskContext.h"
 #include "models/ComponentData.h"
 
+#include <QCoreApplication>
 #include <QDeadlineTimer>
 
 #include <utility>
@@ -20,6 +22,8 @@ struct LibraryConversionPlan {
     PrebuiltSymbolTaskContext tasks;  ///< 实际写入使用的条目。
     ExportOptions options;  ///< 根据输入和选择收敛后的选项。
     QList<ImportEntryRename> renames;  ///< 名称分配记录。
+    QStringList taskIds;  ///< 选择和能力过滤后的实际任务顺序。
+    QString error;  ///< 导出开始前就能确定的不可执行原因。
     QStringList symbolIds;  ///< 需要符号的任务。
     QStringList footprintIds;  ///< 需要封装的任务。
     int modelCount = 0;  ///< 已选模型引用数，包含同一资源的多次放置。
@@ -40,30 +44,85 @@ struct LibraryConversionPlan {
         for (const auto& file : inputs.files) {  // 每个文件独立处理关联。
             if (!file.ok)
                 ++failedInputs;
-            for (const auto& entry : allocator.allocateFile(file)) {  // 完整器件仅登记一次。
-                const auto& content = entry.content;  ///< 来源显式指定的子对象。
-                const auto& id = entry.identity.taskId;  ///< 唯一任务键。
-                const bool symbol = requested.exportSymbol && content.hasSymbol();  ///< 当前条目需要符号。
-                const bool footprint = requested.exportFootprint && content.hasFootprint();  ///< 当前条目需要封装。
-                if (!symbol && !footprint)
-                    continue;
-                auto data = QSharedPointer<ComponentData>::create();  ///< 本地展示数据，不参与在线加载。
-                data->setLcscId(id);
-                data->setName(entry.identity.originalName);
-                tasks.metadataEntries.insert(id, data);
-                if (symbol) {
-                    tasks.symbolIrs.insert(id, content.symbol);
-                    symbolIds.append(id);
+            for (const auto& entry : allocator.allocateFile(file))
+                add(entry);
+        }
+        finalize(allocator.renames());
+    }
+
+    /**
+     * @brief 对 GUI 已选中的条目应用与命令行相同的规则，不重复解析或更改任务编号。
+     * @param selected 已分配身份的条目。
+     * @param names 本批次原始重命名记录。
+     * @param requested 用户导出配置。
+     */
+    LibraryConversionPlan(const QList<LibraryImportEntry>& selected,
+                          const QList<ImportEntryRename>& names,
+                          const ExportOptions& requested)
+        : deadline(QDeadlineTimer::Forever), options(requested) {
+        for (const auto& entry : selected)
+            add(entry);
+        finalize(names);
+    }
+
+private:
+    /**
+     * @brief 依据用户开关和目标能力分派一个任务。
+     * @param entry 已解析的来源条目。
+     */
+    void add(const LibraryImportEntry& entry) {
+        const auto& content = entry.content;  ///< 来源显式指定的子对象。
+        const auto& id = entry.identity.taskId;  ///< 唯一任务键。
+        const bool symbol = options.exportSymbol && content.hasSymbol();  ///< 当前条目需要符号。
+        const bool footprint = options.exportFootprint && targetRouting(options.targetFormat).footprint() &&
+                               content.hasFootprint();  ///< 当前条目需要封装。
+        if (!symbol && !footprint)
+            return;
+        taskIds.append(id);
+        auto data = QSharedPointer<ComponentData>::create();  ///< 本地展示数据，不参与在线加载。
+        data->setLcscId(id);
+        data->setName(entry.identity.originalName);
+        tasks.metadataEntries.insert(id, data);
+        if (symbol) {
+            tasks.symbolIrs.insert(id, content.symbol);
+            symbolIds.append(id);
+        }
+        if (footprint) {
+            tasks.footprintIrs.insert(id, content.footprint);
+            footprintIds.append(id);
+        }
+        if (symbol && footprint)
+            tasks.componentIrs.insert(id, content);
+    }
+
+    /**
+     * @brief 在启动任何写入前验证所选任务的组合关系与制造限制。
+     * @param names 已分配的批次名称。
+     */
+    void finalize(const QList<ImportEntryRename>& names) {
+        for (const auto& rename : names) {
+            if (tasks.metadataEntries.contains(rename.taskId))
+                renames.append(rename);
+        }
+        const auto route = targetRouting(options.targetFormat);  ///< 所有入口共享的能力。
+        if (!route.multipart) {
+            for (const auto& symbol : std::as_const(tasks.symbolIrs)) {
+                if (symbol.isMultiPart()) {
+                    error = QCoreApplication::translate("MainWindow", "目标不支持多部件符号 %1").arg(symbol.name);
+                    return;
                 }
-                if (footprint) {
-                    tasks.footprintIrs.insert(id, content.footprint);
-                    footprintIds.append(id);
-                }
-                if (symbol && footprint)
-                    tasks.componentIrs.insert(id, content);
             }
         }
-        renames = allocator.renames();
+        if (route.combined() && !symbolIds.isEmpty() && !footprintIds.isEmpty() &&
+            tasks.componentIrs.size() != taskIds.size()) {
+            error = QCoreApplication::translate("MainWindow", "组合库需要明确的器件关联，请分开导出独立符号和封装");
+            return;
+        }
+        for (const auto& fp : std::as_const(tasks.footprintIrs)) {
+            error = localFootprintConflict(fp, options.targetFormat);
+            if (!error.isEmpty())
+                return;
+        }
         options.exportSymbol = !symbolIds.isEmpty();
         options.exportFootprint = !footprintIds.isEmpty();
         options.exportPreviewImages = false;

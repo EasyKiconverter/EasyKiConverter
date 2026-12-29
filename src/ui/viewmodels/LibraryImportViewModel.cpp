@@ -219,8 +219,6 @@ void LibraryImportViewModel::importWithModels(const QStringList& filePaths, cons
     const LibraryImportResult result = m_service->importFiles(normalizedPaths, modelDirectory);  ///< 导入汇总结果。
 
     m_symbolRows.clear();
-    m_prebuiltFootprints.clear();
-    m_components.clear();
     m_importResultsCache.clear();
     m_fileResultsCache.clear();
     m_diagnosticsCache.clear();
@@ -237,16 +235,11 @@ void LibraryImportViewModel::importWithModels(const QStringList& filePaths, cons
             const auto diagnostic = fileResult.symbolDiagnostics.value(entry.sourceSymbol);  ///< 归属于源符号的诊断。
             SymbolRow row;  ///< 一个可勾选条目。
             row.symbolName = identity.originalName;
-            row.ir = data.symbol;
-            row.hasSymbolIr = data.hasSymbol();
+            row.entry = entry;
             row.selected = !diagnostic.hasErrors();
             row.sourceFile = fileResult.filePath;
             row.taskId = identity.taskId;
             m_symbolRows.append(row);
-            if (data.hasFootprint())
-                m_prebuiltFootprints.insert(row.taskId, data.footprint);
-            if (data.hasSymbol() && data.hasFootprint())
-                m_components.insert(row.taskId, data);
             QVariantMap item;  ///< 展示类型来自真实子对象，不使用文件扩展名猜测。
             item["index"] = symbolIndex++;
             item["kind"] = data.hasSymbol() ? (data.hasFootprint() ? "component" : "symbol") : "footprint";
@@ -366,8 +359,6 @@ void LibraryImportViewModel::selectAllResults(bool selected) {
  * @brief 清空导入结果、诊断与目标名重命名记录。
  */
 void LibraryImportViewModel::clearResults() {
-    m_prebuiltFootprints.clear();
-    m_components.clear();
     m_symbolRows.clear();
     m_importResultsCache.clear();
     m_fileResultsCache.clear();
@@ -384,38 +375,28 @@ void LibraryImportViewModel::clearResults() {
  * @return 条目编号、预构建 IR 与元数据条目映射；与 LibraryConverter 的组件条目构造规则一致。
  */
 LibraryImportExportPlan LibraryImportViewModel::buildExportPlan() const {
-    LibraryImportExportPlan plan;  ///< 待返回的导出计划。
-    for (const SymbolRow& row : m_symbolRows) {  // 当前符号行。
-        if (!row.selected) {
-            continue;
-        }
-        // 条目编号使用导入时分配的内部任务 ID，大小写稳定且批次内唯一。
-        const QString taskId = row.taskId;  ///< 当前条目的内部任务 ID。
-        if (taskId.isEmpty()) {
-            continue;
-        }
-        auto entry = QSharedPointer<ComponentData>::create();  ///< 仅承载元数据的导出条目。
-        entry->setLcscId(taskId);
-        // 展示元数据保留原始符号名；目标符号名由预构建 IR 的 name 承载。
-        entry->setName(row.symbolName);
-        plan.cachedData.insert(taskId, entry);
-        // 仅真实符号 IR 进入符号导出；纯封装占位符不得启用符号导出。
-        if (row.hasSymbolIr) {
-            plan.prebuiltIrs.insert(taskId, row.ir);
-        }
-        if (m_prebuiltFootprints.contains(taskId)) {
-            plan.prebuiltFootprintIrs.insert(taskId, m_prebuiltFootprints.value(taskId));
-        }
-        if (m_components.contains(taskId))
-            plan.components.insert(taskId, m_components.value(taskId));
-        plan.componentIds.append(taskId);
-    }
-    for (const ImportEntryRename& rename : m_renameRecords) {  // 当前目标名重命名记录。
-        if (plan.componentIds.contains(rename.taskId)) {
-            plan.renames.append(rename);
-        }
-    }
+    const auto shared = conversionPlan(ExportOptions{});  ///< 保留旧公开接口的只读视图。
+    LibraryImportExportPlan plan;  ///< 不重新分配条目编号。
+    plan.componentIds = shared.taskIds;
+    plan.cachedData = shared.tasks.metadataEntries;
+    plan.prebuiltIrs = shared.tasks.symbolIrs;
+    plan.prebuiltFootprintIrs = shared.tasks.footprintIrs;
+    plan.components = shared.tasks.componentIrs;
+    plan.renames = shared.renames;
     return plan;
+}
+
+/**
+ * @brief 复用当前选择构造统一库任务。
+ * @param options 实际导出设置。
+ */
+LibraryConversionPlan LibraryImportViewModel::conversionPlan(const ExportOptions& options) const {
+    QList<LibraryImportEntry> selected;  ///< 按显示顺序保留已选的原始任务。
+    for (const auto& row : m_symbolRows) {
+        if (row.selected)
+            selected.append(row.entry);
+    }
+    return LibraryConversionPlan(selected, m_renameRecords, options);
 }
 
 /**
@@ -423,9 +404,13 @@ LibraryImportExportPlan LibraryImportViewModel::buildExportPlan() const {
  * @param exportSettingsViewModel ExportSettingsViewModel 实例，用于复用导出目标与输出设置。
  */
 void LibraryImportViewModel::startExportSelected(QObject* exportSettingsViewModel) {
-    const LibraryImportExportPlan plan = buildExportPlan();  ///< 本次导出计划。
-    if (plan.isEmpty()) {
-        m_statusMessage = QCoreApplication::translate("LibraryImportViewModel", "请先选择要导出的条目");
+    const auto* settings = qobject_cast<ExportSettingsViewModel*>(exportSettingsViewModel);  ///< 导出配置来源。
+    const auto plan = conversionPlan(settings ? ExportOptionsBuilder::build(*settings)
+                                              : ExportOptions{});  ///< 在预加载前确定任务和限制。
+    if (plan.tasks.isEmpty() || !plan.error.isEmpty()) {
+        m_statusMessage = plan.error.isEmpty()
+                              ? QCoreApplication::translate("LibraryImportViewModel", "请先选择要导出的条目")
+                              : plan.error;
         emit importCompleted();
         return;
     }
@@ -435,20 +420,7 @@ void LibraryImportViewModel::startExportSelected(QObject* exportSettingsViewMode
         return;
     }
 
-    const auto* settings = qobject_cast<ExportSettingsViewModel*>(exportSettingsViewModel);  ///< 经类型检查的设置模型。
-    ExportOptions options;  ///< 本次导出选项。
-    if (settings) {
-        options = ExportOptionsBuilder::build(*settings);
-    }
-    // 有预构建符号时导出符号；有预构建封装时导出封装。
-    options.exportSymbol = !plan.prebuiltIrs.isEmpty();
-    options.exportFootprint = !plan.prebuiltFootprintIrs.isEmpty();
-    selectLocalModels(options, plan.prebuiltFootprintIrs);
-    options.exportPreviewImages = false;
-    options.exportDatasheet = false;
-
-    // 预构建上下文随任务请求一次性传入；被拒绝的启动不会修改导出服务共享状态。
-    m_progressViewModel->startWithOptions(plan.componentIds, options, plan.prebuiltTaskContext());
+    m_progressViewModel->startWithOptions(plan.taskIds, plan.options, plan.tasks);
 }
 
 }  // namespace EasyKiConverter

@@ -850,6 +850,14 @@ Output: Symbols %1 · Footprints %2 · 3D %3</translation>
         <translation>Symbol · %1</translation>
     </message>
     <message>
+        <source>目标不支持多部件符号 %1</source>
+        <translation>The target does not support multi-unit symbol %1</translation>
+    </message>
+    <message>
+        <source>组合库需要明确的器件关联，请分开导出独立符号和封装</source>
+        <translation>Combined libraries require explicit component links. Export unrelated symbols and footprints separately.</translation>
+    </message>
+    <message>
         <source>器件 · %1</source>
         <translation>Component · %1</translation>
     </message>

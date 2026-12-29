@@ -738,11 +738,8 @@ QJsonObject CliMachine::preflight(const CommandLineParser& parser,
             error = QStringLiteral("没有可执行的库转换条目");
         if (parser.strictInput() && library->failedInputs)
             error = QStringLiteral("严格模式下存在无效库文件");
-        for (const auto& fp : std::as_const(library->tasks.footprintIrs)) {  // 预检和实际阶段使用相同的制造限制。
-            const auto conflict = localFootprintConflict(fp, options.targetFormat);  ///< 目标无法保留的制造数据。
-            if (!conflict.isEmpty() && library->tasks.footprintIrs.size() == 1 && !options.exportSymbol)
-                error = conflict;
-        }
+        if (!library->error.isEmpty())
+            error = library->error;
     }
     const QString libName = PathSecurity::sanitizeFilename(parser.libName());  ///< 安全库名称。
     QJsonArray paths;  ///< 可在预检阶段确定的库路径。
