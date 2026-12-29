@@ -24,7 +24,6 @@ QString FootprintGraphicsGenerator::generatePad(const IR::FootprintPadIR& pad, d
     double y = roundTo2(pad.position.y() - originY);  // 焊盘相对原点的 Y 坐标。
     double width = roundTo2(pad.size.width());  // 焊盘宽度。
     double height = roundTo2(pad.size.height());  // 焊盘高度。
-    double holeRadius = roundTo2(pad.holeSize / 2.0);  // 通孔半径。
 
     QString padNumber = pad.number;  // 经过括号清理后的焊盘编号。
     if (padNumber.contains("(") && padNumber.contains(")")) {
@@ -74,7 +73,19 @@ QString FootprintGraphicsGenerator::generatePad(const IR::FootprintPadIR& pad, d
     QString layers = padLayersToKicad(pad.layer);  // KiCad 焊盘层列表。
 
     QString drillStr;  // 钻孔描述文本。
-    if (pad.isThroughHole()) {
+    if (pad.isThroughHole() && pad.drillAxis != IR::DrillAxis::Unspecified) {
+        const bool horizontal = pad.drillAxis == IR::DrillAxis::LocalX;  ///< 钻孔沿焊盘局部坐标表达，不重复旋转。
+        if (pad.drillAxis == IR::DrillAxis::Round)
+            drillStr = QString(" (drill %1").arg(pad.holeSize, 0, 'g', 15);
+        else
+            drillStr = QString(" (drill oval %1 %2")
+                           .arg(horizontal ? pad.holeLength : pad.holeSize, 0, 'g', 15)
+                           .arg(horizontal ? pad.holeSize : pad.holeLength, 0, 'g', 15);
+        if (!pad.copperOffset.isNull())
+            drillStr +=
+                QString(" (offset %1 %2)").arg(pad.copperOffset.x(), 0, 'g', 15).arg(pad.copperOffset.y(), 0, 'g', 15);
+        drillStr += ')';
+    } else if (pad.isThroughHole()) {
         double holeRadiusMm = roundTo2(pad.holeSize / 2.0);  // 毫米单位的钻孔半径。
         if (holeRadiusMm > 0 && pad.holeLength > 0) {
             double holeLengthMm = roundTo2(pad.holeLength);  // 槽孔长度。

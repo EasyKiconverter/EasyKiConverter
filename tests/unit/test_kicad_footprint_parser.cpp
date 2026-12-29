@@ -1,3 +1,4 @@
+#include "core/kicad/FootprintGraphicsGenerator.h"
 #include "core/kicad/KicadFootprintParser.h"
 #include "tests/common/TestPaths.hpp"
 
@@ -31,6 +32,38 @@ class TestKicadFootprintParser final : public QObject {
     Q_OBJECT
 
 private slots:
+
+    /**
+     * @brief 保留局部槽轴和铜形相对孔中心的偏移，焊盘旋转不改变局部钻孔尺寸。
+     */
+    void localDrillGeometry() {
+        FootprintGraphicsGenerator generator;  ///< 直接核对钻孔语句与重新解析的孔径。
+        for (const int angle : {0, 45, 90, 180, 270}) {  // 模拟不同安装角度。
+            for (const auto& drill : QStringList{"oval 2 0.8", "oval 0.8 2", "0.815"}) {  // 两种槽向与精细圆孔。
+                const QString source = QString(
+                                           "(footprint Test (pad 1 thru_hole oval (at 1 2 %1) (size 3 4) (drill %2 "
+                                           "(offset 0.125 -0.25)) (layers *.Cu *.Mask)))")
+                                           .arg(angle)
+                                           .arg(drill);  ///< 故意让焊盘与横槽的长轴不一致。
+                const auto doc = KicadFootprintParser::parseBytes(source.toUtf8(), "Test.kicad_mod");  ///< 原始孔径。
+                QVERIFY(!doc.diagnostics.hasErrors());
+                QCOMPARE(doc.footprint.pads.size(), 1);
+                const auto& pad = doc.footprint.pads.first();  ///< 槽孔短轴必须是刀具直径。
+                QCOMPARE(pad.holeSize, drill.startsWith("oval") ? 0.8 : 0.815);
+                QCOMPARE(pad.holeLength, drill.startsWith("oval") ? 2.0 : 0.0);
+                const QString output = generator.generatePad(pad, 0, 0);  ///< 输出局部坐标。
+                QVERIFY2(output.contains("(drill " + drill + " (offset 0.125 -0.25))"), qPrintable(output));
+                const auto roundTrip = KicadFootprintParser::parseBytes(("(footprint Test " + output + ")").toUtf8(),
+                                                                        "Test.kicad_mod");  ///< 闭环检查。
+                QVERIFY(!roundTrip.diagnostics.hasErrors());
+                QCOMPARE(roundTrip.footprint.pads.size(), 1);
+                const auto& back = roundTrip.footprint.pads.first();  ///< 旋转可归一化至负角度。
+                QCOMPARE(std::fmod(back.rotation + 360, 360), double(angle));
+                QCOMPARE(back.holeSize, pad.holeSize);
+                QCOMPARE(back.holeLength, pad.holeLength);
+            }
+        }
+    }
 
     /**
      * @brief 验证黄金封装样本可解析出焊盘、文本与层信息。

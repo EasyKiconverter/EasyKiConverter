@@ -428,14 +428,37 @@ void parsePadNode(const SExpressionNode& node, IR::FootprintComponentIR& footpri
     const SExpressionNode* drillNode = findListChild(node, QStringLiteral("drill"));  ///< drill 子节点。
     if (drillNode) {
         const QStringList drillArgs = scalarArgs(*drillNode);  ///< drill 参数。
-        if (!drillArgs.isEmpty()) {
-            if (drillArgs.first() == QLatin1String("oval") && drillArgs.size() >= 3) {
-                pad.holeSize = parseNum(drillArgs.at(1), diagnostics, QStringLiteral("pad.drill"), drillNode->line);
-                pad.holeLength = parseNum(drillArgs.at(2), diagnostics, QStringLiteral("pad.drill"), drillNode->line);
-            } else {
-                pad.holeSize = parseNum(drillArgs.first(), diagnostics, QStringLiteral("pad.drill"), drillNode->line);
-            }
+        const bool oval = drillArgs.value(0) == "oval";  ///< 槽孔的两个参数分别是局部 X/Y 总尺寸。
+        const auto* offset = findListChild(*drillNode, "offset");  ///< 铜形相对孔中心的位置。
+        const auto coords = offset ? scalarArgs(*offset) : QStringList{};  ///< 偏移必须成对。
+        if (drillArgs.size() != (oval ? 3 : 1) || (offset && coords.size() != 2)) {
+            if (diagnostics)
+                diagnostics->add(ParseSeverity::Error,
+                                 ParseScope::Field,
+                                 QStringLiteral("pad.drill 尺寸或偏移数量无效"),
+                                 pad.number,
+                                 drillNode->line);
+            return;
         }
+        const double dx =
+            parseNum(drillArgs.at(oval ? 1 : 0), diagnostics, "pad.drill.x", drillNode->line);  ///< 局部横向尺寸。
+        const double dy =
+            oval ? parseNum(drillArgs.at(2), diagnostics, "pad.drill.y", drillNode->line) : dx;  ///< 局部纵向尺寸。
+        if (!(dx > 0 && dy > 0)) {
+            if (diagnostics)
+                diagnostics->add(ParseSeverity::Error,
+                                 ParseScope::Field,
+                                 QStringLiteral("pad.drill 孔径必须为正"),
+                                 pad.number,
+                                 drillNode->line);
+            return;
+        }
+        pad.holeSize = qMin(dx, dy);
+        pad.holeLength = dx == dy ? 0 : qMax(dx, dy);
+        pad.drillAxis = dx == dy ? IR::DrillAxis::Round : dx > dy ? IR::DrillAxis::LocalX : IR::DrillAxis::LocalY;
+        if (offset)
+            pad.copperOffset = QPointF(parseNum(coords[0], diagnostics, "pad.drill.offset.x", offset->line),
+                                       parseNum(coords[1], diagnostics, "pad.drill.offset.y", offset->line));
     }
 
     const SExpressionNode* layersNode = findListChild(node, QStringLiteral("layers"));  ///< layers 子节点。

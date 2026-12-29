@@ -26,6 +26,16 @@ namespace EasyKiConverter {
 namespace IR {
 
 /**
+ * @brief 焊盘旋转前的局部钻孔方向，不明确时沿用来源的旧布局规则。
+ */
+enum class DrillAxis {
+    Unspecified,  ///< 来源未提供孔轴。
+    Round,  ///< 明确的圆孔。
+    LocalX,  ///< 槽孔长轴平行于局部 X 轴。
+    LocalY  ///< 槽孔长轴平行于局部 Y 轴。
+};
+
+/**
  * @brief 通用焊盘
  *
  * 替代 FootprintPad，关键变更：
@@ -42,8 +52,8 @@ struct FootprintPadIR {
     QSizeF size;  ///< 焊盘尺寸（宽 x 高，mm）
     LayerType layer = LayerType::TopCopper;  ///< 所在层（枚举，替代数字层 ID）
     double rotation = 0.0;  ///< 旋转角度（度）
-    double holeSize = 0.0;  ///< 通孔直径（mm，仅 ThroughHole 有效）
-    double holeLength = 0.0;  ///< 槽孔长度（mm，仅 ThroughHole 有效）
+    double holeSize = 0.0;  ///< 圆孔直径或槽孔短轴（mm）
+    double holeLength = 0.0;  ///< 槽孔长轴总长（mm，含两端圆弧）
     QString netName;  ///< 网络名称
     bool isPlated = true;  ///< 是否镀铜（仅通孔）
     bool isLocked = false;  ///< 是否锁定
@@ -54,6 +64,9 @@ struct FootprintPadIR {
     bool pasteMaskEnabled = true;  ///< 是否生成锡膏层图形。
 
     QList<QPointF> customShapePoints;  ///< 异形焊盘的自定义顶点，单位为毫米。
+
+    DrillAxis drillAxis = DrillAxis::Unspecified;  ///< 明确孔轴优先于铜形宽高。
+    QPointF copperOffset;  ///< 铜形中心相对于钻孔位置的局部偏移，单位 mm，随焊盘一起旋转。
 
     /**
      * @brief 判断焊盘是否为表面贴装类型。
