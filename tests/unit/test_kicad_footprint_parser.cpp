@@ -34,6 +34,26 @@ class TestKicadFootprintParser final : public QObject {
 private slots:
 
     /**
+     * @brief 未知焊盘、缺孔和不支持的铜形不得变为普通贴片矩形。
+     */
+    void rejectsUnknownPadSemantics() {
+        for (const auto& fields : QStringList{"other rect",
+                                              "smd mystery",
+                                              "smd trapezoid",
+                                              "connect rect",
+                                              "thru_hole oval",
+                                              "smd circle",
+                                              "smd rect (drill 0.5)"}) {  // 不支持或自相矛盾的焊盘类型。
+            const auto source = QString("(footprint Unsafe (pad A1 %1 (at 0 0) (size 1 2) (layers F.Cu)))")
+                                    .arg(fields);  ///< 每条记录只有一个异常焊盘。
+            const auto doc = KicadFootprintParser::parse(source, "Unsafe.kicad_mod");  ///< 无效记录只用于诊断。
+            QVERIFY2(doc.diagnostics.hasErrors(), qPrintable(fields));
+            QVERIFY(doc.footprint.pads.isEmpty());
+            QVERIFY(doc.diagnostics.items().first().message.contains("A1"));
+        }
+    }
+
+    /**
      * @brief 空编号是有效标量，镀铜属性不能根据编号有无推断。
      */
     void platedAndMechanicalHoles() {

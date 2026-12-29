@@ -9,6 +9,7 @@
 #include <QStringList>
 
 #include <cmath>
+#include <optional>
 
 namespace EasyKiConverter::Parser {
 
@@ -144,7 +145,7 @@ IR::LayerType parseLayerName(const QString& layerName, ParseDiagnostics* diagnos
  * @param shapeToken 形状 token。
  * @return IR 焊盘形状。
  */
-IR::PadShape toPadShape(const QString& shapeToken) {
+std::optional<IR::PadShape> toPadShape(const QString& shapeToken) {
     if (shapeToken == QLatin1String("circle"))
         return IR::PadShape::Ellipse;
     if (shapeToken == QLatin1String("oval"))
@@ -153,7 +154,9 @@ IR::PadShape toPadShape(const QString& shapeToken) {
         return IR::PadShape::RoundRect;
     if (shapeToken == QLatin1String("custom"))
         return IR::PadShape::Polygon;
-    return IR::PadShape::Rect;
+    if (shapeToken == QLatin1String("rect"))
+        return IR::PadShape::Rect;
+    return std::nullopt;
 }
 
 /**
@@ -392,20 +395,24 @@ void parseCustomPadPrimitives(const SExpressionNode& padNode, IR::FootprintPadIR
 void parsePadNode(const SExpressionNode& node, IR::FootprintComponentIR& footprint, ParseDiagnostics* diagnostics) {
     const QStringList scalars = scalarArgs(node);  ///< 标量：number type shape。
     IR::FootprintPadIR pad;  ///< 焊盘 IR。
-    if (scalars.size() >= 3) {
-        pad.number = scalars.at(0);
-        const QString typeToken = scalars.at(1);  ///< smd/thru_hole/np_thru_hole。
-        const QString shapeToken = scalars.at(2);  ///< rect/circle/oval/roundrect。
-        if (typeToken == QLatin1String("thru_hole"))
-            pad.padType = IR::PadType::ThroughHole;
-        else if (typeToken == QLatin1String("np_thru_hole")) {
-            pad.padType = IR::PadType::ThroughHole;
-            pad.isPlated = false;
-        } else {
-            pad.padType = IR::PadType::Smd;
-        }
-        pad.shape = toPadShape(shapeToken);
+    pad.number = scalars.value(0);
+    const auto reject = [&](const QString& reason) {  // 错误必须能定位到具体焊盘。
+        if (diagnostics)
+            diagnostics->add(ParseSeverity::Error,
+                             ParseScope::Field,
+                             QStringLiteral("KiCad 焊盘 %1：%2").arg(pad.number, reason),
+                             pad.number,
+                             node.line);
+    };
+    const QString type = scalars.value(1);  ///< 原始焊盘用途，connect 不能等同贴片。
+    const auto shape = toPadShape(scalars.value(2));  ///< 梯形缺少可写回的差值表示。
+    if (!shape || (type != "smd" && type != "thru_hole" && type != "np_thru_hole")) {
+        reject(QStringLiteral("不支持的类型或形状 %1 %2").arg(type, scalars.value(2)));
+        return;
     }
+    pad.padType = type == "smd" ? IR::PadType::Smd : IR::PadType::ThroughHole;
+    pad.isPlated = type != "np_thru_hole";
+    pad.shape = *shape;
 
     const SExpressionNode* atNode = findListChild(node, QStringLiteral("at"));  ///< at 子节点。
     double x = 0.0;  ///< 焊盘 X。
@@ -426,6 +433,12 @@ void parsePadNode(const SExpressionNode& node, IR::FootprintComponentIR& footpri
     }
 
     const SExpressionNode* drillNode = findListChild(node, QStringLiteral("drill"));  ///< drill 子节点。
+    if (!atNode || scalarArgs(*atNode).size() < 2 || !pad.size.isValid() || pad.size.isEmpty() ||
+        (pad.shape == IR::PadShape::Ellipse && pad.size.width() != pad.size.height()) ||
+        (pad.isThroughHole() != bool(drillNode))) {
+        reject(QStringLiteral("位置、尺寸或钻孔与焊盘类型不符"));
+        return;
+    }
     if (drillNode) {
         const QStringList drillArgs = scalarArgs(*drillNode);  ///< drill 参数。
         const bool oval = drillArgs.value(0) == "oval";  ///< 槽孔的两个参数分别是局部 X/Y 总尺寸。

@@ -163,7 +163,7 @@ Parser::ImportOutcome parseKicadFootprint(const QString& fileName,
         Parser::KicadFootprintParser::parseBytes(content, fileName);  ///< 格式文档。
     if (diagnostics)
         diagnostics->append(document.diagnostics);
-    if (document.recognized)
+    if (document.recognized && !document.diagnostics.hasErrors())
         outcome.footprints.append(document.footprint);
     return outcome;
 }
