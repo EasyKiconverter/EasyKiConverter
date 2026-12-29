@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 import QtTest
 import "../../src/ui/qml/components"
 import "../../src/ui/qml/styles"
@@ -49,8 +50,12 @@ TestCase {
         verify(card !== null);
         card.exportProgressController.hasCompletedExport = true;
         compare(scans.count, 0);
+        // 确认框已挂载到 window.contentItem，需在两棵树上查找
+        var dialog = findChild(card, "clearCacheDialog");
+        if (!dialog && card.Window && card.Window.window)
+            dialog = findChild(card.Window.window.contentItem, "clearCacheDialog");
+        verify(dialog !== null, "未找到 clearCacheDialog");
         // 再次打开时需要重新计算，避免显示过期的条目数。
-        const dialog = card.overlayContent[0];
         dialog.open();
         compare(scans.count, 1);
         dialog.close();
