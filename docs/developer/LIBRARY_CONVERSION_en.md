@@ -34,8 +34,10 @@ Query `targets[].library` with `easykiconverter capabilities --json`. All target
 ## Geometry and electrical limits
 
 - SchLib connection points follow from the body end, direction and length. The importer retains common pins and unit ownership and reads text, parameters, basic shapes and curves. Check diagnostics for default body selection and review legacy text encoding. Altium export defaults to Passive. Use `--preserve-altium-pin-types` to retain electrical types. KiCad output keeps hidden power inputs visible with a warning to avoid implicit global connections.
-- KiCad drills retain long and short axes, local direction, offset and plating separately. Explicit slot axes require KiCad or Altium. Offsets require KiCad. Check copper, mask, paste and corner radii. Custom pads are limited to supported single polygons. Unsafe shape or layer combinations block conversion.
+- KiCad drills retain long and short axes, local direction, offset and plating separately. KiCad and Altium support explicit slot axes. CADSTAR accepts them only on oblong pads. Offsets require KiCad. Custom pads are limited to supported single polygons. Unsafe shape or layer combinations block conversion.
+- Local KiCad round trips preserve literal pad numbers, closed shape fill and stroke width, and separate footprint and pad mask and paste margins. Footprints with explicit margins use the KiCad 9 file version to distinguish zero from inheritance. Other targets reject these margin fields and explicit closed copper styles before writing.
 - Enable models in the GUI and select available formats. KiCad writes separate WRL and STEP files. Embedded targets use STEP. Disabling models creates no new references. Check missing model diagnostics. A footprint may contain multiple placements.
+- Altium library export embeds STEP only when enabled. Local KiCad placements keep the footprint origin, independent offsets and rotation. Non-unit scaling blocks embedding. PcbLib records were read back on Linux. Placement in Altium Designer still needs verification.
 
 ## Verification scope
 
