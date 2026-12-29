@@ -297,5 +297,84 @@ class WorkflowGateValidationTest(unittest.TestCase):
         self.assertTrue(ok, reason)
 
 
+class CommentApprovalTest(unittest.TestCase):
+    """/ci-approved 评论放行。"""
+
+    def test_parse_plain_command(self) -> None:
+        from pr_review_gate import parse_approve_comment
+
+        self.assertTrue(parse_approve_comment("/ci-approved"))
+        self.assertTrue(parse_approve_comment("  /ci-approved  "))
+        self.assertTrue(parse_approve_comment("/ci-approved looks good"))
+
+    def test_parse_rejects_other_text(self) -> None:
+        from pr_review_gate import parse_approve_comment
+
+        self.assertFalse(parse_approve_comment("please approve"))
+        self.assertFalse(parse_approve_comment("/ci-approve"))
+        self.assertFalse(parse_approve_comment("/ci-approved2"))
+        self.assertFalse(parse_approve_comment(""))
+
+    def test_maintainer_association(self) -> None:
+        from pr_review_gate import is_maintainer_association
+
+        self.assertTrue(is_maintainer_association("OWNER"))
+        self.assertTrue(is_maintainer_association("MEMBER"))
+        self.assertTrue(is_maintainer_association("COLLABORATOR"))
+        self.assertFalse(is_maintainer_association("CONTRIBUTOR"))
+        self.assertFalse(is_maintainer_association("NONE"))
+        self.assertFalse(is_maintainer_association(""))
+
+    def test_maintainer_may_approve_own_pr(self) -> None:
+        from pr_review_gate import validate_comment_approval
+
+        ok, reason = validate_comment_approval(
+            body="/ci-approved",
+            author_association="MEMBER",
+            author="alice",
+            pr_state="open",
+            pr_draft=False,
+            head_sha="sha1",
+        )
+        self.assertTrue(ok, reason)
+        self.assertIn("alice", reason)
+
+    def test_non_maintainer_rejected(self) -> None:
+        from pr_review_gate import validate_comment_approval
+
+        ok, reason = validate_comment_approval(
+            body="/ci-approved",
+            author_association="CONTRIBUTOR",
+            author="mallory",
+            pr_state="open",
+            pr_draft=False,
+            head_sha="sha1",
+        )
+        self.assertFalse(ok)
+        self.assertIn("无放行权限", reason)
+
+    def test_draft_and_closed_rejected(self) -> None:
+        from pr_review_gate import validate_comment_approval
+
+        ok, _ = validate_comment_approval(
+            body="/ci-approved",
+            author_association="OWNER",
+            author="alice",
+            pr_state="open",
+            pr_draft=True,
+            head_sha="sha1",
+        )
+        self.assertFalse(ok)
+        ok, _ = validate_comment_approval(
+            body="/ci-approved",
+            author_association="OWNER",
+            author="alice",
+            pr_state="closed",
+            pr_draft=False,
+            head_sha="sha1",
+        )
+        self.assertFalse(ok)
+
+
 if __name__ == "__main__":
     unittest.main()

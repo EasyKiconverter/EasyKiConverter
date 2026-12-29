@@ -56,7 +56,7 @@ on:
 
 concurrency:
   # 前缀区分 Build/Test，避免被同一 PR CI 并行调用时因 github.workflow 相同而互相取消
-  group: test-${{ github.event_name }}-${{ github.ref }}-${{ inputs.target_sha || github.sha }}
+  group: test-full-${{ inputs.target_sha || github.sha }}
   cancel-in-progress: true
 
 permissions:
