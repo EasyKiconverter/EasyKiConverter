@@ -567,6 +567,37 @@ private slots:
     }
 
     /**
+     * @brief 本地符号追加复用结果必须直接记录在最终进度中。
+     */
+    void existingLocalSymbolReportsReuse() {
+        QTemporaryDir root;  ///< 旧库与暂存事务隔离。
+        QVERIFY(root.isValid());
+        const auto path = root.filePath("Source.kicad_sym");  ///< 目标符号库。
+        IR::SymbolComponentIR symbol;  ///< 没有在线 SymbolData 的预构建条目。
+        symbol.name = "Existing";
+        for (bool existing : {false, true}) {  // 第二次禁止覆盖。
+            SymbolExportStage stage;  ///< 每次使用独立事务。
+            ExportOptions options;  ///< 追加策略。
+            options.outputPath = root.path();
+            options.libName = "Source";
+            options.overwriteExistingFiles = false;
+            stage.setOptions(options);
+            stage.setPrebuiltSymbolIrs({{"local", symbol}});
+            StageCompletionRelay relay(&stage);  ///< 仅在测试线程观察完成通知。
+            QSignalSpy done(&relay, &StageCompletionRelay::completed);  ///< 收敛后的统计。
+            stage.start({"local"}, {{"local", QSharedPointer<ComponentData>::create()}});
+            QTRY_COMPARE_WITH_TIMEOUT(done.count(), 1, 3000);
+            QVERIFY(stage.waitForFinished(3000));
+            const auto item = stage.getProgress().itemStatus.value("local");  ///< 最终进度必须与输出路径一致。
+            QCOMPARE(item.status, ExportItemStatus::Status::Success);
+            QCOMPARE(item.reusedOutput, existing);
+            QCOMPARE(item.generatedPaths.isEmpty(), existing);
+            QCOMPARE(item.reusedPaths.isEmpty(), !existing);
+            QCOMPARE(item.filePath, path);
+        }
+    }
+
+    /**
      * @brief 验证 footprintLibraryExportPreservesExistingFilesWhenNotOverwriting 测试场景。
      */
     void footprintLibraryExportPreservesExistingFilesWhenNotOverwriting() {

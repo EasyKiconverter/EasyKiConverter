@@ -595,34 +595,29 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
     QStringList committedPaths;  ///< 本次成功提交的主库和伴随文件路径。
     for (const auto& commitItem : commitItems)
         committedPaths.append(commitItem.finalPath);
+    const auto* kicad = dynamic_cast<ExporterSymbol*>(exporter.get());  ///< 仅 KiCad 能返回保留的符号集合。
+    const auto reused = kicad ? kicad->reusedSymbolNames() : QSet<QString>{};  ///< 本事务确认复用的条目。
     {
         QMutexLocker locker(&m_progressMutex);
-        for (const QString& componentId : collectedIds) {
-            auto item = m_progress.itemStatus.find(componentId);  ///< 已提交符号的进度记录。
-            if (item != m_progress.itemStatus.end()) {
-                item->filePath = finalPath;
+        for (const auto& componentId : collectedIds) {  // 提交后一次性记录真实的文件归属。
+            auto item = m_progress.itemStatus.find(componentId);  ///< 提交后的符号状态。
+            if (item == m_progress.itemStatus.end())
+                continue;
+            const auto local = m_prebuiltSymbolIrs.constFind(componentId);  ///< 本地符号使用唯一化后的名称。
+            const auto data = cachedData.value(componentId);  ///< 在线符号仍沿用原始名称。
+            const auto name =
+                local != m_prebuiltSymbolIrs.cend()
+                    ? local->name
+                    : (data && data->symbolData() ? data->symbolData()->info().name : QString());  ///< 当前库键。
+            item->filePath = finalPath;
+            item->reusedOutput = reused.contains(name);
+            if (item->reusedOutput)
+                item->reusedPaths = {finalPath};
+            else
                 item->generatedPaths = committedPaths;
-            }
         }
     }
     finalizeProgress(true, QString());
-
-    // 仅在库提交成功后发布实际保留的已有符号。
-    if (auto* kicadExporter = dynamic_cast<ExporterSymbol*>(exporter.get())) {
-        const QSet<QString> reusedNames = kicadExporter->reusedSymbolNames();  ///< 导出器保留的符号名称。
-        for (const QString& componentId : collectedIds) {
-            const auto data = cachedData.value(componentId);  ///< 当前元器件的预加载数据。
-            if (!data || !data->symbolData() || !reusedNames.contains(data->symbolData()->info().name))
-                continue;
-            ExportItemStatus status;  ///< 已保留的符号最终状态。
-            status.status = ExportItemStatus::Status::Success;
-            status.reusedOutput = true;
-            status.filePath = finalPath;
-            status.reusedPaths = {finalPath};
-            status.endTime = QDateTime::currentDateTime();
-            emit itemStatusChanged(componentId, status);
-        }
-    }
 
     m_isExporting.store(false);
     m_isRunning.store(false);
