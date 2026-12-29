@@ -263,6 +263,25 @@ TestCase {
     }
 
     // ===== 辅助函数 =====
+    // 构造指定数量的版本条目，用于控制更新中心内部滚动内容长度。
+    function buildVersions(count) {
+        const rows = [];
+        for (var i = 0; i < count; ++i) {
+            rows.push({
+                "version": "3.2." + i,
+                "assetUrl": "https://example.com/p" + i,
+                "releaseUrl": "https://example.com/r" + i,
+                "size": 1048576,
+                "canInstall": true,
+                "downloadOnly": false,
+                "notes": "notes-" + i,
+                "publishedAt": "2026-01-01",
+                "current": false
+            });
+        }
+        return rows;
+    }
+
     function resetBackgroundState() {
         mainFlickable.contentY = 200;
         mainFlickable.contentX = 100;
@@ -320,6 +339,7 @@ TestCase {
         if (exitDialog.visible)
             exitDialog.close();
         closeStatsConfirm();
+        fakeUpdateChecker.recentVersions = buildVersions(1);
         resetBackgroundState();
     }
 
@@ -330,20 +350,23 @@ TestCase {
         if (exitDialog.visible)
             exitDialog.close();
         closeStatsConfirm();
+        fakeUpdateChecker.recentVersions = buildVersions(1);
     }
 
     // ===== 测试用例 =====
 
     // 场景 01：更新中心内部滚动正常，主窗口保持不变
     function test_01_dialogScrollsAndMainStays() {
+        // 准备长内容，确保内部可滚动
+        fakeUpdateChecker.recentVersions = buildVersions(8);
         openUpdateCenter();
         const mainBefore = mainFlickable.contentY;
         const dlgScroll = findChild(updateDialog, "updateScroll");
         verify(dlgScroll !== null, "未找到 updateScroll");
         const canScroll = dlgScroll.contentHeight > dlgScroll.height + 2;
+        verify(canScroll, "场景01: 长内容应可滚动 contentHeight=" + dlgScroll.contentHeight + " height=" + dlgScroll.height);
         // 先滚到中部，再向上滚动，确保有可滚动余量
-        if (canScroll)
-            dlgScroll.contentY = Math.min(dlgScroll.contentHeight - dlgScroll.height, 80);
+        dlgScroll.contentY = Math.min(dlgScroll.contentHeight - dlgScroll.height, 80);
         wait(30);
         const dlgBefore = dlgScroll.contentY;
 
@@ -354,8 +377,7 @@ TestCase {
         // 主窗口不得被滚动
         compare(mainFlickable.contentY, mainBefore, "场景01: 主窗口 contentY 不应变化");
         // 对话框内部滚动必须有效（防止测试控件本身不可滚导致假阳性）
-        if (canScroll)
-            verify(dlgScroll.contentY < dlgBefore, "场景01: 对话框内部应向上滚动 before=" + dlgBefore + " after=" + dlgScroll.contentY);
+        verify(dlgScroll.contentY < dlgBefore, "场景01: 对话框内部应向上滚动 before=" + dlgBefore + " after=" + dlgScroll.contentY);
     }
 
     // 场景 02：更新中心滚动到顶部后继续向上滚动
@@ -414,16 +436,25 @@ TestCase {
 
     // 场景 05：内容不足以产生滚动条时滚轮不传播
     function test_05_shortContentDoesNotLeakWheel() {
+        // 准备短内容，并加高窗口使滚动视口容纳全部内容
+        fakeUpdateChecker.recentVersions = [];
+        const oldHeight = height;
+        height = 1100;
+        wait(150);
         openUpdateCenter();
         const dlgScroll = findChild(updateDialog, "updateScroll");
         verify(dlgScroll !== null);
-        // 强制短内容：若内容本就短于视口则直接验证
         const canScroll = dlgScroll.contentHeight > dlgScroll.height + 2;
+        verify(!canScroll, "场景05: 短内容不应可滚动 contentHeight=" + dlgScroll.contentHeight + " height=" + dlgScroll.height);
         const before = snapshotBackground();
-        mouseWheel(updateDialog, updateDialog.width / 2, updateDialog.height / 2, 0, -240);
-        mouseWheel(updateDialog, updateDialog.width / 2, updateDialog.height / 2, 0, 240);
+        // 对短内容滚轮（横/纵）都不得传到主窗口
+        mouseWheel(dlgScroll, dlgScroll.width / 2, dlgScroll.height / 2, 0, -240);
+        mouseWheel(dlgScroll, dlgScroll.width / 2, dlgScroll.height / 2, 0, 240);
+        mouseWheel(updateDialog, updateDialog.width / 2, updateDialog.height / 2, 240, 0);
+        mouseWheel(updateDialog, updateDialog.width / 2, updateDialog.height / 2, -240, 0);
         wait(50);
-        compareBackgroundUnchanged(before, "场景05 canScroll=" + canScroll);
+        compareBackgroundUnchanged(before, "场景05");
+        height = oldHeight;
     }
 
     // 场景 06：遮罩区域滚轮不影响后台
@@ -577,16 +608,29 @@ TestCase {
         tryCompare(exitDialog, "visible", true);
         wait(400);
         const before = snapshotBackground();
+
+        // 纵向滚轮：对话框内与遮罩（无 overlay 时为框外空白）
         mouseWheel(exitDialog, exitDialog.width / 2, exitDialog.height / 2, 0, -240);
+        wait(30);
+        compareBackgroundUnchanged(before, "场景12-纵-框内");
         mouseWheel(exitDialog, 8, 8, 0, 240);
-        mouseWheel(exitDialog, exitDialog.width - 8, exitDialog.height / 2, 0, -240);
-        wait(50);
+        wait(30);
+        compareBackgroundUnchanged(before, "场景12-纵-框外");
+
+        // 纯横向滚轮：ExitDialog 无 overlay，最容易漏掉根层拦截
+        mouseWheel(exitDialog, exitDialog.width / 2, exitDialog.height / 2, 240, 0);
+        wait(30);
+        compare(mainFlickable.contentX, before.contentX, "场景12-横-框内 contentX 被改变");
+        mouseWheel(exitDialog, 8, exitDialog.height / 2, -240, 0);
+        wait(30);
+        compare(mainFlickable.contentX, before.contentX, "场景12-横-框外 contentX 被改变");
         compareBackgroundUnchanged(before, "场景12");
+
         exitDialog.close();
         tryCompare(exitDialog, "visible", false, 1000);
     }
 
-    // 场景 13：横向滚轮在模态边界内同样被隔离
+    // 场景 13：横向滚轮在模态边界内同样被隔离（单向滚动后即检查，避免一正一反抵消）
     function test_13_horizontalWheelIsolation() {
         // 基线：对话框关闭时横向滚轮应能改变 contentX
         resetBackgroundState();
@@ -600,11 +644,20 @@ TestCase {
         resetBackgroundState();
         const before = snapshotBackground();
         openUpdateCenter();
+
+        // 每次单向滚动后立即检查 contentX
         mouseWheel(updateDialog, updateDialog.width / 2, updateDialog.height / 2, 240, 0);
+        wait(30);
+        compare(mainFlickable.contentX, before.contentX, "场景13-正向 contentX 被改变");
         mouseWheel(updateDialog, updateDialog.width / 2, updateDialog.height / 2, -240, 0);
+        wait(30);
+        compare(mainFlickable.contentX, before.contentX, "场景13-负向 contentX 被改变");
         mouseWheel(updateDialog, 8, 8, 240, 0);
+        wait(30);
+        compare(mainFlickable.contentX, before.contentX, "场景13-遮罩正向 contentX 被改变");
         mouseWheel(updateDialog, updateDialog.width - 8, updateDialog.height - 8, -240, 0);
-        wait(50);
+        wait(30);
+        compare(mainFlickable.contentX, before.contentX, "场景13-遮罩负向 contentX 被改变");
         compareBackgroundUnchanged(before, "场景13");
     }
 
