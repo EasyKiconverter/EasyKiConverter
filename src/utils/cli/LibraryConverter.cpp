@@ -8,6 +8,7 @@
 #include "services/ImportEntryIdentity.h"
 #include "services/LibraryImportService.h"
 #include "services/export/FootprintExportStage.h"
+#include "services/export/LocalModelSelection.h"
 #include "services/export/PrebuiltSymbolTaskContext.h"
 #include "services/export/SymbolExportStage.h"
 
@@ -140,7 +141,6 @@ bool LibraryConverter::execute() {
     QStringList footprintTaskIds;  ///< 封装阶段的任务。
     QJsonArray renameRecords;  ///< 包含全部条目类型的重命名信息。
     ImportEntryIdentityAllocator identityAllocator;  ///< 与 GUI 按相同文件顺序分配条目。
-    bool has3DModels = false;  ///< 实际可用的本地模型。
     for (const auto& file : importResult.files) {  // 以单个源文件为关联作用域。
         for (const auto& entry : identityAllocator.allocateFile(file)) {  // 不重复登记器件引用的子对象。
             const auto& id = entry.identity.taskId;  ///< 唯一任务标识。
@@ -156,8 +156,6 @@ bool LibraryConverter::execute() {
             if (content.hasFootprint()) {
                 tasks.footprintIrs.insert(id, content.footprint);
                 footprintTaskIds.append(id);
-                for (const auto& model : content.footprint.models3d)  // 保留显式器件内的模型。
-                    has3DModels = has3DModels || model.isValid();
             }
             if (content.hasSymbol() && content.hasFootprint())
                 tasks.componentIrs.insert(id, content);
@@ -182,7 +180,7 @@ bool LibraryConverter::execute() {
     // 与 GUI 对齐：按真实产物类型开启阶段；3D 随封装 IR 交给导出器嵌入/落盘。
     options.exportSymbol = hasSymbols;
     options.exportFootprint = hasFootprints;
-    options.exportModel3D = has3DModels;
+    selectLocalModels(options, prebuiltFootprintIrs);
     options.exportPreviewImages = false;
     options.exportDatasheet = false;
     options.outputPath = context()->parser().outputDir();

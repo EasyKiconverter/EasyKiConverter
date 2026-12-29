@@ -4,6 +4,7 @@
 #include "FootprintModel3DPreparation.h"
 #include "KiCadLibraryTableManager.h"
 #include "LocalFootprintValidation.h"
+#include "LocalModelSelection.h"
 #include "core/ExporterFactory.h"
 #include "core/horizon/HorizonPoolIntegration.h"
 #include "core/interfaces/ISymbolExporter.h"
@@ -310,7 +311,8 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
 
     // Altium、Allegro、LibrePCB 和 Horizon 将 3D 模型写入封装输出，阶段提前失败时也必须结束对应状态。
     const auto publishEmbeddedModelFailure = [this](const QString& componentId, const QString& errorMessage) {
-        if ((m_options.targetFormat != TargetEdaFormat::Altium && m_options.targetFormat != TargetEdaFormat::Allegro &&
+        if ((!m_prebuiltFootprintIrs.contains(componentId) && m_options.targetFormat != TargetEdaFormat::Altium &&
+             m_options.targetFormat != TargetEdaFormat::Allegro &&
              m_options.targetFormat != TargetEdaFormat::LibrePcb &&
              m_options.targetFormat != TargetEdaFormat::Horizon) ||
             !m_options.exportModel3D) {
@@ -516,19 +518,15 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
                                  m_options.targetFormat == TargetEdaFormat::Allegro ||
                                  m_options.targetFormat == TargetEdaFormat::LibrePcb ||
                                  m_options.targetFormat == TargetEdaFormat::Horizon;  ///< 是否将模型嵌入库文件。
-        if (embedTarget && m_options.exportModel3D && hasPrebuiltFootprintIr) {
-            const auto& models =
-                m_prebuiltFootprintIrs.constFind(componentId).value().models3d;  ///< 已解析的本地模型。
-            const bool hasEmbeddableStep =
-                std::any_of(models.cbegin(), models.cend(), [](const auto& model) { return model.hasStepData(); });
-            if (hasEmbeddableStep) {
+        if (m_options.exportModel3D && hasPrebuiltFootprintIr) {
+            if (hasSelectedLocalModel(*m_prebuiltFootprintIrs.constFind(componentId), m_options)) {
                 // 仅记录待发布；Success 在库事务提交后按实际嵌入结果确认。
                 modelStatus.status = ExportItemStatus::Status::InProgress;
                 modelStatus.usedCachedSource = modelUsedCache;
                 embeddedResults.insert(componentId, modelStatus);
             } else {
                 modelStatus.status = ExportItemStatus::Status::Skipped;
-                modelStatus.errorMessage = QStringLiteral("本地封装未提供可嵌入的 STEP 模型");
+                modelStatus.errorMessage = QStringLiteral("本地封装没有可用的所选格式模型");
                 emit embeddedModel3DStatusChanged(componentId, modelStatus);
             }
         } else if (embedTarget && m_options.exportModel3D && data->footprintData()) {
@@ -590,7 +588,7 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
 
             // Altium 的 3D 状态可能已经在收集阶段报告成功，但最终 PcbLib
             // 写入或提交失败时，模型实际上没有进入最终库，必须同步回写失败。
-            if ((m_options.targetFormat == TargetEdaFormat::Altium ||
+            if ((m_prebuiltFootprintIrs.contains(componentId) || m_options.targetFormat == TargetEdaFormat::Altium ||
                  m_options.targetFormat == TargetEdaFormat::Allegro ||
                  (m_options.targetFormat == TargetEdaFormat::LibrePcb ||
                   m_options.targetFormat == TargetEdaFormat::Horizon)) &&
@@ -850,7 +848,8 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
     QString libraryDescription = m_options.footprintLibraryDescription;  ///< 封装库描述。
     {
         // 当前目标格式是否优先使用 WRL 模型。
-        const bool preferWrl = m_options.needsModel3DWrl() &&
+        const bool preferWrl = (m_prebuiltFootprintIrs.isEmpty() || m_options.exportModel3D) &&
+                               m_options.needsModel3DWrl() &&
                                m_options.targetFormat != TargetEdaFormat::Altium;  ///< 是否优先导出 WRL 模型。
         const bool exportStep = m_options.needsEmbeddedModel3DStep();  ///< 是否嵌入 STEP 模型。
         QString libraryKeywords = m_options.footprintLibraryKeywords;  ///< 封装库关键词。
@@ -1023,6 +1022,13 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
     // 模型已经随封装提交后再发布嵌入结果；Success 仅在库事务成功后确认。
     for (auto it = embeddedResults.cbegin(); it != embeddedResults.cend(); ++it) {
         ExportItemStatus modelStatus = it.value();  ///< 已随库提交的嵌入式模型状态。
+        if (m_prebuiltFootprintIrs.contains(it.key()) &&
+            reusedFootprintNames.contains(m_prebuiltFootprintIrs.constFind(it.key())->name)) {
+            modelStatus.status = ExportItemStatus::Status::Skipped;
+            modelStatus.errorMessage = QStringLiteral("已保留原封装，未重新生成模型");
+            emit embeddedModel3DStatusChanged(it.key(), modelStatus);
+            continue;
+        }
         if (exportSuccess) {
             modelStatus.status = ExportItemStatus::Status::Success;
             modelStatus.errorMessage.clear();

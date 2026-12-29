@@ -2,6 +2,8 @@
 
 #include "models/ComponentData.h"
 
+#include <algorithm>
+
 namespace EasyKiConverter {
 
 /**
@@ -73,10 +75,14 @@ ExportRunPlan buildExportRunPlan(const ExportOptions& options,
                            (combinedTarget && options.exportSymbol) || (embeddedModelTarget && options.exportModel3D);
     // 目标格式没有经过本项目验证的原生模型关联时，仍输出独立模型文件并保留诊断。
     plan.enableModel3D = options.exportModel3D;
-    plan.runExternalModel3DStage = plan.enableModel3D && options.targetFormat != TargetEdaFormat::Altium &&
-                                   options.targetFormat != TargetEdaFormat::Allegro &&
-                                   options.targetFormat != TargetEdaFormat::LibrePcb &&
-                                   options.targetFormat != TargetEdaFormat::Horizon;
+    const bool localLibrary = !prebuiltFootprintIds.isEmpty() && plan.enableFootprint &&
+                              std::all_of(componentIds.cbegin(), componentIds.cend(), [&](const auto& id) {
+                                  return prebuiltFootprintIds.contains(id) || prebuiltSymbolIds.contains(id);
+                              });  ///< 全本地批次不允许把任务编号交给在线模型下载器。
+    plan.runExternalModel3DStage =
+        plan.enableModel3D && !localLibrary && options.targetFormat != TargetEdaFormat::Altium &&
+        options.targetFormat != TargetEdaFormat::Allegro && options.targetFormat != TargetEdaFormat::LibrePcb &&
+        options.targetFormat != TargetEdaFormat::Horizon;
     plan.enablePreview = options.exportPreviewImages;
     plan.enableDatasheet = options.exportDatasheet;
 

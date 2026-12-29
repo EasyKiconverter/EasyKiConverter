@@ -432,8 +432,9 @@ void ParallelExportService::registerStageAndStart(ExportTypeStage* stage,
 
     // 组合库只勾选符号和模型时，封装阶段以 Symbol 注册，实际模型信号仍由封装对象发出。
     if (m_options.exportModel3D &&
-        (m_options.targetFormat == TargetEdaFormat::Altium || m_options.targetFormat == TargetEdaFormat::Allegro ||
-         m_options.targetFormat == TargetEdaFormat::LibrePcb || m_options.targetFormat == TargetEdaFormat::Horizon)) {
+        (!m_prebuiltTaskContext.footprintIrs.isEmpty() || m_options.targetFormat == TargetEdaFormat::Altium ||
+         m_options.targetFormat == TargetEdaFormat::Allegro || m_options.targetFormat == TargetEdaFormat::LibrePcb ||
+         m_options.targetFormat == TargetEdaFormat::Horizon)) {
         if (auto* footprintStage = qobject_cast<FootprintExportStage*>(stage)) {
             connect(footprintStage,
                     &FootprintExportStage::embeddedModel3DStatusChanged,

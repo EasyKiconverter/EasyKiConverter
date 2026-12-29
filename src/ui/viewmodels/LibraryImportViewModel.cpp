@@ -5,6 +5,7 @@
 #include "ExportSettingsViewModel.h"
 #include "models/ComponentData.h"
 #include "services/LibraryImportService.h"
+#include "services/export/LocalModelSelection.h"
 #include "services/export/ParallelExportService.h"
 
 #include <QCoreApplication>
@@ -442,17 +443,7 @@ void LibraryImportViewModel::startExportSelected(QObject* exportSettingsViewMode
     // 有预构建符号时导出符号；有预构建封装时导出封装。
     options.exportSymbol = !plan.prebuiltIrs.isEmpty();
     options.exportFootprint = !plan.prebuiltFootprintIrs.isEmpty();
-    // 预构建模型随封装写入，不向在线下载阶段提交本地任务编号。
-    const bool embedded = options.targetFormat == TargetEdaFormat::Altium ||
-                          options.targetFormat == TargetEdaFormat::Allegro ||
-                          options.targetFormat == TargetEdaFormat::LibrePcb ||
-                          options.targetFormat == TargetEdaFormat::Horizon;  ///< 仅嵌入型目标需要独立统计。
-    options.exportModel3D =
-        embedded &&
-        std::any_of(plan.prebuiltFootprintIrs.cbegin(), plan.prebuiltFootprintIrs.cend(), [](const auto& fp) {
-            return std::any_of(
-                fp.models3d.cbegin(), fp.models3d.cend(), [](const auto& model) { return model.hasStepData(); });
-        });
+    selectLocalModels(options, plan.prebuiltFootprintIrs);
     options.exportPreviewImages = false;
     options.exportDatasheet = false;
 

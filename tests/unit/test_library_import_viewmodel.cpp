@@ -118,6 +118,60 @@ class TestLibraryImportViewModel final : public QObject {
 private slots:
 
     /**
+     * @brief 本地模型由封装事务处理，禁用和三种格式选择均不启动网络下载。
+     */
+    void localModelSelection() {
+        QTemporaryDir root;  ///< 隔离模型及每种输出组合。
+        QVERIFY(root.isValid());
+        const QByteArray step = "ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;";  ///< STEP 快照。
+        const QByteArray wrl = "#VRML V2.0 utf8\nShape { geometry Box {} }";  ///< WRL 快照。
+        QVERIFY(!writeTempFile(root, "Case.step", step).isEmpty());
+        QVERIFY(!writeTempFile(root, "Case.wrl", wrl).isEmpty());
+        const auto source = writeTempFile(
+            root,
+            "Case.kicad_mod",
+            R"((footprint Case (pad 1 smd rect (at 1 2) (size 1 1) (layers F.Cu F.Mask F.Paste)) (model "Case.step" (offset (xyz 1 2 3)) (rotate (xyz 0 0 45)) (scale (xyz 2 1 1))) (model "Case.wrl")))");  ///< 同一封装的两个模型。
+        LibraryImportService importer;  ///< 使用真实本地加载路径。
+        LibraryImportViewModel view(&importer);  ///< 采用 GUI 选择的条目。
+        view.importFiles({source});
+        const auto plan = view.buildExportPlan();  ///< 无网络标识的预构建快照。
+        QCOMPARE(plan.componentIds.size(), 1);
+        for (int format : {0, 1, 2, 3}) {  // 关闭、仅 WRL、仅 STEP、双格式。
+            MockNetworkClient network;  ///< 任何外部模型请求都是错误。
+            ParallelExportService service(nullptr, &network);  ///< 通过实际阶段路由写出。
+            ExportOptions options;  ///< 与界面开关等价的配置。
+            options.outputPath = root.path();
+            options.libName = QString("Lib%1").arg(format);
+            options.exportSymbol = false;
+            options.exportFootprint = true;
+            options.exportModel3D = format != 0;
+            options.exportModel3DFormat = format ? format : 3;
+            service.setOptions(options);
+            QSignalSpy done(&service, &ParallelExportService::completed);  ///< 完成后才能查看目录。
+            service.startPreload(plan.componentIds, plan.prebuiltTaskContext());
+            service.startExport();
+            QTRY_COMPARE_WITH_TIMEOUT(done.count(), 1, 10000);
+            QCOMPARE(network.requestCount(), 0);
+            const QDir library(root.filePath(options.libName + ".pretty"));  ///< 事务提交的目录。
+            const auto content = TestPaths::readBytes(library.filePath("Case.kicad_mod"));  ///< 实际模型引用。
+            QVERIFY(!content.isEmpty());
+            QCOMPARE(content.count("(model "), int(bool(format & 1)) + int(bool(format & 2)));
+            QCOMPARE(library.entryList({"*.step"}, QDir::Files).size(), int(bool(format & 2)));
+            QCOMPARE(library.entryList({"*.wrl"}, QDir::Files).size(), int(bool(format & 1)));
+            if (format & 2) {
+                QVERIFY(content.contains("(offset (xyz 1 2 3))"));
+                QVERIFY(content.contains("(rotate (xyz 0 0 45))"));
+                QVERIFY(content.contains("(scale (xyz 2 1 1))"));
+            }
+            if (format) {
+                const auto item = service.getProgress().exportTypeProgress.value("Model3D").itemStatus.value(
+                    plan.componentIds.first());  ///< 模型状态必须来自提交结果。
+                QCOMPARE(item.status, ExportItemStatus::Status::Success);
+            }
+        }
+    }
+
+    /**
      * @brief 按 PDB 的明确键关联所选 PSK、CEL 和符号，不按文件名猜测。
      */
     void xpeditionBatchLinksExplicitKeys() {
