@@ -458,6 +458,20 @@ bool writeSymbolArc(QXmlStreamWriter& xml, const IR::SymbolArcIR& arc, QStringLi
 }
 
 /**
+ * @brief 按同一门内的物理引脚顺序分配唯一名称，定义和连接均使用同一规则。
+ * @param used 当前门已使用的大小写折叠名称。
+ * @param pin 当前物理引脚。
+ */
+QString nextPinName(QSet<QString>& used, const IR::SymbolPinIR& pin) {
+    QString name = pin.name;  ///< 无冲突时保持来源名称。
+    int index = 2;  ///< 仅为同名引脚追加后缀。
+    while (used.contains(name.toCaseFolded()))
+        name = pin.name + "@" + QString::number(index++);
+    used.insert(name.toCaseFolded());
+    return name;
+}
+
+/**
  * @brief 写入 Eagle symbol 的可直接表达图元。
  * @param xml Eagle XML 写入器。
  * @param symbol 待转换的符号 IR。
@@ -557,6 +571,7 @@ bool writeSymbol(QXmlStreamWriter& xml,
                 return false;
         }
     }
+    QSet<QString> pinNames;  ///< 门内符号引脚定义的唯一键。
     for (const IR::SymbolPinIR& pin : symbol.pins) {
         if (pin.partIndex != partIndex && !pin.commonToAllParts)
             continue;
@@ -565,7 +580,11 @@ bool writeSymbol(QXmlStreamWriter& xml,
             return false;
         }
         xml.writeEmptyElement(QStringLiteral("pin"));
-        xml.writeAttribute(QStringLiteral("name"), pin.name);
+        const QString key = nextPinName(pinNames, pin);  ///< 实际 XML 名称。
+        if (key != pin.name)
+            diagnostics.append(
+                QStringLiteral("Eagle: %1 引脚 %2 的重复名称 %3 → %4").arg(symbolName, pin.designator, pin.name, key));
+        xml.writeAttribute(QStringLiteral("name"), key);
         xml.writeAttribute(QStringLiteral("x"), number(pin.position.x()));
         xml.writeAttribute(QStringLiteral("y"), number(pin.position.y()));
         xml.writeAttribute(QStringLiteral("length"), number(pin.length > 0.0 ? pin.length : 2.54));
@@ -670,6 +689,7 @@ bool writeComponentLibrary(QXmlStreamWriter& xml, const QList<IR::ComponentIR>& 
         xml.writeStartElement(QStringLiteral("connects"));
         for (int partIndex = 0; partIndex < component.symbol.partCount; ++partIndex) {
             const QString gateName = QStringLiteral("G$%1").arg(partIndex + 1);  // 当前门名称。
+            QSet<QString> pinNames;  ///< 与符号定义相同的逐门名称分配顺序。
             for (const IR::SymbolPinIR& pin : component.symbol.pins) {
                 if (pin.partIndex != partIndex && !pin.commonToAllParts)
                     continue;
@@ -687,7 +707,7 @@ bool writeComponentLibrary(QXmlStreamWriter& xml, const QList<IR::ComponentIR>& 
                 }
                 xml.writeEmptyElement(QStringLiteral("connect"));
                 xml.writeAttribute(QStringLiteral("gate"), gateName);
-                xml.writeAttribute(QStringLiteral("pin"), pin.name);
+                xml.writeAttribute(QStringLiteral("pin"), nextPinName(pinNames, pin));
                 xml.writeAttribute(QStringLiteral("pad"), pin.designator);
             }
         }
