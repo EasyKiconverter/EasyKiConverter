@@ -36,6 +36,29 @@ class TestKicadFootprintParser final : public QObject {
 private slots:
 
     /**
+     * @brief 保留圆角半径占短边的比例，不能静默忽略倒角和非法值。
+     */
+    void roundRectRatio() {
+        const auto parse = [](const QString& fields) {  // 圆角矩形的独立形状参数。
+            return KicadFootprintParser::parse(
+                QString("(footprint R (pad 1 smd roundrect (at 0 0) (size 1 2) (layers F.Cu) %1))").arg(fields));
+        };
+        const auto doc = parse("(roundrect_rratio 0.125)");  ///< 非默认的八分之一短边。
+        QVERIFY(!doc.diagnostics.hasErrors());
+        QCOMPARE(doc.footprint.pads.size(), 1);
+        const auto output =
+            FootprintGraphicsGenerator().generatePad(doc.footprint.pads.first(), 0, 0);  ///< 必须显式回写比例。
+        QVERIFY(output.contains("(roundrect_rratio 0.125)"));
+        for (const auto& bad :
+             QStringList{"(roundrect_rratio -0.1)",
+                         "(roundrect_rratio 0.6)",
+                         "(roundrect_rratio nan)",
+                         "(chamfer_ratio 0.2) (chamfer top_left)"}) {  // 超过物理半径或含无法表达的倒角。
+            QVERIFY2(parse(bad).diagnostics.hasErrors(), qPrintable(bad));
+        }
+    }
+
+    /**
      * @brief 铜层不必位于首项，阻焊与钢网分别保留，冲突层组合不能继续导出。
      */
     void padLayerSets() {

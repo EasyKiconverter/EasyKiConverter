@@ -415,6 +415,23 @@ void parsePadNode(const SExpressionNode& node, IR::FootprintComponentIR& footpri
     pad.isPlated = type != "np_thru_hole";
     pad.shape = *shape;
 
+    if (findListChild(node, "chamfer_ratio") || findListChild(node, "chamfer")) {
+        reject(QStringLiteral("暂不支持独立倒角"));
+        return;
+    }
+    if (const auto* ratio = findListChild(node, "roundrect_rratio")) {  // 圆角按短边的比例记录。
+        const auto values = scalarArgs(*ratio);  ///< 只能有一个半径比例。
+        if (pad.shape != IR::PadShape::RoundRect || values.size() != 1) {
+            reject(QStringLiteral("圆角比例与焊盘形状不匹配"));
+            return;
+        }
+        pad.cornerRadiusRatio = parseNum(values.first(), diagnostics, "pad.roundrect_rratio", ratio->line);
+        if (!(pad.cornerRadiusRatio >= 0 && pad.cornerRadiusRatio <= 0.5)) {
+            reject(QStringLiteral("圆角半径超过短边的一半或为负值"));
+            return;
+        }
+    }
+
     const SExpressionNode* atNode = findListChild(node, QStringLiteral("at"));  ///< at 子节点。
     double x = 0.0;  ///< 焊盘 X。
     double y = 0.0;  ///< 焊盘 Y。

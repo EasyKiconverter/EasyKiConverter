@@ -125,6 +125,9 @@ QString FootprintGraphicsGenerator::generatePad(const IR::FootprintPadIR& pad, d
         }
     }
 
+    if (pad.shape == IR::PadShape::RoundRect && pad.cornerRadiusRatio >= 0)
+        polygonStr += QString(" (roundrect_rratio %1)").arg(pad.cornerRadiusRatio, 0, 'g', 15);
+
     content += QString("  (pad %1 %2 %3 (at %4 %5 %6) (size %7 %8) (layers %9)%10%11)\n")
                    .arg(padNumber)
                    .arg(kicadType)
