@@ -1,6 +1,7 @@
 #include "core/ExporterFactory.h"
 #include "services/LibraryImportService.h"
 #include "tests/common/TestPaths.hpp"
+#include "utils/TargetCapabilities.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -76,6 +77,7 @@ private slots:
     void convertsInputToTarget_data();
     void convertsInputToTarget();
     void everyTargetHasSymbolExporter();
+    void declaresModel3DCapabilityPerFormat();
 
 private:
     std::unique_ptr<LibraryImportService> m_service;  ///< 导入服务。
@@ -245,6 +247,23 @@ void TestFormatConversionMatrix::everyTargetHasSymbolExporter() {
         if (format != TargetEdaFormat::Orcad) {
             QVERIFY2(ExporterFactory::createFootprintExporter(format) != nullptr,
                      qPrintable(QStringLiteral("missing footprint exporter for %1").arg(static_cast<int>(format))));
+        }
+    }
+}
+
+/**
+ * @brief 验证三维能力按格式声明，且嵌入式目标只接受 STEP。
+ */
+void TestFormatConversionMatrix::declaresModel3DCapabilityPerFormat() {
+    for (const auto& cap : targetCapabilities()) {  // 当前目标能力。
+        QVERIFY2(cap.model3D || cap.id == QStringLiteral("orcad"), qPrintable(cap.id + " should declare model3D"));
+        if (cap.embeddedModel) {
+            QVERIFY2(cap.modelFormats.contains(QStringLiteral("step")),
+                     qPrintable(cap.id + " embedded model requires step"));
+            QVERIFY2(!cap.modelFormats.contains(QStringLiteral("wrl")),
+                     qPrintable(cap.id + " embedded model must not advertise wrl"));
+        } else if (cap.model3D) {
+            QVERIFY2(!cap.modelFormats.isEmpty(), qPrintable(cap.id + " standalone model needs formats"));
         }
     }
 }

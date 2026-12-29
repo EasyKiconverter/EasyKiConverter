@@ -14,10 +14,22 @@
 #include "core/parser/ParseDiagnostics.h"
 
 #include <QList>
+#include <QMap>
 #include <QString>
 #include <QStringList>
 
 namespace EasyKiConverter {
+
+/**
+ * @brief 批次级三维模型缓存：同一文件只读一次，多封装共享。
+ */
+struct ModelBatchCache {
+    QMap<QString, QByteArray> bytesByPath;  ///< 规范化路径到模型字节。
+    qint64 used = 0;  ///< 批次累计已加载字节。
+    qint64 limit = 256 * 1024 * 1024;  ///< 批次级资源预算。
+    int hits = 0;  ///< 命中缓存次数。
+    int loads = 0;  ///< 实际磁盘读取次数。
+};
 
 /**
  * @brief 单个库文件的导入结果。
@@ -91,7 +103,9 @@ public:
      * @param modelDirectory 用户明确选择的模型根目录，默认只匹配封装同级文件。
      * @return 单文件导入结果。
      */
-    LibraryImportFileResult importFile(const QString& filePath, const QString& modelDirectory = {}) const;
+    LibraryImportFileResult importFile(const QString& filePath,
+                                       const QString& modelDirectory = {},
+                                       ModelBatchCache* modelCache = nullptr) const;
 
     /**
      * @brief 返回当前使用的导入器注册表。

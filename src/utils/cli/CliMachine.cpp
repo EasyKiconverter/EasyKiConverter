@@ -203,7 +203,9 @@ QJsonObject CliMachine::capabilities(const QString& version) {
         QJsonArray outputs{QStringLiteral("symbol")};  ///< 目标支持的产物类型。
         if (capability.footprint)
             outputs.append(QStringLiteral("footprint"));
-        outputs.append(QStringLiteral("3d"));
+        // 三维能力按声明表输出，不因导出器存在而宣称支持。
+        if (capability.model3D)
+            outputs.append(QStringLiteral("3d"));
         outputs.append(QStringLiteral("preview"));
         outputs.append(QStringLiteral("datasheet"));
         targets.append(
@@ -213,7 +215,9 @@ QJsonObject CliMachine::capabilities(const QString& version) {
                         {QStringLiteral("outputs"), outputs},
                         {QStringLiteral("model_formats"), QJsonArray::fromStringList(capability.modelFormats)},
                         {QStringLiteral("write_modes"), QJsonArray::fromStringList(capability.writeModes)},
-                        {QStringLiteral("model_in_footprint"), capability.embeddedModel}});
+                        {QStringLiteral("model_in_footprint"), capability.embeddedModel},
+                        {QStringLiteral("model3d"), capability.model3D},
+                        {QStringLiteral("model_formats"), QJsonArray::fromStringList(capability.modelFormats)}});
     }
     return {
         {QStringLiteral("schema_version"), 1},

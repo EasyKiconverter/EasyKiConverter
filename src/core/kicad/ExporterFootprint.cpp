@@ -284,8 +284,14 @@ bool ExporterFootprint::exportFootprintLibrary(const QList<IR::FootprintComponen
                         .arg(value.y, 0, 'g', 15)
                         .arg(value.z, 0, 'g', 15);
                 };  ///< KiCad 输入本身已采用毫米和角度，不能套用在线模型补偿。
-                content += QStringLiteral("  (model \"%1\" (offset %2) (scale %3) (rotate %4))\n")
-                               .arg(asset, vector(model.translation()), vector(model.scale), vector(model.rotation()));
+                // 与在线模型路径规则统一：相对路径相对封装库目录，绝对路径前缀 resolvedBaseDir。
+                QString modelRef = asset;  ///< 写入封装的模型引用路径。
+                if (useAbsolutePaths) {
+                    modelRef = QDir::cleanPath(QDir(resolvedBaseDir).absoluteFilePath(asset));
+                }
+                content +=
+                    QStringLiteral("  (model \"%1\" (offset %2) (scale %3) (rotate %4))\n")
+                        .arg(modelRef, vector(model.translation()), vector(model.scale), vector(model.rotation()));
             }
             content += QStringLiteral(")\n");
         } else if (useWrl && useStep) {

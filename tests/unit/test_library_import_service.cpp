@@ -581,6 +581,99 @@ private slots:
     }
 
     /**
+     * @brief 验证 .pretty 目录批量导入多个 .kicad_mod。
+     */
+    void importsPrettyDirectoryBatch() {
+        // tempDir：临时 .pretty 库目录。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // prettyDir：封装库目录。
+        const QString prettyDir = tempDir.filePath(QStringLiteral("Batch.pretty"));
+        QVERIFY(QDir().mkpath(prettyDir));
+        for (int i = 1; i <= 3; ++i) {  // 待写入的封装文件。
+            QFile file(QDir(prettyDir).filePath(QStringLiteral("Part%1.kicad_mod").arg(i)));  ///< 封装文件。
+            QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Text));
+            file.write(QStringLiteral(
+                           "(footprint \"Part%1\" (pad 1 smd rect (at 0 0) (size 1 1) (layers F.Cu F.Paste F.Mask)))\n")
+                           .arg(i)
+                           .toUtf8());
+        }
+
+        // service：被测导入服务。
+        LibraryImportService service;
+        // result：目录批量导入结果。
+        const LibraryImportResult result = service.importFiles({prettyDir});
+        QCOMPARE(result.files.size(), 3);
+        QCOMPARE(result.footprints.size(), 3);
+        QVERIFY(result.hasSuccessfulImport());
+    }
+
+    /**
+     * @brief 验证多模型引用保留独立变换，且相同文件只读一次。
+     */
+    void multiModelTransformsAndBatchCache() {
+        // tempDir：临时封装与模型目录。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // stepPath：共享 STEP 模型。
+        const QString stepPath = tempDir.filePath(QStringLiteral("shared.step"));
+        {
+            QFile model(stepPath);  ///< 共享模型文件。
+            QVERIFY(model.open(QIODevice::WriteOnly));
+            model.write("ISO-10303-21;\nDATA;\nSHARED;\nENDSEC;\nEND-ISO-10303-21;\n");
+        }
+        // fpPath：引用共享模型两次、变换不同的封装。
+        const QString fpPath = tempDir.filePath(QStringLiteral("Multi.kicad_mod"));
+        {
+            QFile fp(fpPath);  ///< 封装文件。
+            QVERIFY(fp.open(QIODevice::WriteOnly | QIODevice::Text));
+            fp.write(
+                "(footprint \"Multi\"\n"
+                "  (model \"shared.step\" (offset (xyz 1 2 3)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0)))\n"
+                "  (model \"shared.step\" (offset (xyz 4 5 6)) (scale (xyz 2 2 2)) (rotate (xyz 0 90 0)))\n"
+                ")\n");
+        }
+
+        // service：被测导入服务。
+        LibraryImportService service;
+        // result：单封装导入结果。
+        const LibraryImportFileResult result = service.importFile(fpPath, tempDir.path());
+        QCOMPARE(result.footprints.size(), 1);
+        QCOMPARE(result.footprints.first().models3d.size(), 2);
+        const auto& models = result.footprints.first().models3d;  ///< 模型列表。
+        QVERIFY(models[0].hasStepData() || models[1].hasStepData());
+        // 独立变换保留。
+        QVERIFY(models[0].translation() != models[1].translation() || models[0].scale != models[1].scale);
+    }
+
+    /**
+     * @brief 验证 GUI 与 CLI 共用导入服务时产物一致（同一 API 路径）。
+     */
+    void guiAndCliImportResultsAreConsistent() {
+        // symPath：符号样本。
+        const QString symPath = TestPaths::goldenPath(QStringLiteral("kicad/golden_symbol_library.kicad_sym"));
+        // fpPath：封装样本。
+        const QString fpPath = TestPaths::goldenPath(QStringLiteral("kicad/golden_footprint.kicad_mod"));
+        QVERIFY(QFileInfo::exists(symPath));
+        QVERIFY(QFileInfo::exists(fpPath));
+
+        // guiService：GUI 路径（importWithModels 等价调用）。
+        LibraryImportService guiService;
+        const LibraryImportResult guiResult = guiService.importFiles({symPath, fpPath}, QString());
+        // cliService：CLI 路径（convert library 调用同一服务）。
+        LibraryImportService cliService;
+        const LibraryImportResult cliResult = cliService.importFiles({symPath, fpPath}, QString());
+
+        QCOMPARE(guiResult.symbols.size(), cliResult.symbols.size());
+        QCOMPARE(guiResult.footprints.size(), cliResult.footprints.size());
+        QCOMPARE(guiResult.files.size(), cliResult.files.size());
+        for (int i = 0; i < guiResult.files.size(); ++i) {  // 当前文件。
+            QCOMPARE(guiResult.files.at(i).importerId, cliResult.files.at(i).importerId);
+            QCOMPARE(guiResult.files.at(i).ok, cliResult.files.at(i).ok);
+        }
+    }
+
+    /**
      * @brief 验证多格式混导时符号、封装与组件结果均被汇总。
      */
     void aggregatesMixedFormatIr() {

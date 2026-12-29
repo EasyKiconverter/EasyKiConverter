@@ -18,6 +18,7 @@ struct TargetCapability {
     bool publiclyVisible = false;  ///< 是否属于 GUI 中公开的目标。
     bool footprint = false;  ///< 是否具有封装导出入口。
     bool embeddedModel = false;  ///< 模型是否通过封装库嵌入。
+    bool model3D = false;  ///< 是否声明支持三维模型产物。
     QStringList modelFormats;  ///< CLI 可选择的模型格式。
     QStringList writeModes;  ///< CLI 可使用的库写入模式。
 };
@@ -33,23 +34,25 @@ inline QList<TargetCapability> targetCapabilities() {
     const QStringList overwrite = {QStringLiteral("overwrite")};  ///< 完整重写模式。
     const QStringList kicad = {
         QStringLiteral("overwrite"), QStringLiteral("append"), QStringLiteral("update")};  ///< KiCad 写入模式。
-    return {{QStringLiteral("kicad"), TargetEdaFormat::KiCad, true, true, false, standalone, kicad},
+    // 三维能力按格式声明：embeddedModel 表示写入库内，否则输出独立模型文件。
+    return {{QStringLiteral("kicad"), TargetEdaFormat::KiCad, true, true, false, true, standalone, kicad},
             {QStringLiteral("altium"),
              TargetEdaFormat::Altium,
              true,
              true,
              true,
+             true,
              embedded,
              {QStringLiteral("overwrite"), QStringLiteral("append")}},
-            {QStringLiteral("xpedition"), TargetEdaFormat::Xpedition, false, true, false, standalone, overwrite},
-            {QStringLiteral("allegro"), TargetEdaFormat::Allegro, false, true, true, embedded, overwrite},
-            {QStringLiteral("pads"), TargetEdaFormat::Pads, false, true, false, standalone, overwrite},
-            {QStringLiteral("eagle"), TargetEdaFormat::Eagle, false, true, false, standalone, overwrite},
-            {QStringLiteral("pcad"), TargetEdaFormat::Pcad, false, true, false, standalone, overwrite},
-            {QStringLiteral("cadstar"), TargetEdaFormat::Cadstar, false, true, false, standalone, overwrite},
-            {QStringLiteral("orcad"), TargetEdaFormat::Orcad, false, false, false, standalone, overwrite},
-            {QStringLiteral("librepcb"), TargetEdaFormat::LibrePcb, true, true, true, embedded, overwrite},
-            {QStringLiteral("horizon"), TargetEdaFormat::Horizon, true, true, true, embedded, overwrite}};
+            {QStringLiteral("xpedition"), TargetEdaFormat::Xpedition, false, true, false, true, standalone, overwrite},
+            {QStringLiteral("allegro"), TargetEdaFormat::Allegro, false, true, true, true, embedded, overwrite},
+            {QStringLiteral("pads"), TargetEdaFormat::Pads, false, true, false, true, standalone, overwrite},
+            {QStringLiteral("eagle"), TargetEdaFormat::Eagle, false, true, false, true, standalone, overwrite},
+            {QStringLiteral("pcad"), TargetEdaFormat::Pcad, false, true, false, true, standalone, overwrite},
+            {QStringLiteral("cadstar"), TargetEdaFormat::Cadstar, false, true, false, true, standalone, overwrite},
+            {QStringLiteral("orcad"), TargetEdaFormat::Orcad, false, false, false, true, standalone, overwrite},
+            {QStringLiteral("librepcb"), TargetEdaFormat::LibrePcb, true, true, true, true, embedded, overwrite},
+            {QStringLiteral("horizon"), TargetEdaFormat::Horizon, true, true, true, true, embedded, overwrite}};
 }
 
 /**

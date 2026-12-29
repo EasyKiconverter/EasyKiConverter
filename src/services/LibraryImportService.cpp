@@ -21,12 +21,11 @@ namespace {
  * @brief 只按文件名在用户指定的目录内匹配，不展开环境变量、上级目录或链接。
  * @param result 已完成解析的封装文件。
  * @param directory 可选的模型目录。
+ * @param cache 批次级模型缓存与预算。
  */
-void resolveModels(LibraryImportFileResult& result, const QString& directory) {
+void resolveModels(LibraryImportFileResult& result, const QString& directory, ModelBatchCache& cache) {
     const QDir root =
         directory.isEmpty() ? QFileInfo(result.filePath).dir() : QDir(directory);  ///< 本次输入的模型目录。
-    constexpr qint64 limit = 64 * 1024 * 1024;  ///< 单个封装允许加载的模型字节总量。
-    qint64 remaining = limit;  ///< 防止大量重复引用耗尽内存。
     for (auto& footprint : result.footprints) {  // 当前封装。
         for (auto& model : footprint.models3d) {  // 当前模型引用。
             const QString name = model.name();  ///< 已剥离目录部分的文件名。
@@ -36,23 +35,38 @@ void resolveModels(LibraryImportFileResult& result, const QString& directory) {
             const bool allowed = supported && !name.contains(':') && !name.contains('/') && !name.contains('\\') &&
                                  !name.contains(QChar::Null) &&
                                  (!directory.isEmpty() || model.sourceReference == name);  ///< 外部文件须显式选目录。
-            if (allowed && !file.isSymLink() && !file.isJunction() && file.isFile() && file.size() > 0 &&
-                file.size() <= remaining &&
+            const bool inBudget =
+                file.size() <= (cache.limit - cache.used) || cache.bytesByPath.contains(file.canonicalFilePath());
+            if (allowed && !file.isSymLink() && !file.isJunction() && file.isFile() && file.size() > 0 && inBudget &&
                 QFileInfo(file.canonicalFilePath()).absolutePath() == root.canonicalPath()) {
-                QFile input(file.absoluteFilePath());  ///< 读取模型快照，导出阶段不再访问输入路径。
-                if (input.open(QIODevice::ReadOnly)) {
-                    const QByteArray bytes = input.read(remaining + 1);  ///< 实际读取量也受限。
-                    if (bytes.size() <= remaining && bytes.size() == file.size() && input.atEnd()) {
-                        remaining -= bytes.size();
-                        if (ext == "wrl" && bytes.startsWith("#VRML")) {
-                            model.wrlData = bytes;
-                            continue;
+                const QString key = file.canonicalFilePath();  ///< 批次缓存键。
+                const auto cached = cache.bytesByPath.constFind(key);  ///< 缓存查找结果。
+                QByteArray bytes;  ///< 模型字节快照。
+                if (cached != cache.bytesByPath.constEnd()) {
+                    bytes = cached.value();
+                    ++cache.hits;
+                } else {
+                    QFile input(file.absoluteFilePath());  ///< 读取模型快照，导出阶段不再访问输入路径。
+                    if (input.open(QIODevice::ReadOnly)) {
+                        const qint64 remaining = cache.limit - cache.used;  ///< 批次剩余预算。
+                        const QByteArray read = input.read(remaining + 1);  ///< 实际读取量也受限。
+                        if (read.size() <= remaining && read.size() == file.size() && input.atEnd()) {
+                            bytes = read;
+                            cache.bytesByPath.insert(key, bytes);
+                            cache.used += bytes.size();
+                            ++cache.loads;
                         }
-                        if (ext != "wrl" && bytes.trimmed().startsWith("ISO-10303-21;") &&
-                            bytes.contains("END-ISO-10303-21;")) {
-                            model.setStepData(bytes);
-                            continue;
-                        }
+                    }
+                }
+                if (!bytes.isEmpty()) {
+                    if (ext == "wrl" && bytes.startsWith("#VRML")) {
+                        model.wrlData = bytes;
+                        continue;
+                    }
+                    if (ext != "wrl" && bytes.trimmed().startsWith("ISO-10303-21;") &&
+                        bytes.contains("END-ISO-10303-21;")) {
+                        model.setStepData(bytes);
+                        continue;
                     }
                 }
             }
@@ -255,7 +269,9 @@ const Parser::ImporterRegistry& LibraryImportService::registry() const {
  * @param filePath 输入文件路径。
  * @return 单文件导入结果。
  */
-LibraryImportFileResult LibraryImportService::importFile(const QString& filePath, const QString& modelDirectory) const {
+LibraryImportFileResult LibraryImportService::importFile(const QString& filePath,
+                                                         const QString& modelDirectory,
+                                                         ModelBatchCache* modelCache) const {
     LibraryImportFileResult fileResult;  ///< 单文件导入结果。
     fileResult.filePath = filePath;
     fileResult.diagnostics.setFilePath(filePath);
@@ -289,10 +305,13 @@ LibraryImportFileResult LibraryImportService::importFile(const QString& filePath
     const Parser::ImportOutcome outcome = importer->parse(filePath, content, &fileResult.diagnostics);  ///< 解析结果。
     fileResult.symbols = outcome.symbols;
     fileResult.footprints = outcome.footprints;
-    if (fileResult.importerId == QStringLiteral("kicad-footprint") && !fileResult.diagnostics.hasErrors())
-        resolveModels(fileResult, modelDirectory);
+    // 模型解析由 importFiles 以批次缓存统一执行；单文件入口在末尾单独解析。
     fileResult.components = outcome.components;
     fileResult.symbolDiagnostics = outcome.symbolDiagnostics;
+    if (fileResult.importerId == QStringLiteral("kicad-footprint") && !fileResult.diagnostics.hasErrors()) {
+        ModelBatchCache localCache;  ///< 单文件入口无共享缓存时使用本地预算。
+        resolveModels(fileResult, modelDirectory, modelCache ? *modelCache : localCache);
+    }
     fileResult.ok = !fileResult.diagnostics.hasErrors() && fileResult.hasExportableIr();
     return fileResult;
 }
