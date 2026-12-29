@@ -888,6 +888,9 @@ private slots:
         QVERIFY(!guiFpFiles.isEmpty());
     }
 
+    /**
+     * @brief 检查本地符号与封装混合导出后的进度收敛和成功计数。
+     */
     void prebuiltMixedBatchProgressConvergesViaExportService() {
         // service：内置导入服务。
         LibraryImportService service;
@@ -961,6 +964,9 @@ private slots:
         QVERIFY(successTotal >= 2);
     }
 
+    /**
+     * @brief 验证取消本地库任务后仍能正常发起新一轮导出。
+     */
     void cancelledExportThenNormalExportWorks() {
         // tempDir：测试临时目录。
         QTemporaryDir tempDir;
