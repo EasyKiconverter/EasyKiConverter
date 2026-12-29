@@ -1,4 +1,5 @@
 #include "core/ExporterFactory.h"
+#include "core/altium/ExporterAltiumSymbol.h"
 #include "services/LibraryImportService.h"
 #include "tests/common/TestPaths.hpp"
 #include "utils/TargetCapabilities.h"
@@ -74,6 +75,10 @@ class TestFormatConversionMatrix final : public QObject {
 
 private slots:
     void initTestCase();
+    /**
+     * @brief 验证多单元库经 SchLib 再写回 KiCad 的电气和连接语义。
+     */
+    void multipartConnectionRoundTrip();
     void convertsInputToTarget_data();
     void convertsInputToTarget();
     void everyTargetHasSymbolExporter();
@@ -88,6 +93,54 @@ private:
  */
 void TestFormatConversionMatrix::initTestCase() {
     m_service = std::make_unique<LibraryImportService>();
+}
+
+/**
+ * @brief 在两次独立文件回读后逐项比较原生单位与几何。
+ */
+void TestFormatConversionMatrix::multipartConnectionRoundTrip() {
+    QTemporaryDir root;  ///< 独立的两个库文件。
+    QVERIFY(root.isValid());
+    const auto source =
+        m_service->importFile(TestPaths::goldenPath("kicad/golden_multi_part_symbol.kicad_sym"));  ///< 双单元实测基准。
+    QVERIFY(source.ok);
+    QCOMPARE(source.symbols.size(), 1);
+    const auto& original = source.symbols.first();  ///< 原始连接和图形数据。
+    QCOMPARE(original.pins.size(), 4);
+    ExporterAltiumSymbol ad;  ///< 明确保留源类型，默认策略由独立测试覆盖。
+    ad.setPreserveSourcePinTypes(true);
+    const auto sch = root.filePath("Units.SchLib");  ///< 第一个目标。
+    QVERIFY(ad.exportSymbolLibrary(source.symbols, "Units", sch, false));
+    const auto intermediate = m_service->importFile(sch);  ///< 原生 SchLib 记录回读。
+    QVERIFY(intermediate.ok);
+    const auto target = root.filePath("Units.kicad_sym");  ///< 最终符号库。
+    auto writer = ExporterFactory::createSymbolExporter(TargetEdaFormat::KiCad);  ///< 真实目标后端。
+    QVERIFY(writer->exportSymbolLibrary(intermediate.symbols, "Units", target, false));
+    const auto finalResult = m_service->importFile(target);  ///< KiCad 结构回读。
+    QVERIFY(finalResult.ok);
+    for (const auto* output : {&intermediate, &finalResult}) {  // 分别校验两个目标。
+        QCOMPARE(output->symbols.size(), 1);
+        const auto& symbol = output->symbols.first();  ///< 当前回读符号。
+        QCOMPARE(symbol.name, original.name);
+        QCOMPARE(symbol.partCount, 2);
+        QCOMPARE(symbol.pins.size(), 4);
+        QCOMPARE(symbol.polylines.size(), original.polylines.size());
+        for (const auto& pin : original.pins) {  // 按物理编号校验，避免依赖图元顺序。
+            const auto actual = std::find_if(symbol.pins.cbegin(), symbol.pins.cend(), [&](const auto& p) {
+                return p.designator == pin.designator;
+            });  ///< 回读端点。
+            QVERIFY(actual != symbol.pins.cend());
+            QCOMPARE(actual->name, pin.name);
+            QCOMPARE(actual->position, pin.position);
+            QCOMPARE(actual->length, pin.length);
+            QCOMPARE(actual->direction, pin.direction);
+            QCOMPARE(actual->partIndex, pin.partIndex);
+            QCOMPARE(actual->electricalType, pin.electricalType);
+            QCOMPARE(actual->style.inverted, pin.style.inverted);
+            QCOMPARE(actual->style.clock, pin.style.clock);
+            QCOMPARE(actual->display.isVisible, pin.display.isVisible);
+        }
+    }
 }
 
 /**

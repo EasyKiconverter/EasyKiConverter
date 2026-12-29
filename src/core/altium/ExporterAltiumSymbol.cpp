@@ -556,7 +556,7 @@ AltiumSchComponent ExporterAltiumSymbol::convertSymbol(const IR::SymbolComponent
     // 坐标归一化：将符号中心移到原点，并把引脚连接端整体平移到 100 mil 网格。
     // 必须先于样式整理：引脚以 int16 DXP 存储并四舍五入，归一化后主体边界
     // 才能量化到引脚实际存储的 DXP 整数值，避免主体比引脚宽 ±5 mil。
-    centerComponent(component);
+    centerComponent(component, data.preserveLogicalOrigin);
 
     // Altium 样式整理：丢弃 EasyEDA 边框与独立引脚文本，生成通用主体并重绘内部图形。
     applyAltiumSymbolStyle(component);
@@ -711,11 +711,13 @@ AltiumSchEllipticalArc ExporterAltiumSymbol::convertEllipticalArc(const IR::Symb
 /**
  * @brief 将符号图元委托给独立的几何归一化器。
  * @param component 待归一化的 Altium 符号组件。
+ * @param preserveOrigin 已有逻辑原点时只检查实际存储网格。
  */
-void ExporterAltiumSymbol::centerComponent(AltiumSchComponent& component) {
-    AltiumSchSymbolGeometryNormalizer::normalize(component);
+void ExporterAltiumSymbol::centerComponent(AltiumSchComponent& component, bool preserveOrigin) {
+    if (!preserveOrigin)
+        AltiumSchSymbolGeometryNormalizer::normalize(component);
     // Altium 按 10 mil 分别舍入主体端和长度，检查实际写入后的连接端。
-    const auto stored = [](int value) { return value >= 0 ? (value + 50000) / 100000 : (value - 50000) / 100000; };
+    const auto stored = [](int value) { return static_cast<int>(AltiumCoord::toDxpInt(value)); };
     for (const AltiumSchPin& pin : component.pins) {
         int x = stored(pin.locationX);  // 写入后的主体端横坐标（10 mil）。
         int y = stored(pin.locationY);  // 写入后的主体端纵坐标（10 mil）。
