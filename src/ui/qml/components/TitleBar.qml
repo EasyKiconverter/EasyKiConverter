@@ -133,9 +133,12 @@ Rectangle {
             font.pixelSize: AppStyle.fontSizes.xs
             Layout.leftMargin: 8
             Layout.alignment: Qt.AlignVCenter
-            ToolTip.visible: versionMouseArea.containsMouse
-            ToolTip.text: qsTranslate("MainWindow", "版本更新")
-            ToolTip.delay: 500
+            StyledToolTip {
+                parent: versionText
+                hovered: versionMouseArea.containsMouse
+                text: qsTranslate("MainWindow", "版本更新")
+                hoverDelay: 500
+            }
             MouseArea {
                 id: versionMouseArea
                 anchors.fill: parent
@@ -146,6 +149,7 @@ Rectangle {
         }
 
         Text {
+            id: networkDownloadSpeedText
             objectName: "networkDownloadSpeed"
             visible: !!titleBar.networkStatsController
             text: qsTr("下载 %1").arg(titleBar.formattedNetworkSpeed())
@@ -153,11 +157,16 @@ Rectangle {
             font.pixelSize: AppStyle.fontSizes.xs
             Layout.leftMargin: 12
             Layout.alignment: Qt.AlignVCenter
-            ToolTip.visible: speedMouseArea.containsMouse
-            ToolTip.delay: 500
-            ToolTip.text: qsTr("显示 EasyKiConverter 自身的下载速度。0 B/s 也可能表示正在读取缓存、转换模型或写入文件。")
+            StyledToolTip {
+                parent: networkDownloadSpeedText
+                hovered: speedMouseArea.containsMouse
+                text: qsTr("显示 EasyKiConverter 自身的下载速度。0 B/s 也可能表示正在读取缓存、转换模型或写入文件。")
+                hoverDelay: 500
+                maxTextWidth: 320
+            }
             MouseArea {
                 id: speedMouseArea
+                objectName: "speedMouseArea"
                 anchors.fill: parent
                 hoverEnabled: true
                 acceptedButtons: Qt.NoButton

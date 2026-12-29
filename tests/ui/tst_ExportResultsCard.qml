@@ -66,8 +66,11 @@ TestCase {
     function test_networkSpeedTooltip() {
         var speed = findByObjectName(speedTitleBar, "networkDownloadSpeed")
         verify(speed !== null)
-        verify(speed.ToolTip.text.indexOf("EasyKiConverter") >= 0)
-        verify(speed.ToolTip.text.indexOf("0 B/s") >= 0)
+        var tip = findByObjectName(speed, "styledToolTip")
+        verify(tip !== null, "themed tooltip must be attached to speed text")
+        verify(tip.text.indexOf("EasyKiConverter") >= 0)
+        verify(tip.text.indexOf("0 B/s") >= 0)
+        verify(tip.hoverDelay === 500, "keep existing 500ms hover delay")
     }
 
     function init() {
@@ -95,6 +98,14 @@ TestCase {
                 var child = findByObjectName(item.children[i], objectName)
                 if (child)
                     return child
+            }
+        }
+
+        if (item.data) {
+            for (i = 0; i < item.data.length; ++i) {
+                var dataChild = findByObjectName(item.data[i], objectName)
+                if (dataChild)
+                    return dataChild
             }
         }
 
