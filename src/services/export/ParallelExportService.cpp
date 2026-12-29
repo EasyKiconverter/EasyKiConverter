@@ -248,7 +248,8 @@ void ParallelExportService::startPreload(const QStringList& componentIds,
         const auto prebuiltIt = m_prebuiltTaskContext.symbolIrs.constFind(componentId);  ///< 预构建符号 IR 查找结果。
         const auto prebuiltFpIt =
             m_prebuiltTaskContext.footprintIrs.constFind(componentId);  ///< 预构建封装 IR 查找结果。
-        const bool hasPrebuiltSymbol = prebuiltIt != m_prebuiltTaskContext.symbolIrs.constEnd();  ///< 是否已有预构建符号 IR。
+        const bool hasPrebuiltSymbol =
+            prebuiltIt != m_prebuiltTaskContext.symbolIrs.constEnd();  ///< 是否已有预构建符号 IR。
         const bool hasPrebuiltFootprint =
             prebuiltFpIt != m_prebuiltTaskContext.footprintIrs.constEnd();  ///< 是否已有预构建封装 IR。
         if (!hasPrebuiltSymbol && !hasPrebuiltFootprint) {

@@ -90,9 +90,12 @@ private slots:
                         failureHint = QStringLiteral("no footprint exporter");
                     }
                 }
-                // KiCad 是通用基线，必须导出成功；其它目标允许格式能力缺口。
+                // KiCad 是通用基线必须成功；符号输入还应到达 Altium。
                 if (target == TargetEdaFormat::KiCad) {
                     QVERIFY2(exported, qPrintable(sourceName + " -> kicad failed: " + failureHint));
+                }
+                if (!result.symbols.isEmpty() && target == TargetEdaFormat::Altium) {
+                    QVERIFY2(exported, qPrintable(sourceName + " -> altium failed: " + failureHint));
                 }
             }
         }

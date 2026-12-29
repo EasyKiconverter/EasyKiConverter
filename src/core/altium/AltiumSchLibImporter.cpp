@@ -1,6 +1,7 @@
 #include "AltiumSchLibImporter.h"
 
 #include "core/altium/readers/AltiumSchLibReader.h"
+#include "core/altium/utils/AltiumBinaryReader.h"
 #include "core/altium/utils/AltiumCoord.h"
 
 #include <QFileInfo>
@@ -92,6 +93,94 @@ IR::SymbolPinIR convertPinRecord(const AltiumSchLibReader::Record& record, Parse
     return pin;
 }
 
+/**
+ * @brief 将 DXP 网格整数转换为毫米。
+ * @param dxp DXP 网格值（10 mil 单位）。
+ * @return 毫米坐标。
+ */
+double dxpToMm(int dxp) {
+    return dxp * 0.254;
+}
+
+/**
+ * @brief 解析二进制引脚记录载荷。
+ * @param payload 记录载荷（不含块标志）。
+ * @param diagnostics 诊断接收器。
+ * @return 引脚 IR。
+ */
+IR::SymbolPinIR convertBinaryPinPayload(const QByteArray& payload, Parser::ParseDiagnostics* diagnostics) {
+    IR::SymbolPinIR pin;  ///< 引脚 IR。
+    AltiumBinaryReader reader(payload);  ///< 二进制读取器。
+    int32_t recordType = 0;  ///< 记录类型。
+    uint8_t unknown = 0;  ///< 未知字节。
+    int16_t ownerPartId = 0;  ///< 部件归属。
+    if (!reader.readInt32(&recordType) || !reader.readUInt8(&unknown) || !reader.readInt16(&ownerPartId)) {
+        if (diagnostics)
+            diagnostics->add(
+                Parser::ParseSeverity::Error, Parser::ParseScope::Field, QStringLiteral("Altium 二进制引脚头截断"));
+        return pin;
+    }
+    uint8_t displayMode = 0;  ///< 显示模式。
+    uint8_t innerEdge = 0;  ///< 内缘装饰。
+    uint8_t outerEdge = 0;  ///< 外缘装饰。
+    uint8_t inside = 0;  ///< 内部装饰。
+    uint8_t outside = 0;  ///< 外部装饰。
+    reader.readUInt8(&displayMode);
+    reader.readUInt8(&innerEdge);
+    reader.readUInt8(&outerEdge);
+    reader.readUInt8(&inside);
+    reader.readUInt8(&outside);
+    QString description;  ///< 描述短串。
+    reader.readPascalShortString(&description);
+    uint8_t formalType = 0;  ///< 形式类型。
+    uint8_t electricalType = 0;  ///< 电气类型。
+    uint8_t conglomerate = 0;  ///< 组合标志（方向与显示位）。
+    reader.readUInt8(&formalType);
+    reader.readUInt8(&electricalType);
+    reader.readUInt8(&conglomerate);
+    int16_t lengthDxp = 0;  ///< 引脚长度 DXP。
+    int16_t locationX = 0;  ///< 主体端 X DXP。
+    int16_t locationY = 0;  ///< 主体端 Y DXP。
+    reader.readInt16(&lengthDxp);
+    reader.readInt16(&locationX);
+    reader.readInt16(&locationY);
+    uint32_t color = 0;  ///< 颜色。
+    reader.readUInt32(&color);
+    QString name;  ///< 引脚名称。
+    QString designator;  ///< 引脚编号。
+    reader.readPascalShortString(&name);
+    reader.readPascalShortString(&designator);
+
+    pin.name = name;
+    pin.designator = designator;
+    pin.length = dxpToMm(lengthDxp);
+    if (pin.length <= 0.0)
+        pin.length = 2.54;
+    const int orientation = conglomerate & 0x03;  ///< 朝向 0=Right。
+    double bodyX = dxpToMm(locationX);  ///< 主体端 X mm。
+    double bodyY = dxpToMm(locationY);  ///< 主体端 Y mm。
+    switch (orientation) {
+        case 1:
+            pin.direction = IR::PinDirection::Up;
+            bodyY += pin.length;
+            break;
+        case 2:
+            pin.direction = IR::PinDirection::Left;
+            bodyX += pin.length;
+            break;
+        case 3:
+            pin.direction = IR::PinDirection::Down;
+            bodyY -= pin.length;
+            break;
+        default:
+            pin.direction = IR::PinDirection::Right;
+            bodyX -= pin.length;
+            break;
+    }
+    pin.position = QPointF(bodyX, bodyY);
+    return pin;
+}
+
 }  // namespace
 
 /**
@@ -133,7 +222,11 @@ AltiumSchLibImportResult AltiumSchLibImporter::importFile(const QString& filePat
         reader.readComponentRecords(info.name, &records);
         for (const AltiumSchLibReader::Record& record : records) {  // 当前记录。
             if (record.recordType == 2) {
-                symbol.pins.append(convertPinRecord(record, &result.diagnostics));
+                if (record.hasParameters) {
+                    symbol.pins.append(convertPinRecord(record, &result.diagnostics));
+                } else {
+                    symbol.pins.append(convertBinaryPinPayload(record.payload, &result.diagnostics));
+                }
             }
         }
         if (symbol.pins.isEmpty()) {

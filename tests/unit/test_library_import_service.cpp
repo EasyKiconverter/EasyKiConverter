@@ -463,8 +463,10 @@ private slots:
         QVERIFY2(result.hasExportableIr(), qPrintable(diagnosticText));
         QCOMPARE(result.symbols.size(), 1);
         QCOMPARE(result.symbols.first().name, QStringLiteral("ROUND_TRIP"));
-        // 二进制引脚记录可解析出引脚条目；名称/编号的完整字段解析仍进行中。
         QCOMPARE(result.symbols.first().pins.size(), 1);
+        QCOMPARE(result.symbols.first().pins.first().designator, QStringLiteral("1"));
+        QCOMPARE(result.symbols.first().pins.first().name, QStringLiteral("A"));
+        QVERIFY(result.symbols.first().pins.first().length > 0.0);
     }
 
     /**
