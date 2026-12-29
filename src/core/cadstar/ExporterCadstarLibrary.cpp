@@ -3,7 +3,9 @@
 #include "core/ir/ComponentIR.h"
 
 #include <QFile>
+#include <QHash>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QSet>
 #include <QTextStream>
 
@@ -521,7 +523,22 @@ bool ExporterCadstarLibrary::exportComponentLibrary(const QList<IR::ComponentIR>
             return false;
         }
     }
-    QFile file(filePath);  // 完整组件库输出文件。
+    QHash<QString, const IR::ComponentIR*> symbolOwners;  ///< 每个符号的首个显式来源。
+    QHash<QString, const IR::ComponentIR*> packageOwners;  ///< 每个封装的首个显式来源。
+    QSet<QString> partNames;  ///< 同名器件本身不能重复写出。
+    for (const auto& entry : components) {  // 拒绝未经来源证明的同名子对象。
+        const auto* symbol = symbolOwners.value(entry.symbol.name);  ///< 先前定义该符号的器件。
+        const auto* package = packageOwners.value(entry.footprint.name);  ///< 先前定义该封装的器件。
+        if ((symbol && !entry.sharesSymbolWith(*symbol)) || (package && !entry.sharesFootprintWith(*package)) ||
+            partNames.contains(entry.name)) {
+            m_diagnostics.append(QStringLiteral("CADSTAR: 器件或引用定义名称冲突：%1").arg(entry.name));
+            return false;
+        }
+        symbolOwners.insert(entry.symbol.name, &entry);
+        packageOwners.insert(entry.footprint.name, &entry);
+        partNames.insert(entry.name);
+    }
+    QSaveFile file(filePath);  // 完整组件库输出文件。
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
         m_diagnostics.append(QStringLiteral("CADSTAR: 无法写入完整 ASCII 库：%1").arg(filePath));
         return false;
@@ -537,17 +554,21 @@ bool ExporterCadstarLibrary::exportComponentLibrary(const QList<IR::ComponentIR>
     for (const auto& component : components) {
         const QString symbolName =
             component.symbol.name.isEmpty() ? component.name : component.symbol.name;  // 当前组件符号名称。
-        if (symbols.contains(symbolName)) {
-            m_diagnostics.append(QStringLiteral("CADSTAR: 符号名称冲突：%1").arg(symbolName));
-            return false;
+        if (!symbols.contains(symbolName)) {
+            if (!writeComponent(stream, component.symbol, m_diagnostics))
+                return false;
+            symbols.insert(symbolName);
         }
-        symbols.insert(symbolName);
-        if (!writeComponent(stream, component.symbol, m_diagnostics) ||
-            !writePackageAndPart(stream, component, m_diagnostics, packageNames, true))
+        if (!writePackageAndPart(stream, component, m_diagnostics, packageNames, true))
             return false;
         if (exportModel3D && component.hasModel3D())
             m_diagnostics.append(QStringLiteral("CADSTAR: 组件 %1 的 3D 模型由独立阶段输出，ASCII Part 不写入模型关联")
                                      .arg(component.name));
+    }
+    stream.flush();
+    if (stream.status() != QTextStream::Ok || !file.commit()) {
+        m_diagnostics.append(QStringLiteral("CADSTAR: 完整器件库提交失败：%1").arg(file.errorString()));
+        return false;
     }
     return true;
 }

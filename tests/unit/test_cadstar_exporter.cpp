@@ -89,6 +89,26 @@ void TestCadstarExporter::writesAndReadsCompleteLibrary() {
     QCOMPARE(parsed.parts.first().componentName, QStringLiteral("C2040_SYMBOL"));
     QCOMPARE(parsed.parts.first().packageName, QStringLiteral("QFN-24"));
     QVERIFY(!parsed.diagnostics.hasErrors());
+    file.close();
+    component.definitionSource = "source.lib";
+    component.sourceSymbolName = component.symbol.name;
+    component.sourceFootprintName = component.footprint.name;
+    auto second = component;  ///< 同一库中引用同一符号与封装的第二个器件。
+    second.name = "C2041";
+    QVERIFY(exporter.exportComponentLibrary({component, second}, "Shared", path));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const auto shared = Parser::CadstarParser::parseBytes(file.readAll(), path);  ///< 共享定义只写一次。
+    QVERIFY(!shared.diagnostics.hasErrors());
+    QCOMPARE(shared.components.size(), 1);
+    QCOMPARE(shared.packages.size(), 1);
+    QCOMPARE(shared.parts.size(), 2);
+    QCOMPARE(shared.parts.last().componentName, shared.components.first().name);
+    QCOMPARE(shared.parts.last().packageName, shared.packages.first().name);
+    file.close();
+    second.definitionSource = "unrelated.lib";
+    QVERIFY(!exporter.exportComponentLibrary({component, second}, "Conflict", path));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(Parser::CadstarParser::parseBytes(file.readAll(), path).parts.size(), 2);
 }
 
 /**
