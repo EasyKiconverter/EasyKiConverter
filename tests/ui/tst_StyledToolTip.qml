@@ -38,6 +38,7 @@ TestCase {
 
     function cleanup() {
         AppStyle.isDarkMode = originalDarkMode;
+        standaloneTip.text = "显示 EasyKiConverter 自身的下载速度。0 B/s 也可能表示正在读取缓存、转换模型或写入文件。";
     }
 
     /** 在控件上发送真实悬停移动事件。 */
@@ -110,21 +111,26 @@ TestCase {
 
     function test_longTextWrapsWithinMaxWidth() {
         AppStyle.isDarkMode = false;
+        // 各用例自备文案，避免英文用例残留污染中文换行断言。
+        standaloneTip.text = "显示 EasyKiConverter 自身的下载速度。0 B/s 也可能表示正在读取缓存、转换模型或写入文件。";
         standaloneTip.visible = true;
         tryCompare(standaloneTip, "visible", true);
         verify(standaloneTip.contentItem.wrapMode === Text.WordWrap);
         verify(standaloneTip.contentItem.width <= standaloneTip.maxTextWidth + 1, "text width must stay within maxTextWidth, actual=" + standaloneTip.contentItem.width);
         verify(standaloneTip.width <= standaloneTip.maxTextWidth + 80, "tooltip chrome width must stay bounded, actual=" + standaloneTip.width);
         verify(standaloneTip.contentItem.implicitHeight > AppStyle.fontSizes.xs * 2, "long Chinese text should occupy multiple lines");
+        verify(standaloneTip.contentItem.truncated === false, "Chinese long text must not be elided");
         standaloneTip.visible = false;
     }
 
     function test_englishTextDisplays() {
+        // 各用例自备文案，避免污染后续用例。
         standaloneTip.text = "Shows EasyKiConverter download speed. 0 B/s may also mean cache reads, model conversion, or file writes.";
         standaloneTip.visible = true;
         tryCompare(standaloneTip, "visible", true);
         verify(standaloneTip.contentItem.text.length > 0);
         verify(standaloneTip.width > 0 && standaloneTip.height > 0);
+        verify(standaloneTip.contentItem.truncated === false, "English long text must not be elided");
         standaloneTip.visible = false;
     }
 
@@ -215,9 +221,19 @@ TestCase {
     }
 
     function test_tooltipStaysWithinWindow() {
-        // 窄标题栏 + 长版本号，映射到窗口坐标后校验左右边界。
+        // 真实窗口与标题栏同时缩到项目最小宽度 740，贴近右缘时检查 Qt 是否回收提示框。
+        var previousWindowWidth = testCase.width;
+        var previousBarWidth = narrowTitleBar.width;
+        testCase.width = 740;
+        narrowTitleBar.width = 740;
+        tryCompare(narrowTitleBar, "width", 740);
         var speed = findByName(narrowTitleBar, "networkDownloadSpeed");
         verify(speed !== null, "narrow speed text must exist");
+        // 网速文字必须仍落在可见窗口内，才有边界回收意义。
+        var speedLeft = speed.mapToItem(testCase, 0, 0).x;
+        var speedRight = speed.mapToItem(testCase, speed.width, 0).x;
+        verify(speedLeft >= 0 && speedRight <= testCase.width,
+               "speed text must stay inside window, left=" + speedLeft + " right=" + speedRight);
         var tip = findTooltipFor(speed);
         verify(tip !== null);
         hoverItem(speed);
@@ -231,12 +247,17 @@ TestCase {
         var right = Math.max(topLeft.x, bottomRight.x);
         var top = Math.min(topLeft.y, bottomRight.y);
         var bottom = Math.max(topLeft.y, bottomRight.y);
-        console.log("tooltip bounds left=" + left + " right=" + right + " top=" + top + " bottom=" + bottom + " window=" + testCase.width + "x" + testCase.height);
+        console.log("tooltip bounds left=" + left + " right=" + right + " top=" + top + " bottom=" + bottom
+                    + " window=" + testCase.width + "x" + testCase.height + " truncated=" + tip.contentItem.truncated);
         verify(left >= -2, "tooltip must not overflow window left edge, left=" + left);
         verify(right <= testCase.width + 2, "tooltip must not overflow window right edge, right=" + right + " windowW=" + testCase.width);
         verify(top >= -2, "tooltip must not overflow window top edge, top=" + top);
+        verify(bottom <= testCase.height + 2, "tooltip must not overflow window bottom edge, bottom=" + bottom);
         verify(tip.contentItem.width <= tip.maxTextWidth + 1, "text width must wrap within max width");
+        verify(tip.contentItem.truncated === false, "tooltip text must not be elided at window edge");
         leaveItem(speed);
+        testCase.width = previousWindowWidth;
+        narrowTitleBar.width = previousBarWidth;
     }
 
     /** 按 objectName 递归查找控件；Popup 类对象挂在 data/resources 而非 children。 */
