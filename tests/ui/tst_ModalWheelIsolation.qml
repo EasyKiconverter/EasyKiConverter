@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Window
 import QtTest
 import "../../src/ui/qml/styles"
 import "../../src/ui/qml/components"
@@ -30,19 +31,19 @@ TestCase {
         id: mainWindow
         anchors.fill: parent
 
-        // 后台可滚动内容：足够高以产生滚动条
+        // 后台可滚动内容：足够高以产生滚动条，且比视口更宽以覆盖横向滚轮
         Flickable {
             id: mainFlickable
             objectName: "mainFlickable"
             anchors.fill: parent
-            contentWidth: width
+            contentWidth: 1600
             contentHeight: 2400
             boundsBehavior: Flickable.StopAtBounds
             clip: true
             interactive: true
 
             Rectangle {
-                width: mainFlickable.width
+                width: 1600
                 height: 2400
                 color: "#f0f0f0"
 
@@ -96,6 +97,64 @@ TestCase {
                 from: 0
                 to: 100
                 value: 50
+            }
+
+            // 滚轮探针：位于控件之上，用于证明落点确实能收到滚轮（防假阳性）
+            property int comboWheelCount: 0
+            property int spinWheelCount: 0
+            property int sliderWheelCount: 0
+
+            MouseArea {
+                id: comboWheelProbe
+                objectName: "comboWheelProbe"
+                anchors.top: parent.top
+                width: parent.width
+                height: bgComboBox.height
+                z: 1
+                onWheel: function (wheel) {
+                    backgroundControls.comboWheelCount++;
+                    if (wheel.angleDelta.y < 0 && bgComboBox.currentIndex < bgComboBox.count - 1)
+                        bgComboBox.currentIndex++;
+                    else if (wheel.angleDelta.y > 0 && bgComboBox.currentIndex > 0)
+                        bgComboBox.currentIndex--;
+                    wheel.accepted = true;
+                }
+            }
+
+            MouseArea {
+                id: spinWheelProbe
+                objectName: "spinWheelProbe"
+                anchors.top: bgComboBox.bottom
+                anchors.topMargin: 8
+                width: parent.width
+                height: bgSpinBox.height
+                z: 1
+                onWheel: function (wheel) {
+                    backgroundControls.spinWheelCount++;
+                    if (wheel.angleDelta.y < 0 && bgSpinBox.value < bgSpinBox.to)
+                        bgSpinBox.value++;
+                    else if (wheel.angleDelta.y > 0 && bgSpinBox.value > bgSpinBox.from)
+                        bgSpinBox.value--;
+                    wheel.accepted = true;
+                }
+            }
+
+            MouseArea {
+                id: sliderWheelProbe
+                objectName: "sliderWheelProbe"
+                anchors.top: bgSpinBox.bottom
+                anchors.topMargin: 8
+                width: parent.width
+                height: bgSlider.height
+                z: 1
+                onWheel: function (wheel) {
+                    backgroundControls.sliderWheelCount++;
+                    if (wheel.angleDelta.y < 0 && bgSlider.value < bgSlider.to)
+                        bgSlider.value++;
+                    else if (wheel.angleDelta.y > 0 && bgSlider.value > bgSlider.from)
+                        bgSlider.value--;
+                    wheel.accepted = true;
+                }
             }
         }
     }
@@ -206,9 +265,13 @@ TestCase {
     // ===== 辅助函数 =====
     function resetBackgroundState() {
         mainFlickable.contentY = 200;
+        mainFlickable.contentX = 100;
         bgComboBox.currentIndex = 0;
         bgSpinBox.value = 10;
         bgSlider.value = 50;
+        backgroundControls.comboWheelCount = 0;
+        backgroundControls.spinWheelCount = 0;
+        backgroundControls.sliderWheelCount = 0;
     }
 
     function openUpdateCenter() {
@@ -228,6 +291,7 @@ TestCase {
     function snapshotBackground() {
         return {
             "contentY": mainFlickable.contentY,
+            "contentX": mainFlickable.contentX,
             "combo": bgComboBox.currentIndex,
             "spin": bgSpinBox.value,
             "slider": bgSlider.value
@@ -236,9 +300,17 @@ TestCase {
 
     function compareBackgroundUnchanged(before, tag) {
         compare(mainFlickable.contentY, before.contentY, tag + ": 主窗口 contentY 被改变");
+        compare(mainFlickable.contentX, before.contentX, tag + ": 主窗口 contentX 被改变");
         compare(bgComboBox.currentIndex, before.combo, tag + ": 后台 ComboBox 被改变");
         compare(bgSpinBox.value, before.spin, tag + ": 后台 SpinBox 被改变");
         compare(bgSlider.value, before.slider, tag + ": 后台 Slider 被改变");
+    }
+
+    function closeStatsConfirm() {
+        const host = statsCard.Window.window ? statsCard.Window.window.contentItem : statsHost;
+        const clearDialog = findChild(host, "clearCacheDialog");
+        if (clearDialog && clearDialog.visible)
+            clearDialog.close();
     }
 
     function init() {
@@ -247,6 +319,7 @@ TestCase {
             confirmDialog.close();
         if (exitDialog.visible)
             exitDialog.close();
+        closeStatsConfirm();
         resetBackgroundState();
     }
 
@@ -256,6 +329,7 @@ TestCase {
             confirmDialog.close();
         if (exitDialog.visible)
             exitDialog.close();
+        closeStatsConfirm();
     }
 
     // ===== 测试用例 =====
@@ -293,10 +367,13 @@ TestCase {
         wait(30);
 
         const before = snapshotBackground();
-        mouseWheel(updateDialog, updateDialog.width / 2, updateDialog.height / 2, 0, -240);
-        mouseWheel(updateDialog, updateDialog.width / 2, updateDialog.height / 2, 0, -240);
-        mouseWheel(updateDialog, updateDialog.width / 2, updateDialog.height / 2, 0, -240);
+        const dlgBefore = dlgScroll.contentY;
+        // 顶部继续向上滚（+240），内层必须停在 0，外层不得响应
+        mouseWheel(dlgScroll, dlgScroll.width / 2, dlgScroll.height / 2, 0, 240);
+        mouseWheel(dlgScroll, dlgScroll.width / 2, dlgScroll.height / 2, 0, 240);
+        mouseWheel(dlgScroll, dlgScroll.width / 2, dlgScroll.height / 2, 0, 240);
         wait(50);
+        compare(dlgScroll.contentY, dlgBefore, "场景02: 内层应停在顶部边界");
         compareBackgroundUnchanged(before, "场景02");
     }
 
@@ -305,14 +382,18 @@ TestCase {
         openUpdateCenter();
         const dlgScroll = findChild(updateDialog, "updateScroll");
         verify(dlgScroll !== null);
-        dlgScroll.contentY = Math.max(0, dlgScroll.contentHeight - dlgScroll.height);
+        const maxY = Math.max(0, dlgScroll.contentHeight - dlgScroll.height);
+        dlgScroll.contentY = maxY;
         wait(30);
 
         const before = snapshotBackground();
-        mouseWheel(updateDialog, updateDialog.width / 2, updateDialog.height / 2, 0, 240);
-        mouseWheel(updateDialog, updateDialog.width / 2, updateDialog.height / 2, 0, 240);
-        mouseWheel(updateDialog, updateDialog.width / 2, updateDialog.height / 2, 0, 240);
+        const dlgBefore = dlgScroll.contentY;
+        // 底部继续向下滚（-240），内层必须停在底部边界，外层不得响应
+        mouseWheel(dlgScroll, dlgScroll.width / 2, dlgScroll.height / 2, 0, -240);
+        mouseWheel(dlgScroll, dlgScroll.width / 2, dlgScroll.height / 2, 0, -240);
+        mouseWheel(dlgScroll, dlgScroll.width / 2, dlgScroll.height / 2, 0, -240);
         wait(50);
+        compare(dlgScroll.contentY, dlgBefore, "场景03: 内层应停在底部边界");
         compareBackgroundUnchanged(before, "场景03");
     }
 
@@ -358,20 +439,45 @@ TestCase {
     }
 
     // 场景 07：后台 ComboBox / SpinBox / Slider 不被修改
+    // 先在对话框关闭时逐个滚动控件中心，用探针确认落点能收到滚轮且值会变（防假阳性），
+    // 再打开对话框对相同落点重测，探针计数与值都必须保持不变。
     function test_07_backgroundControlsUnchanged() {
-        openUpdateCenter();
-        // 先把后台控件设为非默认值，便于检测穿透
-        bgComboBox.currentIndex = 2;
-        bgSpinBox.value = 33;
-        bgSlider.value = 77;
-        const before = snapshotBackground();
+        resetBackgroundState();
+        verify(!updateDialog.visible);
 
-        // 在对话框与遮罩多处滚动
+        // 基线：对话框关闭时，控件中心的滚轮必须被探针捕获并改变值
+        mouseWheel(bgComboBox, bgComboBox.width / 2, bgComboBox.height / 2, 0, -120);
+        wait(30);
+        compare(backgroundControls.comboWheelCount, 1, "基线: ComboBox 探针应收到 1 次滚轮");
+        verify(bgComboBox.currentIndex !== 0, "基线: ComboBox 应能被滚轮改变 after=" + bgComboBox.currentIndex);
+
+        mouseWheel(bgSpinBox, bgSpinBox.width / 2, bgSpinBox.height / 2, 0, -120);
+        wait(30);
+        compare(backgroundControls.spinWheelCount, 1, "基线: SpinBox 探针应收到 1 次滚轮");
+        verify(bgSpinBox.value !== 10, "基线: SpinBox 应能被滚轮改变 after=" + bgSpinBox.value);
+
+        mouseWheel(bgSlider, bgSlider.width / 2, bgSlider.height / 2, 0, -120);
+        wait(30);
+        compare(backgroundControls.sliderWheelCount, 1, "基线: Slider 探针应收到 1 次滚轮");
+        verify(bgSlider.value !== 50, "基线: Slider 应能被滚轮改变 after=" + bgSlider.value);
+
+        // 打开对话框后对相同落点重测，探针计数与值都不得变化
+        const before = snapshotBackground();
+        const comboCount = backgroundControls.comboWheelCount;
+        const spinCount = backgroundControls.spinWheelCount;
+        const sliderCount = backgroundControls.sliderWheelCount;
+        openUpdateCenter();
+        mouseWheel(bgComboBox, bgComboBox.width / 2, bgComboBox.height / 2, 0, -120);
+        mouseWheel(bgSpinBox, bgSpinBox.width / 2, bgSpinBox.height / 2, 0, -120);
+        mouseWheel(bgSlider, bgSlider.width / 2, bgSlider.height / 2, 0, -120);
+        // 对话框与遮罩区域同样不得泄漏
         mouseWheel(updateDialog, updateDialog.width / 2, updateDialog.height / 2, 0, -120);
         mouseWheel(updateDialog, 10, 10, 0, 120);
-        mouseWheel(updateDialog, updateDialog.width - 10, updateDialog.height / 2, 0, -120);
         wait(50);
         compareBackgroundUnchanged(before, "场景07");
+        compare(backgroundControls.comboWheelCount, comboCount, "场景07: ComboBox 探针计数被改变");
+        compare(backgroundControls.spinWheelCount, spinCount, "场景07: SpinBox 探针计数被改变");
+        compare(backgroundControls.sliderWheelCount, sliderCount, "场景07: Slider 探针计数被改变");
     }
 
     // 场景 08：关闭后主窗口滚轮恢复正常
@@ -478,5 +584,97 @@ TestCase {
         compareBackgroundUnchanged(before, "场景12");
         exitDialog.close();
         tryCompare(exitDialog, "visible", false, 1000);
+    }
+
+    // 场景 13：横向滚轮在模态边界内同样被隔离
+    function test_13_horizontalWheelIsolation() {
+        // 基线：对话框关闭时横向滚轮应能改变 contentX
+        resetBackgroundState();
+        verify(!updateDialog.visible);
+        const x0 = mainFlickable.contentX;
+        mouseWheel(mainFlickable, mainFlickable.width / 2, 100, 240, 0);
+        wait(50);
+        verify(mainFlickable.contentX !== x0, "基线: 横向滚轮应能改变 contentX before=" + x0 + " after=" + mainFlickable.contentX);
+
+        // 恢复到已知位置后再测隔离
+        resetBackgroundState();
+        const before = snapshotBackground();
+        openUpdateCenter();
+        mouseWheel(updateDialog, updateDialog.width / 2, updateDialog.height / 2, 240, 0);
+        mouseWheel(updateDialog, updateDialog.width / 2, updateDialog.height / 2, -240, 0);
+        mouseWheel(updateDialog, 8, 8, 240, 0);
+        mouseWheel(updateDialog, updateDialog.width - 8, updateDialog.height - 8, -240, 0);
+        wait(50);
+        compareBackgroundUnchanged(before, "场景13");
+    }
+
+    // ===== ExportStatisticsCard 内嵌 ConfirmDialog（真实统计卡片） =====
+    QtObject {
+        id: statsController
+        property bool hasCompletedExport: true
+        property bool isExporting: false
+        property int totalCount: 10
+        property int successCount: 8
+        property int failureCount: 2
+        property string fetchProgress: "100"
+        property string processProgress: "100"
+        property string writeProgress: "100"
+        property int symbolSuccessCount: 8
+        property int footprintSuccessCount: 8
+        property int model3DSuccessCount: 0
+        property int previewSuccessCount: 0
+        property int datasheetSuccessCount: 0
+        property string cacheDirUrl: "file:///tmp/ekc-test"
+        function cacheEntryCount() {
+            return 3;
+        }
+        function clearCache() {}
+        function openLastExportedFolder() {}
+    }
+
+    QtObject {
+        id: statsSettingsController
+        property bool debugMode: false
+    }
+
+    Item {
+        id: statsHost
+        anchors.fill: parent
+        ExportStatisticsCard {
+            id: statsCard
+            objectName: "statsCard"
+            width: 360
+            height: 200
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.margins: 16
+            exportProgressController: statsController
+            exportSettingsController: statsSettingsController
+        }
+    }
+
+    // 场景 14：统计卡片确认框挂载到窗口后，卡片外滚轮也不泄漏
+    function test_14_statsCardConfirmDialogIsolatesWholeWindow() {
+        resetBackgroundState();
+        // 确认框已挂载到 window.contentItem，从 contentItem 树查找
+        const host = statsCard.Window.window ? statsCard.Window.window.contentItem : statsHost;
+        const clearDialog = findChild(host, "clearCacheDialog");
+        verify(clearDialog !== null, "未找到 clearCacheDialog");
+        clearDialog.open();
+        tryCompare(clearDialog, "visible", true);
+        wait(400);
+
+        const before = snapshotBackground();
+        // 对话框内部 / 遮罩 / 卡片外空白区域滚动都不得影响主窗口
+        mouseWheel(clearDialog, clearDialog.width / 2, clearDialog.height / 2, 0, -240);
+        mouseWheel(clearDialog, 8, 8, 0, 240);
+        // 卡片外（主窗口其余区域）——对话框挂到 window.contentItem 后应同样隔离
+        mouseWheel(mainFlickable, mainFlickable.width - 40, mainFlickable.height - 40, 0, -240);
+        mouseWheel(mainFlickable, mainFlickable.width / 2, 20, 240, 0);
+        wait(50);
+        compareBackgroundUnchanged(before, "场景14");
+
+        clearDialog.close();
+        tryCompare(clearDialog, "visible", false, 1000);
     }
 }
