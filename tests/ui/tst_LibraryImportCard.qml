@@ -132,11 +132,42 @@ TestCase {
 
     function init() {
         resetController();
+        // 结果列表注入后卡片会重新布局，等待控件几何稳定再执行点击类用例。
+        tryCompare(card, "visible", true);
+    }
+
+    /** 判断控件中心点是否落在所有 clip 祖先的可见区域内。 */
+    function isUnclipped(item) {
+        for (var parent = item.parent; parent; parent = parent.parent) {
+            if (!parent.clip)
+                continue;
+            var localPoint = item.mapToItem(parent, item.width / 2, item.height / 2);
+            if (!parent.contains(localPoint))
+                return false;
+        }
+        return true;
+    }
+
+    /** 等待控件具备可点击几何：可见、启用、非零尺寸且未被裁剪。 */
+    function waitForInteractiveHit(item) {
+        tryVerify(function () {
+            return item.visible && item.enabled && item.width > 0 && item.height > 0 && isUnclipped(item);
+        }, 2000);
+        var localPoint = item.mapToItem(card, item.width / 2, item.height / 2);
+        console.log("interactive-hit objectName=" + item.objectName + " w=" + item.width + " h=" + item.height
+                    + " enabled=" + item.enabled + " visible=" + item.visible + " unclipped=" + isUnclipped(item)
+                    + " centerInCard=" + localPoint.x + "," + localPoint.y
+                    + " card.height=" + card.height);
+        verify(item.enabled, "control must be enabled before click");
+        verify(item.visible, "control must be visible before click");
+        verify(item.width > 0 && item.height > 0, "control must have non-zero size before click");
+        verify(isUnclipped(item), "control must be inside visible clip region before click");
     }
 
     function test_importButtonEmitsFileDialogSignal() {
         var button = findByObjectName(card, "libraryImportButton");
         verify(button !== null, "import button should be discoverable");
+        waitForInteractiveHit(button);
         mouseClick(button, button.width / 2, button.height / 2);
 
         compare(importDialogSpy.count, 1);
@@ -165,13 +196,7 @@ TestCase {
         verify(selectAll.checked === true, "select all checked while all selected");
 
         // 结果列表刷新时卡片会展开，等全选框脱离裁剪区域后再点击。
-        tryVerify(function () {
-            for (var item = selectAll.parent; item; item = item.parent) {
-                if (item.clip && !item.contains(selectAll.mapToItem(item, selectAll.width / 2, selectAll.height / 2)))
-                    return false;
-            }
-            return selectAll.width > 0 && selectAll.height > 0;
-        });
+        waitForInteractiveHit(selectAll);
         mouseClick(selectAll, selectAll.width / 2, selectAll.height / 2);
         compare(importController.selectAllCalls, 1);
         compare(importController.selectedCount, 0);
@@ -182,6 +207,7 @@ TestCase {
 
         importController.selectAllResults(true);
         tryCompare(exportButton, "enabled", true);
+        waitForInteractiveHit(exportButton);
         mouseClick(exportButton, exportButton.width / 2, exportButton.height / 2);
         compare(importController.exportCalls, 1);
     }
