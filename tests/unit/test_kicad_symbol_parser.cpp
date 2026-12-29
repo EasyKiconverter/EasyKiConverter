@@ -708,7 +708,13 @@ private slots:
         QCOMPARE(symbols.first().pins.at(1).style.clock, true);
         QCOMPARE(symbols.first().pins.at(1).display.showName, true);
         QCOMPARE(symbols.first().pins.at(1).display.showDesignator, false);
-        QCOMPARE(symbols.first().pins.at(2).electricalType, IR::PinElectricalType::Bidirectional);
+        QTemporaryDir root;  ///< 检查实际导出文本中的三态编码。
+        QVERIFY(root.isValid());
+        const QString path = root.filePath("Types.kicad_sym");  ///< 回读的符号库。
+        ExporterSymbol writer;  ///< 三态引脚不能降级为双向。
+        QVERIFY(writer.exportSymbolLibrary(symbols, "Types", path, false));
+        QVERIFY(TestPaths::readBytes(path).contains("(pin tri_state "));
+        QCOMPARE(symbols.first().pins.at(2).electricalType, IR::PinElectricalType::TriState);
         QCOMPARE(symbols.first().pins.at(3).electricalType, IR::PinElectricalType::Unspecified);
         QVERIFY(hasSeverity(diagnostics, ParseSeverity::Warning));
     }

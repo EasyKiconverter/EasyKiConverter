@@ -204,6 +204,7 @@ QString pinDirection(IR::PinElectricalType type, QStringList& diagnostics, const
             return QStringLiteral("power_input");
         case IR::PinElectricalType::OpenEmitter:
             return QStringLiteral("open_emitter");
+        case IR::PinElectricalType::TriState:
         case IR::PinElectricalType::Unspecified:
             diagnostics.append(QStringLiteral("Horizon: 未直接表达的引脚电气类型降级为 passive：%1").arg(context));
             return QStringLiteral("passive");
