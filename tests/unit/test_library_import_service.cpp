@@ -818,6 +818,45 @@ private slots:
     }
 
     /**
+     * @brief 验证批次预算超限时后续模型不加载并记诊断。
+     */
+    void batchBudgetOverflowRejectsExtraModels() {
+        // tempDir：临时模型与封装目录。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        // bigPath：较大 STEP 模型。
+        const QString bigPath = tempDir.filePath(QStringLiteral("big.step"));
+        {
+            QFile big(bigPath);  ///< 大模型文件。
+            QVERIFY(big.open(QIODevice::WriteOnly));
+            QByteArray payload("ISO-10303-21;\nDATA;\n");  ///< 模型内容。
+            payload.append(QByteArray(1024 * 64, 'X'));
+            payload.append("\nENDSEC;\nEND-ISO-10303-21;\n");
+            big.write(payload);
+        }
+        // fpPath：引用大模型的封装。
+        const QString fpPath = tempDir.filePath(QStringLiteral("Budget.kicad_mod"));
+        {
+            QFile fp(fpPath);
+            QVERIFY(fp.open(QIODevice::WriteOnly | QIODevice::Text));
+            fp.write(
+                "(footprint \"Budget\" (model \"big.step\" (offset (xyz 0 0 0)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 "
+                "0))))\n");
+            fp.close();
+        }
+        // service：被测导入服务。
+        LibraryImportService service;
+        // cache：极小预算，强制超限。
+        ModelBatchCache cache;
+        cache.limit = 1024;  ///< 远小于模型体积。
+        // result：应因预算不足未加载模型并记警告。
+        const LibraryImportFileResult result = service.importFile(fpPath, tempDir.path(), &cache);
+        QCOMPARE(result.footprints.size(), 1);
+        QVERIFY(!result.footprints.first().models3d.first().hasStepData());
+        QVERIFY(cache.used <= cache.limit);
+    }
+
+    /**
      * @brief 验证同名不同内容模型不互相覆盖，损坏模型记诊断。
      */
     void sameNameDifferentContentAndDamagedModels() {

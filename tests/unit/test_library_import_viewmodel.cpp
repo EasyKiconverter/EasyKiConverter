@@ -769,6 +769,51 @@ private slots:
     /**
      * @brief 取消本地导出后仍可正常启动下一次导出。
      */
+    /**
+     * @brief 验证真实预构建混合批次经 ParallelExportService 进度收敛到 100%。
+     */
+    void prebuiltMixedBatchProgressConvergesViaExportService() {
+        // service：内置导入服务。
+        LibraryImportService service;
+        // viewModel：GUI 导出计划入口。
+        LibraryImportViewModel viewModel(&service);
+        const QString symPath = TestPaths::goldenPath(QStringLiteral("kicad/golden_symbol_library.kicad_sym"));
+        const QString fpPath = TestPaths::goldenPath(QStringLiteral("kicad/golden_footprint.kicad_mod"));
+        viewModel.importFiles({symPath, fpPath});
+        // plan：混合符号+封装计划。
+        const LibraryImportExportPlan plan = viewModel.buildExportPlan();
+        QCOMPARE(plan.prebuiltIrs.size(), 1);
+        QCOMPARE(plan.prebuiltFootprintIrs.size(), 1);
+
+        // mockNetwork：捕获网络调用。
+        MockNetworkClient mockNetwork;
+        // exportService：被测导出服务。
+        ParallelExportService exportService(nullptr, &mockNetwork);
+        ExportOptions options;
+        // outDir：输出目录（保持存活）。
+        QTemporaryDir outDir;
+        QVERIFY(outDir.isValid());
+        options.outputPath = outDir.path();
+        options.libName = QStringLiteral("ProdMix");
+        options.targetFormat = TargetEdaFormat::KiCad;
+        options.exportSymbol = true;
+        options.exportFootprint = true;
+        options.exportModel3D = false;
+        options.exportPreviewImages = false;
+        options.exportDatasheet = false;
+        exportService.setOptions(options);
+
+        QSignalSpy completedSpy(&exportService, &ParallelExportService::completed);  ///< 完成侦听。
+        exportService.startPreload(plan.componentIds, plan.prebuiltTaskContext());
+        exportService.startExport();
+        QVERIFY(completedSpy.wait(60000));
+        // 最终进度必须收敛：无残留导出中。
+        const ExportOverallProgress progress = exportService.getProgress();  ///< 总体进度。
+        QVERIFY(progress.isComplete());
+        QCOMPARE(progress.overallPercentage(), 100);
+        QCOMPARE(mockNetwork.requestCount(), 0);
+    }
+
     void cancelledExportThenNormalExportWorks() {
         // tempDir：测试临时目录。
         QTemporaryDir tempDir;
