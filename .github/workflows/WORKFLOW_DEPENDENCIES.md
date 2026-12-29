@@ -146,16 +146,22 @@ flowchart TD
 ### 必需检查迁移（master）
 
 master 当前 required status checks 含六个平台 `Build *` 名称。`pr-ci.yml` 通过 `workflow_call`
-调用 Build/Test 后，检查名变为 `PR CI / Build / Build Linux (amd64)` 等嵌套形态，**不会**与旧
+调用 Build/Test 后，检查名变为 `PR CI / Build / …` 等嵌套形态，**不会**与旧
 `Build Linux (amd64)` 字面匹配。
 
-过渡方案（需维护者授权修改分支保护，禁止先删旧检查）：
+**已落地的兼容层**（`legacy-required-checks`）：
 
-1. 在 master required checks 中**新增** `PR Validation`（稳定汇总，覆盖轻量/放行/完整/失败语义）。
-2. 保留旧六条 `Build *` 与 `Check clang-format` 等，观察一个版本周期。
-3. 确认 `PR Validation` 在各类 PR（文档/资源/QML/全量/Fork）均按预期完成后，
-   再申请移除已由汇总覆盖的六条 `Build *`，避免轻量 PR 永久 pending。
-4. 版本分支直接 push 仍由 `build.yml`/`test.yml` 生成原名称检查，master 推送场景不受影响。
+- 每次 PR CI 结束时用 Checks API 向 head SHA 回写六条旧名称状态。
+- 轻量变更（docs/resources）→ 六条 `success`，轻量 PR 不再永久 pending。
+- 需要完整构建且 Build/Test 成功 → 六条 `success`。
+- 初审未过 / 验证未完成 → `skipped`；失败/取消 → 对应 `failure`/`cancelled`。
+
+**迁移步骤**（修改分支保护需维护者授权）：
+
+1. 在 master required checks 中**新增** `PR Validation`（稳定汇总）。
+2. 保留旧六条 `Build *`，由兼容层供状态，观察一个版本周期。
+3. 确认各类 PR 的 `PR Validation` 与兼容层一致后，再申请移除旧六条。
+4. 版本分支直接 push 仍由 `build.yml`/`test.yml` 生成原名称检查。
 
 ## 触发条件
 
