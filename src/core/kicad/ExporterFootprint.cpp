@@ -452,9 +452,9 @@ void ExporterFootprint::generateFootprintBaseContent(const IR::FootprintComponen
         bboxMaxX = bboxMaxY = 1.0;
     }
 
-    // 计算边界框中心作为原点
-    double originX = (bboxMinX + bboxMaxX) / 2.0;  // 封装原点 X 坐标。
-    double originY = (bboxMinY + bboxMaxY) / 2.0;  // 封装原点 Y 坐标。
+    // 有显式原点时必须保持模型与铜形对齐，仅对没有原点的旧数据居中。
+    double originX = footprint.preserveLogicalOrigin ? 0.0 : (bboxMinX + bboxMaxX) / 2.0;  // 封装原点 X 坐标。
+    double originY = footprint.preserveLogicalOrigin ? 0.0 : (bboxMinY + bboxMaxY) / 2.0;  // 封装原点 Y 坐标。
 
     // 计算 pad Y 范围（相对于原点）
     double yLow = 0;  // Pad 的最小相对 Y 坐标。

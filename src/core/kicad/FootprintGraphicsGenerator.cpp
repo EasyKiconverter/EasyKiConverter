@@ -19,11 +19,16 @@ namespace EasyKiConverter {
 QString FootprintGraphicsGenerator::generatePad(const IR::FootprintPadIR& pad, double originX, double originY) const {
     QString content;  // 当前焊盘序列化结果。
 
-    // 坐标已为 mm，计算相对位置
-    double x = roundTo2(pad.position.x() - originX);  // 焊盘相对原点的 X 坐标。
-    double y = roundTo2(pad.position.y() - originY);  // 焊盘相对原点的 Y 坐标。
-    double width = roundTo2(pad.size.width());  // 焊盘宽度。
-    double height = roundTo2(pad.size.height());  // 焊盘高度。
+    const auto dimension = [&](double value) {
+        return pad.localGeometry ? value : roundTo2(value);
+    };  ///< 保留原生毫米输入，旧来源沿用原精度。
+    const auto number = [&](double value) {
+        return pad.localGeometry ? QString::number(value, 'g', 15) : QString::number(value, 'f', 2);
+    };  ///< 序列化时避免二次量化。
+    const double x = dimension(pad.position.x() - originX);  ///< 相对锚点横坐标。
+    const double y = dimension(pad.position.y() - originY);  ///< 相对锚点纵坐标。
+    double width = dimension(pad.size.width());  ///< 实际铜形宽度。
+    double height = dimension(pad.size.height());  ///< 实际铜形高度。
 
     QString padNumber = pad.number;  // 经过括号清理后的焊盘编号。
     if (padNumber.contains("(") && padNumber.contains(")")) {
@@ -66,7 +71,7 @@ QString FootprintGraphicsGenerator::generatePad(const IR::FootprintPadIR& pad, d
                              "yes)\n      )\n    )\n  ")
                              .arg(path);
         }
-    } else {
+    } else if (!pad.localGeometry) {
         width = qMax(width, 0.01);
         height = qMax(height, 0.01);
     }
@@ -113,11 +118,11 @@ QString FootprintGraphicsGenerator::generatePad(const IR::FootprintPadIR& pad, d
                    .arg(padNumber)
                    .arg(kicadType)
                    .arg(kicadShape)
-                   .arg(x, 0, 'f', 2)
-                   .arg(y, 0, 'f', 2)
-                   .arg(rotation, 0, 'f', 2)
-                   .arg(width, 0, 'f', 2)
-                   .arg(height, 0, 'f', 2)
+                   .arg(number(x))
+                   .arg(number(y))
+                   .arg(number(rotation))
+                   .arg(number(width))
+                   .arg(number(height))
                    .arg(layers)
                    .arg(drillStr)
                    .arg(polygonStr);

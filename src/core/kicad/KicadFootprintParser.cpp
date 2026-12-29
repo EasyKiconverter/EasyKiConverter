@@ -395,6 +395,7 @@ void parseCustomPadPrimitives(const SExpressionNode& padNode, IR::FootprintPadIR
 void parsePadNode(const SExpressionNode& node, IR::FootprintComponentIR& footprint, ParseDiagnostics* diagnostics) {
     const QStringList scalars = scalarArgs(node);  ///< 标量：number type shape。
     IR::FootprintPadIR pad;  ///< 焊盘 IR。
+    pad.localGeometry = true;
     pad.number = scalars.value(0);
     const auto reject = [&](const QString& reason) {  // 错误必须能定位到具体焊盘。
         if (diagnostics)
@@ -805,6 +806,7 @@ KicadFootprintDocument KicadFootprintParser::parse(const QString& content, const
         return document;
     }
     document.recognized = true;
+    document.footprint.preserveLogicalOrigin = true;
 
     const QStringList rootScalars = scalarArgs(*root);  ///< 根标量（封装名，可能带库前缀）。
     QString rawName;  ///< 原始封装名。

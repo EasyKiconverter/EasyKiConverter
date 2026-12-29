@@ -1,8 +1,10 @@
+#include "core/kicad/ExporterFootprint.h"
 #include "core/kicad/FootprintGraphicsGenerator.h"
 #include "core/kicad/KicadFootprintParser.h"
 #include "tests/common/TestPaths.hpp"
 
 #include <QFile>
+#include <QTemporaryDir>
 #include <QTest>
 
 #include <cmath>
@@ -32,6 +34,31 @@ class TestKicadFootprintParser final : public QObject {
     Q_OBJECT
 
 private slots:
+
+    /**
+     * @brief 保存本地封装的逻辑原点及微米级焊盘几何，不能按包围盒重新居中。
+     */
+    void localPadPrecision() {
+        QTemporaryDir root;  ///< 独立的封装回读文件。
+        QVERIFY(root.isValid());
+        const auto source = KicadFootprintParser::parse(
+            "(footprint Precision (pad 1 smd rect (at -0.125 7.625 12.345) (size 4.1 0.255) (layers F.Cu F.Paste "
+            "F.Mask)))");  ///< 4.1 的二进制浮点近似不能导致 4.09。
+        QVERIFY(!source.diagnostics.hasErrors());
+        ExporterFootprint writer;  ///< 通过完整写入路径执行原点计算。
+        const auto path = root.filePath("Precision.kicad_mod");  ///< 实际回读文件。
+        QVERIFY(writer.exportFootprint(source.footprint, path));
+        const auto back = KicadFootprintParser::parseBytes(TestPaths::readBytes(path), path);  ///< 核对写出精度。
+        QVERIFY(!back.diagnostics.hasErrors());
+        QCOMPARE(back.footprint.pads.size(), 1);
+        const auto& pad = back.footprint.pads.first();  ///< 坐标、旋转与铜形尺寸。
+        QCOMPARE(pad.size, QSizeF(4.1, 0.255));
+        QCOMPARE(pad.position, QPointF(-0.125, 7.625));
+        QCOMPARE(pad.rotation, 12.345);
+        auto reused = back.footprint;  ///< 复用对象时不能将本地原点策略带入下一次导入。
+        reused.clear();
+        QVERIFY(!reused.preserveLogicalOrigin);
+    }
 
     /**
      * @brief 未知焊盘、缺孔和不支持的铜形不得变为普通贴片矩形。

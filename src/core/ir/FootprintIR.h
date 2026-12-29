@@ -65,6 +65,7 @@ struct FootprintPadIR {
 
     QList<QPointF> customShapePoints;  ///< 异形焊盘的自定义顶点，单位为毫米。
 
+    bool localGeometry = false;  ///< 源焊盘使用局部精确毫米坐标，不能重复量化或清理编号。
     DrillAxis drillAxis = DrillAxis::Unspecified;  ///< 明确孔轴优先于铜形宽高。
     QPointF copperOffset;  ///< 铜形中心相对于钻孔位置的局部偏移，单位 mm，随焊盘一起旋转。
 
@@ -224,6 +225,7 @@ struct FootprintComponentIR {
 
     QList<Model3DIR> models3d;  ///< 关联的三维模型列表。
 
+    bool preserveLogicalOrigin = false;  ///< 来源已定义封装原点，图元与外部模型使用同一坐标。
     bool shouldGenerateCourtyard = false;  ///< 无显式庭院且边界有效时是否自动生成庭院。
 
     /**
@@ -265,6 +267,7 @@ struct FootprintComponentIR {
         regions.clear();
         outlines.clear();
         models3d.clear();
+        preserveLogicalOrigin = false;
     }
 };
 
