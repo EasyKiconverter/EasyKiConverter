@@ -540,9 +540,20 @@ double clampStrokeWidthMm(double width) {
     return (std::isfinite(width) && width > 0.0) ? width : 0.1;
 }
 
+/**
+ * @brief 将层号钳制到 Altium 合法范围 1..74。
+ * @param layer 源层号。
+ * @return 合法层号；非法值回退顶层丝印 33。
+ */
+uint8_t clampAltiumLayer(int layer) {
+    if (layer < 1 || layer > 74)
+        return 33;
+    return static_cast<uint8_t>(layer);
+}
+
 AltiumPcbTrack ExporterAltiumFootprint::convertTrack(const IR::FootprintTrackIR& track) {
     AltiumPcbTrack altiumTrack;  // 转换后的 Altium 走线记录。
-    altiumTrack.layer = static_cast<uint8_t>(AltiumLayerMap::fromLayerTypeToAltium(track.layer));
+    altiumTrack.layer = clampAltiumLayer(AltiumLayerMap::fromLayerTypeToAltium(track.layer));
     altiumTrack.width = AltiumCoord::mmToRaw(clampStrokeWidthMm(track.width));
 
     // IR points 已经是解析后的 QList<QPointF>，单位 mm
@@ -569,7 +580,7 @@ AltiumPcbArc ExporterAltiumFootprint::convertCircle(const IR::FootprintCircleIR&
     altiumArc.startAngle = 0.0;
     altiumArc.endAngle = 360.0;
     altiumArc.width = AltiumCoord::mmToRaw(clampStrokeWidthMm(circle.strokeWidth));
-    altiumArc.layer = static_cast<uint8_t>(AltiumLayerMap::fromLayerTypeToAltium(circle.layer));
+    altiumArc.layer = clampAltiumLayer(AltiumLayerMap::fromLayerTypeToAltium(circle.layer));
     return altiumArc;
 }
 
@@ -586,7 +597,7 @@ AltiumPcbArc ExporterAltiumFootprint::convertArc(const IR::FootprintArcIR& arc) 
     altiumArc.startAngle = arc.startAngle;
     altiumArc.endAngle = arc.endAngle;
     altiumArc.width = AltiumCoord::mmToRaw(clampStrokeWidthMm(arc.width));
-    altiumArc.layer = static_cast<uint8_t>(AltiumLayerMap::fromLayerTypeToAltium(arc.layer));
+    altiumArc.layer = clampAltiumLayer(AltiumLayerMap::fromLayerTypeToAltium(arc.layer));
     return altiumArc;
 }
 
@@ -601,7 +612,7 @@ AltiumPcbFill ExporterAltiumFootprint::convertRectangle(const IR::FootprintRecta
     altiumFill.corner1Y = AltiumCoord::mmToRaw(rect.bounds.top());
     altiumFill.corner2X = AltiumCoord::mmToRaw(rect.bounds.right());
     altiumFill.corner2Y = AltiumCoord::mmToRaw(rect.bounds.bottom());
-    altiumFill.layer = static_cast<uint8_t>(AltiumLayerMap::fromLayerTypeToAltium(rect.layer));
+    altiumFill.layer = clampAltiumLayer(AltiumLayerMap::fromLayerTypeToAltium(rect.layer));
     return altiumFill;
 }
 
@@ -619,7 +630,7 @@ AltiumPcbText ExporterAltiumFootprint::convertText(const IR::FootprintTextIR& te
     altiumText.height = AltiumCoord::mmToRaw(text.fontSize);
     altiumText.strokeWidth = AltiumCoord::mmToRaw(text.strokeWidth);
     altiumText.isMirrored = text.mirror;
-    altiumText.layer = static_cast<uint8_t>(AltiumLayerMap::fromLayerTypeToAltium(text.layer));
+    altiumText.layer = clampAltiumLayer(AltiumLayerMap::fromLayerTypeToAltium(text.layer));
     return altiumText;
 }
 
@@ -630,7 +641,7 @@ AltiumPcbText ExporterAltiumFootprint::convertText(const IR::FootprintTextIR& te
  */
 AltiumPcbRegion ExporterAltiumFootprint::convertSolidRegion(const IR::FootprintRegionIR& region) {
     AltiumPcbRegion altiumRegion;  // 转换后的 Altium 区域记录。
-    altiumRegion.layer = static_cast<uint8_t>(AltiumLayerMap::fromLayerTypeToAltium(region.layer));
+    altiumRegion.layer = clampAltiumLayer(AltiumLayerMap::fromLayerTypeToAltium(region.layer));
     // 禁止区用原生图元标志表示，并保留显式的铜层范围。
     altiumRegion.isKeepOut = region.isKeepOut || region.layer == IR::LayerType::KeepOut;
     altiumRegion.isLocked = region.isLocked;

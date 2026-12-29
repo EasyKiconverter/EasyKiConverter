@@ -601,7 +601,10 @@ QJsonObject CliMachine::preflight(const CommandLineParser& parser,
                 continue;
             ++received;
             const QFileInfo info(path);  ///< 输入文件状态。
-            if (!info.exists() || !info.isFile()) {
+            // 库转换允许普通文件或 .pretty 封装库目录。
+            const bool isPrettyDir =
+                info.isDir() && info.suffix().compare(QStringLiteral("pretty"), Qt::CaseInsensitive) == 0;
+            if (!info.exists() || (!info.isFile() && !isPrettyDir)) {
                 invalid.append(QJsonObject{{QStringLiteral("value"), path}});
                 continue;
             }
