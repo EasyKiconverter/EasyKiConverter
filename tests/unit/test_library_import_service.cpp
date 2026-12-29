@@ -684,6 +684,81 @@ private slots:
     }
 
     /**
+     * @brief 验证两种记录编码的八种电气类型、显示位和反相时钟装饰。
+     */
+    void schPinSemantics() {
+        QTemporaryDir root;  ///< 分离文本与二进制的测试库。
+        QVERIFY(root.isValid());
+        const auto path = root.filePath("Types.SchLib");  ///< 本轮待检查的输入文件。
+        using Type = IR::PinElectricalType;
+        const QList<Type> expected{Type::Input,
+                                   Type::Bidirectional,
+                                   Type::Output,
+                                   Type::OpenCollector,
+                                   Type::Passive,
+                                   Type::TriState,
+                                   Type::OpenEmitter,
+                                   Type::Power};  ///< 原生电气编码顺序。
+        QByteArray records;  ///< 文本记录列表。
+        AltiumBinaryWriter text(records);  ///< 参数块写入器。
+        AltiumSchComponent component;  ///< 对应的二进制引脚。
+        component.name = "Pins";
+        for (int i = 0; i < 8; ++i) {  // 以编码值同时遍历三个独立显示位。
+            AltiumSchPin pin;  ///< 原生显示位由记录写入器编码。
+            pin.name = "P" + QString::number(i);
+            pin.designator = QString::number(i + 1);
+            pin.length = 1000000;
+            pin.electricalType = static_cast<AltiumModels::PinElectricalType>(i);
+            pin.showName = (i & 2) != 0;
+            pin.showDesignator = (i & 4) != 0;
+            pin.isHidden = (i & 1) != 0;
+            pin.symbolInnerEdge = 3;
+            pin.symbolOuterEdge = 1;
+            component.pins.append(pin);
+            text.writeCStringParameterBlock({{"RECORD", "2"},
+                                             {"PINLENGTH", "10"},
+                                             {"NAME", pin.name},
+                                             {"DESIGNATOR", pin.designator},
+                                             {"ELECTRICAL", QString::number(i)},
+                                             {"PINCONGLOMERATE", QString::number(i * 4)},
+                                             {"SYMBOL_INNEREDGE", "3"},
+                                             {"SYMBOL_OUTEREDGE", "1"}});
+        }
+        AltiumSchLibWriter writer;  ///< 二进制库写入器。
+        for (bool binary : {false, true}) {  // 两种编码必须得到相同的 IR。
+            QVERIFY(binary ? writer.write({component}, path, "Pins") : writePinLibrary(path, records));
+            const auto result = AltiumSchLibImporter::importFile(path);  ///< 读回的引脚属性。
+            QVERIFY(!result.diagnostics.hasErrors());
+            QCOMPARE(result.symbols.size(), 1);
+            const auto& pins = result.symbols.first().pins;  ///< 按编号逐一验证。
+            QCOMPARE(pins.size(), 8);
+            for (int i = 0; i < 8; ++i) {  // 编码对应的预期引脚。
+                const auto& pin = pins.at(i);  ///< 当前导入引脚。
+                QCOMPARE(pin.electricalType, expected.at(i));
+                QCOMPARE(pin.display.isVisible, !(i & 1));
+                QCOMPARE(pin.display.showName, bool(i & 2));
+                QCOMPARE(pin.display.showDesignator, bool(i & 4));
+                QVERIFY(pin.style.clock && pin.style.inverted);
+                QCOMPARE(pin.style.decoration, IR::PinDecoration::InvertedClock);
+                QCOMPARE(AltiumSymbolPinConverter::convert(pin, true).electricalType,
+                         component.pins.at(i).electricalType);
+                QCOMPARE(AltiumSymbolPinConverter::convert(pin).electricalType,
+                         AltiumModels::PinElectricalType::Passive);
+            }
+        }
+        text.writeCStringParameterBlock(
+            {{"RECORD", "2"}, {"DESIGNATOR", "9"}, {"PINLENGTH", "10"}, {"ELECTRICAL", "254"}});
+        QVERIFY(writePinLibrary(path, records));
+        const auto unknown = AltiumSchLibImporter::importFile(path);  ///< 未定义类型必须提供诊断。
+        QCOMPARE(unknown.symbols.size(), 1);
+        QCOMPARE(unknown.symbols.first().pins.last().electricalType, Type::Unspecified);
+        QVERIFY(
+            std::any_of(unknown.diagnostics.items().cbegin(), unknown.diagnostics.items().cend(), [](const auto& item) {
+                return item.severity == ParseSeverity::Warning && item.message.contains("254");
+            }));
+    }
+
+    /**
      * @brief 验证 Altium SchLib 写入后可被导入为符号 IR（往返互转）。
      */
     void importsAltiumSchLibRoundTrip() {

@@ -61,6 +61,106 @@ QString paramValue(const QMap<QString, QString>& parameters, const QString& key)
 }
 
 /**
+ * @brief 将原生引脚属性还原到 IR，导出时再独立应用用户的电气类型策略。
+ * @param pin 接收属性的引脚。
+ * @param electrical 电气编码。
+ * @param flags 方向与显示位。
+ * @param innerEdge 内缘装饰。
+ * @param outerEdge 外缘装饰。
+ * @param inside 内部装饰。
+ * @param outside 外部装饰。
+ * @param diagnostics 未知字段和组合装饰诊断。
+ */
+void setPinAttributes(IR::SymbolPinIR& pin,
+                      int electrical,
+                      int flags,
+                      int innerEdge,
+                      int outerEdge,
+                      int inside,
+                      int outside,
+                      Parser::ParseDiagnostics* diagnostics) {
+    using Type = IR::PinElectricalType;
+    static constexpr Type types[]{Type::Input,
+                                  Type::Bidirectional,
+                                  Type::Output,
+                                  Type::OpenCollector,
+                                  Type::Passive,
+                                  Type::TriState,
+                                  Type::OpenEmitter,
+                                  Type::Power};  ///< 原生编码从零开始。
+    if (electrical >= 0 && electrical < 8)
+        pin.electricalType = types[electrical];
+    else
+        diagnostics->add(Parser::ParseSeverity::Warning,
+                         Parser::ParseScope::Field,
+                         QStringLiteral("Altium 未知引脚电气类型 %1").arg(electrical),
+                         pin.designator);
+    pin.display.isVisible = !(flags & AltiumConstants::SCH_PIN_HIDDEN);
+    pin.showName = pin.display.showName = (flags & AltiumConstants::SCH_PIN_SHOW_NAME) != 0;
+    pin.showDesignator = pin.display.showDesignator = (flags & AltiumConstants::SCH_PIN_SHOW_DESIGNATOR) != 0;
+    pin.hasClock = pin.style.clock = innerEdge == 3;
+    pin.hasDot = pin.style.inverted = outerEdge == 1;
+    pin.style.activeLow = outerEdge == 4;
+    static const QMap<int, IR::PinDecoration> insideMap{
+        {9, IR::PinDecoration::OpenCollector},
+        {23, IR::PinDecoration::OpenEmitter},
+        {10, IR::PinDecoration::HiZ},
+        {12, IR::PinDecoration::Pulse},
+        {8, IR::PinDecoration::Postponed},
+        {30, IR::PinDecoration::ShiftLeft},
+        {7, IR::PinDecoration::ShiftRight},
+        {11, IR::PinDecoration::HighCurrent},
+        {13, IR::PinDecoration::Schmitt},
+        {14, IR::PinDecoration::Delay},
+        {22, IR::PinDecoration::OpenCollectorPullUp},
+        {24, IR::PinDecoration::OpenEmitterPullUp},
+        {32, IR::PinDecoration::OpenCircuitOutput}};  ///< 原生内部装饰编码。
+    static const QMap<int, IR::PinDecoration> outsideMap{
+        {5, IR::PinDecoration::AnalogInput},
+        {6, IR::PinDecoration::NoConnect},
+        {15, IR::PinDecoration::GroupLine},
+        {33, IR::PinDecoration::FlagRight},
+        {2, IR::PinDecoration::FlagLeft},
+        {25, IR::PinDecoration::DigitalInput},
+        {16, IR::PinDecoration::GroupBinary},
+        {31, IR::PinDecoration::InputOutput},
+        {18, IR::PinDecoration::Pi},
+        {19, IR::PinDecoration::GreaterEqual},
+        {20, IR::PinDecoration::LessEqual},
+        {21, IR::PinDecoration::Sigma},
+        {26, IR::PinDecoration::And},
+        {27, IR::PinDecoration::Inverter},
+        {28, IR::PinDecoration::Or},
+        {29, IR::PinDecoration::Xor},
+        {34, IR::PinDecoration::BidirectionalSignalFlow}};  ///< 原生外部装饰编码。
+    static const QMap<int, IR::PinDecoration> outerEdgeMap{
+        {1, IR::PinDecoration::Dot},
+        {4, IR::PinDecoration::ActiveLow},
+        {17, IR::PinDecoration::ActiveLowOutput}};  ///< 原生外缘装饰编码。
+    if (innerEdge == 3 && outerEdge == 1)
+        pin.style.decoration = IR::PinDecoration::InvertedClock;
+    else if (outerEdge)
+        pin.style.decoration = outerEdgeMap.value(outerEdge);
+    else if (innerEdge == 3)
+        pin.style.decoration = IR::PinDecoration::Clock;
+    else if (inside)
+        pin.style.decoration = insideMap.value(inside);
+    else if (outside)
+        pin.style.decoration = outsideMap.value(outside);
+    if ((innerEdge && innerEdge != 3) || (outerEdge && !outerEdgeMap.contains(outerEdge)) ||
+        (inside && !insideMap.contains(inside)) || (outside && !outsideMap.contains(outside)) ||
+        ((inside || outside) && (innerEdge || outerEdge)) || (inside && outside))
+        diagnostics->add(Parser::ParseSeverity::Warning,
+                         Parser::ParseScope::Field,
+                         QStringLiteral("Altium 引脚装饰无法完整表达 %1/%2/%3/%4")
+                             .arg(innerEdge)
+                             .arg(outerEdge)
+                             .arg(inside)
+                             .arg(outside),
+                         pin.designator);
+}
+
+/**
  * @brief 将单条记录转换为引脚 IR。
  * @param record Altium 记录。
  * @param diagnostics 诊断接收器。
@@ -86,13 +186,21 @@ std::optional<IR::SymbolPinIR> convertPinRecord(const AltiumSchLibReader::Record
     };
     const QPointF body(coordinate("LOCATION.X"), coordinate("LOCATION.Y"));  ///< 主体端毫米坐标。
     const double length = coordinate("PINLENGTH");  ///< 引脚长度，包含分数格。
-    const int flags = integer("PINCONGLOMERATE", -1);  ///< 优先采用原生引脚标志中的方向。
-    const int orientation = flags == -1 ? integer("ORIENTATION", 0) : (flags & 3);  ///< 兼容单独存放方向的记录。
-    if (!valid || flags < -1 || flags > 255 || orientation < 0 || orientation > 3 || length <= 0) {
+    const int flags = integer("PINCONGLOMERATE", 0);  ///< 优先采用原生引脚标志中的方向。
+    const int orientation = paramValue(record.parameters, "PINCONGLOMERATE").isNull()
+                                ? integer("ORIENTATION", 0)
+                                : (flags & 3);  ///< 兼容单独存放方向的记录。
+    const int electrical = integer("ELECTRICAL", 0);  ///< 缺省原生编码为输入。
+    const int innerEdge = integer("SYMBOL_INNEREDGE", 0);  ///< 内侧边缘标志。
+    const int outerEdge = integer("SYMBOL_OUTEREDGE", 0);  ///< 外侧边缘标志。
+    const int inside = integer("SYMBOL_INNER", 0);  ///< 内侧图形。
+    const int outside = integer("SYMBOL_OUTER", 0);  ///< 外侧图形。
+    if (!valid || flags < 0 || flags > 255 || orientation < 0 || orientation > 3 || length <= 0) {
         diagnostics->add(
-            Parser::ParseSeverity::Error, Parser::ParseScope::Field, QStringLiteral("Altium 引脚几何参数非法"));
+            Parser::ParseSeverity::Error, Parser::ParseScope::Field, QStringLiteral("Altium 引脚字段或几何参数非法"));
         return std::nullopt;
     }
+    setPinAttributes(pin, electrical, flags, innerEdge, outerEdge, inside, outside, diagnostics);
     setPinGeometry(pin, body, length, orientation);
     return pin;
 }
@@ -155,6 +263,7 @@ std::optional<IR::SymbolPinIR> convertBinaryPinPayload(const QByteArray& payload
     }
     pin.name = name;
     pin.designator = designator;
+    setPinAttributes(pin, electricalType, conglomerate, innerEdge, outerEdge, inside, outside, diagnostics);
     setPinGeometry(pin, QPointF(locationX * 0.254, locationY * 0.254), lengthDxp * 0.254, conglomerate & 0x03);
     return pin;
 }
