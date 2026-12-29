@@ -86,55 +86,63 @@ TestCase {
 
     function findByObjectName(item, objectName) {
         if (item.objectName === objectName)
-            return item
+            return item;
 
         for (var i = 0; i < item.children.length; ++i) {
-            var child = findByObjectName(item.children[i], objectName)
+            var child = findByObjectName(item.children[i], objectName);
             if (child)
-                return child
+                return child;
         }
 
-        return null
+        return null;
     }
 
     function resetController() {
-        importController.importResults = [{
-            "index": 0,
-            "name": "GOLDEN_SYMBOL",
-            "componentId": "GOLDEN_SYMBOL",
-            "sourceFile": "/tmp/golden_symbol_library.kicad_sym",
-            "selected": true
-        }, {
-            "index": 1,
-            "name": "RESISTOR_SYM",
-            "componentId": "RESISTOR_SYM",
-            "sourceFile": "/tmp/other_lib.kicad_sym",
-            "selected": true
-        }];
-        importController.fileResults = [{
-            "filePath": "/tmp/golden_symbol_library.kicad_sym",
-            "fileName": "golden_symbol_library.kicad_sym",
-            "ok": true,
-            "importerId": "kicad-symbol-lib",
-            "symbolCount": 1,
-            "errorCount": 0,
-            "warningCount": 0
-        }, {
-            "filePath": "/tmp/bad.txt",
-            "fileName": "bad.txt",
-            "ok": false,
-            "importerId": "",
-            "symbolCount": 0,
-            "errorCount": 1,
-            "warningCount": 0
-        }];
-        importController.diagnostics = [{
-            "severity": "error",
-            "filePath": "/tmp/bad.txt",
-            "line": 1,
-            "entity": "",
-            "message": "无法识别的库文件格式"
-        }];
+        importController.importResults = [
+            {
+                "index": 0,
+                "name": "GOLDEN_SYMBOL",
+                "componentId": "GOLDEN_SYMBOL",
+                "sourceFile": "/tmp/golden_symbol_library.kicad_sym",
+                "selected": true
+            },
+            {
+                "index": 1,
+                "name": "RESISTOR_SYM",
+                "componentId": "RESISTOR_SYM",
+                "sourceFile": "/tmp/other_lib.kicad_sym",
+                "selected": true
+            }
+        ];
+        importController.fileResults = [
+            {
+                "filePath": "/tmp/golden_symbol_library.kicad_sym",
+                "fileName": "golden_symbol_library.kicad_sym",
+                "ok": true,
+                "importerId": "kicad-symbol-lib",
+                "symbolCount": 1,
+                "errorCount": 0,
+                "warningCount": 0
+            },
+            {
+                "filePath": "/tmp/bad.txt",
+                "fileName": "bad.txt",
+                "ok": false,
+                "importerId": "",
+                "symbolCount": 0,
+                "errorCount": 1,
+                "warningCount": 0
+            }
+        ];
+        importController.diagnostics = [
+            {
+                "severity": "error",
+                "filePath": "/tmp/bad.txt",
+                "line": 1,
+                "entity": "",
+                "message": "无法识别的库文件格式"
+            }
+        ];
         importController.statusMessage = "导入 2 个符号（失败文件 1）";
         importController.failedFileCount = 1;
         importController.selectedCount = 2;
@@ -192,6 +200,17 @@ TestCase {
         mousePress(item, x, y);
         wait(20);
         mouseRelease(item, x, y);
+    }
+
+    function test_kicadFolderControls() {
+        card.sourceId = "kicad-footprint";
+        var footprints = findByObjectName(card, "chooseFootprints");
+        var models = findByObjectName(card, "chooseModels");
+        verify(footprints && footprints.visible);
+        verify(models && models.visible);
+        card.sourceId = "altium-schlib";
+        verify(!findByObjectName(card, "chooseModels"));
+        card.sourceId = "";
     }
 
     function test_importButtonEmitsFileDialogSignal() {

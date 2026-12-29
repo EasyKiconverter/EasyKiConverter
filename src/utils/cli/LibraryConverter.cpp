@@ -16,6 +16,7 @@
 #include <QJsonObject>
 #include <QTimer>
 
+#include <algorithm>
 #include <functional>
 
 namespace EasyKiConverter {
@@ -179,7 +180,9 @@ bool LibraryConverter::execute() {
         prebuiltFootprintIrs.insert(identity.taskId, exportIr);
         footprintTaskIds.append(identity.taskId);
         ++importedArtifactCount;
-        if (!footprint.models3d.isEmpty())
+        if (std::any_of(footprint.models3d.cbegin(), footprint.models3d.cend(), [](const auto& model) {
+                return model.isValid();
+            }))
             has3DModels = true;
     }
 

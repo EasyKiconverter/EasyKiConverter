@@ -80,16 +80,18 @@ public:
     /**
      * @brief 批量导入库文件。
      * @param filePaths 输入文件路径列表。
+     * @param modelDirectory 用户明确选择的模型根目录，默认只匹配封装同级文件。
      * @return 汇总导入结果；单文件失败不影响其他文件。
      */
-    LibraryImportResult importFiles(const QStringList& filePaths) const;
+    LibraryImportResult importFiles(const QStringList& filePaths, const QString& modelDirectory = {}) const;
 
     /**
      * @brief 导入单个库文件。
      * @param filePath 输入文件路径。
+     * @param modelDirectory 用户明确选择的模型根目录，默认只匹配封装同级文件。
      * @return 单文件导入结果。
      */
-    LibraryImportFileResult importFile(const QString& filePath) const;
+    LibraryImportFileResult importFile(const QString& filePath, const QString& modelDirectory = {}) const;
 
     /**
      * @brief 返回当前使用的导入器注册表。

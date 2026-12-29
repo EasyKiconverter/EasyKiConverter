@@ -734,6 +734,10 @@ private slots:
             TestPaths::goldenPath(QStringLiteral("kicad/golden_footprint.kicad_mod"));  ///< 封装样本。
         viewModel.importFiles({fpPath});
 
+        QCOMPARE(viewModel.importResults().first().toMap().value("kind").toString(), QStringLiteral("footprint"));
+        QCOMPARE(viewModel.fileResults().first().toMap().value("footprintCount").toInt(), 1);
+        QCOMPARE(viewModel.fileResults().first().toMap().value("symbolCount").toInt(), 0);
+        QVERIFY(viewModel.statusMessage().contains(QStringLiteral("1")));
         // plan：导出计划。
         const LibraryImportExportPlan plan = viewModel.buildExportPlan();
         QCOMPARE(plan.componentIds.size(), 1);
@@ -762,6 +766,9 @@ private slots:
         QCOMPARE(plan.prebuiltFootprintIrs.size(), 1);
     }
 
+    /**
+     * @brief 取消本地导出后仍可正常启动下一次导出。
+     */
     void cancelledExportThenNormalExportWorks() {
         // tempDir：测试临时目录。
         QTemporaryDir tempDir;

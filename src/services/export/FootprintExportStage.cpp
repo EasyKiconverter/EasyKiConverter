@@ -473,7 +473,22 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
         if ((m_options.targetFormat == TargetEdaFormat::Altium || m_options.targetFormat == TargetEdaFormat::Allegro ||
              m_options.targetFormat == TargetEdaFormat::LibrePcb ||
              m_options.targetFormat == TargetEdaFormat::Horizon) &&
-            m_options.exportModel3D && data->footprintData()) {
+            m_options.exportModel3D && hasPrebuiltFootprintIr) {
+            const auto& models =
+                m_prebuiltFootprintIrs.constFind(componentId).value().models3d;  ///< 已解析的本地模型。
+            if (std::any_of(models.cbegin(), models.cend(), [](const auto& model) { return model.hasStepData(); })) {
+                modelStatus.status = ExportItemStatus::Status::Success;
+                embeddedResults.insert(componentId, modelStatus);
+            } else {
+                modelStatus.status = ExportItemStatus::Status::Skipped;
+                modelStatus.errorMessage = QStringLiteral("本地封装未提供可嵌入的 STEP 模型");
+                emit embeddedModel3DStatusChanged(componentId, modelStatus);
+            }
+        } else if ((m_options.targetFormat == TargetEdaFormat::Altium ||
+                    m_options.targetFormat == TargetEdaFormat::Allegro ||
+                    m_options.targetFormat == TargetEdaFormat::LibrePcb ||
+                    m_options.targetFormat == TargetEdaFormat::Horizon) &&
+                   m_options.exportModel3D && data->footprintData()) {
             if (!footprint.model3D().step().isEmpty()) {
                 modelStatus.status = ExportItemStatus::Status::Success;
                 modelStatus.usedCachedSource = modelUsedCache;
@@ -784,7 +799,8 @@ void FootprintExportStage::doLibraryExport(const QStringList& componentIds,
             }
             if (m_options.targetFormat != TargetEdaFormat::Horizon) {
                 const QStringList existingFiles =
-                    QDir(finalPath).entryList({"*.kicad_mod"}, QDir::Files);  ///< 已存在的 KiCad 封装文件名。
+                    QDir(finalPath).entryList({"*.kicad_mod", "ekc-model-*.step", "ekc-model-*.wrl"},
+                                              QDir::Files | QDir::NoSymLinks);  ///< 已存在的 KiCad 封装文件名。
                 for (const QString& file : existingFiles) {  // 当前既有封装文件名。
                     if (!QFile::copy(finalPath + QDir::separator() + file, tempPath + QDir::separator() + file)) {
                         abortExport(QStringLiteral("Failed to preserve existing footprint: %1").arg(file));

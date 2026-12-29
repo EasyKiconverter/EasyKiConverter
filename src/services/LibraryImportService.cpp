@@ -9,12 +9,60 @@
 #include "core/xpedition/XpeditionHkpAdapter.h"
 #include "core/xpedition/XpeditionSymbolAdapter.h"
 
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 
 namespace EasyKiConverter {
 
 namespace {
+
+/**
+ * @brief 只按文件名在用户指定的目录内匹配，不展开环境变量、上级目录或链接。
+ * @param result 已完成解析的封装文件。
+ * @param directory 可选的模型目录。
+ */
+void resolveModels(LibraryImportFileResult& result, const QString& directory) {
+    const QDir root =
+        directory.isEmpty() ? QFileInfo(result.filePath).dir() : QDir(directory);  ///< 本次输入的模型目录。
+    constexpr qint64 limit = 64 * 1024 * 1024;  ///< 单个封装允许加载的模型字节总量。
+    qint64 remaining = limit;  ///< 防止大量重复引用耗尽内存。
+    for (auto& footprint : result.footprints) {  // 当前封装。
+        for (auto& model : footprint.models3d) {  // 当前模型引用。
+            const QString name = model.name();  ///< 已剥离目录部分的文件名。
+            const QString ext = QFileInfo(name).suffix().toLower();  ///< 原始模型类型。
+            const QFileInfo file(root, name);  ///< 仅允许直接子文件。
+            const bool supported = ext == "step" || ext == "stp" || ext == "wrl";  ///< 可直接使用的本地模型格式。
+            const bool allowed = supported && !name.contains(':') && !name.contains('/') && !name.contains('\\') &&
+                                 !name.contains(QChar::Null) &&
+                                 (!directory.isEmpty() || model.sourceReference == name);  ///< 外部文件须显式选目录。
+            if (allowed && !file.isSymLink() && !file.isJunction() && file.isFile() && file.size() > 0 &&
+                file.size() <= remaining &&
+                QFileInfo(file.canonicalFilePath()).absolutePath() == root.canonicalPath()) {
+                QFile input(file.absoluteFilePath());  ///< 读取模型快照，导出阶段不再访问输入路径。
+                if (input.open(QIODevice::ReadOnly)) {
+                    const QByteArray bytes = input.read(remaining + 1);  ///< 实际读取量也受限。
+                    if (bytes.size() <= remaining && bytes.size() == file.size() && input.atEnd()) {
+                        remaining -= bytes.size();
+                        if (ext == "wrl" && bytes.startsWith("#VRML")) {
+                            model.wrlData = bytes;
+                            continue;
+                        }
+                        if (ext != "wrl" && bytes.trimmed().startsWith("ISO-10303-21;") &&
+                            bytes.contains("END-ISO-10303-21;")) {
+                            model.setStepData(bytes);
+                            continue;
+                        }
+                    }
+                }
+            }
+            result.diagnostics.add(
+                Parser::ParseSeverity::Warning,
+                Parser::ParseScope::Field,
+                QStringLiteral("未加载三维模型，请检查目录、格式或大小：%1").arg(model.sourceReference));
+        }
+    }
+}
 
 /**
  * @brief 将 KiCad 符号库字节流解析为 IR 符号列表。
@@ -207,7 +255,7 @@ const Parser::ImporterRegistry& LibraryImportService::registry() const {
  * @param filePath 输入文件路径。
  * @return 单文件导入结果。
  */
-LibraryImportFileResult LibraryImportService::importFile(const QString& filePath) const {
+LibraryImportFileResult LibraryImportService::importFile(const QString& filePath, const QString& modelDirectory) const {
     LibraryImportFileResult fileResult;  ///< 单文件导入结果。
     fileResult.filePath = filePath;
     fileResult.diagnostics.setFilePath(filePath);
@@ -241,6 +289,8 @@ LibraryImportFileResult LibraryImportService::importFile(const QString& filePath
     const Parser::ImportOutcome outcome = importer->parse(filePath, content, &fileResult.diagnostics);  ///< 解析结果。
     fileResult.symbols = outcome.symbols;
     fileResult.footprints = outcome.footprints;
+    if (fileResult.importerId == QStringLiteral("kicad-footprint") && !fileResult.diagnostics.hasErrors())
+        resolveModels(fileResult, modelDirectory);
     fileResult.components = outcome.components;
     fileResult.symbolDiagnostics = outcome.symbolDiagnostics;
     fileResult.ok = !fileResult.diagnostics.hasErrors() && fileResult.hasExportableIr();
@@ -252,10 +302,33 @@ LibraryImportFileResult LibraryImportService::importFile(const QString& filePath
  * @param filePaths 输入文件路径列表。
  * @return 汇总导入结果；单文件失败不影响其他文件。
  */
-LibraryImportResult LibraryImportService::importFiles(const QStringList& filePaths) const {
+LibraryImportResult LibraryImportService::importFiles(const QStringList& filePaths,
+                                                      const QString& modelDirectory) const {
     LibraryImportResult result;  ///< 批量导入汇总结果。
-    for (const QString& filePath : filePaths) {  // 当前输入文件路径。
-        const LibraryImportFileResult fileResult = importFile(filePath);  ///< 当前文件导入结果。
+    QStringList expanded;  ///< 保持输入顺序，封装库内部按文件名稳定展开。
+    for (const QString& path : filePaths) {  // 用户选择的文件或封装库。
+        const QFileInfo info(path);  ///< 原始路径类型。
+        if (info.isDir() && info.suffix().compare("pretty", Qt::CaseInsensitive) == 0) {
+            const auto files = QDir(path).entryInfoList(
+                {"*.kicad_mod"}, QDir::Files | QDir::NoSymLinks, QDir::Name);  ///< 不递归扫描。
+            if (files.isEmpty()) {
+                LibraryImportFileResult empty;  ///< 空库也应作为失败文件显示。
+                empty.filePath = path;
+                empty.diagnostics.setFilePath(path);
+                empty.diagnostics.add(Parser::ParseSeverity::Error,
+                                      Parser::ParseScope::File,
+                                      QStringLiteral("封装库中没有 .kicad_mod 文件"));
+                result.diagnostics.append(empty.diagnostics);
+                result.files.append(empty);
+            }
+            for (const auto& file : files)  // 当前库中的封装文件。
+                expanded.append(file.absoluteFilePath());
+        } else {
+            expanded.append(path);
+        }
+    }
+    for (const QString& filePath : expanded) {  // 当前输入文件路径。
+        const LibraryImportFileResult fileResult = importFile(filePath, modelDirectory);  ///< 当前文件导入结果。
         result.diagnostics.append(fileResult.diagnostics);
         result.files.append(fileResult);
         for (const IR::SymbolComponentIR& symbol : fileResult.symbols) {  // 当前解析出的符号。

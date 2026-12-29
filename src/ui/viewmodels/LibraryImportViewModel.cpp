@@ -10,6 +10,8 @@
 #include <QCoreApplication>
 #include <QFileInfo>
 
+#include <algorithm>
+
 namespace EasyKiConverter {
 
 namespace {
@@ -189,6 +191,15 @@ QVariantList LibraryImportViewModel::toDiagnosticList(const QList<Parser::ParseD
  * @param filePaths 输入文件路径列表（测试可直接注入，不经过文件对话框）。
  */
 void LibraryImportViewModel::importFiles(const QStringList& filePaths) {
+    importWithModels(filePaths, {});
+}
+
+/**
+ * @brief 将符号、封装与本地模型快照转换为可选的导出条目。
+ * @param filePaths 用户指定的文件及封装目录。
+ * @param modelDirectory 用户指定的三维模型目录。
+ */
+void LibraryImportViewModel::importWithModels(const QStringList& filePaths, const QString& modelDirectory) {
     QStringList normalizedPaths;  ///< 规范化后的输入文件路径。
     for (const QString& path : filePaths) {  // 当前输入路径。
         if (!path.trimmed().isEmpty()) {
@@ -204,7 +215,7 @@ void LibraryImportViewModel::importFiles(const QStringList& filePaths) {
     m_isImporting = true;
     emit importStateChanged();
 
-    const LibraryImportResult result = m_service->importFiles(normalizedPaths);  ///< 导入汇总结果。
+    const LibraryImportResult result = m_service->importFiles(normalizedPaths, modelDirectory);  ///< 导入汇总结果。
 
     m_symbolRows.clear();
     m_prebuiltFootprints.clear();
@@ -238,6 +249,7 @@ void LibraryImportViewModel::importFiles(const QStringList& filePaths) {
 
             QVariantMap item;  ///< 当前符号的界面条目。
             item[QStringLiteral("index")] = symbolIndex;
+            item[QStringLiteral("kind")] = QStringLiteral("symbol");
             item[QStringLiteral("name")] = symbol.name;
             item[QStringLiteral("componentId")] = row.taskId;
             item[QStringLiteral("sourceFile")] = fileResult.filePath;
@@ -270,9 +282,16 @@ void LibraryImportViewModel::importFiles(const QStringList& filePaths) {
             row.sourceFile = fileResult.filePath;
             row.taskId = identity.taskId;
             m_symbolRows.append(row);
-            m_prebuiltFootprints.insert(identity.taskId, footprint);
+            auto target = footprint;  ///< 导出时使用去重后的目标名，界面保留来源名。
+            target.name = identity.targetName;
+            m_prebuiltFootprints.insert(identity.taskId, target);
             QVariantMap item;  ///< 当前封装的界面条目。
             item[QStringLiteral("index")] = symbolIndex;
+            item[QStringLiteral("kind")] = QStringLiteral("footprint");
+            item[QStringLiteral("modelCount")] = static_cast<int>(
+                std::count_if(footprint.models3d.cbegin(), footprint.models3d.cend(), [](const auto& model) {
+                    return model.isValid();
+                }));
             item[QStringLiteral("name")] = footprint.name;
             item[QStringLiteral("componentId")] = identity.taskId;
             item[QStringLiteral("sourceFile")] = fileResult.filePath;
@@ -300,6 +319,7 @@ void LibraryImportViewModel::importFiles(const QStringList& filePaths) {
         fileItem[QStringLiteral("fileName")] = QFileInfo(fileResult.filePath).fileName();
         fileItem[QStringLiteral("ok")] = fileResult.ok;
         fileItem[QStringLiteral("importerId")] = fileResult.importerId;
+        fileItem[QStringLiteral("footprintCount")] = static_cast<int>(fileResult.footprints.size());
         fileItem[QStringLiteral("symbolCount")] = static_cast<int>(fileResult.symbols.size());
         fileItem[QStringLiteral("errorCount")] = errorCount;
         fileItem[QStringLiteral("warningCount")] = warningCount;
@@ -313,14 +333,14 @@ void LibraryImportViewModel::importFiles(const QStringList& filePaths) {
     }
 
     if (!result.hasSuccessfulImport()) {
-        m_statusMessage = QCoreApplication::translate("LibraryImportViewModel", "没有成功导入任何符号");
+        m_statusMessage = QCoreApplication::translate("LibraryImportViewModel", "未导入任何库条目");
     } else if (m_failedFileCount > 0) {
-        m_statusMessage = QCoreApplication::translate("LibraryImportViewModel", "导入 %1 个符号（失败文件 %2）")
-                              .arg(result.symbols.size())
+        m_statusMessage = QCoreApplication::translate("LibraryImportViewModel", "导入 %1 个条目（失败文件 %2）")
+                              .arg(m_symbolRows.size())
                               .arg(m_failedFileCount);
     } else {
         m_statusMessage =
-            QCoreApplication::translate("LibraryImportViewModel", "导入 %1 个符号").arg(result.symbols.size());
+            QCoreApplication::translate("LibraryImportViewModel", "导入 %1 个条目").arg(m_symbolRows.size());
     }
 
     m_isImporting = false;
@@ -375,6 +395,7 @@ void LibraryImportViewModel::selectAllResults(bool selected) {
  * @brief 清空导入结果、诊断与目标名重命名记录。
  */
 void LibraryImportViewModel::clearResults() {
+    m_prebuiltFootprints.clear();
     m_symbolRows.clear();
     m_importResultsCache.clear();
     m_fileResultsCache.clear();
@@ -430,7 +451,7 @@ LibraryImportExportPlan LibraryImportViewModel::buildExportPlan() const {
 void LibraryImportViewModel::startExportSelected(QObject* exportSettingsViewModel) {
     const LibraryImportExportPlan plan = buildExportPlan();  ///< 本次导出计划。
     if (plan.isEmpty()) {
-        m_statusMessage = QCoreApplication::translate("LibraryImportViewModel", "请先选择要导出的符号");
+        m_statusMessage = QCoreApplication::translate("LibraryImportViewModel", "请先选择要导出的条目");
         emit importCompleted();
         return;
     }
@@ -448,7 +469,17 @@ void LibraryImportViewModel::startExportSelected(QObject* exportSettingsViewMode
     // 有预构建符号时导出符号；有预构建封装时导出封装。
     options.exportSymbol = !plan.prebuiltIrs.isEmpty();
     options.exportFootprint = !plan.prebuiltFootprintIrs.isEmpty();
-    options.exportModel3D = false;
+    // 预构建模型随封装写入，不向在线下载阶段提交本地任务编号。
+    const bool embedded = options.targetFormat == TargetEdaFormat::Altium ||
+                          options.targetFormat == TargetEdaFormat::Allegro ||
+                          options.targetFormat == TargetEdaFormat::LibrePcb ||
+                          options.targetFormat == TargetEdaFormat::Horizon;  ///< 仅嵌入型目标需要独立统计。
+    options.exportModel3D =
+        embedded &&
+        std::any_of(plan.prebuiltFootprintIrs.cbegin(), plan.prebuiltFootprintIrs.cend(), [](const auto& fp) {
+            return std::any_of(
+                fp.models3d.cbegin(), fp.models3d.cend(), [](const auto& model) { return model.hasStepData(); });
+        });
     options.exportPreviewImages = false;
     options.exportDatasheet = false;
 

@@ -383,6 +383,12 @@ void parseFpTextNode(const SExpressionNode& node, IR::FootprintComponentIR& foot
  */
 void parseCustomPadPrimitives(const SExpressionNode& padNode, IR::FootprintPadIR& pad, ParseDiagnostics* diagnostics);
 
+/**
+ * @brief 解析焊盘编号、形状、层和钻孔属性。
+ * @param node 焊盘节点。
+ * @param footprint 接收焊盘的封装。
+ * @param diagnostics 解析诊断。
+ */
 void parsePadNode(const SExpressionNode& node, IR::FootprintComponentIR& footprint, ParseDiagnostics* diagnostics) {
     const QStringList scalars = scalarArgs(node);  ///< 标量：number type shape。
     IR::FootprintPadIR pad;  ///< 焊盘 IR。
@@ -455,21 +461,19 @@ void parsePadNode(const SExpressionNode& node, IR::FootprintComponentIR& footpri
 }
 
 /**
- * @brief 解析 (model ...) 三维模型关联并尝试加载 STEP 文件。
+ * @brief 解析三维模型引用及变换，文件读取由导入服务限制在已选择的目录。
  * @param node model 节点。
  * @param footprint 输出封装。
- * @param sourceFile 当前封装源文件路径，用于解析相对模型路径。
  * @param diagnostics 诊断接收器。
  */
-void parseModelNode(const SExpressionNode& node,
-                    IR::FootprintComponentIR& footprint,
-                    const QString& sourceFile,
-                    ParseDiagnostics* diagnostics) {
+void parseModelNode(const SExpressionNode& node, IR::FootprintComponentIR& footprint, ParseDiagnostics* diagnostics) {
     IR::Model3DIR model;  ///< 三维模型 IR。
     const QStringList scalars = scalarArgs(node);  ///< 模型路径标量。
     QString path;  ///< 模型路径原文。
     if (!scalars.isEmpty())
         path = scalars.first();
+    path.replace(QLatin1Char('\\'), QLatin1Char('/'));
+    model.sourceReference = path;
     model.setName(QFileInfo(path).fileName());
 
     const SExpressionNode* offsetNode = findListChild(node, QStringLiteral("offset"));  ///< offset 子节点。
@@ -499,28 +503,17 @@ void parseModelNode(const SExpressionNode& node,
         }
     }
 
-    // 解析模型文件路径：优先绝对路径，否则相对封装源文件目录。
-    QFileInfo modelInfo(path);  ///< 模型路径信息。
-    if (!modelInfo.isAbsolute() && !sourceFile.isEmpty()) {
-        modelInfo = QFileInfo(QFileInfo(sourceFile).dir(), path);
-    }
-    if (modelInfo.isFile()) {
-        QFile modelFile(modelInfo.absoluteFilePath());  ///< 模型文件。
-        if (modelFile.open(QIODevice::ReadOnly)) {
-            const QByteArray modelBytes = modelFile.readAll();  ///< 模型文件字节。
-            modelFile.close();
-            const QString suffix = modelInfo.suffix().toLower();  ///< 模型扩展名。
-            if (suffix == QLatin1String("step") || suffix == QLatin1String("stp")) {
-                model.setStepData(modelBytes);
+    if (const auto* scale = findListChild(node, QStringLiteral("scale"))) {  // 三轴缩放节点。
+        if (const auto* xyz = findListChild(*scale, QStringLiteral("xyz"))) {  // 比例向量。
+            const auto args = scalarArgs(*xyz);  ///< 原始比例值。
+            if (args.size() == 3) {
+                model.scale = {parseNum(args[0], diagnostics, QStringLiteral("model.scale"), xyz->line),
+                               parseNum(args[1], diagnostics, QStringLiteral("model.scale"), xyz->line),
+                               parseNum(args[2], diagnostics, QStringLiteral("model.scale"), xyz->line)};
+            } else if (diagnostics) {
+                diagnostics->add(ParseSeverity::Error, ParseScope::Field, QStringLiteral("模型缩放需要三个数值"));
             }
-            // WRL/OBJ 等其它格式仅保留名称与变换，由导出阶段按目标格式处理。
-        } else if (diagnostics) {
-            diagnostics->add(ParseSeverity::Warning,
-                             ParseScope::Field,
-                             QStringLiteral("无法读取三维模型文件: %1").arg(modelInfo.absoluteFilePath()));
         }
-    } else if (diagnostics && !path.isEmpty()) {
-        diagnostics->add(ParseSeverity::Warning, ParseScope::Field, QStringLiteral("未找到三维模型文件: %1").arg(path));
     }
     footprint.models3d.append(model);
 }
@@ -810,7 +803,7 @@ KicadFootprintDocument KicadFootprintParser::parse(const QString& content, const
         else if (child.atom == QStringLiteral("fp_text"))
             parseFpTextNode(child, document.footprint, &document.diagnostics);
         else if (child.atom == QStringLiteral("model"))
-            parseModelNode(child, document.footprint, filePath, &document.diagnostics);
+            parseModelNode(child, document.footprint, &document.diagnostics);
     }
     return document;
 }

@@ -172,6 +172,13 @@ public slots:
     Q_INVOKABLE void importFiles(const QStringList& filePaths);
 
     /**
+     * @brief 使用用户选择的本地模型目录导入一批库文件。
+     * @param filePaths 符号库、封装文件或封装库目录。
+     * @param modelDirectory 模型目录，留空只匹配同级引用。
+     */
+    Q_INVOKABLE void importWithModels(const QStringList& filePaths, const QString& modelDirectory);
+
+    /**
      * @brief 设置某个导入结果的选中状态。
      * @param index 结果下标。
      * @param selected 是否选中。

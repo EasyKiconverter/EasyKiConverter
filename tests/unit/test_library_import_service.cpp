@@ -1,6 +1,7 @@
 #include "../common/TestPaths.hpp"
 #include "core/altium/models/AltiumSchComponent.h"
 #include "core/altium/writers/AltiumSchLibWriter.h"
+#include "core/kicad/ExporterFootprint.h"
 #include "core/parser/ImporterRegistry.h"
 #include "services/LibraryImportService.h"
 
@@ -56,6 +57,64 @@ class TestLibraryImportService : public QObject {
     Q_OBJECT
 
 private slots:
+
+    /**
+     * @brief 封装目录仅导入直接子文件，外部相对引用必须由用户另选目录。
+     */
+    void importsPrettyAndResolvesExplicitModels() {
+        QTemporaryDir dir;  ///< 所有模型与导出产物均在测试目录内。
+        QVERIFY(dir.isValid());
+        const QString library = dir.filePath("Demo.pretty");  ///< 输入库目录。
+        const QString models = dir.filePath("Demo.3dshapes");  ///< 模型目录。
+        QVERIFY(QDir().mkpath(library));
+        QVERIFY(QDir().mkpath(models));
+        const QByteArray step(
+            "ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;");  ///< STEP 传输样本。
+        const QByteArray wrl("#VRML V2.0 utf8\nShape { geometry Box {} }");  ///< VRML 传输样本。
+        QVERIFY(!writeTempFile(dir, "Demo.3dshapes/Case.stp", step).isEmpty());
+        QVERIFY(!writeTempFile(dir, "Demo.3dshapes/Case.wrl", wrl).isEmpty());
+        const QByteArray source = R"((footprint "Case" (version 20221018) (layer "F.Cu")
+          (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu" "F.Paste" "F.Mask"))
+          (model "../Demo.3dshapes/Case.stp" (offset (xyz 1 2 3)) (rotate (xyz 0 0 22.5)) (scale (xyz 2 1 1)))
+          (model "../Demo.3dshapes/Case.wrl")))";  ///< 两种格式引用同名模型。
+        QVERIFY(!writeTempFile(dir, "Demo.pretty/Case.kicad_mod", source).isEmpty());
+        QVERIFY(!writeTempFile(dir, "Demo.pretty/other.txt", "ignore").isEmpty());
+        LibraryImportService service;  ///< 测试内置导入器。
+        const auto blocked = service.importFiles({library});  ///< 未授权模型目录时不可向上读取。
+        QCOMPARE(blocked.footprints.size(), 1);
+        QCOMPARE(blocked.footprints.first().models3d.size(), 2);
+        QVERIFY(!blocked.footprints.first().models3d.first().hasStepData());
+        QVERIFY(blocked.footprints.first().models3d.last().wrlData.isEmpty());
+        const auto result = service.importFiles({library}, models);  ///< 明确指定模型目录后按名称加载。
+        QCOMPARE(result.files.size(), 1);
+        QCOMPARE(result.footprints.size(), 1);
+        const QString target = dir.filePath("Out.pretty");  ///< 目标库目录。
+        ExporterFootprint writer;  ///< 实际 KiCad 封装写入器。
+        QVERIFY(writer.exportFootprintLibrary(result.footprints, "Out", target, true, true));
+        const auto roundTrip = service.importFiles({target});  ///< 重新解析生成的文件，验证模型引用可解析。
+        QCOMPARE(roundTrip.footprints.size(), 1);
+        const auto& refs = roundTrip.footprints.first().models3d;  ///< 回读出的模型列表。
+        QCOMPARE(refs.size(), 2);
+        QCOMPARE(refs.first().stepData(), step);
+        QCOMPARE(refs.last().wrlData, wrl);
+        QCOMPARE(refs.first().translation().y, 2.0);
+        QCOMPARE(refs.first().rotation().z, 22.5);
+        QCOMPARE(refs.first().scale.x, 2.0);
+    }
+
+    /**
+     * @brief 空封装目录应产生明确失败，不能报告成功。
+     */
+    void reportsEmptyPretty() {
+        QTemporaryDir dir;  ///< 空库所在目录。
+        const QString empty = dir.filePath("empty.pretty");  ///< 空库路径。
+        QVERIFY(dir.isValid() && QDir().mkpath(empty));
+        LibraryImportService service;  ///< 测试内置导入器。
+        const auto result = service.importFiles({empty});  ///< 空库的失败结果。
+        QCOMPARE(result.files.size(), 1);
+        QVERIFY(!result.hasSuccessfulImport());
+        QVERIFY(result.diagnostics.hasErrors());
+    }
 
     // 验证真实 .kicad_sym 样本可导入出正确数量与名称的符号 IR。
     /**

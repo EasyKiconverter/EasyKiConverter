@@ -8,6 +8,7 @@ Item {
     property var exportSettingsController
     property var exportTargetModel
     property var importSourceModel
+    readonly property bool libraryMode: !!importSourceModel && importSourceModel.currentContentKind === "library"
     signal openOutputFolderDialog
     signal openCacheFolderDialog
     implicitHeight: mainColumn.implicitHeight
@@ -15,12 +16,6 @@ Item {
         id: mainColumn
         width: parent.width
         spacing: AppStyle.spacing.lg
-        // ==================== 输入目标选择 ====================
-        ImportSourceSelector {
-            Layout.fillWidth: true
-            sourceModel: root.importSourceModel
-        }
-
         // ==================== 导出目标选择 ====================
         TargetFormatSelector {
             Layout.fillWidth: true
@@ -64,6 +59,7 @@ Item {
             }
 
             SidebarTextField {
+                visible: !root.libraryMode
                 label: qsTranslate("MainWindow", "缓存目录")
                 text: root.exportSettingsController ? root.exportSettingsController.cacheDir : ""
                 placeholder: qsTranslate("MainWindow", "选择目录...")
@@ -78,6 +74,7 @@ Item {
 
         // ==================== 导出选项 ====================
         SidebarSection {
+            visible: !root.libraryMode
             title: qsTranslate("MainWindow", "导出内容")
             SidebarToggleRow {
                 label: qsTranslate("MainWindow", "符号库")
@@ -731,6 +728,7 @@ Item {
             }
 
             SidebarToggleRow {
+                visible: !root.libraryMode
                 label: qsTranslate("MainWindow", "弱网模式")
                 checked: root.exportSettingsController ? root.exportSettingsController.weakNetworkSupport : false
                 onToggled: val => {

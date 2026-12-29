@@ -3,6 +3,7 @@
 #include "KiCadExportMetadata.h"
 #include "utils/PathSecurity.h"
 
+#include <QCryptographicHash>
 #include <QDebug>
 #include <QDir>
 #include <QFile>
@@ -245,7 +246,41 @@ bool ExporterFootprint::exportFootprintLibrary(const QList<IR::FootprintComponen
         const bool useWrl = preferWrl && hasModel3D;  // 是否生成 WRL 模型引用。
         const bool useStep = exportStep && hasModel3D;  // 是否生成 STEP 模型引用。
 
-        if (useWrl && useStep) {
+        // 文件库模型与封装在同一个暂存目录提交，避免先生成引用、后续却没有模型文件。
+        if (!footprint.models3d.isEmpty() && !footprint.models3d.first().sourceReference.isEmpty()) {
+            double originX = 0;  ///< 封装横向原点。
+            double originY = 0;  ///< 封装纵向原点。
+            generateFootprintBaseContent(footprint, content, originX, originY, libraryDescription, libraryKeywords);
+            for (const auto& model : footprint.models3d) {  // 每个模型保留独立的变换和格式。
+                const bool step = model.hasStepData();  ///< 是否为已加载的 STEP。
+                const QByteArray bytes = step ? model.stepData() : model.wrlData;  ///< 已校验的数据快照。
+                if (bytes.isEmpty())
+                    continue;
+                const QString asset =
+                    QStringLiteral("ekc-model-%1.%2")
+                        .arg(QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex()),
+                             step ? QStringLiteral("step") : QStringLiteral("wrl"));  ///< 同名不同内容不互相覆盖。
+                QFile output(libDir.filePath(asset));  ///< 仅使用生成的文件名。
+                if (QFileInfo(output).isSymLink())
+                    return false;
+                if (output.exists()) {
+                    if (!output.open(QIODevice::ReadOnly) || output.size() != bytes.size() || output.readAll() != bytes)
+                        return false;
+                } else if (!output.open(QIODevice::WriteOnly | QIODevice::NewOnly) ||
+                           output.write(bytes) != bytes.size() || !output.flush()) {
+                    return false;
+                }
+                const auto vector = [](const IR::Model3DVec3& value) {
+                    return QStringLiteral("(xyz %1 %2 %3)")
+                        .arg(value.x, 0, 'g', 15)
+                        .arg(value.y, 0, 'g', 15)
+                        .arg(value.z, 0, 'g', 15);
+                };  ///< KiCad 输入本身已采用毫米和角度，不能套用在线模型补偿。
+                content += QStringLiteral("  (model \"%1\" (offset %2) (scale %3) (rotate %4))\n")
+                               .arg(asset, vector(model.translation()), vector(model.scale), vector(model.rotation()));
+            }
+            content += QStringLiteral(")\n");
+        } else if (useWrl && useStep) {
             QString wrlPath =  // WRL 模型输出路径。
                 buildModel3DPath(safeLibName, modelName, QStringLiteral("wrl"), useAbsolutePaths, resolvedBaseDir);
             QString stepPath =  // STEP 模型输出路径。

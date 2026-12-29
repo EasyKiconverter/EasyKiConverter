@@ -732,6 +732,22 @@ Output: Symbols %1 · Footprints %2 · 3D %3</translation>
 <context>
     <name>LibraryImportViewModel</name>
     <message>
+        <source>未导入任何库条目</source>
+        <translation>No library items imported</translation>
+    </message>
+    <message>
+        <source>导入 %1 个条目（失败文件 %2）</source>
+        <translation>Imported %1 items (%2 files failed)</translation>
+    </message>
+    <message>
+        <source>导入 %1 个条目</source>
+        <translation>Imported %1 items</translation>
+    </message>
+    <message>
+        <source>请先选择要导出的条目</source>
+        <translation>Select items to export first</translation>
+    </message>
+    <message>
         <source>未指定输入库文件</source>
         <translation>No input library files specified</translation>
     </message>
@@ -781,6 +797,70 @@ Output: Symbols %1 · Footprints %2 · 3D %3</translation>
 </context>
 <context>
     <name>MainWindow</name>
+    <message>
+        <source>输入来源</source>
+        <translation>Input source</translation>
+    </message>
+    <message>
+        <source>输出格式</source>
+        <translation>Output format</translation>
+    </message>
+    <message>
+        <source>转换设置</source>
+        <translation>Conversion settings</translation>
+    </message>
+    <message>
+        <source>选择库文件</source>
+        <translation>Choose library files</translation>
+    </message>
+    <message>
+        <source>选择 KiCad 封装库（.pretty）</source>
+        <translation>Choose a KiCad footprint library (.pretty)</translation>
+    </message>
+    <message>
+        <source>选择 3D 模型目录</source>
+        <translation>Choose a 3D model folder</translation>
+    </message>
+    <message>
+        <source>KiCad 库文件</source>
+        <translation>KiCad libraries</translation>
+    </message>
+    <message>
+        <source>库文件导入</source>
+        <translation>Import library files</translation>
+    </message>
+    <message>
+        <source>可选，选择 .pretty 目录批量导入封装</source>
+        <translation>Optional. Select a .pretty folder to import its footprints.</translation>
+    </message>
+    <message>
+        <source>可选，按封装引用的文件名匹配 STEP、STP 和 WRL</source>
+        <translation>Optional. Match STEP, STP and WRL files by the names in the footprints.</translation>
+    </message>
+    <message>
+        <source>移除</source>
+        <translation>Remove</translation>
+    </message>
+    <message>
+        <source>导入结果（%1 个条目，已选 %2）</source>
+        <translation>Imported %1 items (%2 selected)</translation>
+    </message>
+    <message>
+        <source>符号 · %1</source>
+        <translation>Symbol · %1</translation>
+    </message>
+    <message>
+        <source>封装 · %1</source>
+        <translation>Footprint · %1</translation>
+    </message>
+    <message>
+        <source>：符号 %1，封装 %2</source>
+        <translation>: %1 symbols, %2 footprints</translation>
+    </message>
+    <message>
+        <source>导出所选条目</source>
+        <translation>Export selection</translation>
+    </message>
     <message>
         <source>请检查网络连接后重试。</source>
         <translation>Check your network connection and try again.</translation>
