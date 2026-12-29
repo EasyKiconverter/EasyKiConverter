@@ -21,9 +21,12 @@ public:
      * @brief 绑定当前组件及其导入诊断。
      * @param symbol 目标组件。
      * @param diagnostics 文件诊断。
+     * @param fonts 库头的一基字体表。
      */
-    AltiumSchGraphicImporter(IR::SymbolComponentIR& symbol, Parser::ParseDiagnostics& diagnostics)
-        : m_symbol(symbol), m_diagnostics(diagnostics) {}
+    AltiumSchGraphicImporter(IR::SymbolComponentIR& symbol,
+                             Parser::ParseDiagnostics& diagnostics,
+                             const QVector<AltiumSchLibReader::FontInfo>& fonts)
+        : m_symbol(symbol), m_diagnostics(diagnostics), m_fonts(fonts) {}
 
     /**
      * @brief 记录当前部件的下一项，公共图形的部件索引为负一。
@@ -40,8 +43,6 @@ public:
      * @return 字段损坏或无法分离显示模式时返回假。
      */
     bool append(const AltiumSchLibReader::Record& record) {
-        if (record.recordType == 1)
-            return true;
         if (record.ownerPartDisplayMode > 0) {
             m_diagnostics.add(Parser::ParseSeverity::Error,
                               Parser::ParseScope::Symbol,
@@ -57,6 +58,15 @@ public:
         m_part = record.ownerPartId <= 0 ? (m_symbol.partCount > 1 ? -1 : 0) : record.ownerPartId - 1;
         // 按原始记录类型追加图形，不能按图形类别重排。
         switch (record.recordType) {
+            case 1:
+                m_symbol.description = m_fields.value("COMPONENTDESCRIPTION");
+                break;
+            case 4:
+            case 28:
+            case 34:
+            case 41:
+                appendText(record);
+                break;
             case 5: {
                 IR::SymbolBezierIR curve;  ///< 原生三次曲线的四个控制点。
                 curve.controlPoints = vertices();
@@ -178,6 +188,95 @@ private:
     }
 
     /**
+     * @brief 读取文本和填充记录中的布尔参数。
+     * @param key 大写字段名称。
+     */
+    bool enabled(const QString& key) const {
+        const QString value = m_fields.value(key).toUpper();  ///< 原生布尔值。
+        return value == "T" || value == "TRUE" || value == "1";
+    }
+
+    /**
+     * @brief 依据记录类型区分实体文字、框选文字和元件字段。
+     * @param record 文字记录与已验证的字体编号。
+     */
+    void appendText(const AltiumSchLibReader::Record& record) {
+        const auto font = m_fonts.value(record.fontId - 1);  ///< 一基编号，省略时不猜测字体。
+        double size = font.size * 25.4 / 72.0;  ///< 字体表的磅值换算为毫米。
+        if (m_fields.contains("FONTSIZE")) {
+            bool ok = false;  ///< 显式毫米字号优先。
+            size = m_fields.value("FONTSIZE").toDouble(&ok);
+            m_valid = m_valid && ok && std::isfinite(size) && size > 0;
+        }
+        const QString value = m_fields.value("TEXT");  ///< 文本内容保留原始空白。
+        const int orientation = integer("ORIENTATION");  ///< 四分之一转编码。
+        m_valid = m_valid && orientation >= 0 && orientation <= 3;
+        const QPointF location(coordinate("LOCATION.X"), coordinate("LOCATION.Y"));  ///< 锚点或文本框第一角。
+        if (font.underline)
+            m_diagnostics.add(Parser::ParseSeverity::Warning,
+                              Parser::ParseScope::Field,
+                              QStringLiteral("SchLib 文本下划线未保留"),
+                              m_symbol.name);
+        if (record.recordType == 4) {
+            IR::SymbolTextIR label;  ///< 普通绘图文本。
+            label.text = value;
+            label.position = location;
+            label.rotation = orientation * 90.0;
+            label.color = color(integer("COLOR"));
+            label.fontFamily = font.name;
+            label.fontSizeMm = size;
+            label.bold = font.bold;
+            label.italic = font.italic;
+            label.visible = !enabled("ISHIDDEN");
+            label.anchor = m_fields.value("TEXTANCHOR", "middle");
+            label.partIndex = m_part;
+            m_symbol.texts.append(label);
+            order("T", m_part);
+        } else if (record.recordType == 28) {
+            IR::SymbolTextFrameIR frame;  ///< 带边框的多行文字。
+            style(frame);
+            frame.x0 = location.x();
+            frame.y0 = location.y();
+            frame.x1 = coordinate("CORNER.X");
+            frame.y1 = coordinate("CORNER.Y");
+            frame.text = value;
+            frame.textColor = color(integer("TEXTCOLOR"));
+            frame.fontId = qMax(0, record.fontId);
+            frame.fontFamily = font.name;
+            frame.fontSizeMm = size;
+            frame.bold = font.bold;
+            frame.italic = font.italic;
+            frame.orientation = orientation;
+            frame.alignment = integer("ALIGNMENT");
+            frame.textMargin = coordinate("TEXTMARGIN");
+            frame.wordWrap = enabled("WORDWRAP");
+            frame.showBorder = enabled("SHOWBORDER");
+            frame.clipToRect = enabled("CLIPTORECT");
+            frame.transparent = enabled("TRANSPARENT");
+            m_symbol.textFrames.append(frame);
+            order("TF", m_part);
+        } else {
+            IR::SymbolParameterIR field;  ///< 只保存字段，不额外绘制同名文本。
+            field.name = m_fields.value("NAME");
+            if (record.recordType == 34) {
+                field.name = "Designator";
+                m_symbol.designatorPrefix = value.trimmed();
+                if (m_symbol.designatorPrefix.endsWith('?'))
+                    m_symbol.designatorPrefix.chop(1);
+            }
+            field.value = value;
+            field.position = location;
+            field.visible = !enabled("ISHIDDEN");
+            field.readOnly = enabled("READONLYSTATE");
+            field.rotation = orientation * 90.0;
+            field.fontSizeMm = size;
+            field.color = color(integer("COLOR"));
+            field.partIndex = m_part;
+            m_symbol.parameters.append(field);
+        }
+    }
+
+    /**
      * @brief 还原逆时针角度，圆弧以弧上中点确定长短弧。
      * @param type 已由底层校验的原生曲线类别。
      */
@@ -250,7 +349,7 @@ private:
         shape.strokeColor = color(integer("COLOR"));
         if constexpr (!std::is_same_v<Shape, IR::SymbolBezierIR>) {
             shape.fillColor = color(integer("AREACOLOR", 0xffffff));
-            shape.isFilled = m_fields.value("ISSOLID").compare("T", Qt::CaseInsensitive) == 0;
+            shape.isFilled = enabled("ISSOLID");
         }
         const int width = integer("LINEWIDTH");  ///< 线宽档位。
         constexpr double mils[] = {1, 2, 4, 6};  ///< 各档对应的代表线宽。
@@ -268,6 +367,7 @@ private:
 
     IR::SymbolComponentIR& m_symbol;  ///< 当前符号。
     Parser::ParseDiagnostics& m_diagnostics;  ///< 导入诊断。
+    QVector<AltiumSchLibReader::FontInfo> m_fonts;  ///< 共享的库字体表快照。
     QHash<int, QHash<QString, int>> m_indices;  ///< 部件内各类图形的局部序号。
     QHash<QString, QString> m_fields;  ///< 当前记录的大小写无关索引。
     int m_part = 0;  ///< 当前图形的部件。

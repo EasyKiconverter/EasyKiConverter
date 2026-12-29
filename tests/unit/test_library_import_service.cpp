@@ -862,6 +862,53 @@ private slots:
     }
 
     /**
+     * @brief 区分绘图文本、文本框、位号与参数，保留方向、隐藏和只读状态。
+     */
+    void schTextAndParameters() {
+        QTemporaryDir root;  ///< 隔离文本库。
+        QVERIFY(root.isValid());
+        const auto path = root.filePath("Fields.SchLib");  ///< 参数记录样本。
+        QByteArray records;  ///< 名称与绘图文字不混用。
+        AltiumBinaryWriter text(records);  ///< 按独立字段输出原始记录。
+        text.writeCStringParameterBlockUtf8({{"RECORD", "4"},
+                                             {"TEXT", "输入"},
+                                             {"LOCATION.X", "5"},
+                                             {"Orientation", "1"},
+                                             {"FontSize", "1.5"},
+                                             {"TextAnchor", "end"}});
+        text.writeCStringParameterBlock({{"RECORD", "28"},
+                                         {"TEXT", "frame"},
+                                         {"Corner.X", "20"},
+                                         {"Corner.Y", "10"},
+                                         {"ShowBorder", "T"},
+                                         {"WordWrap", "T"},
+                                         {"TextMargin", "1"}});
+        text.writeCStringParameterBlock(
+            {{"RECORD", "34"}, {"TEXT", "IC?"}, {"NAME", "Designator"}, {"READONLYSTATE", "1"}});
+        text.writeCStringParameterBlock(
+            {{"RECORD", "41"}, {"NAME", "Comment"}, {"TEXT", "Model X"}, {"ISHIDDEN", "T"}});
+        QVERIFY(writePinLibrary(path, records));
+        const auto result = AltiumSchLibImporter::importFile(path);  ///< 回读文本及字段。
+        QVERIFY(!result.diagnostics.hasErrors());
+        QCOMPARE(result.symbols.size(), 1);
+        const auto& symbol = result.symbols.first();  ///< 组件属性与普通文字分开。
+        QCOMPARE(symbol.designatorPrefix, QString("IC"));
+        QCOMPARE(symbol.texts.size(), 1);
+        QCOMPARE(symbol.texts.first().text, QString("输入"));
+        QCOMPARE(symbol.texts.first().position, QPointF(1.27, 0));
+        QCOMPARE(symbol.texts.first().rotation, 90.0);
+        QCOMPARE(symbol.texts.first().fontSizeMm, 1.5);
+        QCOMPARE(symbol.texts.first().anchor, QString("end"));
+        QCOMPARE(symbol.textFrames.size(), 1);
+        QVERIFY(symbol.textFrames.first().showBorder && symbol.textFrames.first().wordWrap);
+        QCOMPARE(symbol.textFrames.first().textMargin, 0.254);
+        QCOMPARE(symbol.parameters.size(), 2);
+        QVERIFY(symbol.parameters.first().readOnly);
+        QCOMPARE(symbol.parameters.last().value, QString("Model X"));
+        QVERIFY(!symbol.parameters.last().visible);
+    }
+
+    /**
      * @brief 验证 Altium SchLib 写入后可被导入为符号 IR（往返互转）。
      */
     void importsAltiumSchLibRoundTrip() {

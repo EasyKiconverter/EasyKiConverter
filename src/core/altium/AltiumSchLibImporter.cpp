@@ -317,7 +317,7 @@ AltiumSchLibImportResult AltiumSchLibImporter::importFile(const QString& filePat
             continue;
         }
         symbol.preserveLogicalOrigin = true;
-        AltiumSchGraphicImporter graphics(symbol, result.diagnostics);  ///< 与引脚共用原始记录顺序。
+        AltiumSchGraphicImporter graphics(symbol, result.diagnostics, reader.fonts());  ///< 与引脚共用原始记录顺序。
         bool damaged = false;  ///< 禁止将部分引脚丢失的组件暴露为可用符号。
         for (const AltiumSchLibReader::Record& record : records) {  // 当前记录。
             if (!record.hasParameters &&
