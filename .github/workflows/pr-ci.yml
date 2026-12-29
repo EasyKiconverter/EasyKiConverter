@@ -135,12 +135,14 @@ jobs:
       needs.change-scope.result == 'success' &&
       (needs.review-gate.result == 'success' || needs.review-gate.result == 'skipped') &&
       (needs.change-scope.outputs.run_full == 'true' || needs.change-scope.outputs.run_ui == 'true')
+    permissions:
+      contents: read
+      packages: read
     uses: ./.github/workflows/build.yml
     with:
       target_sha: ${{ github.event.pull_request.head.sha }}
       platform: all
       skip_review_gate: true
-    secrets: inherit
 
   test:
     name: Test
@@ -150,14 +152,16 @@ jobs:
       needs.change-scope.result == 'success' &&
       (needs.review-gate.result == 'success' || needs.review-gate.result == 'skipped') &&
       (needs.change-scope.outputs.run_full == 'true' || needs.change-scope.outputs.run_ui == 'true')
+    permissions:
+      contents: read
+      checks: write
+      packages: read
     uses: ./.github/workflows/test.yml
     with:
       target_sha: ${{ github.event.pull_request.head.sha }}
       platform: all
       scope: all
-      test_name: ''
       skip_review_gate: true
-    secrets: inherit
 
   # 稳定汇总检查：供 branch protection 依赖。
   # 只有真正跑完 Build/Test 或确认无需耗时任务时才成功。
