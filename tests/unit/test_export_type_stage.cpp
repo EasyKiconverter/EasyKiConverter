@@ -593,7 +593,9 @@ private slots:
             QCOMPARE(item.reusedOutput, existing);
             QCOMPARE(item.generatedPaths.isEmpty(), existing);
             QCOMPARE(item.reusedPaths.isEmpty(), !existing);
-            QCOMPARE(item.filePath, path);
+            // Windows 的原生分隔符与 QTemporaryDir 返回的斜杠可指向同一输出。
+            QCOMPARE(QDir::fromNativeSeparators(item.filePath), path);
+            QVERIFY(QFileInfo(path).isFile());
         }
     }
 

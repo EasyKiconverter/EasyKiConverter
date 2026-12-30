@@ -998,9 +998,13 @@ void TestKiCadExporterGolden::localModelAbsoluteRefResolvesToFinalLibrary() {
         const QString refPath = line.mid(startQuote, endQuote - startQuote);  ///< 模型引用路径。
         ++refCount;
         // 绝对引用必须指向最终库目录下的资产，且文件真实存在。
-        QVERIFY2(QFileInfo::exists(refPath), qPrintable(QStringLiteral("model ref missing: %1").arg(refPath)));
-        QVERIFY2(QFileInfo(refPath).absoluteFilePath().startsWith(QDir(finalLib).canonicalPath()),
-                 qPrintable(QStringLiteral("model ref not in final lib: %1").arg(refPath)));
+        const QFileInfo modelFile(refPath);  ///< 导出文件中实际写入的模型引用。
+        QVERIFY2(modelFile.isAbsolute(), qPrintable(refPath));
+        QVERIFY2(modelFile.isFile(), qPrintable(QStringLiteral("model ref missing: %1").arg(refPath)));
+        // macOS 临时目录可能经过 /var 别名。两端都解析链接，并严格比较父目录。
+        const QString resolved = modelFile.canonicalFilePath();  ///< 模型文件的真实路径。
+        QVERIFY2(!resolved.isEmpty(), qPrintable(refPath));
+        QCOMPARE(QFileInfo(resolved).absolutePath(), QDir(finalLib).canonicalPath());
     }
     QCOMPARE(refCount, 1);
 }
