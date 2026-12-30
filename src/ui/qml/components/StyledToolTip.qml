@@ -78,8 +78,8 @@ ToolTip {
         color: AppStyle.colors.textPrimary
         font.pixelSize: AppStyle.fontSizes.xs
         wrapMode: Text.WordWrap
-        maximumLineCount: 6
-        elide: Text.ElideRight
+        // 按实际字体和行数扩展高度，避免高缩放下截断末行。
+        textFormat: Text.PlainText
         width: styledToolTip.maxTextWidth
     }
 
