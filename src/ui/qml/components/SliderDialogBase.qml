@@ -31,11 +31,13 @@ FocusScope {
     // 模态滚轮隔离层：始终铺满对话框区域、位于遮罩与内容下方。
     // 负责吞掉横/纵两个方向的滚轮，避免事件越过模态边界传给主窗口；
     // 内部 Flickable 等滚动子项可滚动时会先消费事件，不会到达这里。
+    // 关闭后必须禁用，避免 macOS 上残留 MouseArea 继续抢滚轮。
     MouseArea {
         id: modalWheelBarrier
         objectName: "modalWheelBarrier"
         anchors.fill: parent
         z: -1
+        enabled: root.visible
         // 不区分 angleDelta 的轴向，任何未被子项处理的滚轮在此终止。
         onWheel: function (wheel) {
             wheel.accepted = true;
@@ -218,6 +220,7 @@ FocusScope {
             objectName: "dialogBoxWheelBarrier"
             anchors.fill: parent
             z: -1
+            enabled: root.visible
             onWheel: function (wheel) {
                 wheel.accepted = true;
             }

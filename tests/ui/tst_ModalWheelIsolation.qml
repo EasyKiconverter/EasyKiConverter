@@ -50,6 +50,21 @@ TestCase {
                 height: 2400
                 color: "#f0f0f0"
 
+                // 直接观察横向滚轮是否到达背景，避免依赖各平台 Flickable 的惯性滚动策略。
+                WheelHandler {
+                    id: horizontalProbe
+                    target: null
+                    orientation: Qt.Horizontal
+                    property int received: 0
+                    onWheel: function (event) {
+                        if (!event.angleDelta.x)
+                            return;
+                        received++;
+                        mainFlickable.contentX = Math.max(0, Math.min(mainFlickable.contentWidth - mainFlickable.width, mainFlickable.contentX - event.angleDelta.x / 4));
+                        event.accepted = true;
+                    }
+                }
+
                 Text {
                     id: mainScrollProbe
                     objectName: "mainScrollProbe"
@@ -202,7 +217,8 @@ TestCase {
             property string scheduleMode: ""
             property string result: ""
             property string pendingVersion: ""
-            function openLog() {}
+            function openLog() {
+            }
             function cancel() {
                 waiting = false;
                 locked = false;
@@ -219,7 +235,8 @@ TestCase {
         function installVersion(version) {
             return installResult;
         }
-        function ignoreUpdate() {}
+        function ignoreUpdate() {
+        }
         function openSystemUpdate() {
             return true;
         }
@@ -227,8 +244,10 @@ TestCase {
             checking = false;
         }
         property string historyStatus: "idle"
-        function loadRecentVersions() {}
-        property var recentVersions: [{
+        function loadRecentVersions() {
+        }
+        property var recentVersions: [
+            {
                 "version": "3.1.17",
                 "assetUrl": "https://example.com/p",
                 "releaseUrl": "https://example.com/r",
@@ -238,7 +257,8 @@ TestCase {
                 "notes": "notes",
                 "publishedAt": "2026-01-01",
                 "current": false
-            }]
+            }
+        ]
         property QtObject download: QtObject {
             property bool installerReady: true
             property int bytesPerSecond: 1024
@@ -286,6 +306,7 @@ TestCase {
     }
 
     function resetBackgroundState() {
+        mainFlickable.cancelFlick();
         mainFlickable.contentY = 200;
         mainFlickable.contentX = 100;
         bgComboBox.currentIndex = 0;
@@ -294,6 +315,20 @@ TestCase {
         backgroundControls.comboWheelCount = 0;
         backgroundControls.spinWheelCount = 0;
         backgroundControls.sliderWheelCount = 0;
+    }
+
+    // macOS 的滚轮动画可能晚于首帧启动，只接受真实事件引起的向上位移。
+    function verifyWheelUp(view, y, scenario) {
+        tryCompare(view, "moving", false);
+        const before = view.contentY;
+        verify(before > view.originY, scenario + "：当前位置没有向上滚动余量");
+        mouseWheel(view, view.width / 2, y, 0, 240);
+        tryVerify(function () {
+            return view.contentY < before;
+        }, 2000, scenario + "：滚轮未触发向上滚动，初始位置 " + before);
+        // 等待惯性滚动结束，再检查最终位置和背景，避免上一轮动画污染下一次采样。
+        tryCompare(view, "moving", false, 3000);
+        verify(view.contentY < before, scenario + "：滚动停止后位置未改变");
     }
 
     function openUpdateCenter() {
@@ -314,6 +349,7 @@ TestCase {
         return {
             "contentY": mainFlickable.contentY,
             "contentX": mainFlickable.contentX,
+            "horizontalEvents": horizontalProbe.received,
             "combo": bgComboBox.currentIndex,
             "spin": bgSpinBox.value,
             "slider": bgSlider.value
@@ -323,6 +359,7 @@ TestCase {
     function compareBackgroundUnchanged(before, tag) {
         compare(mainFlickable.contentY, before.contentY, tag + ": 主窗口 contentY 被改变");
         compare(mainFlickable.contentX, before.contentX, tag + ": 主窗口 contentX 被改变");
+        compare(horizontalProbe.received, before.horizontalEvents, tag + ": 横向滚轮传到了后台");
         compare(bgComboBox.currentIndex, before.combo, tag + ": 后台 ComboBox 被改变");
         compare(bgSpinBox.value, before.spin, tag + ": 后台 SpinBox 被改变");
         compare(bgSlider.value, before.slider, tag + ": 后台 Slider 被改变");
@@ -373,17 +410,8 @@ TestCase {
         verify(canScroll, "场景01: 长内容应可滚动 contentHeight=" + dlgScroll.contentHeight + " height=" + dlgScroll.height);
         // 先滚到中部，再向上滚动，确保有可滚动余量
         dlgScroll.contentY = Math.min(dlgScroll.contentHeight - dlgScroll.height, 80);
-        wait(30);
-        const dlgBefore = dlgScroll.contentY;
-
-        // 在更新中心滚动区域中部向上滚动
-        mouseWheel(dlgScroll, dlgScroll.width / 2, dlgScroll.height / 2, 0, 240);
-        wait(50);
-
-        // 主窗口不得被滚动
+        verifyWheelUp(dlgScroll, dlgScroll.height / 2, "场景01：更新中心内部");
         compare(mainFlickable.contentY, mainBefore, "场景01: 主窗口 contentY 不应变化");
-        // 对话框内部滚动必须有效（防止测试控件本身不可滚导致假阳性）
-        verify(dlgScroll.contentY < dlgBefore, "场景01: 对话框内部应向上滚动 before=" + dlgBefore + " after=" + dlgScroll.contentY);
     }
 
     // 场景 02：更新中心滚动到顶部后继续向上滚动
@@ -527,11 +555,7 @@ TestCase {
         openUpdateCenter();
         closeUpdateCenter();
 
-        const before = mainFlickable.contentY;
-        // 关闭后在主窗口向上滚动应生效
-        mouseWheel(mainFlickable, mainFlickable.width / 2, 100, 0, 240);
-        wait(50);
-        verify(mainFlickable.contentY < before, "场景08: 关闭后主窗口应能滚动 before=" + before + " after=" + mainFlickable.contentY);
+        verifyWheelUp(mainFlickable, 100, "场景08：关闭后主窗口");
     }
 
     // 场景 09：连续快速开关，无输入泄漏或遮罩残留
@@ -545,10 +569,7 @@ TestCase {
             closeUpdateCenter();
         }
         // 最终仍能滚动主窗口
-        const y0 = mainFlickable.contentY;
-        mouseWheel(mainFlickable, mainFlickable.width / 2, 100, 0, 240);
-        wait(50);
-        verify(mainFlickable.contentY < y0, "场景09: 反复开关后主窗口滚轮应恢复");
+        verifyWheelUp(mainFlickable, 100, "场景09：反复开关后主窗口");
     }
 
     // 场景 10：对话框内部滚动到边界，事件不得越过模态边界
@@ -576,11 +597,7 @@ TestCase {
     function test_00_backgroundFlickableCanScroll() {
         resetBackgroundState();
         verify(!updateDialog.visible);
-        const before = mainFlickable.contentY;
-        // 正 angleDelta 表示向上滚动，contentY 应减小
-        mouseWheel(mainFlickable, mainFlickable.width / 2, 200, 0, 240);
-        wait(50);
-        verify(mainFlickable.contentY < before, "基线: 后台 Flickable 应能向上滚动 before=" + before + " after=" + mainFlickable.contentY);
+        verifyWheelUp(mainFlickable, 200, "基线：后台 Flickable");
     }
 
     // ===== 其他继承 SliderDialogBase 的模态对话框 =====
@@ -647,8 +664,9 @@ TestCase {
         resetBackgroundState();
         verify(!updateDialog.visible);
         const x0 = mainFlickable.contentX;
+        const previousEvents = horizontalProbe.received;
         mouseWheel(mainFlickable, mainFlickable.width / 2, 100, 240, 0);
-        wait(50);
+        tryCompare(horizontalProbe, "received", previousEvents + 1);
         verify(mainFlickable.contentX !== x0, "基线: 横向滚轮应能改变 contentX before=" + x0 + " after=" + mainFlickable.contentX);
 
         // 恢复到已知位置后再测隔离
@@ -692,8 +710,10 @@ TestCase {
         function cacheEntryCount() {
             return 3;
         }
-        function clearCache() {}
-        function openLastExportedFolder() {}
+        function clearCache() {
+        }
+        function openLastExportedFolder() {
+        }
     }
 
     QtObject {

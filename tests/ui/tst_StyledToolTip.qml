@@ -85,7 +85,6 @@ TestCase {
         networkStatsController: networkStatsController
     }
 
-
     function test_standaloneTipUsesAppStyleSurface() {
         AppStyle.isDarkMode = false;
         standaloneTip.visible = true;
@@ -131,6 +130,7 @@ TestCase {
         verify(standaloneTip.contentItem.text.length > 0);
         verify(standaloneTip.width > 0 && standaloneTip.height > 0);
         verify(standaloneTip.contentItem.truncated === false, "English long text must not be elided");
+        verify(standaloneTip.contentItem.height >= standaloneTip.contentItem.paintedHeight - 1, "tooltip must fit all rendered lines");
         standaloneTip.visible = false;
     }
 
@@ -220,6 +220,26 @@ TestCase {
         leaveItem(speed);
     }
 
+    function test_longVersionYieldsToSpeedAndWindowControls() {
+        var version = findByName(narrowTitleBar, "titleVersion");
+        var speed = findByName(narrowTitleBar, "networkDownloadSpeed");
+        var controls = findByName(narrowTitleBar, "titleWindowControls");
+        var originalWidth = narrowTitleBar.width;
+        var originalVersion = narrowTitleBar.appVersion;
+        try {
+            narrowTitleBar.width = 740;
+            narrowTitleBar.appVersion = originalVersion + "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+            tryCompare(version, "truncated", true);
+            tryVerify(function () {
+                return version.x + version.width <= speed.x && speed.x + speed.width <= controls.x && controls.x + controls.width <= narrowTitleBar.width;
+            });
+            verify(version.text.indexOf(narrowTitleBar.appVersion) >= 0);
+        } finally {
+            narrowTitleBar.appVersion = originalVersion;
+            narrowTitleBar.width = originalWidth;
+        }
+    }
+
     function test_tooltipStaysWithinWindow() {
         // 真实窗口与标题栏同时缩到项目最小宽度 740，贴近右缘时检查 Qt 是否回收提示框。
         var previousWindowWidth = testCase.width;
@@ -229,11 +249,14 @@ TestCase {
         tryCompare(narrowTitleBar, "width", 740);
         var speed = findByName(narrowTitleBar, "networkDownloadSpeed");
         verify(speed !== null, "narrow speed text must exist");
+        // 标题栏宽度会同步改变，内部 RowLayout 的位置要等下一轮布局。
+        tryVerify(function () {
+            return speed.mapToItem(testCase, speed.width, 0).x <= testCase.width;
+        }, 2000, "speed text must fit after resizing");
         // 网速文字必须仍落在可见窗口内，才有边界回收意义。
         var speedLeft = speed.mapToItem(testCase, 0, 0).x;
         var speedRight = speed.mapToItem(testCase, speed.width, 0).x;
-        verify(speedLeft >= 0 && speedRight <= testCase.width,
-               "speed text must stay inside window, left=" + speedLeft + " right=" + speedRight);
+        verify(speedLeft >= 0 && speedRight <= testCase.width, "speed text must stay inside window, left=" + speedLeft + " right=" + speedRight);
         var tip = findTooltipFor(speed);
         verify(tip !== null);
         hoverItem(speed);
@@ -247,8 +270,7 @@ TestCase {
         var right = Math.max(topLeft.x, bottomRight.x);
         var top = Math.min(topLeft.y, bottomRight.y);
         var bottom = Math.max(topLeft.y, bottomRight.y);
-        console.log("tooltip bounds left=" + left + " right=" + right + " top=" + top + " bottom=" + bottom
-                    + " window=" + testCase.width + "x" + testCase.height + " truncated=" + tip.contentItem.truncated);
+        console.log("tooltip bounds left=" + left + " right=" + right + " top=" + top + " bottom=" + bottom + " window=" + testCase.width + "x" + testCase.height + " truncated=" + tip.contentItem.truncated);
         verify(left >= -2, "tooltip must not overflow window left edge, left=" + left);
         verify(right <= testCase.width + 2, "tooltip must not overflow window right edge, right=" + right + " windowW=" + testCase.width);
         verify(top >= -2, "tooltip must not overflow window top edge, top=" + top);
@@ -274,10 +296,8 @@ TestCase {
         var left = Math.min(topLeft.x, bottomRight.x);
         var right = Math.max(topLeft.x, bottomRight.x);
         var defaultAbsoluteX = tipHost.x + standaloneTip.resolvedX;
-        console.log("right-edge tipHost.x=" + tipHost.x + " defaultX=" + defaultAbsoluteX
-                    + " actualLeft=" + left + " actualRight=" + right + " windowW=" + testCase.width);
-        verify(defaultAbsoluteX + standaloneTip.width > testCase.width || right <= testCase.width + 2,
-               "fixture should stress right edge or already fit");
+        console.log("right-edge tipHost.x=" + tipHost.x + " defaultX=" + defaultAbsoluteX + " actualLeft=" + left + " actualRight=" + right + " windowW=" + testCase.width);
+        verify(defaultAbsoluteX + standaloneTip.width > testCase.width || right <= testCase.width + 2, "fixture should stress right edge or already fit");
         verify(right <= testCase.width + 2, "tooltip must be clamped inside window right edge, right=" + right);
         verify(left >= -2, "tooltip must stay inside window left edge, left=" + left);
         standaloneTip.visible = false;

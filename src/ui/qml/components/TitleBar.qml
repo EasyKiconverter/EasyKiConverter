@@ -128,6 +128,12 @@ Rectangle {
         // 在顶部左侧常驻显示构建时注入的当前版本。
         Text {
             id: versionText
+            objectName: "titleVersion"
+            // 长版本号优先收缩，为网速和窗口按钮保留空间。
+            Layout.minimumWidth: 0
+            Layout.fillWidth: true
+            Layout.maximumWidth: implicitWidth
+            elide: Text.ElideMiddle
             text: appVersion.length > 0 ? qsTr("v%1").arg(appVersion) : ""
             color: versionMouseArea.containsMouse ? AppStyle.colors.primary : AppStyle.colors.textSecondary
             font.pixelSize: AppStyle.fontSizes.xs
@@ -136,7 +142,7 @@ Rectangle {
             StyledToolTip {
                 parent: versionText
                 hovered: versionMouseArea.containsMouse
-                text: qsTranslate("MainWindow", "版本更新")
+                text: versionText.truncated ? versionText.text + "\n" + qsTranslate("MainWindow", "版本更新") : qsTranslate("MainWindow", "版本更新")
                 hoverDelay: 500
             }
             MouseArea {
@@ -179,6 +185,7 @@ Rectangle {
 
         // 窗口控制按钮
         Row {
+            objectName: "titleWindowControls"
             Layout.alignment: Qt.AlignRight
             // 最小化
             Button {
