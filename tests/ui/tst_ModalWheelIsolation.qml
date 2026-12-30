@@ -50,6 +50,21 @@ TestCase {
                 height: 2400
                 color: "#f0f0f0"
 
+                // 直接观察横向滚轮是否到达背景，避免依赖各平台 Flickable 的惯性滚动策略。
+                WheelHandler {
+                    id: horizontalProbe
+                    target: null
+                    orientation: Qt.Horizontal
+                    property int received: 0
+                    onWheel: function (event) {
+                        if (!event.angleDelta.x)
+                            return;
+                        received++;
+                        mainFlickable.contentX = Math.max(0, Math.min(mainFlickable.contentWidth - mainFlickable.width, mainFlickable.contentX - event.angleDelta.x / 4));
+                        event.accepted = true;
+                    }
+                }
+
                 Text {
                     id: mainScrollProbe
                     objectName: "mainScrollProbe"
@@ -202,7 +217,8 @@ TestCase {
             property string scheduleMode: ""
             property string result: ""
             property string pendingVersion: ""
-            function openLog() {}
+            function openLog() {
+            }
             function cancel() {
                 waiting = false;
                 locked = false;
@@ -219,7 +235,8 @@ TestCase {
         function installVersion(version) {
             return installResult;
         }
-        function ignoreUpdate() {}
+        function ignoreUpdate() {
+        }
         function openSystemUpdate() {
             return true;
         }
@@ -227,8 +244,10 @@ TestCase {
             checking = false;
         }
         property string historyStatus: "idle"
-        function loadRecentVersions() {}
-        property var recentVersions: [{
+        function loadRecentVersions() {
+        }
+        property var recentVersions: [
+            {
                 "version": "3.1.17",
                 "assetUrl": "https://example.com/p",
                 "releaseUrl": "https://example.com/r",
@@ -238,7 +257,8 @@ TestCase {
                 "notes": "notes",
                 "publishedAt": "2026-01-01",
                 "current": false
-            }]
+            }
+        ]
         property QtObject download: QtObject {
             property bool installerReady: true
             property int bytesPerSecond: 1024
@@ -286,6 +306,7 @@ TestCase {
     }
 
     function resetBackgroundState() {
+        mainFlickable.cancelFlick();
         mainFlickable.contentY = 200;
         mainFlickable.contentX = 100;
         bgComboBox.currentIndex = 0;
@@ -314,6 +335,7 @@ TestCase {
         return {
             "contentY": mainFlickable.contentY,
             "contentX": mainFlickable.contentX,
+            "horizontalEvents": horizontalProbe.received,
             "combo": bgComboBox.currentIndex,
             "spin": bgSpinBox.value,
             "slider": bgSlider.value
@@ -323,6 +345,7 @@ TestCase {
     function compareBackgroundUnchanged(before, tag) {
         compare(mainFlickable.contentY, before.contentY, tag + ": 主窗口 contentY 被改变");
         compare(mainFlickable.contentX, before.contentX, tag + ": 主窗口 contentX 被改变");
+        compare(horizontalProbe.received, before.horizontalEvents, tag + ": 横向滚轮传到了后台");
         compare(bgComboBox.currentIndex, before.combo, tag + ": 后台 ComboBox 被改变");
         compare(bgSpinBox.value, before.spin, tag + ": 后台 SpinBox 被改变");
         compare(bgSlider.value, before.slider, tag + ": 后台 Slider 被改变");
@@ -647,8 +670,9 @@ TestCase {
         resetBackgroundState();
         verify(!updateDialog.visible);
         const x0 = mainFlickable.contentX;
+        const previousEvents = horizontalProbe.received;
         mouseWheel(mainFlickable, mainFlickable.width / 2, 100, 240, 0);
-        wait(50);
+        tryCompare(horizontalProbe, "received", previousEvents + 1);
         verify(mainFlickable.contentX !== x0, "基线: 横向滚轮应能改变 contentX before=" + x0 + " after=" + mainFlickable.contentX);
 
         // 恢复到已知位置后再测隔离
@@ -692,8 +716,10 @@ TestCase {
         function cacheEntryCount() {
             return 3;
         }
-        function clearCache() {}
-        function openLastExportedFolder() {}
+        function clearCache() {
+        }
+        function openLastExportedFolder() {
+        }
     }
 
     QtObject {
