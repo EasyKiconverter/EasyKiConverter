@@ -329,6 +329,9 @@ jobs:
     steps:
       - name: 'Aggregate verification result'
         env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.pull_request.head.sha }}
           SCOPE: ${{ needs.change-scope.result }}
           GATE: ${{ needs.review-gate.result }}
           BUILD: ${{ needs.build.result }}
