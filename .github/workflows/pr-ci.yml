@@ -326,6 +326,9 @@ jobs:
     needs: [change-scope, review-gate, build, test, classifier-tests, resource-check]
     if: always()
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      checks: write
     steps:
       - name: 'Aggregate verification result'
         env:
