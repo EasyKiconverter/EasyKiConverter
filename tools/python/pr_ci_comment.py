@@ -182,50 +182,67 @@ def retry_capacity(run):
 
 
 def manual_dispatch(number, action, requester):
-    """手动 workflow_dispatch 与评论共用同一 PR CI 任务。"""
+    """手动 workflow_dispatch 与评论共用同一 PR CI 任务。
+
+    Returns:
+        dict: result in Accepted/Already running/Already verified/Not found/Denied/Stale/Failed
+    """
     number = int(number)
     sha = live_head(number)
     if not sha:
-        return
+        return {"status": "Stale", "detail": "PR 已关闭或转为草稿"}
     if action in ("retry", "cancel"):
         login = quote(requester, safe="")
         if api(f"collaborators/{login}/permission")["permission"] not in ("admin", "write", "maintain"):
-            return
+            return {"status": "Denied", "detail": f"{requester} 无权 {action}"}
     run = latest(number, sha)
     if action == "status":
-        status = "当前提交还没有 PR CI 运行。"
-        if run:
-            state = "等待 /ci-approved" if waiting_job(run) else run["conclusion"] or run["status"]
-            status = f"[PR CI #{run['id']}]({run['html_url']}) · {state}"
-        api(f"issues/{number}/comments", {"body": f"`{sha[:12]}` · {status}"})
-        return
+        if not run:
+            return {"status": "Not found", "detail": "当前提交没有 PR CI 运行", "sha": sha}
+        state = "等待放行" if waiting_job(run) else (run.get("conclusion") or run.get("status"))
+        return {
+            "status": "Already verified" if run.get("conclusion") == "success" else "Already running",
+            "detail": state,
+            "run_id": run["id"],
+            "url": run.get("html_url", ""),
+            "sha": sha,
+        }
     if not run:
-        return
+        return {"status": "Not found", "detail": "无可操作的 PR CI 任务", "sha": sha}
     run_id = run["id"]
     if action == "build":
+        if run.get("conclusion") == "success":
+            return {"status": "Already verified", "run_id": run_id, "url": run.get("html_url", ""), "sha": sha}
+        if run.get("status") in ("queued", "in_progress", "waiting", "pending"):
+            return {"status": "Already running", "run_id": run_id, "url": run.get("html_url", ""), "sha": sha}
         for _ in range(18):
             if run["status"] == "completed":
                 break
             jobs = api(f"actions/runs/{run_id}/jobs?filter=latest&per_page=100")["jobs"]
             if any(j["name"] == GATE and j["conclusion"] in ("success", "skipped") for j in jobs):
-                return
+                return {"status": "Already running", "run_id": run_id, "sha": sha}
             time.sleep(5)
             run = api(f"actions/runs/{run_id}")
         job = waiting_job(run)
         if not job:
-            return
+            return {"status": "Failed", "detail": "未找到等待放行的门禁", "run_id": run_id, "sha": sha}
         endpoint = f"actions/jobs/{job}/rerun"
     elif action == "retry" and run["conclusion"] == "failure" and not waiting_job(run):
         endpoint = f"actions/runs/{run_id}/rerun-failed-jobs"
     elif action == "cancel" and run["status"] in ("queued", "in_progress", "waiting", "pending"):
         endpoint = f"actions/runs/{run_id}/cancel"
     else:
-        return
+        return {"status": "Failed", "detail": f"操作 {action} 与当前状态不匹配", "run_id": run_id, "sha": sha}
     if live_head(number) != sha:
-        return
+        return {"status": "Stale", "detail": "head 已变化", "sha": sha}
     now = latest(number, sha)
     if now and (now["id"], now["run_attempt"], now["status"]) == (run_id, run["run_attempt"], run["status"]):
-        api(endpoint, {})
+        try:
+            api(endpoint, {})
+        except Exception as exc:
+            return {"status": "Failed", "detail": str(exc), "run_id": run_id, "sha": sha}
+        return {"status": "Accepted", "run_id": run_id, "url": now.get("html_url", ""), "sha": sha, "action": action}
+    return {"status": "Stale", "detail": "任务已被更新运行取代", "run_id": run_id, "sha": sha}
 
 
 def main():

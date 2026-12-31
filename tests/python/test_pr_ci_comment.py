@@ -245,14 +245,50 @@ class ManualDispatchTest(unittest.TestCase):
             "waiting_job",
             return_value=99,
         ), mock.patch.object(ci, "api", return_value={}) as api_mock:
-            ci.manual_dispatch("7", "build", "Feng083")
+            result = ci.manual_dispatch("7", "build", "Feng083")
         api_mock.assert_any_call("actions/jobs/99/rerun", {})
+        self.assertEqual(result["status"], "Accepted")
 
-    def test_manual_dispatch_missing_run_noop(self) -> None:
+    def test_manual_dispatch_missing_run_not_found(self) -> None:
         from unittest import mock
 
         with mock.patch.object(ci, "live_head", return_value="a" * 40), mock.patch.object(
             ci, "latest", return_value=None
         ), mock.patch.object(ci, "api") as api_mock:
-            ci.manual_dispatch("7", "build", "x")
+            result = ci.manual_dispatch("7", "build", "x")
+        self.assertEqual(result["status"], "Not found")
+        api_mock.assert_not_called()
+
+    def test_manual_dispatch_already_verified(self) -> None:
+        from unittest import mock
+
+        run = {"id": 1, "run_attempt": 1, "status": "completed", "conclusion": "success",
+               "head_sha": "a" * 40, "event": "pull_request", "created_at": "t",
+               "display_title": "PR CI #7", "html_url": "u", "path": ci.WORKFLOW}
+        with mock.patch.object(ci, "live_head", return_value="a" * 40), mock.patch.object(
+            ci, "latest", return_value=run
+        ):
+            result = ci.manual_dispatch("7", "build", "x")
+        self.assertEqual(result["status"], "Already verified")
+
+    def test_manual_dispatch_cancel_denied_without_permission(self) -> None:
+        from unittest import mock
+
+        with mock.patch.object(ci, "live_head", return_value="a" * 40), mock.patch.object(
+            ci, "api", return_value={"permission": "read"}
+        ) as api_mock:
+            result = ci.manual_dispatch("7", "cancel", "outsider")
+        self.assertEqual(result["status"], "Denied")
+
+    def test_manual_status_no_pr_comment(self) -> None:
+        from unittest import mock
+
+        run = {"id": 1, "run_attempt": 1, "status": "in_progress", "conclusion": None,
+               "head_sha": "a" * 40, "event": "pull_request", "created_at": "t",
+               "display_title": "PR CI #7", "html_url": "u", "path": ci.WORKFLOW}
+        with mock.patch.object(ci, "live_head", return_value="a" * 40), mock.patch.object(
+            ci, "latest", return_value=run
+        ), mock.patch.object(ci, "api") as api_mock:
+            result = ci.manual_dispatch("7", "status", "x")
+        self.assertIn(result["status"], ("Already running", "Already verified"))
         api_mock.assert_not_called()

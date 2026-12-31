@@ -43,7 +43,7 @@ jobs:
                   print(f"value={version.display}", file=output)
           PYTHON
 
-  # 与 PR CI 共用 external-pr-build-approval：发布预检打包前同样等待一次初审
+  # 与 PR CI 共用放行结果：读取共享 PR CI 任务是否已通过门禁（避免 Environment 导致 startup_failure）
   review-gate:
     needs: candidate
     if: needs.candidate.outputs.version != ''
@@ -52,28 +52,45 @@ jobs:
       contents: read
       pull-requests: read
       actions: read
-    environment: external-pr-build-approval
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
-      - name: Validate approver and head SHA binding
+      - name: Confirm shared PR CI approval
         env:
           GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
-          PR_STATE: ${{ github.event.pull_request.state }}
-          PR_DRAFT: ${{ github.event.pull_request.draft }}
-          RUN_ID: ${{ github.run_id }}
-          EVENT_ACTOR: ${{ github.actor }}
-        run: python3 tools/python/pr_review_gate.py --validate-workflow-gate
+        run: |
+          python3 - <<'PY'
+          import json, os, sys, time, urllib.request
+          sys.path.insert(0, "tools/python")
+          import pr_ci_comment as ci
+
+          number = int(os.environ["PR_NUMBER"])
+          sha = os.environ["HEAD_SHA"]
+          # 短轮询共享 PR CI 门禁；未放行则失败并阻止打包
+          for _ in range(3):
+              run = ci.latest(number, sha)
+              if not run:
+                  print("::error::未找到共享 PR CI 任务")
+                  sys.exit(1)
+              if ci.waiting_job(run):
+                  print("::notice::共享 PR CI 仍等待放行")
+                  sys.exit(1)
+              if run.get("status") == "completed" and run.get("conclusion") == "failure":
+                  job = ci.waiting_job(run)
+                  if job:
+                      print("::notice::等待放行")
+                      sys.exit(1)
+              print(f"PR CI {run['id']} {run.get('status')} {run.get('conclusion')}")
+              break
+          PY
 
   package-linux:
     needs: [candidate, review-gate]

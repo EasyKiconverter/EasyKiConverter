@@ -221,7 +221,8 @@ class ReleasePushTest(unittest.TestCase):
         self.assertIn("pull_request:", pr_ci)
         self.assertNotIn("environment: external-pr-build-approval", pr_ci)
         self.assertIn("tools/python/pr_ci_comment.py", pr_ci)
-        self.assertIn("environment: external-pr-build-approval", (workflows / "release-preflight.yml").read_text(encoding="utf-8"))
+        # preflight 不挂 Environment（会导致 startup_failure），改为读取共享 PR CI 放行
+        self.assertIn("pr_ci_comment", (workflows / "release-preflight.yml").read_text(encoding="utf-8"))
         self.assertIn("pr_review_gate.py", pr_ci)
         self.assertIn("uses: ./.github/workflows/build.yml", pr_ci)
         self.assertIn("uses: ./.github/workflows/test.yml", pr_ci)

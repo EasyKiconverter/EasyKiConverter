@@ -1,4 +1,4 @@
-# 手动 CI 请求：与 PR 评论入口共用同一 PR CI 任务与调度器（OR 关系）。
+# 手动 CI 请求：与 PR 评论入口共用同一 PR CI 任务（OR 关系）。
 # 不在此工作流内另开 Build/Test 矩阵。
 name: PR CI Request
 
@@ -14,16 +14,6 @@ on:
         type: choice
         options: [build, status, retry, cancel]
         default: build
-      platform:
-        description: 'Platform (仅用于局部调试记录，不替代完整门禁)'
-        type: choice
-        options: [all, linux, windows, macos]
-        default: all
-      scope:
-        description: 'Test scope (仅用于局部调试记录)'
-        type: choice
-        options: [all, smoke, fast, integration, export-flow, slow]
-        default: all
 
 concurrency:
   group: pr-ci-request-${{ inputs.pr_number }}
@@ -37,7 +27,7 @@ permissions:
 
 jobs:
   schedule:
-    name: 'Dispatch shared PR CI task'
+    name: 'Operate shared PR CI task'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -53,50 +43,54 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: 'Operate on shared PR CI run'
+      - name: 'Dispatch shared PR CI task'
+        id: dispatch
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_EVENT_NAME: workflow_dispatch
           PR_NUMBER: ${{ inputs.pr_number }}
           MANUAL_ACTION: ${{ inputs.operation }}
           REQUESTER: ${{ github.actor }}
-          PARTIAL_PLATFORM: ${{ inputs.platform }}
-          PARTIAL_SCOPE: ${{ inputs.scope }}
         run: |
           python3 - <<'PY'
+          import json
           import os
           import sys
+
           sys.path.insert(0, "tools/python")
           import pr_ci_comment as ci
 
-          number = os.environ["PR_NUMBER"]
-          action = os.environ["MANUAL_ACTION"] or "build"
-          requester = os.environ.get("REQUESTER") or ""
-          platform = os.environ.get("PARTIAL_PLATFORM") or "all"
-          scope = os.environ.get("PARTIAL_SCOPE") or "all"
-
-          ci.manual_dispatch(number, action, requester)
-
-          if action == "build" and (platform != "all" or scope != "all"):
-              print(f"::notice::局部验证请求 platform={platform} scope={scope}；不作为完整合并门禁")
+          result = ci.manual_dispatch(
+              os.environ["PR_NUMBER"],
+              os.environ.get("MANUAL_ACTION") or "build",
+              os.environ.get("REQUESTER") or "",
+          )
+          print(json.dumps(result, ensure_ascii=False))
+          summary = [
+              "### PR CI Request",
+              "",
+              f"- PR: #{os.environ['PR_NUMBER']}",
+              f"- operation: {os.environ.get('MANUAL_ACTION')}",
+              f"- requester: {os.environ.get('REQUESTER')}",
+              f"- result: **{result.get('status')}**",
+              f"- detail: {result.get('detail', '')}",
+              f"- run_id: {result.get('run_id', '')}",
+              f"- url: {result.get('url', '')}",
+              f"- sha: {result.get('sha', '')}",
+              "",
+              "与评论入口共用同一 PR CI 任务；重复请求幂等。",
+          ]
+          out = os.environ.get("GITHUB_STEP_SUMMARY")
+          if out:
+              with open(out, "a", encoding="utf-8") as fh:
+                  fh.write("\n".join(summary) + "\n")
+          # 非 Accepted/Already* 视为失败，避免静默成功
+          ok = result.get("status") in (
+              "Accepted",
+              "Already running",
+              "Already verified",
+          )
+          if not ok:
+              print(f"::error::{result.get('status')}: {result.get('detail')}", file=sys.stderr)
+              sys.exit(1)
           PY
-
-      - name: 'Record request identity'
-        env:
-          PR_NUMBER: ${{ inputs.pr_number }}
-          OPERATION: ${{ inputs.operation }}
-          PLATFORM: ${{ inputs.platform }}
-          SCOPE: ${{ inputs.scope }}
-          REQUESTER: ${{ github.actor }}
-        run: |
-          {
-            echo "### PR CI Request"
-            echo ""
-            echo "- PR: #$PR_NUMBER"
-            echo "- operation: $OPERATION"
-            echo "- platform: $PLATFORM"
-            echo "- scope: $SCOPE"
-            echo "- requester: $REQUESTER"
-            echo ""
-            echo "与评论入口共用 PR CI 任务；重复请求幂等。"
-          } >> "$GITHUB_STEP_SUMMARY"
