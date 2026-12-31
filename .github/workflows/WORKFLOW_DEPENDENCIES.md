@@ -3,6 +3,9 @@
 ## 工作流分类
 
 ### 持续集成 (CI)
+- `pr-ci-comment.yml` - 在默认分支处理 PR 对话指令及托管运行器容量重试
+- `pr-request.yml` - CI 请求统一入口（workflow_dispatch 手动执行 + 与评论 OR）
+- `pr-ci.yml` - PR 分级检查编排：变更分类、评论放行、并行调用 Build/Test、汇总 `PR Validation`
 - `build.yml` - 变更范围分类、分类器回归测试、QML 检查和多平台应用构建
 - `test.yml` - 与应用构建并行的快速反馈及多平台 CTest 测试
 - `docs-check.yml` - MkDocs 文档构建检查
@@ -39,7 +42,7 @@ Build 和 Test 按工作流、事件类型和 Git 引用分组。同一组内的
 ### 权限控制 (Permissions)
 遵循最小权限原则，每个工作流显式声明所需的 `GITHUB_TOKEN` 权限（例如 `contents: read` 或 `contents: write`）。
 
-来自 fork 的 PR 在需要平台构建或 UI 测试时，先等待 `external-pr-build-approval` 环境审批。分类器、资源检查和其他工作流按各自规则执行。仓库级 fork 工作流审批仍可能要求维护者先批准运行。
+普通 PR 通过评论请求只读验证。仓库级 Fork 审批仍可能要求维护者先批准运行。发布预检继续使用受保护环境。
 
 ### 版本分支推送与发布 PR 去重
 
@@ -103,19 +106,60 @@ flowchart TD
   混合变更时仍回退到完整验证。
 - 跨类型变更：同时运行所有适用检查；只要包含无法安全分类的路径，就执行完整验证。
 
-文档-only PR 仍会启动 `build.yml`、`clang-format.yml`、`actionlint.yml`、`comment-policy.yml` 和
-`security.yml` 的轻量入口，以保证分支保护所需的检查始终生成；分类器会在工作流内部跳过平台构建、格式和
+文档-only PR 由 `pr-ci.yml` 分类为 `docs-only`，跳过 `review-gate` 与 Build/Test 调用；
+`clang-format.yml`、`actionlint.yml`、`comment-policy.yml`、`security.yml` 和 `docs-check.yml`
+仍直接在 `pull_request` 上运行轻量入口，保证必需检查稳定生成。分类器会在工作流内部跳过平台构建、格式和
 注释重任务，注释策略在没有 C/C++ 变更时直接成功，依赖审查则正常完成无依赖差异的检查。
 工作流 YAML 变更会由 `docs-check.yml` 校验依赖文档一致性，并由 `security.yml` 校验 Action 依赖风险。
 `docs-check.yml` 本身也始终生成 `check-docs`，同时覆盖 AI 一致性、验证策略和测试样本校验；这些工作流的 PR
 入口不使用路径过滤，因此不会因 required check 缺少运行而长期处于 pending。
 
+### 通过评论运行 PR 检查
+
+在打开且非草稿的 PR 的 Conversation 中新建一条评论，整条消息只写指令。不要引用、编辑旧评论或放在代码块里。
+
+| 指令 | 谁可以使用 | 效果 |
+|---|---|---|
+| `/ci-approved` | 任何用户，包括作者 | 请求当前提交的构建与测试，不等于批准合并 |
+| `/ci-status` | 任何用户 | 回复当前提交的运行链接与状态 |
+| `/ci-retry` | 有写权限的维护者 | 重跑失败作业，不能代替首次放行 |
+| `/ci-cancel` | 有写权限的维护者 | 取消当前运行 |
+
+轻量变更照常自动验证。需要完整矩阵时，等待指令的门禁会以失败状态结束，避免空等占用运行器，也不会提前报告成功。看到 `Waiting for /ci-approved` 后再评论。指令必须晚于本次 PR 运行的创建时间，时间戳同秒时请重新评论。门禁复查 PR 状态、提交及快速检查后才启动矩阵。重复评论不会重跑成功的构建或测试失败项。新提交取消旧运行，需重新评论。每次推送后都应先查看当前提交的检查结果。
+
+部署时先将 `pr-ci-comment.yml` 和 `tools/python/pr_ci_comment.py` 放到默认分支。监听器仅运行默认分支代码，不检出 PR、下载制品或使用发布凭据。它处理 `issue_comment.created`，按 PR 编号和完整 SHA 查找原始 `pull_request` 运行，仅重跑等待指令的作业及下游。监听器部署前可在评论后由维护者手动重跑失败的门禁作业。Fork 首次运行仍受 GitHub 审批限制。评论不能放行 `release-preflight.yml` 的 `external-pr-build-approval`、签名或发布。
+
+监听器还通过 `workflow_run.completed` 核对失败原因。仅当平台作业被取消且注释明确显示 GitHub 托管运行器未分配时，自动补跑一次。真实测试失败、用户取消和过时提交均不自动重试。
+
+### 必需检查迁移（master）
+
+master 当前 required status checks 含六个平台 `Build *` 名称。`pr-ci.yml` 通过 `workflow_call`
+调用 Build/Test 后，检查名变为 `PR CI / Build / …` 等嵌套形态，**不会**与旧
+`Build Linux (amd64)` 字面匹配。
+
+**已落地的兼容层**（`legacy-required-checks`）：
+
+- 同仓库 PR 以 master 为目标时用 Checks API 向 head SHA 回写六条旧名称状态。
+- 轻量变更（docs/resources）→ 六条 `success`，轻量 PR 不再永久 pending。
+- 需要完整构建且 Build/Test 成功 → 六条 `success`。
+- 未放行 / 验证未完成 → `failure`；失败/取消 → 对应 `failure`/`cancelled`。
+
+**迁移步骤**（修改分支保护需维护者授权）：
+
+1. 在 master required checks 中**新增** `PR Validation`（稳定汇总）。
+2. 保留旧六条 `Build *`，由兼容层供状态，观察一个版本周期。
+3. 确认各类 PR 的 `PR Validation` 与兼容层一致后，再申请移除旧六条。
+4. 版本分支直接 push 仍由 `build.yml`/`test.yml` 生成原名称检查。
+
 ## 触发条件
 
 | 工作流 | Push | PR | Tag | Schedule | Manual |
 |--------|------|-----|-----|----------|--------|
-| build.yml | ✓ | ✓ | ✗ | ✗ | ✓ |
-| test.yml | ✓ | ✓ | ✗ | ✗ | ✓ |
+| pr-ci-comment.yml | ✗ | ✗ | ✗ | ✗ | ✗ |
+| pr-request.yml | ✗ | ✗ | ✗ | ✗ | ✓ |
+| pr-ci.yml | ✗ | ✓ | ✗ | ✗ | ✗ |
+| build.yml | ✓ | ✗ | ✗ | ✗ | ✓ |
+| test.yml | ✓ | ✗ | ✗ | ✗ | ✓ |
 | actionlint.yml | ✓ | ✓ | ✗ | ✗ | ✓ |
 | clang-format.yml | ✓ | ✓ | ✗ | ✗ | ✓ |
 | comment-policy.yml | ✗ | ✓ | ✗ | ✗ | ✗ |
@@ -134,10 +178,11 @@ flowchart TD
 | deploy-docs.yml | ✓ | ✗ | ✗ | ✗ | ✓ |
 
 `label.yml` 使用 `pull_request_target` 事件处理来自 fork 的 PR，并只读取目标分支的标签配置。
-表中的 `✓` 表示工作流具备该事件触发器。当前分支保护所需的 `build.yml`、`clang-format.yml`、`actionlint.yml`、
-`comment-policy.yml`、`security.yml` 和 `docs-check.yml` 均不使用 PR 级路径过滤；前五个工作流在工作流内部
-根据分类结果跳过或执行任务，`docs-check.yml` 始终执行一致性、验证策略和样本校验。`push` 事件的构建与格式
-工作流仍可使用文档忽略规则节省资源。
+评论和运行完成事件不属于表中五种触发方式，详见上文评论指令。表中的 `✓` 表示工作流具备该事件触发器。`build.yml` 与 `test.yml` 的 PR 路径统一由 `pr-ci.yml`
+通过 `workflow_call` 调用，避免双入口重复平台矩阵；Nightly 与 Release 仍直接 `workflow_call`
+或按标签/定时触发。PR 路径的快速检查（clang-format、comment-policy、actionlint、docs-check、
+security）仍直接挂载 `pull_request`，无需人工初审。耗时 Build/Test 在 `pr-ci.yml` 的
+`review-gate` 核对评论后并行启动，一次放行覆盖两个矩阵。
 
 ### 正式版打包验收
 

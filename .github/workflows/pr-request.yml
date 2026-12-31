@@ -1,0 +1,265 @@
+# PR CI 统一请求入口（OR 关系）：
+#   1) workflow_dispatch 手动执行
+#   2) PR 评论指令（bot, build / /ci-approved 等）
+# 两个入口共用 pr_ci_scheduler.py 与同一套 Build/Test reusable workflows。
+name: PR CI Request
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: 'PR 编号'
+        required: true
+        type: string
+      platform:
+        description: 'Platform scope'
+        type: choice
+        options: [all, linux, windows, macos]
+        default: all
+      scope:
+        description: 'Test scope'
+        type: choice
+        options: [all, smoke, fast, integration, export-flow, slow]
+        default: all
+      operation:
+        description: 'Operation'
+        type: choice
+        options: [build, status, retry, cancel]
+        default: build
+  issue_comment:
+    types: [created]
+
+concurrency:
+  group: pr-ci-request-${{ github.event.issue.number || inputs.pr_number }}-${{ github.event.comment.id || github.run_id }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pull-requests: write
+  actions: write
+  checks: write
+
+jobs:
+  schedule:
+    name: 'Schedule CI request'
+    # 仅处理 PR 上的新建评论，或手动执行
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.issue.pull_request != null &&
+       (contains(github.event.comment.body, 'bot, build') ||
+        contains(github.event.comment.body, 'bot, status') ||
+        contains(github.event.comment.body, 'bot, retry') ||
+        contains(github.event.comment.body, 'bot, cancel') ||
+        contains(github.event.comment.body, '/ci-')))
+    runs-on: ubuntu-24.04
+    outputs:
+      should_run: ${{ steps.plan.outputs.should_run }}
+      action: ${{ steps.plan.outputs.action }}
+      head_sha: ${{ steps.plan.outputs.head_sha }}
+      base_sha: ${{ steps.plan.outputs.base_sha }}
+      pr_number: ${{ steps.plan.outputs.pr_number }}
+      state: ${{ steps.plan.outputs.state }}
+    steps:
+      # 调度器从默认分支执行，不检出不可信 PR 代码
+      - name: 'Checkout scheduler (default branch)'
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: 'Set up Python'
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+
+      - name: 'Load PR metadata and plan'
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.issue.number || inputs.pr_number }}
+          COMMENT_BODY: ${{ github.event.comment.body || '' }}
+          COMMENT_USER: ${{ github.event.comment.user.login || '' }}
+          COMMENT_ASSOC: ${{ github.event.comment.author_association || '' }}
+          MANUAL_OP: ${{ inputs.operation || 'build' }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          PR_JSON=$(gh api "repos/$REPO/pulls/$PR_NUMBER")
+          HEAD_SHA=$(printf '%s' "$PR_JSON" | python3 -c 'import json,sys; print(json.load(sys.stdin)["head"]["sha"])')
+          BASE_SHA=$(printf '%s' "$PR_JSON" | python3 -c 'import json,sys; print(json.load(sys.stdin)["base"]["sha"])')
+          PR_STATE=$(printf '%s' "$PR_JSON" | python3 -c 'import json,sys; print(json.load(sys.stdin)["state"])')
+          PR_DRAFT=$(printf '%s' "$PR_JSON" | python3 -c 'import json,sys; print(str(json.load(sys.stdin)["draft"]).lower())')
+          PR_AUTHOR=$(printf '%s' "$PR_JSON" | python3 -c 'import json,sys; print(json.load(sys.stdin)["user"]["login"])')
+          {
+            echo "head_sha=$HEAD_SHA"
+            echo "base_sha=$BASE_SHA"
+            echo "pr_number=$PR_NUMBER"
+          } >> "$GITHUB_OUTPUT"
+
+          EXTRA=()
+          if [ "$PR_DRAFT" = "true" ]; then
+            EXTRA+=(--pr-draft)
+          fi
+          if [ "$EVENT_NAME" = "issue_comment" ]; then
+            if [ "$COMMENT_USER" = "$PR_AUTHOR" ]; then
+              EXTRA+=(--is-author)
+            fi
+            python3 tools/python/pr_ci_scheduler.py \
+              --parse-comment "$COMMENT_BODY" \
+              --repository "$REPO" --pr-number "$PR_NUMBER" \
+              --head-sha "$HEAD_SHA" --base-sha "$BASE_SHA" \
+              --run-full --run-ui \
+              --pr-state "$PR_STATE" \
+              "${EXTRA[@]}" \
+              --source comment \
+              --requester "$COMMENT_USER" \
+              --author-association "$COMMENT_ASSOC" \
+              --github-output "$GITHUB_OUTPUT"
+          else
+            python3 tools/python/pr_ci_scheduler.py \
+              --action "$MANUAL_OP" \
+              --repository "$REPO" --pr-number "$PR_NUMBER" \
+              --head-sha "$HEAD_SHA" --base-sha "$BASE_SHA" \
+              --run-full --run-ui \
+              --pr-state "$PR_STATE" \
+              "${EXTRA[@]}" \
+              --source manual \
+              --requester "${{ github.actor }}" \
+              --authorized \
+              --github-output "$GITHUB_OUTPUT"
+          fi
+
+      - name: 'Upsert bot status comment'
+        if: env.HAS_COMMENT == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAS_COMMENT: ${{ github.event_name == 'issue_comment' && 'true' || 'false' }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ steps.plan.outputs.pr_number }}
+          COMMENT_BODY: ${{ steps.plan.outputs.comment_body }}
+        run: |
+          python3 - <<'PYTHON'
+          import os, subprocess, urllib.parse
+          repo = os.environ["REPO"]
+          num = os.environ["PR_NUMBER"]
+          body = urllib.parse.unquote(os.environ.get("COMMENT_BODY", "").replace("%0A", "\n"))
+          marker = "<!-- easykiconverter-ci-status -->"
+          out = subprocess.check_output(
+              ["gh", "api", f"repos/{repo}/issues/{num}/comments", "--paginate"],
+              text=True,
+          )
+          import json
+          comments = json.loads(out)
+          existing = None
+          for c in comments:
+              if marker in (c.get("body") or ""):
+                  existing = c["id"]
+          if existing:
+              subprocess.check_call([
+                  "gh", "api", "-X", "PATCH",
+                  f"repos/{repo}/issues/comments/{existing}",
+                  "-f", f"body={body}",
+              ])
+          else:
+              subprocess.check_call([
+                  "gh", "api", "-X", "POST",
+                  f"repos/{repo}/issues/{num}/comments",
+                  "-f", f"body={body}",
+              ])
+          PYTHON
+
+  build:
+    name: Build
+    needs: schedule
+    if: needs.schedule.outputs.should_run == 'true'
+    permissions:
+      contents: read
+      pull-requests: read
+      packages: read
+    uses: ./.github/workflows/build.yml
+    with:
+      target_sha: ${{ needs.schedule.outputs.head_sha }}
+      platform: ${{ inputs.platform || 'all' }}
+      skip_review_gate: true
+
+  test:
+    name: Test
+    needs: schedule
+    if: needs.schedule.outputs.should_run == 'true'
+    permissions:
+      contents: read
+      pull-requests: read
+      packages: read
+      checks: write
+    uses: ./.github/workflows/test.yml
+    with:
+      target_sha: ${{ needs.schedule.outputs.head_sha }}
+      platform: ${{ inputs.platform || 'all' }}
+      scope: ${{ inputs.scope || 'all' }}
+      skip_review_gate: true
+
+  request-summary:
+    name: 'Request Summary'
+    needs: [schedule, build, test]
+    if: always()
+    runs-on: ubuntu-24.04
+    permissions:
+      checks: write
+      pull-requests: write
+    steps:
+      - name: 'Publish request result check'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.schedule.outputs.head_sha }}
+          STATE: ${{ needs.schedule.outputs.state }}
+          BUILD: ${{ needs.build.result }}
+          TEST: ${{ needs.test.result }}
+          SHOULD_RUN: ${{ needs.schedule.outputs.should_run }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ "$SHOULD_RUN" != "true" ]; then
+            export CONCLUSION=neutral
+            export TITLE="CI request handled"
+          elif [ "$BUILD" = "success" ] && [ "$TEST" = "success" ]; then
+            export CONCLUSION=success
+            export TITLE="Full verification passed"
+          elif [ "$BUILD" = "failure" ] || [ "$TEST" = "failure" ]; then
+            export CONCLUSION=failure
+            export TITLE="Build or test failed"
+          elif [ "$BUILD" = "cancelled" ] || [ "$TEST" = "cancelled" ]; then
+            export CONCLUSION=cancelled
+            export TITLE="Verification cancelled"
+          else
+            export CONCLUSION=neutral
+            export TITLE="Verification not finished"
+          fi
+          python3 - <<'PYTHON'
+          import json, os, urllib.request
+          body = json.dumps({
+              "name": "PR CI Request",
+              "head_sha": os.environ["SHA"],
+              "status": "completed",
+              "conclusion": os.environ.get("CONCLUSION", "neutral"),
+              "output": {
+                  "title": os.environ.get("TITLE", ""),
+                  "summary": "state=" + os.environ.get("STATE", "")
+                      + " build=" + os.environ.get("BUILD", "")
+                      + " test=" + os.environ.get("TEST", ""),
+              },
+          }).encode()
+          req = urllib.request.Request(
+              "https://api.github.com/repos/%s/check-runs" % os.environ["REPO"],
+              data=body,
+              method="POST",
+              headers={
+                  "Accept": "application/vnd.github+json",
+                  "X-GitHub-Api-Version": "2022-11-28",
+                  "Authorization": "Bearer " + os.environ["GH_TOKEN"],
+                  "Content-Type": "application/json",
+              },
+          )
+          urllib.request.urlopen(req, timeout=20).read()
+          print("published PR CI Request check")
+          PYTHON
