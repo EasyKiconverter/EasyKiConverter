@@ -30,7 +30,7 @@ class DecisionFromClassificationTest(unittest.TestCase):
         decision = decision_from_classification("full", head_sha="abc123")
         self.assertTrue(decision.needs_review_gate)
         self.assertTrue(decision.should_run_full)
-        self.assertIn("等待人工初审", decision.reason)
+        self.assertIn("等待 /ci-approved", decision.reason)
 
     def test_qml_only_requires_ui_but_skips_full(self) -> None:
         decision = decision_from_classification("qml-only", head_sha="abc")

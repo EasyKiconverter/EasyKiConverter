@@ -219,7 +219,9 @@ class ReleasePushTest(unittest.TestCase):
         # PR 编排入口：分类 + 人工初审 + workflow_call Build/Test + 汇总检查
         pr_ci = (workflows / "pr-ci.yml").read_text(encoding="utf-8")
         self.assertIn("pull_request:", pr_ci)
-        self.assertIn("external-pr-build-approval", pr_ci)
+        self.assertNotIn("environment: external-pr-build-approval", pr_ci)
+        self.assertIn("tools/python/pr_ci_comment.py", pr_ci)
+        self.assertIn("environment: external-pr-build-approval", (workflows / "release-preflight.yml").read_text(encoding="utf-8"))
         self.assertIn("pr_review_gate.py", pr_ci)
         self.assertIn("uses: ./.github/workflows/build.yml", pr_ci)
         self.assertIn("uses: ./.github/workflows/test.yml", pr_ci)
