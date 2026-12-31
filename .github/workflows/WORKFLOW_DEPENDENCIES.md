@@ -156,6 +156,7 @@ master 当前 required status checks 含六个平台 `Build *` 名称。`pr-ci.y
 | 工作流 | Push | PR | Tag | Schedule | Manual |
 |--------|------|-----|-----|----------|--------|
 | pr-ci-comment.yml | ✗ | ✗ | ✗ | ✗ | ✗ |
+| pr-request.yml | ✗ | ✗ | ✗ | ✗ | ✓ |
 | pr-ci.yml | ✗ | ✓ | ✗ | ✗ | ✗ |
 | build.yml | ✓ | ✗ | ✗ | ✗ | ✓ |
 | test.yml | ✓ | ✗ | ✗ | ✗ | ✓ |
