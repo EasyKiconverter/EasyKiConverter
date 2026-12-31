@@ -275,13 +275,16 @@ jobs:
           ]
 
           def publish(name: str, conclusion: str, title: str, summary: str) -> None:
-              body = json.dumps({
+              status = "queued" if conclusion == "queued" else "completed"
+              payload = {
                   "name": name,
                   "head_sha": sha,
-                  "status": "completed",
-                  "conclusion": conclusion,
+                  "status": status,
                   "output": {"title": title, "summary": summary},
-              }).encode()
+              }
+              if conclusion not in ("queued", ""):
+                  payload["conclusion"] = conclusion
+              body = json.dumps(payload).encode()
               req = urllib.request.Request(
                   f"https://api.github.com/repos/{repo}/check-runs",
                   data=body,
@@ -315,7 +318,7 @@ jobs:
               conclusion, title = "cancelled", "被取消"
               summary = f"build={build} test={test}"
           else:
-              conclusion, title = "failure", "验证未完成"
+              conclusion, title = "queued", "等待 CI 请求"
               summary = f"build={build} test={test} gate={gate}"
 
           for name in names:
@@ -325,7 +328,8 @@ jobs:
           PYTHON
 
   pr-validation:
-    name: 'PR Validation'
+    # 权威结果只以 Check Run「PR Validation」呈现，本 Job 不再使用同名，避免双状态
+    name: 'Aggregate verification'
     needs: [change-scope, review-gate, build, test, classifier-tests, resource-check]
     if: always()
     runs-on: ubuntu-24.04

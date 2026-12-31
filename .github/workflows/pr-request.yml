@@ -26,11 +26,9 @@ on:
         type: choice
         options: [build, status, retry, cancel]
         default: build
-  issue_comment:
-    types: [created]
 
 concurrency:
-  group: pr-ci-request-${{ github.event.issue.number || inputs.pr_number }}-${{ github.event.comment.id || github.run_id }}
+  group: pr-ci-request-${{ inputs.pr_number }}-${{ github.run_id }}
   cancel-in-progress: false
 
 permissions:
@@ -43,14 +41,7 @@ jobs:
   schedule:
     name: 'Schedule CI request'
     # 仅处理 PR 上的新建评论，或手动执行
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.issue.pull_request != null &&
-       (contains(github.event.comment.body, 'bot, build') ||
-        contains(github.event.comment.body, 'bot, status') ||
-        contains(github.event.comment.body, 'bot, retry') ||
-        contains(github.event.comment.body, 'bot, cancel') ||
-        contains(github.event.comment.body, '/ci-')))
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     outputs:
       should_run: ${{ steps.plan.outputs.should_run }}
@@ -78,7 +69,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.issue.number || inputs.pr_number }}
+          PR_NUMBER: ${{ inputs.pr_number }}
           COMMENT_BODY: ${{ github.event.comment.body || '' }}
           COMMENT_USER: ${{ github.event.comment.user.login || '' }}
           COMMENT_ASSOC: ${{ github.event.comment.author_association || '' }}
@@ -98,9 +89,50 @@ jobs:
             echo "pr_number=$PR_NUMBER"
           } >> "$GITHUB_OUTPUT"
 
+          # 查询同 SHA 既有验证运行，供调度器幂等判断
+          EXISTING_STATE=""
+          EXISTING_RUN=""
+          RUNS_JSON=$(gh api "repos/$REPO/actions/runs?event=workflow_dispatch&per_page=30" || echo '{}')
+          eval "$(printf '%s' "$RUNS_JSON" | python3 -c '
+          import json,sys
+          try:
+              data=json.load(sys.stdin)
+          except Exception:
+              print("echo skip")
+              sys.exit(0)
+          head="'"$HEAD_SHA"'"
+          best=None
+          for r in data.get("workflow_runs") or []:
+              if r.get("head_sha")==head and "PR CI Request" in (r.get("name") or ""):
+                  best=r
+                  break
+          if not best:
+              print("echo skip")
+          else:
+              st=(best.get("status") or "").lower()
+              con=(best.get("conclusion") or "").lower()
+              if st in ("queued","in_progress","waiting","pending"):
+                  state="running" if st=="in_progress" else "queued"
+              elif con=="success":
+                  state="success"
+              elif con=="failure":
+                  state="failure"
+              elif con=="cancelled":
+                  state="cancelled"
+              else:
+                  state=""
+              print(f"EXISTING_STATE={state}")
+              print(f"EXISTING_RUN={best.get('id')}")
+          ')"
           EXTRA=()
           if [ "$PR_DRAFT" = "true" ]; then
             EXTRA+=(--pr-draft)
+          fi
+          if [ -n "$EXISTING_STATE" ]; then
+            EXTRA+=(--existing-state "$EXISTING_STATE")
+          fi
+          if [ -n "$EXISTING_RUN" ]; then
+            EXTRA+=(--run-id "$EXISTING_RUN")
           fi
           if [ "$EVENT_NAME" = "issue_comment" ]; then
             if [ "$COMMENT_USER" = "$PR_AUTHOR" ]; then
