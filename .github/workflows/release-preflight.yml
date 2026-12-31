@@ -78,6 +78,9 @@ jobs:
   package-linux:
     needs: [candidate, review-gate]
     if: needs.candidate.outputs.version != ''
+    permissions:
+      contents: read
+      packages: read
     uses: ./.github/workflows/pack-linux.yml
     with:
       tag_name: ''
@@ -88,6 +91,8 @@ jobs:
   package-windows:
     needs: [candidate, review-gate]
     if: needs.candidate.outputs.version != ''
+    permissions:
+      contents: read
     uses: ./.github/workflows/pack-windows.yml
     with:
       tag_name: ''
@@ -98,6 +103,9 @@ jobs:
   package-macos:
     needs: [candidate, review-gate]
     if: needs.candidate.outputs.version != ''
+    permissions:
+      contents: read
+      packages: read
     uses: ./.github/workflows/pack-macos.yml
     with:
       tag_name: ''
