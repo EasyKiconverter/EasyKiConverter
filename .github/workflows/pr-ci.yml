@@ -382,11 +382,11 @@ jobs:
           fi
 
           if [ "$GATE" = "failure" ] || [ "$GATE" = "cancelled" ]; then
-            # 等待 CI 请求：发布 queued 检查，不是 failure
             python3 tools/python/check_run_lifecycle.py --sha "$SHA" \
-            --name "PR Validation" --status queued \
-            --title "等待 CI 请求" --summary "请评论 /ci-approved 或手动执行 PR CI Request"
-          exit 0
+              --name "PR Validation" --status completed --conclusion failure \
+              --title "门禁失败" --summary "gate=$GATE，不得放行"
+            echo "::error::初审门禁失败或被取消"
+            exit 1
           fi
 
           # 无需耗时任务
