@@ -157,6 +157,8 @@ jobs:
       pull-requests: read
       actions: read
       checks: read
+    outputs:
+      waiting: ${{ steps.request.outputs.waiting }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -170,9 +172,8 @@ jobs:
       - name: Waiting for /ci-approved
         if: steps.request.outputs.waiting == 'true'
         run: |
-          echo "请在本 PR 的 Conversation 中单独评论 /ci-approved，启动当前提交的构建与测试。" >> "$GITHUB_STEP_SUMMARY"
-          echo "::error::等待 /ci-approved，尚未运行完整验证"
-          exit 1
+          echo "请在本 PR 的 Conversation 中单独评论 /ci-approved，或使用 Actions 手动执行 PR CI Request。" >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice::等待 CI 请求（/ci-approved 或手动执行），这不是构建失败"
 
   build:
     name: Build
@@ -183,6 +184,7 @@ jobs:
       (needs.classifier-tests.result == 'success' || needs.classifier-tests.result == 'skipped') &&
       (needs.resource-check.result == 'success' || needs.resource-check.result == 'skipped') &&
       needs.review-gate.result == 'success' &&
+      needs.review-gate.outputs.waiting != 'true' &&
       (needs.change-scope.outputs.run_full == 'true' || needs.change-scope.outputs.run_ui == 'true')
     permissions:
       contents: read
@@ -203,6 +205,7 @@ jobs:
       (needs.classifier-tests.result == 'success' || needs.classifier-tests.result == 'skipped') &&
       (needs.resource-check.result == 'success' || needs.resource-check.result == 'skipped') &&
       needs.review-gate.result == 'success' &&
+      needs.review-gate.outputs.waiting != 'true' &&
       (needs.change-scope.outputs.run_full == 'true' || needs.change-scope.outputs.run_ui == 'true')
     permissions:
       contents: read
@@ -359,8 +362,34 @@ jobs:
           fi
 
           if [ "$GATE" = "failure" ] || [ "$GATE" = "cancelled" ]; then
-            echo "::error::门禁未放行，查看 Check CI request；若正在等待，请评论 /ci-approved"
-            exit 1
+            # 等待 CI 请求：发布 queued 检查，不是 failure
+            python3 - <<'WAITPY'
+          import json, os, urllib.request
+          repo, sha, token = os.environ["REPO"], os.environ["SHA"], os.environ["GH_TOKEN"]
+          payload = {
+              "name": "PR Validation",
+              "head_sha": sha,
+              "status": "queued",
+              "output": {
+                  "title": "等待 CI 请求",
+                  "summary": "请评论 /ci-approved 或使用 Actions 手动执行 PR CI Request",
+              },
+          }
+          req = urllib.request.Request(
+              f"https://api.github.com/repos/{repo}/check-runs",
+              data=json.dumps(payload).encode(),
+              method="POST",
+              headers={
+                  "Accept": "application/vnd.github+json",
+                  "X-GitHub-Api-Version": "2022-11-28",
+                  "Authorization": f"Bearer {token}",
+                  "Content-Type": "application/json",
+              },
+          )
+          urllib.request.urlopen(req, timeout=20).read()
+          print("published queued PR Validation")
+          WAITPY
+            exit 0
           fi
 
           # 无需耗时任务

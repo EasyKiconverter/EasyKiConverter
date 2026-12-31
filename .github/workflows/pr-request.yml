@@ -92,22 +92,30 @@ jobs:
           PR_STATE=$(printf '%s' "$PR_JSON" | python3 -c 'import json,sys; print(json.load(sys.stdin)["state"])')
           PR_DRAFT=$(printf '%s' "$PR_JSON" | python3 -c 'import json,sys; print(str(json.load(sys.stdin)["draft"]).lower())')
           PR_AUTHOR=$(printf '%s' "$PR_JSON" | python3 -c 'import json,sys; print(json.load(sys.stdin)["user"]["login"])')
-          echo "head_sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
-          echo "base_sha=$BASE_SHA" >> "$GITHUB_OUTPUT"
-          echo "pr_number=$PR_NUMBER" >> "$GITHUB_OUTPUT"
+          {
+            echo "head_sha=$HEAD_SHA"
+            echo "base_sha=$BASE_SHA"
+            echo "pr_number=$PR_NUMBER"
+          } >> "$GITHUB_OUTPUT"
 
+          EXTRA=()
+          if [ "$PR_DRAFT" = "true" ]; then
+            EXTRA+=(--pr-draft)
+          fi
           if [ "$EVENT_NAME" = "issue_comment" ]; then
+            if [ "$COMMENT_USER" = "$PR_AUTHOR" ]; then
+              EXTRA+=(--is-author)
+            fi
             python3 tools/python/pr_ci_scheduler.py \
               --parse-comment "$COMMENT_BODY" \
               --repository "$REPO" --pr-number "$PR_NUMBER" \
               --head-sha "$HEAD_SHA" --base-sha "$BASE_SHA" \
               --run-full --run-ui \
               --pr-state "$PR_STATE" \
-              $([ "$PR_DRAFT" = "true" ] && echo --pr-draft) \
+              "${EXTRA[@]}" \
               --source comment \
               --requester "$COMMENT_USER" \
               --author-association "$COMMENT_ASSOC" \
-              $([ "$COMMENT_USER" = "$PR_AUTHOR" ] && echo --is-author) \
               --github-output "$GITHUB_OUTPUT"
           else
             python3 tools/python/pr_ci_scheduler.py \
@@ -116,7 +124,7 @@ jobs:
               --head-sha "$HEAD_SHA" --base-sha "$BASE_SHA" \
               --run-full --run-ui \
               --pr-state "$PR_STATE" \
-              $([ "$PR_DRAFT" = "true" ] && echo --pr-draft) \
+              "${EXTRA[@]}" \
               --source manual \
               --requester "${{ github.actor }}" \
               --authorized \
@@ -212,20 +220,20 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           if [ "$SHOULD_RUN" != "true" ]; then
-            CONCLUSION=neutral
-            TITLE="CI request handled"
+            export CONCLUSION=neutral
+            export TITLE="CI request handled"
           elif [ "$BUILD" = "success" ] && [ "$TEST" = "success" ]; then
-            CONCLUSION=success
-            TITLE="Full verification passed"
+            export CONCLUSION=success
+            export TITLE="Full verification passed"
           elif [ "$BUILD" = "failure" ] || [ "$TEST" = "failure" ]; then
-            CONCLUSION=failure
-            TITLE="Build or test failed"
+            export CONCLUSION=failure
+            export TITLE="Build or test failed"
           elif [ "$BUILD" = "cancelled" ] || [ "$TEST" = "cancelled" ]; then
-            CONCLUSION=cancelled
-            TITLE="Verification cancelled"
+            export CONCLUSION=cancelled
+            export TITLE="Verification cancelled"
           else
-            CONCLUSION=neutral
-            TITLE="Verification not finished"
+            export CONCLUSION=neutral
+            export TITLE="Verification not finished"
           fi
           python3 - <<'PYTHON'
           import json, os, urllib.request
