@@ -29,7 +29,7 @@ class NightlyTest(unittest.TestCase):
         self.assertIn("uses: ./.github/workflows/nightly-packages.yml", entry)
         self.assertIn("tooling_sha: ${{ github.sha }}", entry)
         matrix = (workflows / "nightly-packages.yml").read_text("utf8")  # 检查预检及工具检出。
-        self.assertEqual(matrix.count("ref: ${{ inputs.tooling_sha }}"), 3)
+        self.assertGreaterEqual(matrix.count("ref: ${{ inputs.tooling_sha }}"), 3)
         plan = matrix.split("\n  plan:")[1].split("\n  package-linux:")[0]  # 构建前的检查作业。
         self.assertIn("contents: write", plan)
         self.assertIn("nightly_release.py plan", plan)

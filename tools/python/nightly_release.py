@@ -13,12 +13,8 @@ from urllib.parse import quote
 
 if __package__:
     from .release_policy import asset_fingerprint, local_assets, outputs, parse
-    from . import sign_update_manifest as manifest
-    from .update_manifest import Target
 else:
     from release_policy import asset_fingerprint, local_assets, outputs, parse
-    import sign_update_manifest as manifest
-    from update_manifest import Target
 
 REPO = "EasyKiconverter/EasyKiConverter"  # 唯一允许写入的仓库。
 URL = "https://github.com/" + REPO  # 用户下载页面根地址。
@@ -170,6 +166,9 @@ class GitHub:
         found = []  # 所有同名记录。
         for page in range(1, 101):  # 逐页查询，超过边界时失败关闭。
             items = self.api(f"releases?per_page=100&page={page}")  # 当前分页。
+            for item in items:  # 同名失联草稿须人工核实，禁止自动接管或新建重复记录。
+                require(not (item["draft"] and item["name"] == TITLE and item["tag_name"].startswith("untagged-")),
+                        "夜间草稿标签异常，请核实所有权后恢复关联")
             found.extend(item for item in items if item["tag_name"] == "nightly")
             if len(items) < 100:
                 require(len(found) <= 1, "存在重复 nightly")
@@ -196,10 +195,7 @@ def read_state(release):
     for item in state.values():  # 逐批限制资产路径，禁止选择任意文件。
         if item:
             build = Build(**item["build"])  # 恢复时重新校验身份。
-            # 保留旧八件套的恢复能力；签名清单与签名必须成对出现且属于同一代。
-            base = set(build.packages() + [build.info, build.sums])
-            name = f"update-{build.version}.json"
-            require(set(item["files"]) in (base, base | {name, name + ".sig"}), "记录清单无效")
+            require(set(item["files"]) == set(build.packages() + [build.info, build.sums]), "记录清单无效")
             require(seen.isdisjoint(item["files"]), "发布批次重名")
             seen.update(item["files"])
             asset_fingerprint(item["files"].items())
@@ -235,15 +231,15 @@ def verify_public(api, release, state, repair=False):
     inventory(public, state, repair)
 
 
-def eligible(api, build, force, *, planning=False):
+def eligible(api, build, force):
     """校验分支 HEAD、运行顺序和已有完整制品，重复运行默认跳过。"""
     head = api.api("git/ref/heads/" + build.branch)["object"]["sha"]  # 当前维护线提交。
     require(head == build.sha, "版本分支已前移，请发起新运行")
     release = api.release()  # 已发布页面或首次草稿。
     tag = api.tag()  # nightly 轻量标签的实际提交。
     if not release:
-        # 只读令牌可能看不到草稿。串行发布必须再次检查，拒绝真正的孤立标签。
-        require(planning or tag is None, "存在孤立标签，请核实所有权后人工恢复")
+        # 预检和发布均能查看草稿，两个阶段均拒绝孤立标签。
+        require(tag is None, "存在孤立标签，请核实所有权后人工恢复")
         return True
     _, state = read_state(release)  # 已登记批次。
     inventory(release, state, force and not state["retired"])
@@ -279,8 +275,11 @@ def publish(api, build, root, files, force=False):
         nonlocal release, route
         payload = dict(name=TITLE, prerelease=True, make_latest="false", draft=not state["current"],
                        body=text + MARK + json.dumps(state, separators=(",", ":")) + " -->")  # 固定渠道属性。
+        # 创建、更新草稿和转为公开预发布时均显式保留标签，避免草稿被改为 untagged-*。
+        if not release or release["draft"]:
+            payload["tag_name"] = "nightly"
         if not release:
-            payload.update(tag_name="nightly", target_commitish=build.sha)
+            payload["target_commitish"] = build.sha
         release = api.api(route, payload, "PATCH" if release else "POST")
         route = "releases/" + str(release["id"])
         require(read_state(release) == (text, state), "发布状态写入失败")
@@ -302,7 +301,7 @@ def publish(api, build, root, files, force=False):
                 api.api("releases/assets/" + str(assets[name]["id"]), method="DELETE")
         require(not set(group["files"]).intersection(refresh()), "回收未完成")
 
-    # 首次先按租约建标，已有草稿仅在所有权核实后才允许修复。
+    # 首次建标后再写草稿。两步之间中断须人工核实孤立标签。
     if not release:
         if api.tag() is None:
             api.move(None, state["pending"]["build"]["sha"])  # 先建标签再建草稿，防止 tag_name 被 GitHub 替换为 untagged-*
@@ -383,14 +382,12 @@ def main(mode):
             and build.attempt <= int(env["GITHUB_RUN_ATTEMPT"]), "制品序号不符")
     force = env.get("REBUILD") == "true" and env["GITHUB_EVENT_NAME"] == "workflow_dispatch"  # 手动重建。
     if mode == "plan":
-        outputs(needed=str(eligible(api, build, force, planning=True)).lower())
+        outputs(needed=str(eligible(api, build, force)).lower())
         return
     root = Path(env["RUNNER_TEMP"]) / "packages"  # 与可信脚本分开的下载目录。
     files = prepare(build, root)  # 发布前重新计算校验和。
     fingerprint = asset_fingerprint(files.items())  # 绑定两次校验。
-    target = Target("nightly", build.version, "nightly", build.sha, build.run * 100 + build.attempt)
     if mode == "verify":
-        manifest.send(manifest.generate(target, root, int(time.time())), target)
         outputs(fingerprint=fingerprint)
         return
     require(mode == "publish" and fingerprint == env["EXPECTED"], "只读校验与发布输入不一致")
@@ -400,11 +397,7 @@ def main(mode):
     require(project.branch == build.branch and project.display == source
             and project.nightly(str(version.day), version.serial, build.sha[:12]).display == build.version,
             "发布来源与目标版本不一致")
-    # 在任何远端写入之前复核制品及签名策略。普通发布不附加更新清单。
-    manifest.receive(target, env, root)
-    final = {name: digest for name, digest in local_assets(root) if not name.endswith(".sha256sum")}
-    require(all(final.get(name) == digest for name, digest in files.items()), "发布交接时制品发生变化")
-    publish(api, build, root, final, force)
+    publish(api, build, root, files, force)
 
 
 if __name__ == "__main__":
