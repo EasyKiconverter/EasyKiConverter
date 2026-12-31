@@ -43,5 +43,33 @@ class LifecycleTest(unittest.TestCase):
         self.assertIn("conclusion", crl.upsert.__code__.co_varnames)
 
 
+
+
+class WorkflowCallContractTest(unittest.TestCase):
+    """工作流必须显式传入 --sha，避免 CLI 因缺少参数失败。"""
+
+    def test_pr_ci_passes_sha_to_lifecycle(self) -> None:
+        pr_ci = (Path(__file__).resolve().parents[2] / ".github/workflows/pr-ci.yml").read_text(encoding="utf-8")
+        calls = [line for line in pr_ci.splitlines() if "check_run_lifecycle.py" in line]
+        self.assertGreaterEqual(len(calls), 4)
+        for line in calls:
+            self.assertIn("--sha", line, line)
+
+    def test_cli_requires_sha(self) -> None:
+        import subprocess
+        import sys as _sys
+
+        root = Path(__file__).resolve().parents[2]
+        proc = subprocess.run(
+            [_sys.executable, str(root / "tools/python/check_run_lifecycle.py"), "--status", "queued"],
+            capture_output=True,
+            text=True,
+            cwd=str(root),
+            env={"PATH": "/usr/bin:/bin", "PYTHONPATH": str(root)},
+        )
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("sha", (proc.stderr + proc.stdout).lower())
+
+
 if __name__ == "__main__":
     unittest.main()

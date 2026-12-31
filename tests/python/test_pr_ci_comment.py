@@ -218,3 +218,41 @@ class CommentTests(unittest.TestCase):
                     with self.assertRaisesRegex(RuntimeError, "撤回"):
                         ci.main()
         self.assertFalse(self.posts)
+
+
+class ManualDispatchTest(unittest.TestCase):
+    """手动入口与评论共用任务身份。"""
+
+    def test_manual_dispatch_build_reruns_waiting_job(self) -> None:
+        from unittest import mock
+
+        run = {
+            "id": 42,
+            "run_attempt": 1,
+            "event": "pull_request",
+            "path": ci.WORKFLOW,
+            "head_sha": "a" * 40,
+            "display_title": "PR CI #7 @ " + "a" * 40,
+            "created_at": "2025-01-01T00:00:00Z",
+            "status": "completed",
+            "conclusion": "failure",
+            "html_url": "h",
+        }
+        with mock.patch.object(ci, "live_head", return_value="a" * 40), mock.patch.object(
+            ci, "latest", return_value=run
+        ), mock.patch.object(
+            ci,
+            "waiting_job",
+            return_value=99,
+        ), mock.patch.object(ci, "api", return_value={}) as api_mock:
+            ci.manual_dispatch("7", "build", "Feng083")
+        api_mock.assert_any_call("actions/jobs/99/rerun", {})
+
+    def test_manual_dispatch_missing_run_noop(self) -> None:
+        from unittest import mock
+
+        with mock.patch.object(ci, "live_head", return_value="a" * 40), mock.patch.object(
+            ci, "latest", return_value=None
+        ), mock.patch.object(ci, "api") as api_mock:
+            ci.manual_dispatch("7", "build", "x")
+        api_mock.assert_not_called()

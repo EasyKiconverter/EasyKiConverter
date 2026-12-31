@@ -73,7 +73,7 @@ def main() -> int:
     """命令行：--set 状态写入。"""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", default=os.environ.get("REPO", os.environ.get("GITHUB_REPOSITORY", "")))
-    parser.add_argument("--sha", default="")
+    parser.add_argument("--sha", default=os.environ.get("SHA") or os.environ.get("HEAD_SHA") or "")
     parser.add_argument("--name", default="PR Validation")
     parser.add_argument("--status", default="completed", choices=["queued", "in_progress", "completed"])
     parser.add_argument("--conclusion", default="")

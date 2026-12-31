@@ -1,7 +1,5 @@
-# PR CI 统一请求入口（OR 关系）：
-#   1) workflow_dispatch 手动执行
-#   2) PR 评论指令（bot, build / /ci-approved 等）
-# 两个入口共用 pr_ci_scheduler.py 与同一套 Build/Test reusable workflows。
+# 手动 CI 请求：与 PR 评论入口共用同一 PR CI 任务与调度器（OR 关系）。
+# 不在此工作流内另开 Build/Test 矩阵。
 name: PR CI Request
 
 on:
@@ -11,21 +9,21 @@ on:
         description: 'PR 编号'
         required: true
         type: string
-      platform:
-        description: 'Platform scope'
-        type: choice
-        options: [all, linux, windows, macos]
-        default: all
-      scope:
-        description: 'Test scope'
-        type: choice
-        options: [all, smoke, fast, integration, export-flow, slow]
-        default: all
       operation:
         description: 'Operation'
         type: choice
         options: [build, status, retry, cancel]
         default: build
+      platform:
+        description: 'Platform (仅用于局部调试记录，不替代完整门禁)'
+        type: choice
+        options: [all, linux, windows, macos]
+        default: all
+      scope:
+        description: 'Test scope (仅用于局部调试记录)'
+        type: choice
+        options: [all, smoke, fast, integration, export-flow, slow]
+        default: all
 
 concurrency:
   group: pr-ci-request-${{ inputs.pr_number }}
@@ -33,26 +31,17 @@ concurrency:
 
 permissions:
   contents: read
-  pull-requests: write
+  pull-requests: read
   actions: write
   checks: write
 
 jobs:
   schedule:
-    name: 'Schedule CI request'
-    # 仅处理 PR 上的新建评论，或手动执行
-    if: github.event_name == 'workflow_dispatch'
+    name: 'Dispatch shared PR CI task'
     runs-on: ubuntu-24.04
-    outputs:
-      should_run: ${{ steps.plan.outputs.should_run }}
-      action: ${{ steps.plan.outputs.action }}
-      head_sha: ${{ steps.plan.outputs.head_sha }}
-      base_sha: ${{ steps.plan.outputs.base_sha }}
-      pr_number: ${{ steps.plan.outputs.pr_number }}
-      state: ${{ steps.plan.outputs.state }}
+    timeout-minutes: 10
     steps:
-      # 调度器从默认分支执行，不检出不可信 PR 代码
-      - name: 'Checkout scheduler (default branch)'
+      - name: 'Checkout trusted scheduler (default branch)'
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ github.event.repository.default_branch }}
@@ -64,260 +53,50 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: 'Load PR metadata and plan'
-        id: plan
+      - name: 'Operate on shared PR CI run'
         env:
           GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
+          GITHUB_EVENT_NAME: workflow_dispatch
           PR_NUMBER: ${{ inputs.pr_number }}
-          MANUAL_OP: ${{ inputs.operation }}
-          RUN_ID: ${{ github.run_id }}
+          MANUAL_ACTION: ${{ inputs.operation }}
+          REQUESTER: ${{ github.actor }}
+          PARTIAL_PLATFORM: ${{ inputs.platform }}
+          PARTIAL_SCOPE: ${{ inputs.scope }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import sys
+          sys.path.insert(0, "tools/python")
+          import pr_ci_comment as ci
+
+          number = os.environ["PR_NUMBER"]
+          action = os.environ["MANUAL_ACTION"] or "build"
+          requester = os.environ.get("REQUESTER") or ""
+          platform = os.environ.get("PARTIAL_PLATFORM") or "all"
+          scope = os.environ.get("PARTIAL_SCOPE") or "all"
+
+          ci.manual_dispatch(number, action, requester)
+
+          if action == "build" and (platform != "all" or scope != "all"):
+              print(f"::notice::局部验证请求 platform={platform} scope={scope}；不作为完整合并门禁")
+          PY
+
+      - name: 'Record request identity'
+        env:
+          PR_NUMBER: ${{ inputs.pr_number }}
+          OPERATION: ${{ inputs.operation }}
+          PLATFORM: ${{ inputs.platform }}
+          SCOPE: ${{ inputs.scope }}
           REQUESTER: ${{ github.actor }}
         run: |
-          python3 - <<'PYPLAN'
-          import json
-          import os
-          import urllib.request
-
-          from tools.python.pr_ci_scheduler import (
-              build_identity,
-              decide,
-              is_bot_actor,
-          )
-
-          repo = os.environ["REPO"]
-          pr_number = os.environ["PR_NUMBER"]
-          token = os.environ["GH_TOKEN"]
-          run_id = os.environ.get("RUN_ID", "")
-          requester = os.environ.get("REQUESTER", "")
-          manual_op = os.environ.get("MANUAL_OP") or "build"
-
-          headers = {
-              "Accept": "application/vnd.github+json",
-              "X-GitHub-Api-Version": "2022-11-28",
-              "Authorization": "Bearer " + token,
-          }
-
-          def api(path):
-              req = urllib.request.Request(
-                  f"https://api.github.com/repos/{repo}/{path}", headers=headers
-              )
-              with urllib.request.urlopen(req, timeout=30) as resp:
-                  return json.loads(resp.read() or b"{}")
-
-          pr = api(f"pulls/{pr_number}")
-          head_sha = pr["head"]["sha"]
-          base_sha = pr["base"]["sha"]
-          pr_state = pr.get("state") or "open"
-          pr_draft = bool(pr.get("draft"))
-          pr_author = (pr.get("user") or {}).get("login") or ""
-
-          # 任务身份：固定为 full（手动默认完整验证）；局部由 platform/scope 另存
-          identity = build_identity(repo, pr_number, head_sha, base_sha, True, True)
-
-          # 查询同一任务身份的既有 PR CI Request 运行（排除当前 run_id）
-          existing_state = ""
-          existing_run = ""
-          page = 1
-          while page <= 5:
-              runs = api(f"actions/runs?event=workflow_dispatch&per_page=100&page={page}")
-              for item in runs.get("workflow_runs") or []:
-                  if item.get("id") == int(run_id) if run_id.isdigit() else False:
-                      continue
-                  display = item.get("display_title") or item.get("name") or ""
-                  # 仅匹配明确绑定该 PR + head 的运行
-                  if f"#{pr_number}" not in display and f"PR CI Request #{pr_number}" not in display:
-                      continue
-                  if item.get("head_sha") not in (head_sha, None):
-                      # dispatch 运行的 head_sha 可能是工作流分支，依赖 display 中的 SHA
-                      if head_sha[:12] not in display:
-                          continue
-                  st = (item.get("status") or "").lower()
-                  con = (item.get("conclusion") or "").lower()
-                  if st in ("queued", "waiting", "pending"):
-                      state = "queued"
-                  elif st == "in_progress":
-                      state = "running"
-                  elif con == "success":
-                      state = "success"
-                  elif con == "failure":
-                      state = "failure"
-                  elif con == "cancelled":
-                      state = "cancelled"
-                  else:
-                      continue
-                  existing_state = state
-                  existing_run = str(item.get("id"))
-                  break
-              if existing_state:
-                  break
-              page += 1
-
-          decision = decide(
-              action=manual_op,
-              identity=identity,
-              pr_state=pr_state,
-              pr_draft=pr_draft,
-              existing_state=existing_state,
-              source="manual",
-              requester=requester,
-              authorized=not is_bot_actor(requester),
-              run_id=existing_run,
-          )
-
-          outs = [
-              f"head_sha={head_sha}",
-              f"base_sha={base_sha}",
-              f"pr_number={pr_number}",
-              f"should_run={'true' if decision.should_run else 'false'}",
-              f"action={decision.action}",
-              f"state={decision.state}",
-              f"identity={identity.key()}",
-              f"existing_state={existing_state}",
-              f"existing_run={existing_run}",
-              f"pr_author={pr_author}",
-          ]
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
-              fh.write("\n".join(outs) + "\n")
-          print("\n".join(outs))
-          PYPLAN
-
-      - name: 'Upsert bot status comment'
-        if: env.HAS_COMMENT == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          HAS_COMMENT: ${{ github.event_name == 'issue_comment' && 'true' || 'false' }}
-          REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ steps.plan.outputs.pr_number }}
-          COMMENT_BODY: ${{ steps.plan.outputs.comment_body }}
-        run: |
-          python3 - <<'PYTHON'
-          import os, subprocess, urllib.parse
-          repo = os.environ["REPO"]
-          num = os.environ["PR_NUMBER"]
-          body = urllib.parse.unquote(os.environ.get("COMMENT_BODY", "").replace("%0A", "\n"))
-          marker = "<!-- easykiconverter-ci-status -->"
-          out = subprocess.check_output(
-              ["gh", "api", f"repos/{repo}/issues/{num}/comments", "--paginate"],
-              text=True,
-          )
-          import json
-          comments = json.loads(out)
-          existing = None
-          for c in comments:
-              if marker in (c.get("body") or ""):
-                  existing = c["id"]
-          if existing:
-              subprocess.check_call([
-                  "gh", "api", "-X", "PATCH",
-                  f"repos/{repo}/issues/comments/{existing}",
-                  "-f", f"body={body}",
-              ])
-          else:
-              subprocess.check_call([
-                  "gh", "api", "-X", "POST",
-                  f"repos/{repo}/issues/{num}/comments",
-                  "-f", f"body={body}",
-              ])
-          PYTHON
-
-  build:
-    name: Build
-    needs: schedule
-    if: needs.schedule.outputs.should_run == 'true'
-    permissions:
-      contents: read
-      pull-requests: read
-      packages: read
-    uses: ./.github/workflows/build.yml
-    with:
-      target_sha: ${{ needs.schedule.outputs.head_sha }}
-      platform: ${{ inputs.platform || 'all' }}
-      skip_review_gate: true
-
-  test:
-    name: Test
-    needs: schedule
-    if: needs.schedule.outputs.should_run == 'true'
-    permissions:
-      contents: read
-      pull-requests: read
-      packages: read
-      checks: write
-    uses: ./.github/workflows/test.yml
-    with:
-      target_sha: ${{ needs.schedule.outputs.head_sha }}
-      platform: ${{ inputs.platform || 'all' }}
-      scope: ${{ inputs.scope || 'all' }}
-      skip_review_gate: true
-
-  request-summary:
-    name: 'Request Summary'
-    needs: [schedule, build, test]
-    if: always()
-    runs-on: ubuntu-24.04
-    permissions:
-      checks: write
-      pull-requests: write
-    steps:
-      - name: 'Publish request result check'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SHA: ${{ needs.schedule.outputs.head_sha }}
-          STATE: ${{ needs.schedule.outputs.state }}
-          BUILD: ${{ needs.build.result }}
-          TEST: ${{ needs.test.result }}
-          SHOULD_RUN: ${{ needs.schedule.outputs.should_run }}
-          REPO: ${{ github.repository }}
-        run: |
-          PLATFORM="${{ inputs.platform || 'all' }}"
-          SCOPE="${{ inputs.scope || 'all' }}"
-          if [ "$SHOULD_RUN" != "true" ]; then
-            export CONCLUSION=neutral
-            export TITLE="CI request handled"
-          elif [ "$BUILD" = "success" ] && [ "$TEST" = "success" ]; then
-            if [ "$PLATFORM" = "all" ] && [ "$SCOPE" = "all" ]; then
-              export CONCLUSION=success
-              export TITLE="Full verification passed"
-            else
-              export CONCLUSION=neutral
-              export TITLE="Partial verification passed (not merge gate)"
-            fi
-          elif [ "$BUILD" = "failure" ] || [ "$TEST" = "failure" ]; then
-            export CONCLUSION=failure
-            export TITLE="Build or test failed"
-          elif [ "$BUILD" = "cancelled" ] || [ "$TEST" = "cancelled" ]; then
-            export CONCLUSION=cancelled
-            export TITLE="Verification cancelled"
-          else
-            export CONCLUSION=neutral
-            export TITLE="Verification not finished"
-          fi
-          python3 - <<'PYTHON'
-          import json, os, urllib.request
-          body = json.dumps({
-              "name": "PR CI Request",
-              "head_sha": os.environ["SHA"],
-              "status": "completed",
-              "conclusion": os.environ.get("CONCLUSION", "neutral"),
-              "output": {
-                  "title": os.environ.get("TITLE", ""),
-                  "summary": "state=" + os.environ.get("STATE", "")
-                      + " build=" + os.environ.get("BUILD", "")
-                      + " test=" + os.environ.get("TEST", ""),
-              },
-          }).encode()
-          req = urllib.request.Request(
-              "https://api.github.com/repos/%s/check-runs" % os.environ["REPO"],
-              data=body,
-              method="POST",
-              headers={
-                  "Accept": "application/vnd.github+json",
-                  "X-GitHub-Api-Version": "2022-11-28",
-                  "Authorization": "Bearer " + os.environ["GH_TOKEN"],
-                  "Content-Type": "application/json",
-              },
-          )
-          urllib.request.urlopen(req, timeout=20).read()
-          print("published PR CI Request check")
-          PYTHON
+          {
+            echo "### PR CI Request"
+            echo ""
+            echo "- PR: #$PR_NUMBER"
+            echo "- operation: $OPERATION"
+            echo "- platform: $PLATFORM"
+            echo "- scope: $SCOPE"
+            echo "- requester: $REQUESTER"
+            echo ""
+            echo "与评论入口共用 PR CI 任务；重复请求幂等。"
+          } >> "$GITHUB_STEP_SUMMARY"

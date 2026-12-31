@@ -181,6 +181,53 @@ def retry_capacity(run):
             api(f"actions/runs/{run_id}/rerun-failed-jobs", {})
 
 
+def manual_dispatch(number, action, requester):
+    """手动 workflow_dispatch 与评论共用同一 PR CI 任务。"""
+    number = int(number)
+    sha = live_head(number)
+    if not sha:
+        return
+    if action in ("retry", "cancel"):
+        login = quote(requester, safe="")
+        if api(f"collaborators/{login}/permission")["permission"] not in ("admin", "write", "maintain"):
+            return
+    run = latest(number, sha)
+    if action == "status":
+        status = "当前提交还没有 PR CI 运行。"
+        if run:
+            state = "等待 /ci-approved" if waiting_job(run) else run["conclusion"] or run["status"]
+            status = f"[PR CI #{run['id']}]({run['html_url']}) · {state}"
+        api(f"issues/{number}/comments", {"body": f"`{sha[:12]}` · {status}"})
+        return
+    if not run:
+        return
+    run_id = run["id"]
+    if action == "build":
+        for _ in range(18):
+            if run["status"] == "completed":
+                break
+            jobs = api(f"actions/runs/{run_id}/jobs?filter=latest&per_page=100")["jobs"]
+            if any(j["name"] == GATE and j["conclusion"] in ("success", "skipped") for j in jobs):
+                return
+            time.sleep(5)
+            run = api(f"actions/runs/{run_id}")
+        job = waiting_job(run)
+        if not job:
+            return
+        endpoint = f"actions/jobs/{job}/rerun"
+    elif action == "retry" and run["conclusion"] == "failure" and not waiting_job(run):
+        endpoint = f"actions/runs/{run_id}/rerun-failed-jobs"
+    elif action == "cancel" and run["status"] in ("queued", "in_progress", "waiting", "pending"):
+        endpoint = f"actions/runs/{run_id}/cancel"
+    else:
+        return
+    if live_head(number) != sha:
+        return
+    now = latest(number, sha)
+    if now and (now["id"], now["run_attempt"], now["status"]) == (run_id, run["run_attempt"], run["status"]):
+        api(endpoint, {})
+
+
 def main():
     """调度与只读门禁使用不同事件和权限，禁止从 PR 作业调用写入入口。"""
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
@@ -189,6 +236,13 @@ def main():
         return
     if os.environ["GITHUB_EVENT_NAME"] == "issue_comment":
         dispatch(event)
+        return
+    if os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch":
+        manual_dispatch(
+            os.environ.get("PR_NUMBER") or os.environ.get("INPUT_PR_NUMBER") or "",
+            os.environ.get("MANUAL_ACTION") or "build",
+            os.environ.get("REQUESTER") or "",
+        )
         return
     if os.environ["GITHUB_EVENT_NAME"] != "pull_request":
         raise RuntimeError("不支持的事件")
