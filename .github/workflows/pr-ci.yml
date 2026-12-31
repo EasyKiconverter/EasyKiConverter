@@ -112,8 +112,11 @@ jobs:
 
       - name: 'Run classifier and gate regression tests'
         run: |
+          python3 -m pip install cryptography -q
           python3 -m unittest discover -s tests/python -p 'test_classify_ci_changes.py'
           python3 -m unittest discover -s tests/python -p 'test_pr_review_gate.py'
+          python3 -m unittest discover -s tests/python -p 'test_pr_ci_scheduler.py'
+          python3 -m unittest discover -s tests/python -p 'test_pr_ci_comment.py'
           python3 -m unittest discover -s tests/python -p 'test_pr_ci_comment.py'
 
   # 纯静态资源：保留资源完整性检查（无需六平台编译）
