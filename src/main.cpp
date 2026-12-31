@@ -31,6 +31,7 @@
 #include "utils/cli/CliConverter.h"
 #include "utils/cli/CliMachine.h"
 #include "utils/cli/CompletionGenerator.h"
+#include "utils/cli/LibraryInterrupt.h"
 #include "utils/logging/ErrorLogAppender.h"
 #include "utils/logging/FileLogWorker.h"
 #include "utils/logging/Log.h"
@@ -723,12 +724,16 @@ int main(int argc, char* argv[]) {
             return 2;
         }
 
+        EasyKiConverter::LibraryInterrupt libraryInterrupt(
+            cmdParser.cliMode() ==
+            EasyKiConverter::CommandLineParser::CliMode::ConvertLibrary);  ///< 预检和两个库阶段共用中断处理。
         const QString logPath = configuredLogPath(cmdParser);  ///< 本次任务实际使用的普通日志路径。
         if (isCliMode) {
             QString preflightError;  ///< 本地输入和输出路径检查错误。
+            QSharedPointer<const EasyKiConverter::LibraryConversionPlan> snapshot;  ///< 本地库一次性读取的快照。
             // 本地输入与输出的预检计划。
             const QJsonObject plan = EasyKiConverter::CliMachine::preflight(
-                cmdParser, app.applicationVersion(), preflightError, logPath);  ///< 本地执行计划。
+                cmdParser, app.applicationVersion(), preflightError, logPath, &snapshot);  ///< 本地执行计划。
             if (!preflightError.isEmpty() || cmdParser.dryRun()) {
                 if (rawJson || cmdParser.dryRun())
                     QTextStream(stdout) << QJsonDocument(plan).toJson(QJsonDocument::Compact) << Qt::endl;
@@ -736,7 +741,7 @@ int main(int argc, char* argv[]) {
                     QTextStream(stderr) << preflightError << Qt::endl;
                 return preflightError.isEmpty() ? 0 : (rawJson ? 2 : 1);
             }
-            cmdParser.setInputPlan(plan);
+            cmdParser.setInputPlan(plan, snapshot);
         }
 
         // 参数验证成功后初始化语言管理器

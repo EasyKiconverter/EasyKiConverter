@@ -26,6 +26,13 @@ public:
     ~ExporterSymbol();
 
     /**
+     * @brief 获取本次写入中不能直接映射的显示和电气属性诊断。
+     */
+    QStringList diagnostics() const override {
+        return m_diagnostics;
+    }
+
+    /**
      * @brief 返回追加时保留的原有符号名称。
      * @return 未被覆盖的符号名称集合。
      */
@@ -69,6 +76,7 @@ public:
                              const QString& libraryDescription = QString()) override;
 
 private:
+    mutable QStringList m_diagnostics;  ///< 实际生成的符号对应的转换提示。
     QSet<QString> m_reusedSymbolNames;  ///< 最近一次导出保留的符号名称。
     /**
      * @brief 生成 KiCad 符号库头部。

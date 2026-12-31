@@ -56,12 +56,14 @@ Importer 负责解析源文件并完成源格式到 IR 的语义映射；IR 负�
 | --- | --- | --- | --- |
 | EasyEDA/LCSC API 数据 | 已支持 | 专用导入器 | 组件数据导入链路 |
 | KiCad 符号库 `.kicad_sym` | 已支持 | `kicad-symbol-lib` | 见 [KiCad 符号库输入](../developer/KICAD_SYMBOL_IMPORT.md) |
-| Xpedition HKP / Symbol | 已注册探测 | 尚无 | 导入时诊断“尚未支持解析” |
-| Cadstar ASCII | 已注册探测 | 尚无 | 导入时诊断“尚未支持解析” |
-| P-CAD ASCII PCB | 已注册探测 | 尚无 | 导入时诊断“尚未支持解析” |
+| KiCad .kicad_mod / .pretty | 有限支持 | `kicad-footprint` | 独立封装或目录，含可读取的本地模型 |
+| Altium SchLib | 有限支持 | `altium-schlib` | 符号与默认外形，PcbLib 暂无本地导入回调 |
+| Xpedition HKP / Symbol | 有限支持 | `xpedition-hkp / xpedition-symbol` | 同批次文件按 PDB 引用关联 |
+| CADSTAR ASCII | 有限支持 | `cadstar-ascii` | 按 Part 记录关联符号与封装 |
+| P-CAD ASCII PCB | 有限支持 | `pcad-ascii-pcb` | 提取 Pattern，不转换整板 |
 | 其他（gEDA、TinyCAD 等） | 计划中 | — | 需先确认交换格式与 IR 表达能力 |
 
-因此当前准确表述是：**任意已注册导入器输入（且具备解析回调）→ 任意已支持输出**，而不是“任意输入格式 → 任意输出”。封装库输入尚未实现。
+转换前请核对[本地库转换矩阵](../developer/LIBRARY_CONVERSION.md)。
 
 ## 3. 当前导出能力
 

@@ -118,6 +118,8 @@ inline uint8_t toAltiumElectricalType(IR::PinElectricalType type) {
             return 1;  // IO
         case IR::PinElectricalType::Power:
             return 7;  // Power
+        case IR::PinElectricalType::TriState:
+            return 5;
         case IR::PinElectricalType::OpenCollector:
             return 3;  // OpenCollector
         case IR::PinElectricalType::OpenEmitter:

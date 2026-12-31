@@ -22,6 +22,12 @@ ColumnLayout {
     property var exportProgressController
     /** 请求打开库文件选择对话框。 */
     signal openImportFileDialog
+    property string footprintFolder: ""
+    property string modelFolder: ""
+    signal pickFootprints
+    signal pickModels
+    signal clearFootprints
+    signal clearModels
     /** 请求打开 BOM 文件选择对话框。 */
     signal openBomFileDialog
     spacing: ResponsiveHelper.cardSpacing
@@ -94,7 +100,14 @@ ColumnLayout {
             importController: root.importController
             exportSettingsController: root.exportSettingsController
             exportProgressController: root.exportProgressController
+            sourceId: root.importSourceModel ? root.importSourceModel.currentSourceId : ""
+            footprintFolder: root.footprintFolder
+            modelFolder: root.modelFolder
             onOpenImportFileDialog: root.openImportFileDialog()
+            onPickFootprints: root.pickFootprints()
+            onPickModels: root.pickModels()
+            onClearFootprints: root.clearFootprints()
+            onClearModels: root.clearModels()
         }
     }
 

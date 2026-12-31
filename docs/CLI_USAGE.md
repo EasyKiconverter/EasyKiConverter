@@ -14,13 +14,24 @@ easykiconverter convert component -c <lcsc_id> -o <output_dir> [options]
 # 批量转换
 easykiconverter convert batch -i <component_list_file> -o <output_dir> [options]
 
-# 转换符号库文件（可指定多个输入库；当前支持 KiCad .kicad_sym 输入）
-easykiconverter convert library -i <library_file> -o <output_dir> --target-format <id> [options]
+# 本地库转换，可重复传入 -i
+easykiconverter convert library -i <file_or_pretty_dir> -o <output_dir> --target-format <id> [options]
 ```
 
-`convert library` 将已注册导入器解析出的符号 IR 直通导出为目标符号库。当前唯一具备解析回调的注册导入器是 `kicad-symbol-lib`；这不是“任意输入格式”能力。详见 [KiCad 符号库输入](developer/KICAD_SYMBOL_IMPORT.md)。
+## 本地库转换
 
-`convert library` 的 JSON 结果遵循与其它子命令一致的部分失败契约：输入与导出全部成功时 `status` 为 `success` 且 `success` 为 `true`（退出码 0）；存在失败输入文件或失败导出条目、但至少一个符号成功导出时 `status` 为 `partial_failure` 且 `success` 为 `false`（JSON 模式退出码 3）；没有任何符号导出成功时 `status` 为 `failed` 且 `success` 为 `false`（JSON 模式退出码 4）。目标库内同名符号会按导入批次唯一化（追加 `#n` 后缀并循环验证唯一），重命名记录在结果的 `renames` 数组（含 `task_id`、`original_name`、`target_name`）与 `diagnostics` 中；条目编号使用确定性的内部任务 ID（`IMPORT_000001` 形式），与符号名解耦。
+`convert library` 可处理独立符号、封装和来源已明确关联的器件。GUI 与 CLI 共用转换计划。混合输入前先核对[来源与目标矩阵](developer/LIBRARY_CONVERSION.md)。在界面中选择库文件或封装目录，查看诊断后勾选条目，按需启用模型。仅有名称相同的符号和封装不会自动配对。
+
+```bash
+easykiconverter convert library -i Device.kicad_sym -i Parts.pretty -o ./out --target-format kicad --3d-model --3d-model-format both --dry-run --json
+easykiconverter convert library -i Device.kicad_sym -i Parts.pretty -o ./out --target-format kicad --3d-model --3d-model-format both --json --json-report ./result.json
+```
+
+第一条命令解析输入，不写入目标。请检查 `known_paths`、`diagnostics` 和 `renames`。预检无法保证后续文件操作或格式写入一定成功。第二条命令重新读取文件并请求本地 WRL 和 STEP，缺少的模型不会联网下载。本地模型能力请查看 `targets[].library.model_mode`，与在线导出分开判断。
+
+- `input_file_count` 统计输入路径，`expanded_file_count` 统计展开目录后的文件。`imported_count` 统计选中的任务，`component_count` 统计已关联器件，`model_count` 统计选中的模型放置次数，同一模型可能放置多次。
+- 按 `entries[].task_id` 查看 `entries[].products` 中的新建路径、复用路径和诊断。`entry_success_count`、`entry_failed_count`、`entry_skipped_count` 和 `entry_unfinished_count` 分别统计成功、失败、跳过和未完成的条目。部分失败条目计入失败。原有 `success_count` 和 `failed_count` 按阶段统计。多个条目可以共用一个库路径。
+- `--json` 模式下，部分成功返回 3，全部导出失败返回 4。`--timeout` 覆盖导入与全部导出阶段。取消（130）和超时（124）会停止后续工作，已进入的阻塞调用或提交可能需要等待结束。重试前请检查已提交路径。
 
 ## 通用参数
 

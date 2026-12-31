@@ -8,6 +8,8 @@ add_library(EasyKiConverterKicad STATIC
     Exporter3DModel.cpp
     KicadSymbolParser.cpp
     KicadSymbolConverter.cpp
+    KicadFootprintParser.cpp
+    KicadFootprintParser.h
 )
 
 target_include_directories(EasyKiConverterKicad

@@ -7,9 +7,11 @@
 #include "core/altium/readers/AltiumSchLibReader.h"
 #include "core/network/INetworkClient.h"
 #include "services/ConfigService.h"
+#include "services/LibraryImportService.h"
 #include "services/export/ExportRunPlan.h"
 #include "services/export/ParallelExportService.h"
 #include "services/export/TempFileManager.h"
+#include "ui/viewmodels/LibraryImportViewModel.h"
 #include "utils/CommandLineParser.h"
 #include "utils/TargetCapabilities.h"
 #include "utils/cli/BatchConverter.h"
@@ -31,6 +33,7 @@
 #include <QProcess>
 #include <QScopeGuard>
 #include <QSet>
+#include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
@@ -1630,6 +1633,18 @@ private slots:
                 bool(ExporterFactory::createFootprintExporter(capability.format));  ///< 工厂中的封装导出支持。
             QCOMPARE(target.value(QStringLiteral("outputs")).toArray().contains(QStringLiteral("footprint")),
                      hasFootprint);
+            const auto local = target.value("library").toObject();  ///< 本地库能力与在线下载能力独立。
+            QCOMPARE(local.value("footprint_only").toBool(), hasFootprint);
+            QCOMPARE(local.value("combined").toBool(),
+                     QStringList({"eagle", "cadstar", "allegro", "librepcb", "horizon"}).contains(id));
+            QCOMPARE(local.value("model_mode").toString(),
+                     id == "kicad"              ? QString("external_files")
+                     : capability.embeddedModel ? QString("embedded_step")
+                                                : QString("unsupported"));
+            QCOMPARE(local.value("append").toBool(), id == "altium" || id == "kicad");
+            QCOMPARE(local.value("update").toBool(), id == "kicad");
+            if (id == "cadstar" || id == "librepcb")
+                QCOMPARE(local.value("multipart").toString(), QString("unsupported"));
             ExportOptions options;  ///< 生成仅用于能力核对的导出阶段计划。
             options.targetFormat = capability.format;
             options.exportSymbol = false;
@@ -3338,7 +3353,7 @@ private slots:
             EasyKiConverter::Test::TestPaths::goldenPath(QStringLiteral("kicad/golden_multi_component_lib.kicad_sym"));
         QVERIFY(QFileInfo::exists(inputPath));
 
-        auto* parser = makeParser({"easykiconverter",
+        auto* parser = makeParser({"easykiconverter",  ///< 命令行解析器。
                                    "convert",
                                    "library",
                                    "-i",
@@ -3372,6 +3387,87 @@ private slots:
         QVERIFY(content.contains(QStringLiteral("CAPACITOR_0402")));
         QVERIFY(content.contains(QStringLiteral("INDUCTOR_0603")));
 
+        delete parser;
+    }
+
+    /**
+     * @brief 验证 convert library 对纯封装输入生成目标封装库。
+     */
+    void libraryConverterExportsFootprintOnlyInput() {
+        // outDir：测试输出目录。
+        QTemporaryDir outDir;
+        QVERIFY(outDir.isValid());
+        // inputPath：KiCad 封装样本。
+        const QString inputPath =
+            EasyKiConverter::Test::TestPaths::goldenPath(QStringLiteral("kicad/golden_footprint.kicad_mod"));
+        QVERIFY(QFileInfo::exists(inputPath));
+
+        auto* parser = makeParser({"easykiconverter",
+                                   "convert",
+                                   "library",
+                                   "-i",
+                                   inputPath,
+                                   "-o",
+                                   outDir.path(),
+                                   "--lib-name",
+                                   "FootLib",
+                                   "--target-format",
+                                   "kicad"});
+        QVERIFY(parser->parse());
+        QVERIFY(parser->validate());
+        CliConverter converter(*parser);  ///< 库转换执行器。
+        QVERIFY(converter.execute());
+        // json：封装计数与产物。
+        const QJsonObject json = converter.jsonResult();  ///< 机器可读结果。
+        QCOMPARE(json.value(QStringLiteral("footprint_count")).toInt(), 1);
+        QCOMPARE(json.value(QStringLiteral("symbol_count")).toInt(), 0);
+        // footprintDir：KiCad 封装输出目录。
+        const QString footprintDir = outDir.filePath(QStringLiteral("FootLib.pretty"));
+        const bool hasFootprintOutput =  ///< 是否生成封装产物。
+            QFileInfo::exists(footprintDir) ||
+            QFileInfo::exists(outDir.filePath(QStringLiteral("FootLib.kicad_mod"))) ||
+            !QDir(outDir.path()).entryList(QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot).isEmpty();
+        QVERIFY(hasFootprintOutput);
+        delete parser;
+    }
+
+    /**
+     * @brief 验证 convert library 混合符号与封装批次两种产物均可导出。
+     */
+    void libraryConverterExportsMixedSymbolFootprintBatch() {
+        // outDir：测试输出目录。
+        QTemporaryDir outDir;
+        QVERIFY(outDir.isValid());
+        // symPath：符号样本。
+        const QString symPath =
+            EasyKiConverter::Test::TestPaths::goldenPath(QStringLiteral("kicad/golden_symbol_library.kicad_sym"));
+        // fpPath：封装样本。
+        const QString fpPath =
+            EasyKiConverter::Test::TestPaths::goldenPath(QStringLiteral("kicad/golden_footprint.kicad_mod"));
+        QVERIFY(QFileInfo::exists(symPath));
+        QVERIFY(QFileInfo::exists(fpPath));
+
+        auto* parser = makeParser({"easykiconverter",  ///< 命令行解析器。
+                                   "convert",
+                                   "library",
+                                   "-i",
+                                   symPath,
+                                   "-i",
+                                   fpPath,
+                                   "-o",
+                                   outDir.path(),
+                                   "--lib-name",
+                                   "MixedLib",
+                                   "--target-format",
+                                   "kicad"});
+        QVERIFY(parser->parse());
+        QVERIFY(parser->validate());
+        CliConverter converter(*parser);
+        QVERIFY(converter.execute());
+        const QJsonObject json = converter.jsonResult();
+        QCOMPARE(json.value(QStringLiteral("symbol_count")).toInt(), 1);
+        QCOMPARE(json.value(QStringLiteral("footprint_count")).toInt(), 1);
+        QVERIFY(QFileInfo::exists(outDir.filePath(QStringLiteral("MixedLib.kicad_sym"))));
         delete parser;
     }
 
@@ -3647,6 +3743,364 @@ private slots:
         QVERIFY(!converter.errorMessage().isEmpty());
 
         delete parser;
+    }
+
+#ifdef Q_OS_LINUX
+    /**
+     * @brief 等待第一个阶段时中断，符号阶段不得继续执行，信号处理器必须恢复。
+     */
+    void interruptLibraryStages() {
+        QTemporaryDir root;  ///< 两个独立产物所在目录。
+        QVERIFY(root.isValid());
+        const auto fp =
+            EasyKiConverter::Test::TestPaths::goldenPath("kicad/golden_footprint.kicad_mod");  ///< 封装输入。
+        const auto sym =
+            EasyKiConverter::Test::TestPaths::goldenPath("kicad/golden_symbol_library.kicad_sym");  ///< 符号输入。
+        std::unique_ptr<CommandLineParser> parser(makeParser({"easykiconverter",
+                                                              "convert",
+                                                              "library",
+                                                              "-i",
+                                                              fp,
+                                                              "-i",
+                                                              sym,
+                                                              "--lib-name",
+                                                              "Stop",
+                                                              "-o",
+                                                              root.path()}));  ///< 与控制台一致的参数。
+        QVERIFY(parser->parse());
+        CliConverter converter(*parser);  ///< 仅中断本次调用。
+        const auto saved = std::signal(SIGINT, SIG_IGN);  ///< 旧实现未注册时避免终止测试进程。
+        QVERIFY(saved != SIG_ERR);
+        QTimer::singleShot(0, &converter, []() { std::raise(SIGINT); });
+        const bool ok = converter.execute();  ///< 在等待循环内触发中断。
+        const auto restored = std::signal(SIGINT, saved);  ///< 立即恢复测试进程信号设置。
+        QVERIFY(restored == SIG_IGN);
+        QVERIFY(!ok);
+        QCOMPARE(converter.jsonResult().value("status").toString(), QString("cancelled"));
+        QVERIFY(!QFileInfo::exists(root.filePath("Stop.kicad_sym")));
+        QCOMPARE(converter.jsonResult().value("success_count").toInt(-1),
+                 int(QFileInfo::exists(root.filePath("Stop.pretty"))));
+    }
+#endif
+
+    /**
+     * @brief 预检耗尽总预算后两个阶段都不能重新获得完整超时。
+     */
+    void libraryDeadlineIncludesPreflight() {
+        QTemporaryDir root;  ///< 仅检查本次调用目标。
+        QVERIFY(root.isValid());
+        const auto fp =
+            EasyKiConverter::Test::TestPaths::goldenPath("kicad/golden_footprint.kicad_mod");  ///< 封装阶段。
+        const auto sym =
+            EasyKiConverter::Test::TestPaths::goldenPath("kicad/golden_symbol_library.kicad_sym");  ///< 符号阶段。
+        std::unique_ptr<CommandLineParser> parser(makeParser({"easykiconverter",
+                                                              "convert",
+                                                              "library",
+                                                              "-i",
+                                                              fp,
+                                                              "-i",
+                                                              sym,
+                                                              "--timeout",
+                                                              "1",
+                                                              "--lib-name",
+                                                              "Limited",
+                                                              "-o",
+                                                              root.path()}));  ///< 有限预算的混合输入。
+        QVERIFY(parser->parse());
+        QString error;  ///< 预检错误。
+        QSharedPointer<const LibraryConversionPlan> snapshot;  ///< 绑定任务时限的解析结果。
+        const auto plan = CliMachine::preflight(*parser, "test", error, {}, &snapshot);  ///< 取得可执行的计划。
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        parser->setInputPlan(plan, snapshot);
+        QTest::qWait(1050);
+        CliConverter converter(*parser);  ///< 两个阶段均不得提交。
+        QVERIFY(!converter.execute());
+        QCOMPARE(converter.jsonResult().value("status").toString(), QString("timeout"));
+        QCOMPARE(converter.jsonResult().value("success_count").toInt(-1), 0);
+        QVERIFY(!QFileInfo::exists(root.filePath("Limited.kicad_sym")));
+        QVERIFY(!QFileInfo::exists(root.filePath("Limited.pretty")));
+    }
+
+    /**
+     * @brief 本地库转换的 JSON 文件与标准输出必须一致，禁止覆盖时保留已有报告。
+     */
+    void libraryJsonReport() {
+        QTemporaryDir root;  ///< 独立命令输出。
+        QVERIFY(root.isValid());
+        const auto input =
+            EasyKiConverter::Test::TestPaths::goldenPath("kicad/golden_symbol_library.kicad_sym");  ///< 符号输入。
+        const auto report = root.filePath("report.json");  ///< 与目标库分开的报告路径。
+        QProcess process;  ///< 模拟脚本同时获取标准输出和持久报告。
+        const QStringList args = {"convert",
+                                  "library",
+                                  "-i",
+                                  input,
+                                  "-o",
+                                  root.filePath("out"),
+                                  "--json",
+                                  "--json-report",
+                                  report};  ///< 原生命令参数。
+        process.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE), args);
+        QVERIFY(process.waitForFinished(10000));
+        QCOMPARE(process.exitCode(), 0);
+        const auto bytes = EasyKiConverter::Test::TestPaths::readBytes(report);  ///< 实际存储的机器报告。
+        QVERIFY(!bytes.isEmpty());
+        const auto result = QJsonDocument::fromJson(bytes).object();  ///< 核对业务状态和报告状态。
+        QCOMPARE(result, QJsonDocument::fromJson(process.readAllStandardOutput()).object());
+        QCOMPARE(result.value("report").toObject().value("status").toString(), QString("success"));
+        process.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE), args + QStringList{"--no-overwrite"});
+        QVERIFY(process.waitForFinished(10000));
+        QCOMPARE(process.exitCode(), 2);
+        QCOMPARE(EasyKiConverter::Test::TestPaths::readBytes(report), bytes);
+    }
+
+    /**
+     * @brief 报告和库路径都不得覆盖本次选中的输入库及其目录内容。
+     */
+    void libraryRejectsInputOverlap() {
+        QTemporaryDir root;  ///< 只在独立目录中尝试重复输出。
+        QVERIFY(root.isValid());
+        const auto library = root.filePath("Source.pretty");  ///< 输入封装库。
+        QVERIFY(QDir().mkpath(library));
+        const auto input = library + "/Part.kicad_mod";  ///< 可能被报告误覆盖的源文件。
+        const auto fixture =
+            EasyKiConverter::Test::TestPaths::goldenPath("kicad/golden_footprint.kicad_mod");  ///< 原始基准数据。
+        QVERIFY(QFile::copy(fixture, input));
+        for (const auto& extra : QList<QStringList>{{"-i", library, "-o", root.path(), "--lib-name", "Source"},
+                                                    {"-i", input, "-o", root.path(), "--lib-name", "Source"},
+                                                    {"-i",
+                                                     library,
+                                                     "-o",
+                                                     root.filePath("out"),
+                                                     "--json-report",
+                                                     input}}) {  // 覆盖整个目录、选中子文件、报告写入输入库。
+            for (bool dry : {true, false}) {  // 实际执行也必须在写入前拒绝。
+                QProcess process;  ///< 真实 CLI 进程。
+                QStringList args = {"convert", "library", "--json"};  ///< 独立命令选项。
+                args.append(extra);
+                if (dry)
+                    args.append("--dry-run");
+                process.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE), args);
+                QVERIFY(process.waitForFinished(10000));
+                QCOMPARE(process.exitCode(), 2);
+                QCOMPARE(
+                    QJsonDocument::fromJson(process.readAllStandardOutput()).object().value("reason_code").toString(),
+                    QString("preflight_failed"));
+                QCOMPARE(EasyKiConverter::Test::TestPaths::readBytes(input),
+                         EasyKiConverter::Test::TestPaths::readBytes(fixture));
+                QVERIFY(!QFileInfo::exists(root.filePath("out")));
+            }
+        }
+    }
+
+    /**
+     * @brief 命令行预检按真实输入类型、模型和条目数计划，不创建目标目录。
+     */
+    void libraryDryRunPlansRealArtifacts() {
+        QTemporaryDir root;  ///< 输入与输出完全隔离。
+        QVERIFY(root.isValid());
+        const auto library = root.filePath("Input.pretty");  ///< 封装目录输入。
+        QVERIFY(QDir().mkpath(library));
+        const auto symbol =
+            EasyKiConverter::Test::TestPaths::goldenPath("kicad/golden_symbol_library.kicad_sym");  ///< 独立符号。
+        QFile fp(library + "/Case.kicad_mod");  ///< 带本地 STEP 引用的封装。
+        QVERIFY(fp.open(QIODevice::WriteOnly));
+        QVERIFY(fp.write("(footprint Case (pad 1 smd rect (at 0 0) (size 1 1) (layers F.Cu F.Mask F.Paste)) (model "
+                         "Case.step))") > 0);
+        fp.close();
+        QFile model(library + "/Case.step");  ///< 离线快照。
+        QVERIFY(model.open(QIODevice::WriteOnly));
+        QVERIFY(model.write("ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;") > 0);
+        model.close();
+        const auto output = root.filePath("out");  ///< 预检目标。
+        const auto run = [&](const QStringList& inputs) {  // 直接调用真实 CLI 二进制。
+            QProcess process;  ///< 独立机器报告。
+            auto env = QProcessEnvironment::systemEnvironment();  ///< 本次调用专用配置目录。
+            env.insert("XDG_CONFIG_HOME", root.filePath("config"));
+            env.insert("XDG_DATA_HOME", root.filePath("data"));
+            process.setProcessEnvironment(env);
+            process.start(QString::fromUtf8(EASYKI_CLI_EXECUTABLE),
+                          QStringList{"convert",
+                                      "library",
+                                      "-o",
+                                      output,
+                                      "--lib-name",
+                                      "Planned",
+                                      "--dry-run",
+                                      "--json",
+                                      "--3d-model",
+                                      "--3d-model-format",
+                                      "both"} +
+                              inputs);
+            if (!process.waitForFinished(10000))
+                return QJsonObject{};
+            return QJsonDocument::fromJson(process.readAllStandardOutput()).object();
+        };
+        const auto only = run({"-i", library});  ///< 纯封装不能预报符号。
+        QCOMPARE(only.value("outputs").toArray(), QJsonArray({"footprint", "3d"}));
+        QCOMPARE(only.value("model_format").toString(), QString("step"));
+        QCOMPARE(only.value("known_paths").toArray().first().toObject().value("kind").toString(), QString("directory"));
+        const auto mixed = run({"-i", library, "-i", symbol});  ///< 同时计划两类库。
+        QCOMPARE(mixed.value("outputs").toArray(), QJsonArray({"symbol", "footprint", "3d"}));
+        QCOMPARE(mixed.value("known_paths").toArray().size(), 2);
+        QCOMPARE(mixed.value("input_file_count").toInt(), 2);
+        QCOMPARE(mixed.value("imported_count").toInt(), 2);
+        QCOMPARE(run({"-i", symbol}).value("outputs").toArray(), QJsonArray({"symbol"}));
+        QVERIFY(!QFileInfo::exists(output));
+        QVERIFY(QDir().mkpath(output));
+        QFile collision(output + "/Planned.pretty");  ///< 目录位置已有同名文件。
+        QVERIFY(collision.open(QIODevice::WriteOnly));
+        collision.close();
+        QCOMPARE(run({"-i", library}).value("reason_code").toString(), QString("preflight_failed"));
+        QVERIFY(!QFileInfo::exists(output + "/Planned.kicad_sym"));
+    }
+
+    /**
+     * @brief 一个器件生成两类文件时区分唯一条目、阶段次数和实际复用路径。
+     */
+    void libraryEntryAndArtifactCounts() {
+        QTemporaryDir root;  ///< 同目录重复导出。
+        QVERIFY(root.isValid());
+        const auto source = EasyKiConverter::Test::TestPaths::fixturePath("cadstar/Sample.lib");  ///< 显式关联的器件。
+        for (bool repeat : {false, true}) {  // 追加时检查两个库的独立复用结果。
+            QStringList args = {"easykiconverter",
+                                "convert",
+                                "library",
+                                "-i",
+                                source,
+                                "-o",
+                                root.path(),
+                                "--lib-name",
+                                "Parts",
+                                "--target-format",
+                                "kicad"};  ///< 使用分库目标。
+            if (repeat)
+                args.append("--no-overwrite");
+            std::unique_ptr<CommandLineParser> parser(makeParser(args));  ///< 与调用脚本一致的参数。
+            QVERIFY(parser->parse());
+            CliConverter converter(*parser);  ///< 实际执行两个阶段。
+            QVERIFY(converter.execute());
+            const auto result = converter.jsonResult();  ///< 保留已有计数，增补独立条目结果。
+            QCOMPARE(result.value("success_count").toInt(-1), 2);
+            QCOMPARE(result.value("entry_success_count").toInt(-1), 1);
+            QCOMPARE(result.value("entry_failed_count").toInt(-1), 0);
+            QCOMPARE(result.value("entry_skipped_count").toInt(-1), 0);
+            QCOMPARE(result.value("generated_paths").toArray().size(), repeat ? 0 : 2);
+            QCOMPARE(result.value("reused_paths").toArray().size(), repeat ? 2 : 0);
+            const auto entries = result.value("entries").toArray();  ///< 每个器件保留一次关联结果。
+            QCOMPARE(entries.size(), 1);
+            QCOMPARE(entries.first().toObject().value("name").toString(), QString("PART_TEST"));
+            QCOMPARE(entries.first().toObject().value("status").toString(), QString("success"));
+        }
+    }
+
+    /**
+     * @brief 原始 CADSTAR 组件不能被拆成两条无关联任务。
+     */
+    void libraryConverterPreservesExplicitPart() {
+        QTemporaryDir root;  ///< 独立目标目录。
+        QVERIFY(root.isValid());
+        const auto source = EasyKiConverter::Test::TestPaths::fixturePath("cadstar/Sample.lib");  ///< 未修改的组合库。
+        std::unique_ptr<CommandLineParser> parser(makeParser({"easykiconverter",
+                                                              "convert",
+                                                              "library",
+                                                              "-i",
+                                                              source,
+                                                              "-o",
+                                                              root.path(),
+                                                              "--lib-name",
+                                                              "Linked",
+                                                              "--target-format",
+                                                              "cadstar"}));  ///< 走实际参数入口。
+        QVERIFY(parser->parse());
+        QVERIFY(parser->validate());
+        CliConverter converter(*parser);  ///< 执行本地转换。
+        QVERIFY(converter.execute());
+        const auto json = converter.jsonResult();  ///< 组合库只统计一次。
+        QCOMPARE(json.value("imported_count").toInt(), 1);
+        QCOMPARE(json.value("success_count").toInt(), 1);
+        QCOMPARE(json.value("failed_count").toInt(), 0);
+        LibraryImportService reader;  ///< 目标文件结构回读。
+        const auto back = reader.importFile(root.filePath("Linked.lib"));  ///< 不能以文件存在代替实际关系。
+        QCOMPARE(back.components.size(), 1);
+        const auto& part = back.components.first();  ///< 回读的显式器件。
+        QCOMPARE(part.name, QString("PART_TEST"));
+        QCOMPARE(part.symbol.name, QString("SYM_TEST"));
+        QCOMPARE(part.footprint.name, QString("PKG_TEST"));
+        QCOMPARE(part.symbol.pins.size(), 2);
+        QCOMPARE(part.footprint.pads.size(), 2);
+    }
+
+    /**
+     * @brief 验证真实 LibraryConverter 入口产出的库文件与 ViewModel 路径一致。
+     */
+    void libraryConverterMatchesViewModelProducts() {
+        // outCli/outGui：两条路径输出目录。
+        QTemporaryDir outCli;
+        QTemporaryDir outGui;
+        QVERIFY(outCli.isValid());
+        QVERIFY(outGui.isValid());
+        const QString symPath =
+            EasyKiConverter::Test::TestPaths::goldenPath(QStringLiteral("kicad/golden_symbol_library.kicad_sym"));
+        const QString fpPath =
+            EasyKiConverter::Test::TestPaths::goldenPath(QStringLiteral("kicad/golden_footprint.kicad_mod"));
+        QVERIFY(QFileInfo::exists(symPath));
+        QVERIFY(QFileInfo::exists(fpPath));
+
+        // CLI 真实入口：CliConverter → LibraryConverter。
+        auto* parser = makeParser({"easykiconverter",
+                                   "convert",
+                                   "library",
+                                   "-i",
+                                   symPath,
+                                   "-i",
+                                   fpPath,
+                                   "-o",
+                                   outCli.path(),
+                                   "--lib-name",
+                                   "MatchLib",
+                                   "--target-format",
+                                   "kicad"});
+        QVERIFY(parser->parse());
+        QVERIFY(parser->validate());
+        CliConverter cliConverter(*parser);
+        QVERIFY(cliConverter.execute());
+        delete parser;
+
+        // GUI 真实入口：ViewModel + ExportService（同 lib 名）。
+        LibraryImportService guiService;
+        LibraryImportViewModel viewModel(&guiService);
+        viewModel.importFiles({symPath, fpPath});
+        const LibraryImportExportPlan plan = viewModel.buildExportPlan();
+        ParallelExportService exportService(nullptr, nullptr);
+        ExportOptions options;
+        options.outputPath = outGui.path();
+        options.libName = QStringLiteral("MatchLib");
+        options.targetFormat = TargetEdaFormat::KiCad;
+        options.exportSymbol = true;
+        options.exportFootprint = true;
+        options.exportModel3D = false;
+        options.exportPreviewImages = false;
+        options.exportDatasheet = false;
+        exportService.setOptions(options);
+        QSignalSpy guiDone(&exportService, &ParallelExportService::completed);
+        exportService.startPreload(plan.componentIds, plan.prebuiltTaskContext());
+        exportService.startExport();
+        QVERIFY(guiDone.wait(60000));
+
+        // 产物比较：符号库与封装文件集合一致且非空。
+        const QString cliSym = QDir(outCli.path()).filePath(QStringLiteral("MatchLib.kicad_sym"));
+        const QString guiSym = QDir(outGui.path()).filePath(QStringLiteral("MatchLib.kicad_sym"));
+        QVERIFY(QFileInfo::exists(cliSym));
+        QVERIFY(QFileInfo::exists(guiSym));
+        QVERIFY(QFileInfo(cliSym).size() > 0);
+        QVERIFY(QFileInfo(guiSym).size() > 0);
+        const QStringList cliFp = QDir(QDir(outCli.path()).filePath(QStringLiteral("MatchLib.pretty")))
+                                      .entryList({QStringLiteral("*.kicad_mod")}, QDir::Files);
+        const QStringList guiFp = QDir(QDir(outGui.path()).filePath(QStringLiteral("MatchLib.pretty")))
+                                      .entryList({QStringLiteral("*.kicad_mod")}, QDir::Files);
+        QCOMPARE(QSet<QString>(cliFp.begin(), cliFp.end()), QSet<QString>(guiFp.begin(), guiFp.end()));
+        QVERIFY(!cliFp.isEmpty());
     }
 
     /**

@@ -60,7 +60,8 @@ enum class PinElectricalType {
     Passive,  ///< 无源（电阻、电容等）
     Power,  ///< 电源引脚
     OpenCollector,  ///< 集电极开路
-    OpenEmitter  ///< 发射极开路
+    OpenEmitter,  ///< 发射极开路
+    TriState  ///< 三态输出，区别于双向输入输出
 };
 
 /**

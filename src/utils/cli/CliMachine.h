@@ -1,10 +1,12 @@
 #pragma once
 
 #include <QJsonObject>
+#include <QSharedPointer>
 #include <QString>
 
 namespace EasyKiConverter {
 class CommandLineParser;
+struct LibraryConversionPlan;
 struct NetworkDiagnostic;
 
 /**
@@ -25,12 +27,14 @@ public:
      * @param version 程序版本。
      * @param error 接收预检错误。
      * @param logPath 本次启动固定的普通日志路径，省略时读取显式参数。
+     * @param snapshot 本地库输入快照的可选接收器。
      * @return 版本化预检结果。
      */
     static QJsonObject preflight(const CommandLineParser& parser,
                                  const QString& version,
                                  QString& error,
-                                 const QString& logPath = {});
+                                 const QString& logPath = {},
+                                 QSharedPointer<const LibraryConversionPlan>* snapshot = nullptr);
 
     /**
      * @brief 只读检查导出报告并生成保守的重试计划。

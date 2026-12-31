@@ -16,6 +16,7 @@ Card {
     property var exportTargetModel
     /** @brief 输入目标模型（ImportSourceModel） */
     property var importSourceModel
+    readonly property bool libraryMode: !!importSourceModel && importSourceModel.currentContentKind === "library"
     signal openOutputFolderDialog
     signal openCacheFolderDialog
     title: qsTranslate("MainWindow", "导出设置")
@@ -24,12 +25,6 @@ Card {
         width: parent.width
         spacing: AppStyle.spacing.lg
         anchors.margins: AppStyle.spacing.md
-        // ==================== 输入目标选择 ====================
-        ImportSourceSelector {
-            Layout.fillWidth: true
-            sourceModel: baseCard.importSourceModel
-        }
-
         // ==================== 导出目标选择 ====================
         TargetFormatSelector {
             Layout.fillWidth: true
@@ -148,10 +143,12 @@ Card {
 
         // ==================== 缓存配置 ====================
         SettingsSectionHeader {
+            visible: !baseCard.libraryMode
             title: qsTranslate("MainWindow", "缓存配置")
         }
 
         GridLayout {
+            visible: !baseCard.libraryMode
             Layout.fillWidth: true
             columns: ResponsiveHelper.isCompact ? 1 : 2
             columnSpacing: AppStyle.spacing.xl
@@ -254,6 +251,7 @@ Card {
         }
 
         // ==================== 目标特定设置（动态加载） ====================
+        // 库转换也需要目标格式设置，不隐藏。
         SettingsSectionHeader {
             title: baseCard.exportTargetModel ? baseCard.exportTargetModel.currentDisplayName + qsTranslate("MainWindow", " 设置") : qsTranslate("MainWindow", "导出选项")
         }
@@ -344,10 +342,12 @@ Card {
 
         // ==================== 通用导出选项 ====================
         SettingsSectionHeader {
+            visible: !baseCard.libraryMode
             title: qsTranslate("MainWindow", "通用选项")
         }
 
         Flow {
+            visible: !baseCard.libraryMode
             Layout.fillWidth: true
             spacing: AppStyle.spacing.lg
             StyledCheckBox {

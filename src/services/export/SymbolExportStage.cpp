@@ -80,7 +80,12 @@ void SymbolExportStage::start(const QStringList& componentIds,
 
     m_isExporting.store(true);
     m_workerThread = QThread::create([this, componentIds, cachedData]() { doLibraryExport(componentIds, cachedData); });
-    connect(m_workerThread, &QThread::finished, this, [this]() { m_workerThread = nullptr; });
+    m_workerThread->setParent(this);
+    connect(m_workerThread, &QThread::finished, this, [this, worker = m_workerThread]() {
+        if (m_workerThread == worker)
+            m_workerThread = nullptr;
+        worker->deleteLater();
+    });
     m_workerThread->start();
 }
 
@@ -94,9 +99,8 @@ void SymbolExportStage::cancel() {
 
     qDebug() << "SymbolExportStage: Cancelling...";
 
+    // 由写入线程在提交边界回滚，避免在仍写文件时从调用线程删除暂存目录。
     m_cancelled.store(true);
-    m_tempManager.rollbackAll();
-    m_isExporting.store(false);
 
     qDebug() << "SymbolExportStage: Cancelled";
 }
@@ -175,7 +179,7 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
     };
 
     for (const QString& componentId : componentIds) {  // 当前元器件编号。
-        if (m_cancelled.load()) {
+        if (libraryStopRequested()) {
             qDebug() << "SymbolExportStage: Export cancelled during data collection";
             break;
         }
@@ -194,7 +198,30 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
         QSharedPointer<ComponentData> data = it.value();  ///< 当前元器件缓存数据。
 
         const bool hasPrebuiltIr = m_prebuiltSymbolIrs.contains(componentId);  ///< 是否已有预构建符号 IR。
+        const bool hasPrebuiltFootprintIr = m_prebuiltFootprintIrs.contains(componentId);  ///< 是否已有预构建封装 IR。
         if (!data->symbolData() && !hasPrebuiltIr) {
+            if (data->footprintData() || hasPrebuiltFootprintIr) {
+                // 纯封装条目（含预构建封装）在符号阶段跳过，不记失败；由封装阶段负责其产物。
+                // 必须写入阶段进度并收敛计数，否则条目会永远停留在「导出中」。
+                qWarning() << "SymbolExportStage: Skip component without symbol:" << componentId;
+                ++skippedCount;
+                ExportItemStatus status;  ///< 当前元器件的跳过状态。
+                status.status = ExportItemStatus::Status::Skipped;
+                status.errorMessage = QStringLiteral("No symbol data; skipped in symbol stage");
+                status.endTime = QDateTime::currentDateTime();
+                {
+                    QMutexLocker locker(&m_progressMutex);
+                    auto statusIt = m_progress.itemStatus.find(componentId);  ///< 阶段状态记录。
+                    if (statusIt != m_progress.itemStatus.end()) {
+                        *statusIt = status;
+                        ++m_progress.completedCount;
+                        ++m_progress.skippedCount;
+                        m_progress.inProgressCount = qMax(0, m_progress.inProgressCount - 1);
+                    }
+                }
+                emit itemStatusChanged(componentId, status);
+                continue;
+            }
             qWarning() << "SymbolExportStage: No symbol data for component:" << componentId;
             failedIds.append(componentId);
             ExportItemStatus status;  ///< 当前元器件的符号数据缺失状态。
@@ -250,7 +277,7 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
         qDebug() << "SymbolExportStage: Collected symbol for" << componentId;
     }
 
-    if (m_cancelled.load()) {
+    if (libraryStopRequested()) {
         m_isExporting.store(false);
         m_isRunning.store(false);
         emit completed(0, componentIds.size(), 0);
@@ -426,11 +453,35 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
         // 转换旧类型列表到 IR 类型
         QList<IR::SymbolComponentIR> irSymbolList;  ///< 转换后的符号 IR 列表。
         irSymbolList.reserve(symbolList.size());
+        QStringList exporterDiagnostics;  ///< 合并关联与实际写入产生的诊断。
+        QHash<QString, int> sourceIndices;  ///< 记录来源符号对应的首次写入位置。
+        QHash<QString, QString> sourceTasks;  ///< 保存首个引用任务用于校验来源。
         for (int symbolIndex = 0; symbolIndex < symbolList.size(); ++symbolIndex) {  // 当前收集到的符号下标。
             const QString componentId = collectedIds.value(symbolIndex);  ///< 当前符号对应的元器件编号。
             const auto prebuiltIt = m_prebuiltSymbolIrs.constFind(componentId);  ///< 预构建 IR 查找结果。
             if (prebuiltIt != m_prebuiltSymbolIrs.constEnd()) {
                 // 导入链路已提供 IR，跳过 toSymbolIR，保持源 IR 原样进入导出器。
+                const auto source = m_prebuiltComponents.constFind(componentId);  ///< 仅合并来源明确的共享对象。
+                if (source != m_prebuiltComponents.cend()) {
+                    const QString name = prebuiltIt->name;  ///< 已分配的符号名。
+                    const auto first =
+                        m_prebuiltComponents.constFind(sourceTasks.value(name));  ///< 当前批次的首次引用。
+                    if (first != m_prebuiltComponents.cend() && source->sharesSymbolWith(*first)) {
+                        auto& shared = irSymbolList[sourceIndices.value(name)];  ///< 保留所有显式候选封装。
+                        for (const auto& candidate : prebuiltIt->footprintNames) {  // 单值字段不能代表多个封装。
+                            if (!shared.footprintNames.contains(candidate))
+                                shared.footprintNames.append(candidate);
+                        }
+                        if (shared.footprintName != prebuiltIt->footprintName) {
+                            shared.footprintName.clear();
+                            exporterDiagnostics.append(
+                                QStringLiteral("共享符号 %1 关联多个封装，未指定唯一首选封装").arg(name));
+                        }
+                        continue;
+                    }
+                    sourceIndices.insert(name, irSymbolList.size());
+                    sourceTasks.insert(name, componentId);
+                }
                 irSymbolList.append(prebuiltIt.value());
             } else {
                 irSymbolList.append(IR::toSymbolIR(symbolList.at(symbolIndex)));
@@ -439,7 +490,7 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
         exportSuccess = exporter->exportSymbolLibrary(
             irSymbolList, libName, tempPath, appendMode, m_options.updateMode, libraryDescription);
         companionFiles = exporter->companionFiles();
-        const QStringList exporterDiagnostics = exporter->diagnostics();  ///< 导出器诊断信息。
+        exporterDiagnostics.append(exporter->diagnostics());  ///< 导出器诊断信息。
         if (!exporterDiagnostics.isEmpty()) {
             QMutexLocker locker(&m_progressMutex);
             for (const QString& diagnostic : exporterDiagnostics) {  // 当前导出诊断。
@@ -452,7 +503,7 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
         }
     }
 
-    if (m_cancelled.load()) {
+    if (libraryStopRequested()) {
         m_tempManager.rollbackAll();
         m_isExporting.store(false);
         m_isRunning.store(false);
@@ -507,6 +558,12 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
         m_tempManager.registerTempFile(companionTempPath);
         commitItems.append({companionTempPath, companionFinalPath, false});
     }
+    // 附件和项目库准备也消耗预算，事务开始后必须由原提交逻辑完整收敛。
+    if (libraryStopRequested()) {
+        abortExport(m_libraryDeadline.hasExpired() ? QStringLiteral("Library deadline exceeded")
+                                                   : QStringLiteral("Export cancelled"));
+        return;
+    }
     // 提交临时文件是否成功。
     const bool commitSuccess = isDirOutput ? m_tempManager.commitDirectoryWithBackup(tempPath, finalPath)
                                            : m_tempManager.commitBatch(commitItems);  ///< 库文件是否已提交成功。
@@ -538,34 +595,29 @@ void SymbolExportStage::doLibraryExport(const QStringList& componentIds,
     QStringList committedPaths;  ///< 本次成功提交的主库和伴随文件路径。
     for (const auto& commitItem : commitItems)
         committedPaths.append(commitItem.finalPath);
+    const auto* kicad = dynamic_cast<ExporterSymbol*>(exporter.get());  ///< 仅 KiCad 能返回保留的符号集合。
+    const auto reused = kicad ? kicad->reusedSymbolNames() : QSet<QString>{};  ///< 本事务确认复用的条目。
     {
         QMutexLocker locker(&m_progressMutex);
-        for (const QString& componentId : collectedIds) {
-            auto item = m_progress.itemStatus.find(componentId);  ///< 已提交符号的进度记录。
-            if (item != m_progress.itemStatus.end()) {
-                item->filePath = finalPath;
+        for (const auto& componentId : collectedIds) {  // 提交后一次性记录真实的文件归属。
+            auto item = m_progress.itemStatus.find(componentId);  ///< 提交后的符号状态。
+            if (item == m_progress.itemStatus.end())
+                continue;
+            const auto local = m_prebuiltSymbolIrs.constFind(componentId);  ///< 本地符号使用唯一化后的名称。
+            const auto data = cachedData.value(componentId);  ///< 在线符号仍沿用原始名称。
+            const auto name =
+                local != m_prebuiltSymbolIrs.cend()
+                    ? local->name
+                    : (data && data->symbolData() ? data->symbolData()->info().name : QString());  ///< 当前库键。
+            item->filePath = finalPath;
+            item->reusedOutput = reused.contains(name);
+            if (item->reusedOutput)
+                item->reusedPaths = {finalPath};
+            else
                 item->generatedPaths = committedPaths;
-            }
         }
     }
     finalizeProgress(true, QString());
-
-    // 仅在库提交成功后发布实际保留的已有符号。
-    if (auto* kicadExporter = dynamic_cast<ExporterSymbol*>(exporter.get())) {
-        const QSet<QString> reusedNames = kicadExporter->reusedSymbolNames();  ///< 导出器保留的符号名称。
-        for (const QString& componentId : collectedIds) {
-            const auto data = cachedData.value(componentId);  ///< 当前元器件的预加载数据。
-            if (!data || !data->symbolData() || !reusedNames.contains(data->symbolData()->info().name))
-                continue;
-            ExportItemStatus status;  ///< 已保留的符号最终状态。
-            status.status = ExportItemStatus::Status::Success;
-            status.reusedOutput = true;
-            status.filePath = finalPath;
-            status.reusedPaths = {finalPath};
-            status.endTime = QDateTime::currentDateTime();
-            emit itemStatusChanged(componentId, status);
-        }
-    }
 
     m_isExporting.store(false);
     m_isRunning.store(false);

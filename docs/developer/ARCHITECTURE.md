@@ -267,31 +267,17 @@ connect(req, &AsyncNetworkRequest::finished, this, [req] /* capture */ (const Ne
 
 ```mermaid
 flowchart TD
-    Files[输入库文件] --> Detect["FormatDetector / ImporterRegistry.detect"]
-    Detect -->|"kicad-symbol-lib"| ParseK["KicadSymbolParser → KicadSymbolModel → KicadSymbolConverter"]
-    Detect -->|"其他已注册探测器"| NoParse["无解析回调<br/>诊断：尚未支持解析"]
-    Detect -->|未识别| Unknown["诊断：无法识别的库文件格式"]
-    ParseK --> IR[统一 IR SymbolComponentIR]
-    IR --> Prebuilt["SymbolExportStage.setPrebuiltSymbolIrs"]
-    Prebuilt --> Out["任意已支持 Exporter 输出"]
-    ParseK --> Diagnostics[ParseDiagnostics]
-    NoParse --> Diagnostics
-    Unknown --> Diagnostics
-    Prebuilt --> Diagnostics
+    GUI --> LibraryImportService
+    CLI --> LibraryImportService
+    LibraryImportService --> ImporterRegistry --> IR["SymbolComponentIR / FootprintComponentIR / ComponentIR"]
+    IR --> LibraryConversionPlan
+    TargetRouting --> LibraryConversionPlan
+    LibraryConversionPlan --> Preview["CLI dry-run"]
+    LibraryConversionPlan --> Stages["SymbolExportStage / FootprintExportStage"]
+    Stages --> Exporter --> TempFileManager
 ```
 
-当前唯一挂接解析回调的注册导入器是 `kicad-symbol-lib`（KiCad 符号库）。因此可表述为：**任意已注册导入器输入（且具备解析回调）→ 任意已支持输出**，而不是“任意输入格式 → 任意输出”。封装库输入尚未实现。细节见 [KiCad 符号库输入](KICAD_SYMBOL_IMPORT.md)。
-
-### 库导入服务
-
-`LibraryImportService` 负责：
-
-1. 打开并读取输入文件字节；
-2. 调用 `ImporterRegistry::detect` 选择导入器；
-3. 调用解析回调得到 `ImportOutcome`（符号 IR 列表）；
-4. 汇总 `ParseDiagnostics`（失败不吞错，单文件失败不影响同批其他文件）。
-
-CLI `convert library` 与 GUI 符号库导入卡片均经该服务，导出阶段使用预构建 IR 直通，不重新解析源文件。
+转换前请核对[本地库转换矩阵](LIBRARY_CONVERSION.md)。
 
 ## 导出架构
 

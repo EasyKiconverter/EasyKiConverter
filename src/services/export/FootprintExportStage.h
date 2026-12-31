@@ -3,6 +3,8 @@
 #include "ExportProgress.h"
 #include "ExportTypeStage.h"
 #include "TempFileManager.h"
+#include "core/ir/ComponentIR.h"
+#include "core/ir/FootprintIR.h"
 #include "core/ir/SymbolIR.h"
 
 #include <QThread>
@@ -76,6 +78,23 @@ public:
     }
 
     /**
+     * @brief 设置按元器件编号预构建的封装 IR。
+     * @details 命中条目跳过 FootprintData→IR 转换，直接作为导出器输入。
+     * @param irs 元器件编号到预构建封装 IR 的映射。
+     */
+    void setPrebuiltFootprintIrs(const QMap<QString, IR::FootprintComponentIR>& irs) {
+        m_prebuiltFootprintIrs = irs;
+    }
+
+    /**
+     * @brief 传入由来源库显式指定的器件关联。
+     * @param components 内部任务编号到完整器件的映射。
+     */
+    void setPrebuiltComponents(const QMap<QString, IR::ComponentIR>& components) {
+        m_prebuiltComponents = components;
+    }
+
+    /**
      * @brief 开始封装库导出
      * @param componentIds 需要导出的元器件ID列表
      * @param cachedData 预加载的元器件数据（key: componentId, value: ComponentData）
@@ -120,6 +139,8 @@ private:
     struct ExportOptions m_options;  ///< 导出选项（库级别）
     QMap<QString, QString> m_altiumFootprintNames;  ///< 批次内 SchLib 与 PcbLib 共用的名称分配。
     QMap<QString, IR::SymbolComponentIR> m_prebuiltSymbolIrs;  ///< 预构建符号 IR 映射，命中时跳过 toSymbolIR。
+    QMap<QString, IR::ComponentIR> m_prebuiltComponents;  ///< 保留器件级名称与属性。
+    QMap<QString, IR::FootprintComponentIR> m_prebuiltFootprintIrs;  ///< 预构建封装 IR 映射，命中时跳过 toFootprintIR。
     TempFileManager m_tempManager;  ///< 临时文件管理器
     QThread* m_workerThread = nullptr;  ///< 工作线程指针
 };

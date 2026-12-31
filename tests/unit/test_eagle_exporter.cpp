@@ -32,6 +32,10 @@ private slots:
      */
     void rejectsMissingPadMapping();
     /**
+     * @brief 同名信号的不同物理引脚必须对应不同的连接键。
+     */
+    void distinctPhysicalPins();
+    /**
      * @brief 验证圆弧会写入 Eagle wire 的 curve 属性。
      */
     void writesArcAsCurvedWire();
@@ -225,6 +229,26 @@ void TestEagleExporter::writesCompleteComponentLibrary() {
     QVERIFY(gateSeen);
     QVERIFY(deviceSeen);
     QVERIFY(connectSeen);
+    file.close();
+    auto source = makeComponentFixture();  ///< 已有明确库键的器件。
+    source.definitionSource = "fixture";
+    source.sourceSymbolName = source.symbol.name;
+    source.sourceFootprintName = source.footprint.name;
+    auto other = source;  ///< 只共享定义，器件单独生成。
+    other.name = "SECOND";
+    QVERIFY(exporter.exportComponentLibrary({source, other}, "Shared", path));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const auto shared = file.readAll();  ///< 核对每个定义和实际设备引用。
+    QCOMPARE(shared.count("<symbol "), 1);
+    QCOMPARE(shared.count("<package "), 1);
+    QCOMPARE(shared.count("<deviceset "), 2);
+    QCOMPARE(shared.count("<connect "), 2);
+    QCOMPARE(shared.count("package=\"R_10K_PACKAGE\""), 2);
+    file.close();
+    other.definitionSource = "another";
+    QVERIFY(!exporter.exportComponentLibrary({source, other}, "Conflict", path));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), shared);
 }
 
 /**
@@ -457,6 +481,44 @@ void TestEagleExporter::rejectsNonCircularThroughHole() {
     QVERIFY(!exporter.exportFootprintLibrary(
         {footprint}, QStringLiteral("oval-hole"), temporary.path() + QStringLiteral("/oval-hole.lbr")));
     QVERIFY(exporter.diagnostics().join(QStringLiteral("\n")).contains(QStringLiteral("非圆形")));
+}
+
+/**
+ * @brief 对照 XML 引脚和连接记录，验证重名时仍能唯一解析。
+ */
+void TestEagleExporter::distinctPhysicalPins() {
+    QTemporaryDir root;  ///< 独立 XML 输出。
+    QVERIFY(root.isValid());
+    auto part = makeComponentFixture();  ///< 两个相同标签的物理端点。
+    part.symbol.pins.first().name = "IN";
+    auto pin = part.symbol.pins.first();  ///< 另一个实际引脚。
+    pin.designator = "2";
+    part.symbol.pins.append(pin);
+    auto pad = part.footprint.pads.first();  ///< 对应第二个物理连接。
+    pad.number = "2";
+    pad.position += QPointF(4, 0);
+    part.footprint.pads.append(pad);
+    QFile file(root.filePath("Pins.lbr"));  ///< 真实设备库。
+    ExporterEagleFootprint writer;  ///< 检查门内的名称与连接。
+    QVERIFY(writer.exportComponentLibrary({part}, "Pins", file.fileName()));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QXmlStreamReader reader(&file);  ///< 逐个元素收集映射。
+    QSet<QString> names;  ///< 已定义的引脚。
+    QMap<QString, QString> links;  ///< 引脚键对应的物理焊盘。
+    while (!reader.atEnd()) {
+        reader.readNext();
+        if (!reader.isStartElement())
+            continue;
+        if (reader.name() == "pin")
+            names.insert(reader.attributes().value("name").toString());
+        if (reader.name() == "connect")
+            links.insert(reader.attributes().value("pin").toString(), reader.attributes().value("pad").toString());
+    }
+    QVERIFY(!reader.hasError());
+    QCOMPARE(names.size(), 2);
+    QCOMPARE(links.size(), 2);
+    QVERIFY(names.contains(links.key("1")));
+    QVERIFY(names.contains(links.key("2")));
 }
 
 QTEST_MAIN(TestEagleExporter)

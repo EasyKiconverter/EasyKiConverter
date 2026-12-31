@@ -18,4 +18,6 @@ target_link_libraries(EasyKiConverterHorizon
         EasyKiConverterIR
         EasyKiConverterUtils
         Qt${QT_VERSION_MAJOR}::Core
+    PRIVATE
+        EasyKiConverterSafeUtils
 )

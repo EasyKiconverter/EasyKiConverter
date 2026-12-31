@@ -35,8 +35,8 @@ Parsers must not call target writers directly or silently discard format-specifi
 - `ArchiveInspector`, validating ZIP central-directory and local-header consistency together with traversal, symlink, encryption, and archive-bomb limits without extracting files.
 - `EncodingDetector`, detecting BOM and UTF-8 and providing a diagnosable, limited Latin-1 fallback for otherwise unclassified text; Xpedition HKP/symbol, Cadstar, and P-CAD expose the same raw-byte parsing boundary.
 - `ImporterRegistry`, selecting a format importer in registration order without owning format-specific models. `ImportParseCallback` is the pluggable parse hook; importers without a hook report “parsing not supported yet”.
-- Built-in importer registration connects the implemented Xpedition HKP, Xpedition Symbol, Cadstar ASCII, P-CAD ASCII PCB, and KiCad symbol library (`kicad-symbol-lib`) detectors; unsupported formats are not advertised as usable importers.
-- Parse callbacks attached today: only `kicad-symbol-lib` (`.kicad_sym` → `KicadSymbolParser` → `KicadSymbolModel` → `KicadSymbolConverter` → IR). See [KiCad Symbol Library Input](KICAD_SYMBOL_IMPORT_en.md).
+- Check the input subset and target restrictions in the [Local library conversion matrix](LIBRARY_CONVERSION_en.md).
+- `LibraryImportService::attachBuiltinParseCallbacks` attaches parsers. Detection still requires content validation.
 - `ConversionReport`, unifying conversion status, partial progress, cancellation, and cross-file diagnostics.
 - `BoardIR`, carrying board-level tracks, arcs, circles, text, regions, and outlines without leaking source-format graphic nodes through an adapter result.
 - `ParseDiagnostics`, supporting info, warn, error, and skip at file, component, symbol, footprint, and field scope.
@@ -73,7 +73,7 @@ HKP Pad and hole geometry is discovered independently of child-node order. XY co
 
 - EasyEDA/LCSC API data: existing EasyEDA importers and model-to-IR conversion are available.
 - KiCad symbol library (`.kicad_sym`): the `KicadSymbolParser`/`KicadSymbolConverter` input chain covers symbols, pins, basic graphics, multipart units, and simplified derived-symbol expansion; failures and degradations are written to `ParseDiagnostics`. See [KiCad Symbol Library Input](KICAD_SYMBOL_IMPORT_en.md).
-- Altium SchLib/PcbLib: OLE/CFB readers and SchLib/PcbLib exporters exist; a reader is not by itself a complete source-format importer to IR.
+- Altium SchLib imports symbols and the default body style. The PcbLib OLE reader has no local import callback.
 - Xpedition: IR-to-symbol and Pads/Cell HKP ZIP exporters exist. Pad, Hole, Padstack, Cell, Pin, Outline, and PDB associations parse into format-specific models; Cell outlines map to `FootprintOutlineIR`. V54 symbol text now parses pins, graphics, text, and multi-part metadata and maps them to the existing Symbol IR through an adapter. The HKP adapter accepts a caller-provided symbol index and can also compose multiple parsed HKP and symbol documents, aggregating Cell, Padstack, PDB, and symbol associations into ComponentIR. Cross-file duplicate symbols, missing associations, and ambiguous associations produce diagnostics instead of fabricated components.
 - Cadstar ASCII libraries: Pad, Package, Component, Part, pin-number ranges, custom pads, slots, basic graphics, unit conversion, and Footprint/Symbol IR adapters are implemented; valid Part associations are aggregated into ComponentIR, and the adapter result no longer exposes the Cadstar-specific Part model. Missing or ambiguous associations do not produce fabricated components.
 - Cadstar multi-file models: multiple parsed libraries can be merged while preserving source diagnostics and rejecting ambiguous cross-file references.

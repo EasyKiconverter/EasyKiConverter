@@ -288,8 +288,9 @@ QString CommandLineParser::helpText() const {
     return m_parser.helpText() +
            QStringLiteral(
                "\n命令 / Commands:\n  capabilities --json    查询导出能力 / Query export capabilities\n"
-               "  convert bom|component|batch|library    转换元器件或符号库 / Export components or libraries\n"
-               "  retry-plan --from-report <path> --json    生成重试计划 / Plan retries\n");
+               "  convert bom|component|batch|library    转换元器件或本地库 / Export components or local libraries\n"
+               "  convert library -i <file|.pretty> [-i ...] -o <dir> [--dry-run --json]\n  retry-plan --from-report "
+               "<path> --json    生成重试计划 / Plan retries\n");
 }
 
 /**
@@ -491,13 +492,9 @@ QString CommandLineParser::validationError() const {
             errors.append(QStringLiteral("至少选择一种导出内容"));
         if (targetFormat() == QStringLiteral("orcad") && m_parser.isSet(m_footprintOption))
             errors.append(QStringLiteral("OrCAD 暂不支持封装导出，请使用 --no-footprint"));
-        if (export3DModel() && !exportFootprint() &&
-            (targetFormat() == QStringLiteral("altium") || targetFormat() == QStringLiteral("allegro") ||
-             targetFormat() == QStringLiteral("librepcb") || targetFormat() == QStringLiteral("horizon")))
+        if (export3DModel() && !exportFootprint() && capability.embeddedModel)
             errors.append(QStringLiteral("所选目标将 3D 模型嵌入封装，不能同时使用 --3d-model 和 --no-footprint"));
-        if (export3DModel() && m_parser.isSet(m_3dModelFormatOption) &&
-            (targetFormat() == QStringLiteral("altium") || targetFormat() == QStringLiteral("allegro") ||
-             targetFormat() == QStringLiteral("librepcb") || targetFormat() == QStringLiteral("horizon")) &&
+        if (export3DModel() && m_parser.isSet(m_3dModelFormatOption) && capability.embeddedModel &&
             model3DFormat() != QStringLiteral("step"))
             errors.append(QStringLiteral("所选目标的 3D 模型仅支持 STEP，请使用 --3d-model-format step"));
         if (m_parser.isSet(m_3dModelFormatOption)) {
@@ -742,12 +739,11 @@ QString CommandLineParser::cliHelpText() const {
            << "\n";
     stream << "  batch      "
            << QCoreApplication::translate("CommandLineParser", "批量转换元器件（通过元器件列表文件）") << "\n";
-    stream << "  library    " << QCoreApplication::translate("CommandLineParser", "转换符号库文件（可指定多个输入库）")
-           << "\n\n";
+    stream << "  library    "
+           << QCoreApplication::translate("CommandLineParser", "转换符号、封装或器件库，可重复指定 -i") << "\n\n";
     stream << QCoreApplication::translate("CommandLineParser", "选项:") << "\n";
     stream << "  -i, --input <path>      "
-           << QCoreApplication::translate("CommandLineParser", "输入文件路径（BOM、列表或符号库；库转换可重复指定）")
-           << "\n";
+           << QCoreApplication::translate("CommandLineParser", "输入 BOM、列表、本地库文件或 .pretty 目录") << "\n";
     stream << "  -o, --output <path>     " << QCoreApplication::translate("CommandLineParser", "输出目录路径（必需）")
            << "\n";
     stream << "  --lib-name <name>       "
@@ -801,6 +797,8 @@ QString CommandLineParser::cliHelpText() const {
     stream << "  easykiconverter convert batch -i components.txt -o ./output --3d-model\n\n";
     stream << "  # " << QCoreApplication::translate("CommandLineParser", "转换符号库") << "\n";
     stream << "  easykiconverter convert library -i device.kicad_sym -o ./output --target-format altium\n";
+    stream << "  easykiconverter convert library -i Parts.pretty -o ./out --3d-model --3d-model-format both --dry-run "
+              "--json\n";
 
     return help;
 }

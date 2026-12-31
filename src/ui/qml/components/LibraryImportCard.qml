@@ -11,6 +11,14 @@ Card {
     property var exportProgressController
     // 信号：请求打开库文件选择对话框
     signal openImportFileDialog
+    property string sourceId: ""
+    property string footprintFolder: ""
+    property string modelFolder: ""
+    readonly property bool kicadInput: sourceId === "kicad-symbol-lib" || sourceId === "kicad-footprint"
+    signal pickFootprints
+    signal pickModels
+    signal clearFootprints
+    signal clearModels
 
     readonly property var resultItems: importController ? importController.importResults : []
     readonly property var fileItems: importController ? importController.fileResults : []
@@ -21,7 +29,44 @@ Card {
     readonly property int selectedCount: importController ? importController.selectedCount : 0
     readonly property bool isExporting: exportProgressController ? exportProgressController.isExporting : false
 
-    title: qsTranslate("MainWindow", "符号库导入")
+    title: kicadInput ? qsTranslate("MainWindow", "KiCad 库文件") : qsTranslate("MainWindow", "库文件导入")
+    enabled: !isExporting && !(importController && importController.isImporting)
+
+    // 文件选择与附加目录分开，支持只选符号、只选封装以及混合批次。
+    Repeater {
+        model: libraryImportCard.kicadInput ? 2 : 0
+        RowLayout {
+            id: folderRow
+            required property int index
+            readonly property string folder: folderRow.index === 0 ? libraryImportCard.footprintFolder : libraryImportCard.modelFolder
+            Layout.fillWidth: true
+            spacing: AppStyle.spacing.md
+            ModernButton {
+                objectName: folderRow.index === 0 ? "chooseFootprints" : "chooseModels"
+                iconName: "folder"
+                text: folderRow.index === 0 ? qsTranslate("MainWindow", "封装库") : qsTranslate("MainWindow", "3D 模型")
+                onClicked: folderRow.index === 0 ? libraryImportCard.pickFootprints() : libraryImportCard.pickModels()
+            }
+            Text {
+                Layout.fillWidth: true
+                text: folderRow.folder || (folderRow.index === 0 ? qsTranslate("MainWindow", "可选，选择 .pretty 目录批量导入封装") : qsTranslate("MainWindow", "可选，按封装引用的文件名匹配 STEP、STP 和 WRL"))
+                elide: Text.ElideMiddle
+                font.pixelSize: AppStyle.fontSizes.sm
+                color: folderRow.folder ? AppStyle.colors.textPrimary : AppStyle.colors.textSecondary
+                ToolTip.visible: pathHover.hovered && truncated
+                ToolTip.text: text
+                HoverHandler {
+                    id: pathHover
+                }
+            }
+            ModernButton {
+                visible: folderRow.folder.length > 0
+                iconName: "close"
+                text: qsTranslate("MainWindow", "移除")
+                onClicked: folderRow.index === 0 ? libraryImportCard.clearFootprints() : libraryImportCard.clearModels()
+            }
+        }
+    }
 
     // 导入按钮与状态提示
     RowLayout {
@@ -56,7 +101,7 @@ Card {
     Text {
         Layout.fillWidth: true
         visible: libraryImportCard.resultItems.length > 0
-        text: qsTranslate("MainWindow", "导入结果（%1 个符号，已选 %2）").arg(libraryImportCard.importedSymbolCount).arg(libraryImportCard.selectedCount)
+        text: qsTranslate("MainWindow", "导入结果（%1 个条目，已选 %2）").arg(libraryImportCard.importedSymbolCount).arg(libraryImportCard.selectedCount)
         font.pixelSize: AppStyle.fontSizes.sm
         font.bold: true
         color: AppStyle.colors.textPrimary
@@ -113,7 +158,13 @@ Card {
 
                     Text {
                         Layout.fillWidth: true
-                        text: modelData.name
+                        objectName: "libraryEntryLabel"
+                        text: {
+                            if (modelData.kind !== "component" && modelData.kind !== "footprint")
+                                return qsTranslate("MainWindow", "符号 · %1").arg(modelData.name);
+                            const label = modelData.kind === "component" ? qsTranslate("MainWindow", "器件 · %1") : qsTranslate("MainWindow", "封装 · %1");
+                            return label.arg(modelData.name) + (modelData.modelCount ? "  ·  3D × " + modelData.modelCount : "");
+                        }
                         font.pixelSize: AppStyle.fontSizes.sm
                         font.bold: true
                         color: AppStyle.colors.textPrimary
@@ -164,7 +215,7 @@ Card {
 
                 Text {
                     Layout.fillWidth: true
-                    text: modelData.fileName + (modelData.ok ? qsTranslate("MainWindow", "：成功导入 %1 个符号").arg(modelData.symbolCount) : qsTranslate("MainWindow", "：导入失败"))
+                    text: modelData.fileName + (modelData.ok ? qsTranslate("MainWindow", "：符号 %1，封装 %2").arg(modelData.symbolCount).arg(modelData.footprintCount || 0) : qsTranslate("MainWindow", "：导入失败"))
                     font.pixelSize: AppStyle.fontSizes.xs
                     color: modelData.ok ? AppStyle.colors.textSecondary : AppStyle.colors.danger
                     elide: Text.ElideRight
@@ -228,7 +279,7 @@ Card {
 
         ModernButton {
             objectName: "libraryExportButton"
-            text: qsTranslate("MainWindow", "导出所选符号")
+            text: qsTranslate("MainWindow", "导出所选条目")
             iconName: "play"
             enabled: libraryImportCard.selectedCount > 0 && !libraryImportCard.isExporting
             onClicked: {

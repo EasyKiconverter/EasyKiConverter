@@ -198,13 +198,66 @@ Item {
                 componentListController.selectBomFile(selectedFile);
         }
     }
-    // 符号库文件选择对话框（多选，扩展名按当前输入格式过滤）
+    // 保持所有路径都来自显式选择，切换文件库来源时清除上批结果。
+    property var libraryFiles: []
+    property string footprintFolder: ""
+    property string modelFolder: ""
+    readonly property bool kicadInput: !!importSourceController && (importSourceController.currentSourceId === "kicad-footprint" || importSourceController.currentSourceId === "kicad-symbol-lib")
+
+    function refreshLibrary() {
+        if (!libraryImportViewModel)
+            return;
+        var paths = libraryFiles.slice();
+        if (footprintFolder)
+            paths.push(footprintFolder);
+        if (paths.length)
+            libraryImportViewModel.importWithModels(paths, modelFolder);
+        else
+            libraryImportViewModel.clearResults();
+    }
+
+    Connections {
+        target: window.importSourceController
+        function onCurrentSourceChanged() {
+            window.libraryFiles = [];
+            window.footprintFolder = "";
+            window.modelFolder = "";
+            if (libraryImportViewModel)
+                libraryImportViewModel.clearResults();
+            if (window.exportProgressController && !window.exportProgressController.isExporting)
+                window.exportProgressController.resetExport();
+            window.scrollToTop();
+        }
+    }
+
+    FolderDialog {
+        id: footprintFolderDialog
+        title: qsTranslate("MainWindow", "选择 KiCad 封装库（.pretty）")
+        onAccepted: {
+            window.footprintFolder = window.urlToLocalPath(selectedFolder);
+            window.refreshLibrary();
+        }
+    }
+
+    FolderDialog {
+        id: modelFolderDialog
+        title: qsTranslate("MainWindow", "选择 3D 模型目录")
+        onAccepted: {
+            window.modelFolder = window.urlToLocalPath(selectedFolder);
+            window.refreshLibrary();
+        }
+    }
+
+    // 允许同一批次选择符号库与独立封装。
+
     FileDialog {
         id: libraryImportFileDialog
-        title: qsTranslate("MainWindow", "选择符号库文件")
+        title: qsTranslate("MainWindow", "选择库文件")
         fileMode: FileDialog.OpenFiles
         nameFilters: {
             var filters = importSourceModel ? importSourceModel.nameFilters.slice() : [];
+            if (window.kicadInput)
+                filters.unshift("KiCad (*.kicad_sym *.kicad_mod)");
             filters.push(qsTranslate("MainWindow", "所有文件 (*.*)"));
             return filters;
         }
@@ -212,8 +265,8 @@ Item {
             var paths = [];
             for (var i = 0; i < selectedFiles.length; ++i)
                 paths.push(urlToLocalPath(selectedFiles[i]));
-            if (libraryImportViewModel)
-                libraryImportViewModel.importFiles(paths);
+            window.libraryFiles = paths;
+            window.refreshLibrary();
         }
     }
     // 输出路径选择对话框
@@ -416,6 +469,13 @@ Item {
                             onOpenCenter: updateDialog.openCenter()
                         }
 
+                        ImportSourceSelector {
+                            Layout.fillWidth: true
+                            visible: !window.isSidebarMode
+                            enabled: !window.exportProgressController || !window.exportProgressController.isExporting
+                            sourceModel: window.importSourceController
+                        }
+
                         // 输入工作区：按输入目标切换 EasyEDA / 符号库卡片
                         InputWorkspaceArea {
                             id: inputWorkspaceArea
@@ -425,7 +485,19 @@ Item {
                             componentListController: window.componentListController
                             exportSettingsController: window.exportSettingsController
                             exportProgressController: window.exportProgressController
+                            footprintFolder: window.footprintFolder
+                            modelFolder: window.modelFolder
                             onOpenImportFileDialog: libraryImportFileDialog.open()
+                            onPickFootprints: footprintFolderDialog.open()
+                            onPickModels: modelFolderDialog.open()
+                            onClearFootprints: {
+                                window.footprintFolder = "";
+                                window.refreshLibrary();
+                            }
+                            onClearModels: {
+                                window.modelFolder = "";
+                                window.refreshLibrary();
+                            }
                             onOpenBomFileDialog: bomFileDialog.open()
                         }
 

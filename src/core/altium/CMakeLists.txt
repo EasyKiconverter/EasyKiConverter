@@ -77,6 +77,8 @@ target_sources(EasyKiConverterAltium
         readers/AltiumPcbLibReader.cpp
         readers/AltiumSchLibReader.h
         readers/AltiumSchLibReader.cpp
+        AltiumSchLibImporter.h
+        AltiumSchLibImporter.cpp
 
         # OLE 复合文档
         compound/OLECompoundReader.h

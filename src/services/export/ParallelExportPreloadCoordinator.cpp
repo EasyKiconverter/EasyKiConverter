@@ -25,8 +25,9 @@ void ParallelExportPreloadCoordinator::processNextBatch(ParallelExportService& s
     while (processedInBatch < kBatchSize && service.m_nextPreloadIndex < service.m_componentIds.size() &&
            !service.m_cancelRequested) {
         const QString componentId = service.m_componentIds.at(service.m_nextPreloadIndex++);  ///< 当前预加载组件编号。
-        // 预构建符号 IR 条目已在预加载种子阶段计入成功，无需再读磁盘缓存。
-        if (service.m_prebuiltTaskContext.symbolIrs.contains(componentId)) {
+        // 预构建符号/封装 IR 条目已在预加载种子阶段计入成功，无需再读磁盘缓存。
+        if (service.m_prebuiltTaskContext.symbolIrs.contains(componentId) ||
+            service.m_prebuiltTaskContext.footprintIrs.contains(componentId)) {
             ++processedInBatch;
             continue;
         }

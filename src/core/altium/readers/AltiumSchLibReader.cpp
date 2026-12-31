@@ -265,9 +265,11 @@ constexpr qint64 kMaxImageDecompressedSize = 512LL * 1024LL * 1024LL;  ///< 图�
 /**
  * @brief 校验图片 Storage 的 zlib 数据，并限制解压后的最大尺寸
  * @param compressedData 压缩图片数据
+ * @param bytes 可选的原始字节接收器。
+ * @param limit 允许生成的最大字节数。
  * @return 数据可解压且解压大小在限制内时返回 true
  */
-bool isValidZlibPayload(const QByteArray& compressedData) {
+bool isValidZlibPayload(const QByteArray& compressedData, QByteArray* bytes, qint64 limit) {
     if (compressedData.isEmpty())
         return false;
 
@@ -285,10 +287,12 @@ bool isValidZlibPayload(const QByteArray& compressedData) {
         stream.avail_out = static_cast<uInt>(buffer.size());
         result = inflate(&stream, Z_NO_FLUSH);
         decompressedSize += buffer.size() - stream.avail_out;
-        if (decompressedSize > kMaxImageDecompressedSize) {
+        if (decompressedSize > limit) {
             inflateEnd(&stream);
             return false;
         }
+        if (bytes)
+            bytes->append(buffer.constData(), buffer.size() - stream.avail_out);
     }
 
     const bool valid =
@@ -339,9 +343,9 @@ bool AltiumSchLibReader::open(const QString& filePath) {
     const QString fontCountText =
         AltiumWriterUtils::parameterValueIgnoreCase(m_headerParameters, QStringLiteral("FontIdCount"));
     const int fontCount = fontCountText.isEmpty() ? 0 : fontCountText.toInt(&fontCountOk);  // 字体表条目数量。
-    if (!fontCountOk || fontCount < 0)
+    // 每种字体至少需要名称和字号两个独立参数。
+    if (!fontCountOk || fontCount < 0 || fontCount > m_headerParameters.size() / 2)
         return fail(QStringLiteral("SchLib FileHeader 的 FontIdCount 无效"));
-    m_fonts.reserve(fontCount);
     for (int i = 1; i <= fontCount; ++i) {
         FontInfo font;  // 当前字体表条目。
         font.name =
@@ -367,11 +371,13 @@ bool AltiumSchLibReader::open(const QString& filePath) {
 
     int32_t serializedCount = 0;  // FileHeader 序列化的组件数量。
     QVector<QString> names;  // 组件名称列表。
-    names.reserve(componentCount);
     QSet<QString> componentNames;  // 大小写折叠后的组件名称集合。
     if (headerReader.remaining() >= 4 && headerReader.readInt32(&serializedCount) &&
         serializedCount == componentCount) {
         // 尾部名称块存在且数量一致：按块读取（本写入器与旧版 Protel 的格式）。
+        // 每个名称块至少包含四字节块长和一字节字符串长度。
+        if (componentCount > headerReader.remaining() / 5)
+            return fail(QStringLiteral("SchLib FileHeader 的 COMPCOUNT 超出名称块容量"));
         for (int i = 0; i < componentCount; ++i) {
             QString name;  // 当前组件名称。
             if (!headerReader.readStringBlock(&name) || name.isEmpty())
@@ -387,6 +393,8 @@ bool AltiumSchLibReader::open(const QString& filePath) {
         m_headerHasNameTail = true;
     } else {
         // Altium 实际保存的 FileHeader 没有尾部名称块，组件名称只存在于 LibRefN 参数。
+        if (componentCount > m_headerParameters.size())
+            return fail(QStringLiteral("SchLib FileHeader 的 COMPCOUNT 超出参数表容量"));
         for (int i = 0; i < componentCount; ++i) {
             const QString name =
                 AltiumWriterUtils::parameterValueIgnoreCase(m_headerParameters, QStringLiteral("LIBREF%1").arg(i));
@@ -442,7 +450,19 @@ bool AltiumSchLibReader::open(const QString& filePath) {
     QSet<QString> resolvedSectionKeys;  // 已解析的组件存储键集合。
     for (int i = 0; i < names.size(); ++i) {
         const QString& name = names.at(i);  // 当前组件名称。
-        const QString sectionKey = sectionKeys.value(name, name);  // 当前组件存储键。
+        QString sectionKey = sectionKeys.value(name, name);  ///< 显式节名映射优先。
+        if (!sectionKeys.contains(name) && !m_oleReader.containsStream(name + "/Data")) {
+            const QString candidate = AltiumWriterUtils::getSectionKey(name);  ///< 旧库可能省略规范化名称表。
+            QByteArray data;  ///< 不能仅依据清理后同名自动绑定。
+            if (candidate != name && m_oleReader.readStream(candidate + "/Data", &data)) {
+                AltiumBinaryReader component(data);  ///< 仅检查首条组件记录。
+                QMap<QString, QString> fields;  ///< 组件声明的原始名称。
+                if (component.readCStringParameterBlock(&fields) &&
+                    AltiumWriterUtils::parameterIntIgnoreCase(fields, "RECORD", -1) == 1 &&
+                    AltiumWriterUtils::parameterValueIgnoreCase(fields, "LIBREFERENCE") == name)
+                    sectionKey = candidate;
+            }
+        }
         const QString foldedSectionKey = sectionKey.toCaseFolded();  // 用于重复检查的折叠存储键。
         if (resolvedSectionKeys.contains(foldedSectionKey))
             return fail(QStringLiteral("SchLib 组件存储键重复: %1").arg(sectionKey));
@@ -594,6 +614,7 @@ bool AltiumSchLibReader::readComponentRecords(int componentIndexValue, QVector<R
     if (!readComponentData(componentIndexValue, &data))
         return failRead(QStringLiteral("无法读取 SchLib 组件 Data 流"));
     AltiumBinaryReader reader(data);
+    QMap<int, int> mappingCounts;  ///< 每个实现的映射列表具有独立的局部序号。
     int lastIndexInSheet = -1;  // 最近一次记录的图纸索引。
     int nextContentIndex = -1;  // 期望的下一个内容索引。
     while (reader.remaining() > 0) {
@@ -609,6 +630,14 @@ bool AltiumSchLibReader::readComponentRecords(int componentIndexValue, QVector<R
         record.payload = payload;
         record.encoded = data.mid(startPosition, reader.position() - startPosition);
         if (payload.startsWith('|')) {
+            // 部分旧参数记录会在不同位置重复写入同一隐藏真值。仅清理解析副本，
+            // 原始载荷与编码块保留给追加写入，其他字段继续执行严格判重。
+            if (payload.startsWith("|RECORD=41|") && payload.count("|ISHIDDEN=") == 2) {
+                const auto fields =
+                    payload.chopped(payload.endsWith(char(0)) ? 1 : 0).split('|');  ///< 原始参数的完整边界。
+                if (fields.count("ISHIDDEN=T") == 2)
+                    payload.remove(payload.indexOf("|ISHIDDEN=T"), int(sizeof("|ISHIDDEN=T") - 1));
+            }
             AltiumBinaryReader parameterReader(payload);
             if (!parameterReader.parseCStringParameterData(payload, &record.parameters)) {
                 return failRead(QStringLiteral("SchLib 组件参数记录无效，偏移量 %1: %2")
@@ -676,12 +705,24 @@ bool AltiumSchLibReader::readComponentRecords(int componentIndexValue, QVector<R
             if (!validateGraphicParameters(record.parameters, record.recordType, &geometryError))
                 return failRead(
                     QStringLiteral("SchLib 组件几何记录无效（%1），偏移量 %2").arg(geometryError).arg(startPosition));
-            if (record.indexInSheet < -1 || (record.indexInSheet >= 0 && record.indexInSheet <= lastIndexInSheet)) {
-                return failRead(
-                    QStringLiteral("SchLib 组件参数记录的 IndexInSheet 非递增，偏移量 %1").arg(startPosition));
+            if (record.recordType == 47 &&
+                AltiumWriterUtils::parameterExistsIgnoreCase(record.parameters, "OWNERINDEX")) {
+                const int owner = AltiumWriterUtils::parameterIntIgnoreCase(
+                    record.parameters, "OWNERINDEX", -1);  ///< 当前映射列表的记录位置。
+                if (owner < 0 || owner >= records->size() || records->at(owner).recordType != 46 ||
+                    record.indexInSheet < -1 ||
+                    (record.indexInSheet >= 0 && record.indexInSheet != mappingCounts.value(owner)))
+                    return failRead(
+                        QStringLiteral("SchLib 引脚映射的所有者或局部序号无效，偏移量 %1").arg(startPosition));
+                ++mappingCounts[owner];
+            } else {
+                if (record.indexInSheet < -1 || (record.indexInSheet >= 0 && record.indexInSheet <= lastIndexInSheet)) {
+                    return failRead(
+                        QStringLiteral("SchLib 组件参数记录的 IndexInSheet 非递增，偏移量 %1").arg(startPosition));
+                }
+                if (record.indexInSheet >= 0)
+                    lastIndexInSheet = record.indexInSheet;
             }
-            if (record.indexInSheet >= 0)
-                lastIndexInSheet = record.indexInSheet;
         } else {
             if (!readBinaryRecordMetadata(
                     payload, &record.recordType, &record.ownerPartId, &record.ownerPartDisplayMode)) {
@@ -741,9 +782,15 @@ bool AltiumSchLibReader::readComponentRecords(const QString& componentName, QVec
 /**
  * @brief 读取并校验 SchLib 公共图片 Storage 中的压缩图片条目
  * @param entries 用于接收图片条目的输出指针
+ * @param decoded 可选的解压结果，整库校验成功后才交付。
  * @return 读取成功时返回 true
  */
-bool AltiumSchLibReader::readImageStorage(QVector<ImageStorageEntry>* entries) const {
+bool AltiumSchLibReader::readImageStorage(QVector<ImageStorageEntry>* entries,
+                                          QMap<QString, QByteArray>* decoded) const {
+    QMap<QString, QByteArray> images;  ///< 仅导入时收集解压数据，追加继续使用原始压缩流。
+    qint64 remaining = kMaxImageDecompressedSize;  ///< 限制所有图片合计占用。
+    if (decoded)
+        decoded->clear();
     if (entries == nullptr) {
         m_errorMessage = QStringLiteral("读取 SchLib 图片 Storage 时输出容器为空");
         return false;
@@ -806,7 +853,8 @@ bool AltiumSchLibReader::readImageStorage(QVector<ImageStorageEntry>* entries) c
             return false;
         }
 
-        if (!isValidZlibPayload(compressedData)) {
+        QByteArray bytes;  ///< 校验过程中直接收集数据，不二次解压。
+        if (!isValidZlibPayload(compressedData, decoded ? &bytes : nullptr, remaining)) {
             m_errorMessage = QStringLiteral("SchLib 图片 Storage 压缩数据无效");
             entries->clear();
             return false;
@@ -825,6 +873,10 @@ bool AltiumSchLibReader::readImageStorage(QVector<ImageStorageEntry>* entries) c
             return false;
         }
         names.insert(foldedName);
+        if (decoded) {
+            remaining -= bytes.size();
+            images.insert(foldedName, bytes);
+        }
         entries->append({flags, name, compressedData});
     }
 
@@ -834,6 +886,8 @@ bool AltiumSchLibReader::readImageStorage(QVector<ImageStorageEntry>* entries) c
         entries->clear();
         return false;
     }
+    if (decoded)
+        *decoded = images;
     return true;
 }
 

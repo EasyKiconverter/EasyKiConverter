@@ -86,55 +86,63 @@ TestCase {
 
     function findByObjectName(item, objectName) {
         if (item.objectName === objectName)
-            return item
+            return item;
 
         for (var i = 0; i < item.children.length; ++i) {
-            var child = findByObjectName(item.children[i], objectName)
+            var child = findByObjectName(item.children[i], objectName);
             if (child)
-                return child
+                return child;
         }
 
-        return null
+        return null;
     }
 
     function resetController() {
-        importController.importResults = [{
-            "index": 0,
-            "name": "GOLDEN_SYMBOL",
-            "componentId": "GOLDEN_SYMBOL",
-            "sourceFile": "/tmp/golden_symbol_library.kicad_sym",
-            "selected": true
-        }, {
-            "index": 1,
-            "name": "RESISTOR_SYM",
-            "componentId": "RESISTOR_SYM",
-            "sourceFile": "/tmp/other_lib.kicad_sym",
-            "selected": true
-        }];
-        importController.fileResults = [{
-            "filePath": "/tmp/golden_symbol_library.kicad_sym",
-            "fileName": "golden_symbol_library.kicad_sym",
-            "ok": true,
-            "importerId": "kicad-symbol-lib",
-            "symbolCount": 1,
-            "errorCount": 0,
-            "warningCount": 0
-        }, {
-            "filePath": "/tmp/bad.txt",
-            "fileName": "bad.txt",
-            "ok": false,
-            "importerId": "",
-            "symbolCount": 0,
-            "errorCount": 1,
-            "warningCount": 0
-        }];
-        importController.diagnostics = [{
-            "severity": "error",
-            "filePath": "/tmp/bad.txt",
-            "line": 1,
-            "entity": "",
-            "message": "无法识别的库文件格式"
-        }];
+        importController.importResults = [
+            {
+                "index": 0,
+                "name": "GOLDEN_SYMBOL",
+                "componentId": "GOLDEN_SYMBOL",
+                "sourceFile": "/tmp/golden_symbol_library.kicad_sym",
+                "selected": true
+            },
+            {
+                "index": 1,
+                "name": "RESISTOR_SYM",
+                "componentId": "RESISTOR_SYM",
+                "sourceFile": "/tmp/other_lib.kicad_sym",
+                "selected": true
+            }
+        ];
+        importController.fileResults = [
+            {
+                "filePath": "/tmp/golden_symbol_library.kicad_sym",
+                "fileName": "golden_symbol_library.kicad_sym",
+                "ok": true,
+                "importerId": "kicad-symbol-lib",
+                "symbolCount": 1,
+                "errorCount": 0,
+                "warningCount": 0
+            },
+            {
+                "filePath": "/tmp/bad.txt",
+                "fileName": "bad.txt",
+                "ok": false,
+                "importerId": "",
+                "symbolCount": 0,
+                "errorCount": 1,
+                "warningCount": 0
+            }
+        ];
+        importController.diagnostics = [
+            {
+                "severity": "error",
+                "filePath": "/tmp/bad.txt",
+                "line": 1,
+                "entity": "",
+                "message": "无法识别的库文件格式"
+            }
+        ];
         importController.statusMessage = "导入 2 个符号（失败文件 1）";
         importController.failedFileCount = 1;
         importController.selectedCount = 2;
@@ -173,16 +181,22 @@ TestCase {
         }, 2000);
         var localPoint = item.mapToItem(card, item.width / 2, item.height / 2);
         var scenePoint = item.mapToItem(null, item.width / 2, item.height / 2);
-        console.log("interactive-hit objectName=" + item.objectName + " w=" + item.width + " h=" + item.height
-                    + " enabled=" + item.enabled + " visible=" + item.visible + " opacity=" + item.opacity
-                    + " unclipped=" + isUnclipped(item)
-                    + " centerInCard=" + localPoint.x + "," + localPoint.y
-                    + " centerInScene=" + scenePoint.x + "," + scenePoint.y
-                    + " card.height=" + card.height + " card.opacity=" + card.opacity + " card.scale=" + card.scale);
+        console.log("interactive-hit objectName=" + item.objectName + " w=" + item.width + " h=" + item.height + " enabled=" + item.enabled + " visible=" + item.visible + " opacity=" + item.opacity + " unclipped=" + isUnclipped(item) + " centerInCard=" + localPoint.x + "," + localPoint.y + " centerInScene=" + scenePoint.x + "," + scenePoint.y + " card.height=" + card.height + " card.opacity=" + card.opacity + " card.scale=" + card.scale);
         verify(item.enabled, "control must be enabled before click");
         verify(item.visible, "control must be visible before click");
         verify(item.width > 0 && item.height > 0, "control must have non-zero size before click");
         verify(isUnclipped(item), "control must be inside visible clip region before click");
+    }
+
+    function test_kicadFolderControls() {
+        card.sourceId = "kicad-footprint";
+        var footprints = findByObjectName(card, "chooseFootprints");
+        var models = findByObjectName(card, "chooseModels");
+        verify(footprints && footprints.visible);
+        verify(models && models.visible);
+        card.sourceId = "altium-schlib";
+        verify(!findByObjectName(card, "chooseModels"));
+        card.sourceId = "";
     }
 
     /** 在控件中心发送真实按下/抬起序列，避免一次 mouseClick 在部分平台丢边沿。 */
@@ -205,12 +219,26 @@ TestCase {
         buttonClickedSpy.clear();
         waitForInteractiveHit(button);
         clickCenter(button);
-        console.log("import-button spies pressed=" + buttonPressedSpy.count
-                    + " released=" + buttonReleasedSpy.count
-                    + " clicked=" + buttonClickedSpy.count
-                    + " openImportFileDialog=" + importDialogSpy.count);
+        console.log("import-button spies pressed=" + buttonPressedSpy.count + " released=" + buttonReleasedSpy.count + " clicked=" + buttonClickedSpy.count + " openImportFileDialog=" + importDialogSpy.count);
 
         compare(importDialogSpy.count, 1);
+    }
+
+    function test_componentRowLabel() {
+        importController.importResults = [
+            {
+                "kind": "component",
+                "name": "PART_TEST",
+                "index": 0,
+                "selected": true,
+                "sourceFile": "parts.lib",
+                "modelCount": 2
+            }
+        ];
+        tryVerify(function () {
+            var label = findByObjectName(card, "libraryEntryLabel");
+            return label && label.text === qsTranslate("MainWindow", "器件 · %1").arg("PART_TEST") + "  ·  3D × 2";
+        }, 1000);
     }
 
     function test_resultRowsBindNamesAndToggleSelection() {

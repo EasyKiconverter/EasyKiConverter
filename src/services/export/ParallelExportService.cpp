@@ -196,8 +196,8 @@ void ParallelExportService::startPreload(const QStringList& componentIds,
     QStringList normalizedComponentIds;  ///< 规范化并去重后的元器件编号列表。
     QSet<QString> seenComponentIds;  ///< 已见过的条目身份集合。
     for (const QString& componentId : componentIds) {  // 当前输入元器件编号。
-        // 预构建条目以内部任务 ID 精确匹配，大小写原样保留且不参与 LCSC 规范化合并。
-        if (prebuiltContext.symbolIrs.contains(componentId)) {
+        // 预构建条目（符号或封装）以内部任务 ID 精确匹配，大小写原样保留且不参与 LCSC 规范化合并。
+        if (prebuiltContext.symbolIrs.contains(componentId) || prebuiltContext.footprintIrs.contains(componentId)) {
             if (!seenComponentIds.contains(componentId)) {
                 seenComponentIds.insert(componentId);
                 normalizedComponentIds.append(componentId);
@@ -226,8 +226,18 @@ void ParallelExportService::startPreload(const QStringList& componentIds,
      * @brief 新一轮验证/导出开始，解除全局 tombstone
      * @brief 旧回调靠 generation token 被拒绝，新请求携带新 token 可正常写入
      */
-    ComponentCacheService::instance()->clearGlobalTombstone();
-    qDebug() << "ParallelExportService: Starting preload for" << normalizedComponentIds.size() << "components";
+    // 本地库转换（全部预构建）不触碰 EasyEDA 组件缓存，仅在线元件需要缓存/网络。
+    bool allPrebuilt = !normalizedComponentIds.isEmpty();  ///< 是否全部为预构建条目。
+    for (const QString& id : normalizedComponentIds) {  // 当前条目编号。
+        if (!prebuiltContext.symbolIrs.contains(id) && !prebuiltContext.footprintIrs.contains(id)) {
+            allPrebuilt = false;
+            break;
+        }
+    }
+    if (!allPrebuilt)
+        ComponentCacheService::instance()->clearGlobalTombstone();
+    qDebug() << "ParallelExportService: Starting preload for" << normalizedComponentIds.size() << "components"
+             << (allPrebuilt ? "(local prebuilt, no network/cache)" : "(online)");
 
     m_componentIds = normalizedComponentIds;
     // 任务被接受后整体接管传入的预构建上下文；普通导出传空映射，不可能继承上一任务残留。
@@ -246,7 +256,13 @@ void ParallelExportService::startPreload(const QStringList& componentIds,
     QStringList networkComponentIds;  ///< 仍需按 EasyEDA 常规流程获取的元器件编号。
     for (const QString& componentId : m_componentIds) {  // 当前任务条目编号。
         const auto prebuiltIt = m_prebuiltTaskContext.symbolIrs.constFind(componentId);  ///< 预构建符号 IR 查找结果。
-        if (prebuiltIt == m_prebuiltTaskContext.symbolIrs.constEnd()) {
+        const auto prebuiltFpIt =
+            m_prebuiltTaskContext.footprintIrs.constFind(componentId);  ///< 预构建封装 IR 查找结果。
+        const bool hasPrebuiltSymbol =
+            prebuiltIt != m_prebuiltTaskContext.symbolIrs.constEnd();  ///< 是否已有预构建符号 IR。
+        const bool hasPrebuiltFootprint =
+            prebuiltFpIt != m_prebuiltTaskContext.footprintIrs.constEnd();  ///< 是否已有预构建封装 IR。
+        if (!hasPrebuiltSymbol && !hasPrebuiltFootprint) {
             networkComponentIds.append(componentId);
             continue;
         }
@@ -256,8 +272,10 @@ void ParallelExportService::startPreload(const QStringList& componentIds,
         const auto displayIt = m_prebuiltTaskContext.metadataEntries.constFind(componentId);  ///< 展示元数据条目。
         if (displayIt != m_prebuiltTaskContext.metadataEntries.constEnd() && displayIt.value()) {
             entry->setName(displayIt.value()->name());
-        } else {
+        } else if (hasPrebuiltSymbol) {
             entry->setName(prebuiltIt.value().name);
+        } else {
+            entry->setName(prebuiltFpIt.value().name);
         }
         m_cachedData.insert(componentId, entry);
         ++m_prebuiltPreloadCount;
@@ -414,8 +432,7 @@ void ParallelExportService::registerStageAndStart(ExportTypeStage* stage,
 
     // 组合库只勾选符号和模型时，封装阶段以 Symbol 注册，实际模型信号仍由封装对象发出。
     if (m_options.exportModel3D &&
-        (m_options.targetFormat == TargetEdaFormat::Altium || m_options.targetFormat == TargetEdaFormat::Allegro ||
-         m_options.targetFormat == TargetEdaFormat::LibrePcb || m_options.targetFormat == TargetEdaFormat::Horizon)) {
+        (!m_prebuiltTaskContext.footprintIrs.isEmpty() || targetRouting(m_options.targetFormat).embedded())) {
         if (auto* footprintStage = qobject_cast<FootprintExportStage*>(stage)) {
             connect(footprintStage,
                     &FootprintExportStage::embeddedModel3DStatusChanged,
@@ -720,8 +737,7 @@ void ParallelExportService::onExportItemStatusChanged(const QString& componentId
     // 只有在 3D 尚未收到独立结果时才使用封装状态兜底，避免封装成功覆盖
     // STEP 缺失等真实的 Model3D 失败状态。
     if (typeName == QStringLiteral("Footprint") && m_options.exportModel3D &&
-        (m_options.targetFormat == TargetEdaFormat::Altium || m_options.targetFormat == TargetEdaFormat::Allegro ||
-         m_options.targetFormat == TargetEdaFormat::LibrePcb || m_options.targetFormat == TargetEdaFormat::Horizon)) {
+        (targetRouting(m_options.targetFormat).embedded())) {
         const auto modelProgress =
             m_progress.exportTypeProgress.constFind(QStringLiteral("Model3D"));  ///< 独立 Model3D 阶段进度迭代器。
         shouldMirrorAltiumModel3DStatus =

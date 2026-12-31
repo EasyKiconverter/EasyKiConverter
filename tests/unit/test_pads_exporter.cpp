@@ -107,6 +107,19 @@ void TestPadsExporter::rejectsSanitizedNameCollision() {
                                                         makeFixture(QStringLiteral("A/B"))};
     QVERIFY(!exporter.exportFootprintLibrary(footprints, QStringLiteral("collision"), temporary.path()));
     QVERIFY(exporter.diagnostics().join(QStringLiteral("\n")).contains(QStringLiteral("冲突")));
+    QVERIFY(QDir(temporary.path()).isEmpty());
+    for (const auto& unsafe : QStringList{"a_b", "CON"}) {  // 清洗后大小写冲突或保留设备名。
+        QVERIFY(
+            !exporter.exportFootprintLibrary({footprints.first(), makeFixture(unsafe)}, "collision", temporary.path()));
+        QVERIFY(QDir(temporary.path()).isEmpty());
+        QVERIFY(exporter.diagnostics().join(' ').contains(unsafe));
+    }
+#ifdef Q_OS_UNIX
+    const QString external = temporary.filePath("external");  ///< 库内悬空链接指向的未创建文件。
+    QVERIFY(QFile::link(external, temporary.filePath("A_B.d")));
+    QVERIFY(!exporter.exportFootprintLibrary({footprints.first()}, "link", temporary.path()));
+    QVERIFY(!QFileInfo::exists(external));
+#endif
 }
 
 /**

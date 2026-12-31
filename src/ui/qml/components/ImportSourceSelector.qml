@@ -8,7 +8,7 @@ import "../styles"
 FormatSelector {
     id: root
     property var sourceModel
-    labelText: qsTranslate("MainWindow", "输入目标")
+    labelText: qsTranslate("MainWindow", "输入来源")
     items: sourceModel ? sourceModel.availableSources : []
     currentIndex: sourceModel ? sourceModel.currentIndex : -1
     description: sourceModel ? sourceModel.currentDescription : ""

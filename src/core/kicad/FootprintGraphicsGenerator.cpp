@@ -1,6 +1,7 @@
 #include "FootprintGraphicsGenerator.h"
 
 #include "KiCadTypeMap.h"
+#include "KicadFootprintFields.h"
 
 #include <QDebug>
 #include <QRegularExpression>
@@ -8,6 +9,25 @@
 #include <cmath>
 
 namespace EasyKiConverter {
+
+/**
+ * @brief 按来源毫米精度写出闭合图形的控制点。
+ * @param point 相对封装原点的位置。
+ */
+static QString closedPoint(const QPointF& point) {
+    return QString::number(point.x(), 'g', 15) + " " + QString::number(point.y(), 'g', 15);
+}
+
+/**
+ * @brief 写入闭合图元的制造层、实际线宽与填充状态。
+ * @param layer 已映射的目标图层。
+ * @param width 边界宽度，单位毫米。
+ * @param filled 是否填充内部。
+ */
+static QString closedStyle(const QString& layer, double width, bool filled) {
+    return QString(" (layer %1) (width %2) (fill %3))\n")
+        .arg(layer, QString::number(width, 'g', 15), filled ? "solid" : "none");
+}
 
 /**
  * @brief 将 IR 焊盘转换为 KiCad 封装焊盘文本。
@@ -19,19 +39,25 @@ namespace EasyKiConverter {
 QString FootprintGraphicsGenerator::generatePad(const IR::FootprintPadIR& pad, double originX, double originY) const {
     QString content;  // 当前焊盘序列化结果。
 
-    // 坐标已为 mm，计算相对位置
-    double x = roundTo2(pad.position.x() - originX);  // 焊盘相对原点的 X 坐标。
-    double y = roundTo2(pad.position.y() - originY);  // 焊盘相对原点的 Y 坐标。
-    double width = roundTo2(pad.size.width());  // 焊盘宽度。
-    double height = roundTo2(pad.size.height());  // 焊盘高度。
-    double holeRadius = roundTo2(pad.holeSize / 2.0);  // 通孔半径。
+    const auto dimension = [&](double value) {
+        return pad.localGeometry ? value : roundTo2(value);
+    };  ///< 保留原生毫米输入，旧来源沿用原精度。
+    const auto number = [&](double value) {
+        return pad.localGeometry ? QString::number(value, 'g', 15) : QString::number(value, 'f', 2);
+    };  ///< 序列化时避免二次量化。
+    const double x = dimension(pad.position.x() - originX);  ///< 相对锚点横坐标。
+    const double y = dimension(pad.position.y() - originY);  ///< 相对锚点纵坐标。
+    double width = dimension(pad.size.width());  ///< 实际铜形宽度。
+    double height = dimension(pad.size.height());  ///< 实际铜形高度。
 
-    QString padNumber = pad.number;  // 经过括号清理后的焊盘编号。
-    if (padNumber.contains("(") && padNumber.contains(")")) {
+    QString padNumber = pad.number;  // 本地焊盘编号原样保留，旧来源允许提取括号内编号。
+    if (!pad.localGeometry && padNumber.contains("(") && padNumber.contains(")")) {
         int start = padNumber.indexOf("(");  // 编号中左括号的位置。
         int end = padNumber.indexOf(")");  // 编号中右括号的位置。
         padNumber = padNumber.mid(start + 1, end - start - 1);
     }
+
+    padNumber = KicadFootprintFields::atom(padNumber);
 
     double rotation = pad.rotation;  // 焊盘旋转角度。
     if (rotation > 180.0) {
@@ -46,24 +72,28 @@ QString FootprintGraphicsGenerator::generatePad(const IR::FootprintPadIR& pad, d
         if (pad.customShapePoints.isEmpty()) {
             qWarning() << "Pad" << pad.number << "is a custom polygon, but has no points defined";
         } else {
-            width = 0.005;
-            height = 0.005;
-            rotation = 0.0;
+            if (!pad.localGeometry) {
+                width = 0.005;
+                height = 0.005;
+                rotation = 0.0;
+            } else {
+                const QString anchor =
+                    pad.customAnchor == IR::PadShape::Ellipse ? "circle" : "rect";  ///< 锚点与局部图元一起旋转。
+                polygonStr = QString(" (options (clearance outline) (anchor %1))").arg(anchor);
+            }
 
             QString path;  // 多边形顶点序列化文本。
             // customShapePoints 已经是相对于焊盘中心的坐标（在 FootprintDataConverter 中计算）
             for (const QPointF& pt : pad.customShapePoints) {
-                double relX = roundTo2(pt.x());  // 顶点相对焊盘中心的 X 坐标。
-                double relY = roundTo2(pt.y());  // 顶点相对焊盘中心的 Y 坐标。
-                path += QString("(xy %1 %2) ").arg(relX, 0, 'f', 2).arg(relY, 0, 'f', 2);
+                path += QString("(xy %1 %2) ").arg(number(dimension(pt.x())), number(dimension(pt.y())));
             }
 
-            polygonStr = QString(
-                             "\n    (primitives\n      (gr_poly\n        (pts %1)\n        (width 0.1)\n        (fill "
-                             "yes)\n      )\n    )\n  ")
-                             .arg(path);
+            polygonStr += QString(
+                              "\n    (primitives\n      (gr_poly\n        (pts %1)\n        (width %2)\n        (fill "
+                              "yes)\n      )\n    )\n  ")
+                              .arg(path, pad.localGeometry ? number(pad.customStrokeWidth) : QStringLiteral("0.1"));
         }
-    } else {
+    } else if (!pad.localGeometry) {
         width = qMax(width, 0.01);
         height = qMax(height, 0.01);
     }
@@ -73,8 +103,31 @@ QString FootprintGraphicsGenerator::generatePad(const IR::FootprintPadIR& pad, d
     QString kicadType = padTypeToKicad(pad);  // KiCad 焊盘电气类型。
     QString layers = padLayersToKicad(pad.layer);  // KiCad 焊盘层列表。
 
+    if (pad.localGeometry) {
+        const QString side = pad.isThroughHole()                        ? "*"
+                             : pad.layer == IR::LayerType::BottomCopper ? "B"
+                                                                        : "F";  ///< 局部焊盘已按铜层和开窗分别解析。
+        layers = side + ".Cu";
+        if (pad.pasteMaskEnabled)
+            layers += " " + side + ".Paste";
+        if (pad.solderMaskEnabled)
+            layers += " " + side + ".Mask";
+    }
+
     QString drillStr;  // 钻孔描述文本。
-    if (pad.isThroughHole()) {
+    if (pad.isThroughHole() && pad.drillAxis != IR::DrillAxis::Unspecified) {
+        const bool horizontal = pad.drillAxis == IR::DrillAxis::LocalX;  ///< 钻孔沿焊盘局部坐标表达，不重复旋转。
+        if (pad.drillAxis == IR::DrillAxis::Round)
+            drillStr = QString(" (drill %1").arg(pad.holeSize, 0, 'g', 15);
+        else
+            drillStr = QString(" (drill oval %1 %2")
+                           .arg(horizontal ? pad.holeLength : pad.holeSize, 0, 'g', 15)
+                           .arg(horizontal ? pad.holeSize : pad.holeLength, 0, 'g', 15);
+        if (!pad.copperOffset.isNull())
+            drillStr +=
+                QString(" (offset %1 %2)").arg(pad.copperOffset.x(), 0, 'g', 15).arg(pad.copperOffset.y(), 0, 'g', 15);
+        drillStr += ')';
+    } else if (pad.isThroughHole()) {
         double holeRadiusMm = roundTo2(pad.holeSize / 2.0);  // 毫米单位的钻孔半径。
         if (holeRadiusMm > 0 && pad.holeLength > 0) {
             double holeLengthMm = roundTo2(pad.holeLength);  // 槽孔长度。
@@ -94,18 +147,22 @@ QString FootprintGraphicsGenerator::generatePad(const IR::FootprintPadIR& pad, d
         }
     }
 
-    content += QString("  (pad %1 %2 %3 (at %4 %5 %6) (size %7 %8) (layers %9)%10%11)\n")
-                   .arg(padNumber)
+    if (pad.shape == IR::PadShape::RoundRect && pad.cornerRadiusRatio >= 0)
+        polygonStr += QString(" (roundrect_rratio %1)").arg(pad.cornerRadiusRatio, 0, 'g', 15);
+
+    // 分开拼接编号，防止其中的百分号被后续占位符替换。
+    content += "  (pad " + padNumber +
+               QString(" %1 %2 (at %3 %4 %5) (size %6 %7) (layers %8)%9%10)\n")
                    .arg(kicadType)
                    .arg(kicadShape)
-                   .arg(x, 0, 'f', 2)
-                   .arg(y, 0, 'f', 2)
-                   .arg(rotation, 0, 'f', 2)
-                   .arg(width, 0, 'f', 2)
-                   .arg(height, 0, 'f', 2)
+                   .arg(number(x))
+                   .arg(number(y))
+                   .arg(number(rotation))
+                   .arg(number(width))
+                   .arg(number(height))
                    .arg(layers)
                    .arg(drillStr)
-                   .arg(polygonStr);
+                   .arg(polygonStr + KicadFootprintFields::aperture(pad.margins));
 
     return content;
 }
@@ -174,6 +231,13 @@ QString FootprintGraphicsGenerator::generateHole(const IR::FootprintHoleIR& hole
 QString FootprintGraphicsGenerator::generateCircle(const IR::FootprintCircleIR& circle,
                                                    double originX,
                                                    double originY) const {
+    if (circle.filled.has_value()) {
+        const QPointF origin(originX, originY);  ///< 保留未量化的本地坐标。
+        return QString("  (fp_circle (center %1) (end %2)")
+                   .arg(closedPoint(circle.center - origin),
+                        closedPoint(circle.center + QPointF(circle.radius, 0) - origin)) +
+               closedStyle(layerTypeToKicad(circle.layer), circle.strokeWidth, *circle.filled);
+    }
     QString content;  // 当前圆形图元序列化结果。
     double cx = roundTo2(circle.center.x() - originX);  // 圆心相对原点的 X 坐标。
     double cy = roundTo2(circle.center.y() - originY);  // 圆心相对原点的 Y 坐标。
@@ -200,6 +264,13 @@ QString FootprintGraphicsGenerator::generateCircle(const IR::FootprintCircleIR& 
 QString FootprintGraphicsGenerator::generateRectangle(const IR::FootprintRectangleIR& rectangle,
                                                       double originX,
                                                       double originY) const {
+    if (rectangle.filled.has_value()) {
+        const QPointF origin(originX, originY);  ///< 保留未量化的本地坐标。
+        return QString("  (fp_rect (start %1) (end %2)")
+                   .arg(closedPoint(rectangle.bounds.topLeft() - origin),
+                        closedPoint(rectangle.bounds.bottomRight() - origin)) +
+               closedStyle(layerTypeToKicad(rectangle.layer), rectangle.strokeWidth, *rectangle.filled);
+    }
     QString content;  // 当前矩形图元序列化结果。
     double x = roundTo2(rectangle.bounds.left() - originX);  // 矩形左上角相对 X 坐标。
     double y = roundTo2(rectangle.bounds.top() - originY);  // 矩形左上角相对 Y 坐标。
@@ -359,8 +430,8 @@ QString FootprintGraphicsGenerator::generateText(const IR::FootprintTextIR& text
         bool isBottomLayer = layer.startsWith("B");  // 是否位于底层。
         QString mirrorStr = isBottomLayer ? " mirror" : "";  // 底层文本的镜像标记。
 
-        content += QString("  (fp_text user %1 (at %2 %3 %4) (layer %5)%6\n")
-                       .arg(text.text)
+        content += "  (fp_text user " + KicadFootprintFields::atom(text.text) +
+                   QString(" (at %1 %2 %3) (layer %4)%5\n")
                        .arg(x, 0, 'f', 2)
                        .arg(y, 0, 'f', 2)
                        .arg(text.rotation, 0, 'f', 2)
@@ -396,6 +467,14 @@ QString FootprintGraphicsGenerator::generateSolidRegion(const IR::FootprintRegio
     QString content;  // 当前区域序列化结果。
 
     QString layer = layerTypeToKicad(region.layer);  // 区域目标图层名称。
+
+    if (region.filled.has_value() && !region.isKeepOut && region.layer != IR::LayerType::KeepOut) {
+        content = "  (fp_poly (pts";
+        for (const auto& point : region.vertices) {  // 原生多边形自动闭合，无需重复首点。
+            content += " (xy " + closedPoint(point - QPointF(originX, originY)) + ")";
+        }
+        return content + ")" + closedStyle(layer, region.strokeWidth, *region.filled);
+    }
 
     // IR 中顶点已解析为 QList<QPointF>
     QList<QPointF> points;  // 相对封装原点的区域顶点。
@@ -629,7 +708,7 @@ QString FootprintGraphicsGenerator::padTypeToKicad(const IR::FootprintPadIR& pad
     if (pad.isSmd()) {
         return "smd";
     } else if (pad.isThroughHole()) {
-        return "thru_hole";
+        return pad.isPlated ? "thru_hole" : "np_thru_hole";
     }
     return "thru_hole";
 }

@@ -148,9 +148,10 @@ double namedNumber(const QStringList& values,
  * @param value 编号范围或逗号分隔编号文本。
  * @param diagnostics 接收范围解析诊断的对象。
  * @param line 编号字段所在的源文件行号。
+ * @param remaining 整个文件剩余的范围展开额度。
  * @return 展开后的编号列表。
  */
-QStringList expandNumbers(const QString& value, ParseDiagnostics* diagnostics, int line) {
+QStringList expandNumbers(const QString& value, ParseDiagnostics* diagnostics, int line, int& remaining) {
     // 匹配 [起始:结束:步长] 形式的编号范围。
     static const QRegularExpression range(QStringLiteral(R"(^\[(\d+)\s*:\s*(\d+)(?:\s*:\s*(\d+))?\]$)"));
     // 保存范围匹配结果。
@@ -176,9 +177,19 @@ QStringList expandNumbers(const QString& value, ParseDiagnostics* diagnostics, i
         return {};
     }
 
-    // 按步长展开闭区间编号。
-    QStringList result;
-    for (int numberValue = start; numberValue <= end; numberValue += step)
+    const int count = (end - start) / step;  ///< 从首项到末项的步数，先比较再加一以免溢出。
+    if (count >= remaining) {
+        if (diagnostics)
+            diagnostics->add(ParseSeverity::Error,
+                             ParseScope::Field,
+                             QStringLiteral("Cadstar 引脚范围展开超过文件上限"),
+                             QStringLiteral("NUMBERS"),
+                             line);
+        return {};
+    }
+    remaining -= count + 1;
+    QStringList result;  ///< 按步长展开闭区间编号。
+    for (qint64 numberValue = start; numberValue <= end; numberValue += step)
         result.append(QString::number(numberValue));
     return result;
 }
@@ -429,6 +440,7 @@ bool CadstarLibrary::isPartAmbiguous(const QString& name) const {
 CadstarLibrary CadstarParser::parse(const QString& content, const QString& filePath) {
     // 保存当前文件的所有定义、索引和解析诊断。
     CadstarLibrary library;
+    int remainingNumbers = 100000;  ///< 限制紧凑范围语法在单库中产生的编号总量。
     library.diagnostics.setFilePath(filePath);
     // 将文本解析为 Cadstar 顶层分段节点。
     const QList<DelimitedSectionNode> sections =
@@ -477,6 +489,12 @@ CadstarLibrary CadstarParser::parse(const QString& content, const QString& fileP
                                                 &library.diagnostics,
                                                 QStringLiteral("PAD.HOLE.HEIGHT"),
                                                 child.line);
+                        if (pad.holeWidth <= 0 || pad.holeHeight <= 0)
+                            library.diagnostics.add(ParseSeverity::Error,
+                                                    ParseScope::Field,
+                                                    QStringLiteral("Cadstar 槽孔必须提供正的孔宽和孔高"),
+                                                    pad.name,
+                                                    child.line);
                     } else {
                         pad.holeDiameter = number(child.arguments.value(1),
                                                   &library.diagnostics,
@@ -585,8 +603,10 @@ CadstarLibrary CadstarParser::parse(const QString& content, const QString& fileP
                         else if (pinChild.keyword == QStringLiteral("PINTYPE"))
                             pin.pinType = pinChild.arguments.join(QStringLiteral(" "));
                         else if (pinChild.keyword == QStringLiteral("NUMBERS"))
-                            pin.numbers = expandNumbers(
-                                pinChild.arguments.join(QStringLiteral(" ")), &library.diagnostics, pinChild.line);
+                            pin.numbers = expandNumbers(pinChild.arguments.join(QStringLiteral(" ")),
+                                                        &library.diagnostics,
+                                                        pinChild.line,
+                                                        remainingNumbers);
                         // 保留引脚编号的显示状态。
                         else if (pinChild.keyword == QStringLiteral("NUMBER_VISIBLE"))
                             pin.numberVisible = number(firstArgument(pinChild),

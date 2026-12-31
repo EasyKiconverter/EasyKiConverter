@@ -54,6 +54,7 @@ int orcadPinType(IR::PinElectricalType type) {
             return 5;
         case IR::PinElectricalType::OpenEmitter:
             return 6;
+        case IR::PinElectricalType::TriState:
         case IR::PinElectricalType::Unspecified:
             return 4;
     }
@@ -315,6 +316,10 @@ bool ExporterOrcadSymbol::exportSymbolLibrary(const QList<IR::SymbolComponentIR>
         }
         names.insert(key);
         for (const auto& pin : symbol.pins) {
+            if (pin.electricalType == IR::PinElectricalType::TriState) {
+                m_diagnostics.append(QStringLiteral("OrCAD Capture XML 尚无法保留三态引脚 %1").arg(pin.designator));
+                return false;
+            }
             if (!finitePoint(pin.position) || !std::isfinite(pin.length) || pin.length < 0.0 || pin.name.isEmpty() ||
                 pin.designator.isEmpty()) {
                 m_diagnostics.append(

@@ -144,7 +144,7 @@ Rectangle {
                 anchors.rightMargin: AppStyle.spacing.xs
                 spacing: AppStyle.spacing.sm
                 Text {
-                    text: qsTranslate("MainWindow", "导出设置")
+                    text: qsTranslate("MainWindow", "转换设置")
                     font.pixelSize: AppStyle.fontSizes.sm
                     font.bold: true
                     color: AppStyle.colors.textSecondary
@@ -187,14 +187,14 @@ Rectangle {
             }
         }
 
-        // 可滚动区域
+        // 可滚动区域（输入/导出目标在 SidebarSettingsView 内成对展示）
         Flickable {
             id: scrollArea
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
             contentWidth: width
-            contentHeight: contentColumn.implicitHeight
+            contentHeight: contentColumn.implicitHeight + AppStyle.spacing.lg * 2
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar {
                 policy: ScrollBar.AsNeeded

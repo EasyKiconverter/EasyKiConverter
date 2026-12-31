@@ -7,7 +7,7 @@
  *          内部任务 ID 用于条目编号与预构建 IR 映射，目标符号名仅约束目标库内唯一性。
  */
 
-#include "core/ir/SymbolIR.h"
+#include "core/ir/ComponentIR.h"
 
 #include <QList>
 #include <QSet>
@@ -35,6 +35,17 @@ struct ImportEntryIdentity {
     bool renamed = false;  ///< 目标名是否因同名冲突被重命名。
 };
 
+struct LibraryImportFileResult;
+
+/**
+ * @brief 来源库的一条可选任务，子对象仅在来源显式指定关联时共同存在。
+ */
+struct LibraryImportEntry {
+    ImportEntryIdentity identity;  ///< 任务键与未修改的展示名称。
+    IR::ComponentIR content;  ///< 完整器件或仅含对应子对象的独立条目。
+    QString sourceSymbol;  ///< 原始符号名，用于索引来源诊断。
+};
+
 /**
  * @brief 导入批次条目身份分配器。
  * @details 内部任务 ID 按批次内递增序号分配，纯大写 ASCII 加数字、大小写稳定且永远唯一；
@@ -55,6 +66,12 @@ public:
     ImportEntryIdentity allocateNext(const QString& originalName);
 
     /**
+     * @brief 按文件内显式引用登记完整器件，并保留未参与关联的独立条目。
+     * @param file 单文件的导入结果。
+     */
+    QList<LibraryImportEntry> allocateFile(const LibraryImportFileResult& file);
+
+    /**
      * @brief 返回目标名重命名记录。
      * @return 本批次已发生的重命名条目列表。
      */
@@ -73,9 +90,13 @@ private:
      * @brief 为原始符号名分配批次内唯一目标名。
      * @details 先尝试原名本身，冲突时依次追加 #2、#3 后缀并循环验证全批次唯一。
      * @param originalName 原始符号名（大小写原样）。
+     * @param used 当前名称域内已用键。
+     * @param folded 是否按文件系统等价名称检查。
      * @return 批次内唯一的目标符号名。
      */
-    QString allocateTargetName(const QString& originalName);
+    QString allocateTargetName(const QString& originalName, QSet<QString>& used, bool folded = false);
+    QSet<QString> m_footprints;  ///< 封装文件名使用独立的跨平台唯一键。
+    QSet<QString> m_components;  ///< 器件名不占用符号与封装的命名空间。
 
     int m_nextSequence = 1;  ///< 内部任务 ID 的批次内递增序号。
     QSet<QString> m_usedTargetNames;  ///< 本批次已占用的目标符号名集合。

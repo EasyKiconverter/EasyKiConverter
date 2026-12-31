@@ -28,12 +28,14 @@ The table separates delivered capability from registered detectors without parse
 | --- | --- | --- | --- |
 | EasyEDA/LCSC API data | Supported | Dedicated importer | Component-data import path |
 | KiCad symbol library `.kicad_sym` | Supported | `kicad-symbol-lib` | See [KiCad Symbol Library Input](../developer/KICAD_SYMBOL_IMPORT_en.md) |
-| Xpedition HKP / Symbol | Registered detector | None yet | Import reports “parsing not supported yet” |
-| Cadstar ASCII | Registered detector | None yet | Import reports “parsing not supported yet” |
-| P-CAD ASCII PCB | Registered detector | None yet | Import reports “parsing not supported yet” |
+| KiCad .kicad_mod / .pretty | Limited | `kicad-footprint` | Footprint files or directory with readable local models |
+| Altium SchLib | Limited | `altium-schlib` | Symbols and default body style. No PcbLib import callback |
+| Xpedition HKP / Symbol | Limited | `xpedition-hkp / xpedition-symbol` | PDB links within the input batch |
+| CADSTAR ASCII | Limited | `cadstar-ascii` | Part records link symbols to packages |
+| P-CAD ASCII PCB | Limited | `pcad-ascii-pcb` | Pattern extraction only, no board export |
 | Others (gEDA, TinyCAD, …) | Planned | — | Exchange syntax and IR coverage need confirmation first |
 
-The accurate statement is therefore **any registered importer input (with a parse callback) → any supported output**, not “any input format → any output”. Footprint-library input is not implemented.
+Check the input subset and target restrictions in the [Local library conversion matrix](../developer/LIBRARY_CONVERSION_en.md).
 
 ## Current export capabilities
 

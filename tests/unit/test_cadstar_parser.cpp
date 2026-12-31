@@ -12,6 +12,22 @@ class TestCadstarParser : public QObject {
 
 private slots:
 
+    /**
+     * @brief 编号范围按元素数限制，靠近整数上界的短区间仍可终止。
+     */
+    void pinRangeBoundaries() {
+        const auto parse = [](const QString& range) {  // 使用独立的编号区间。
+            return CadstarParser::parse(
+                QString("UNITS MM\nCOMPONENT C\nPIN 1\nNUMBERS %1\nENDPIN\nENDCOMPONENT\n").arg(range), "range.lib");
+        };
+        QVERIFY(parse("[1:100001]").diagnostics.hasErrors());
+        const auto source = parse("[2147483645:2147483647:2]");  ///< 末项后再加步长会超出有符号整数。
+        QVERIFY(!source.diagnostics.hasErrors());
+        QCOMPARE(source.components.size(), 1);
+        QCOMPARE(source.components.first().pins.size(), 1);
+        QCOMPARE(source.components.first().pins.first().numbers, QStringList({"2147483645", "2147483647"}));
+    }
+
     // 验证仓库内真实 Cadstar 样本可以解析 Pad、Package、Component 和 Part。
     /**
      * @brief 验证 parsesCadstarFixture 测试场景。

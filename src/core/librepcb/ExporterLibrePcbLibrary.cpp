@@ -902,6 +902,101 @@ bool writeLibraryRoot(const QString& rootPath,
 }
 
 /**
+ * @brief 为同一符号的物理引脚和器件信号分配一致且互不重复的名称。
+ * @param symbol 按原始引脚顺序排列的符号。
+ * @param diagnostics 仅写符号时报告一次重命名，器件写入复用相同分配规则。
+ */
+QStringList uniquePinNames(const IR::SymbolComponentIR& symbol, QStringList* diagnostics = nullptr) {
+    QStringList names;  ///< 与引脚索引一一对应的结果。
+    QSet<QString> reserved;  ///< 预留后续原始名称，避免后缀抢占。
+    for (const auto& pin : symbol.pins) {  // 无名引脚以物理编号标识。
+        names.append(pin.name.isEmpty() ? pin.designator.trimmed() : pin.name);
+        reserved.insert(names.last().toCaseFolded());
+    }
+    QHash<QString, int> next;  ///< 每个原名的下一个可用后缀。
+    for (auto& name : names) {  // 首个同名引脚保留来源名称。
+        auto& suffix = next[name.toCaseFolded()];  ///< 只在重名时递增。
+        if (!suffix) {
+            suffix = 2;
+            continue;
+        }
+        const auto original = name;  ///< 诊断和新名称共用的来源文本。
+        do {
+            name = original + '_' + QString::number(suffix++);
+        } while (reserved.contains(name.toCaseFolded()));
+        reserved.insert(name.toCaseFolded());
+        if (diagnostics)
+            diagnostics->append(
+                QStringLiteral("LibrePCB: 符号 %1 的重名引脚 %2 及信号改为 %3").arg(symbol.name, original, name));
+    }
+    return names;
+}
+
+/**
+ * @brief 为完全重叠的物理引脚预留相邻栅格，禁止取整后合并不同连接点。
+ * @param symbol 原始符号。
+ * @param positions 按原始编号顺序返回目标连接点。
+ * @param lengths 对齐栅格后的引脚长度。
+ * @param diagnostics 位置变化与不可安全展开的原因。
+ */
+bool planPinPositions(const IR::SymbolComponentIR& symbol,
+                      QList<QPointF>& positions,
+                      QList<double>& lengths,
+                      QStringList& diagnostics) {
+    const auto key = [](const QPointF& point) {
+        return number(point.x()) + ',' + number(point.y());
+    };  ///< 按最终写入精度判定同一连接点。
+    QHash<QString, int> occupied;  ///< 先保留整个符号的所有原始栅格。
+    QList<int> stacked;  ///< 稍后单独处理完全重合的编号。
+    for (int i = 0; i < symbol.pins.size(); ++i) {
+        const auto& pin = symbol.pins.at(i);  ///< 待对齐的源引脚。
+        QPointF point;  ///< 对齐后的连接点。
+        double length = 0;  ///< 补偿后的引脚长度。
+        if (!alignSymbolPinToGrid(pin, point, length)) {
+            diagnostics.append(
+                QStringLiteral("LibrePCB: 符号 %1 的引脚 %2 不在 2.54 mm 栅格上（坐标 %3, %4）")
+                    .arg(symbol.name, pin.designator, number(pin.position.x()), number(pin.position.y())));
+            return false;
+        }
+        positions.append(point);
+        lengths.append(length);
+        const auto cell = key(point);  ///< 目标栅格身份。
+        const int first = occupied.value(cell, -1);  ///< 先占用该位置的引脚索引。
+        if (first < 0) {
+            occupied.insert(cell, i);
+            continue;
+        }
+        const auto& other = symbol.pins.at(first);  ///< 只展开原始线段完全相同的引脚。
+        if (other.position != pin.position || other.direction != pin.direction || other.length != pin.length) {
+            diagnostics.append(QStringLiteral("LibrePCB: 符号 %1 引脚 %2 与 %3 栅格冲突")
+                                   .arg(symbol.name, other.designator, pin.designator));
+            return false;
+        }
+        stacked.append(i);
+    }
+    for (const int i : std::as_const(stacked)) {  // 只沿垂直于引脚的方向平移一个栅格。
+        const auto& pin = symbol.pins.at(i);  ///< 需要独立接线的物理引脚。
+        // 水平方向的引脚使用相邻行，竖直方向的引脚使用相邻列。
+        const bool horizontal = pin.direction == IR::PinDirection::Left || pin.direction == IR::PinDirection::Right;
+        const QPointF step = horizontal ? QPointF(0, 2.54) : QPointF(2.54, 0);  ///< 平移方向及距离。
+        const auto origin = positions.at(i);  ///< 与首个编号共用的原栅格。
+        auto candidate = origin + step;  ///< 优先正向相邻栅格。
+        if (occupied.contains(key(candidate)))
+            candidate = origin - step;
+        if (occupied.contains(key(candidate))) {
+            diagnostics.append(
+                QStringLiteral("LibrePCB: 符号 %1 的重叠引脚 %2 没有相邻空位").arg(symbol.name, pin.designator));
+            return false;
+        }
+        occupied.insert(key(candidate), i);
+        positions[i] = candidate;
+        diagnostics.append(QStringLiteral("LibrePCB: 符号 %1 重叠引脚 %2 从 (%3) 移至 (%4) mm，请核对布局")
+                               .arg(symbol.name, pin.designator, key(origin), key(candidate)));
+    }
+    return true;
+}
+
+/**
  * @brief 将一个符号 IR 写入 LibrePCB 原生符号文件。
  * @param symbol 待导出的符号 IR。
  * @param rootPath 库根目录。
@@ -933,6 +1028,11 @@ bool writeSymbol(const IR::SymbolComponentIR& symbol, const QString& rootPath, Q
         diagnostics.append(QStringLiteral("LibrePCB: 符号 %1 包含暂不支持的模型关联").arg(symbol.name));
         return false;
     }
+    QList<QPointF> positions;  ///< 校验后的独立连接点。
+    QList<double> lengths;  ///< 连接点对应的线段长度。
+    if (!planPinPositions(symbol, positions, lengths, diagnostics))
+        return false;
+    const auto names = uniquePinNames(symbol, &diagnostics);  ///< 与器件信号保持一致的名称。
     QSet<QString> designators;  ///< 已写入符号的引脚编号集合。
     for (int i = 0; i < symbol.pins.size(); ++i) {
         const auto& pin = symbol.pins.at(i);  ///< 当前待处理的符号引脚。
@@ -945,14 +1045,8 @@ bool writeSymbol(const IR::SymbolComponentIR& symbol, const QString& rootPath, Q
             diagnostics.append(QStringLiteral("LibrePCB: 符号 %1 存在重复引脚编号：%2").arg(symbol.name, designator));
             return false;
         }
-        QPointF pinPosition;  ///< 对齐后的引脚连接端位置。
-        double pinLength = 0.0;  ///< 对齐后的引脚长度。
-        if (!alignSymbolPinToGrid(pin, pinPosition, pinLength)) {
-            diagnostics.append(QStringLiteral("LibrePCB: 符号 %1 的引脚 %2 不在 2.54 mm 栅格上（坐标 %3, %4）")
-                                   .arg(symbol.name, designator)
-                                   .arg(number(pin.position.x()), number(pin.position.y())));
-            return false;
-        }
+        const auto pinPosition = positions.at(i);  ///< 规划后的位置。
+        const double pinLength = lengths.at(i);  ///< 已补偿的线段长度。
         if (!isOnLibrePcbGrid(pin.position.x()) || !isOnLibrePcbGrid(pin.position.y())) {
             diagnostics.append(
                 QStringLiteral("LibrePCB: 符号 %1 的引脚 %2 已自动对齐到 2.54 mm 栅格").arg(symbol.name, designator));
@@ -960,7 +1054,7 @@ bool writeSymbol(const IR::SymbolComponentIR& symbol, const QString& rootPath, Q
         designators.insert(designator);
         SExpr& node = root.list(QStringLiteral("pin"));  ///< 当前符号引脚节点。
         node.token(uuidFor(QStringLiteral("symbol-pin"), symbol.name, i));
-        node.list(QStringLiteral("name")).atom(pin.name).close();
+        node.list(QStringLiteral("name")).atom(names.at(i)).close();
         node.list(QStringLiteral("position")).token(number(pinPosition.x())).token(number(pinPosition.y())).close();
         const double rotation = librePcbPinRotation(pin.direction);  ///< LibrePCB 引脚旋转角度。
         node.list(QStringLiteral("rotation")).token(number(rotation)).close();
@@ -1628,6 +1722,7 @@ bool writeComponentAndDevice(const IR::ComponentIR& component, const QString& ro
     cmp.list(QStringLiteral("prefix"))
         .atom(component.prefix.isEmpty() ? QStringLiteral("U") : component.prefix)
         .close();
+    const auto names = uniquePinNames(component.symbol);  ///< 使用对应符号的名称分配顺序。
     int signalIndex = 0;  ///< 信号 UUID 的稳定索引。
     QHash<QString, QString> signalUuids;  ///< 引脚编号到信号 UUID 的映射。
     for (const auto& pin : component.symbol.pins) {
@@ -1645,10 +1740,7 @@ bool writeComponentAndDevice(const IR::ComponentIR& component, const QString& ro
         const QString signalUuid = uuidFor(QStringLiteral("signal"), component.name, signalIndex);  ///< 当前信号 UUID。
         signalUuids.insert(designator, signalUuid);
         SExpr& signal = cmp.list(QStringLiteral("signal"));  ///< 当前信号节点。
-        signal.token(signalUuid)
-            .list(QStringLiteral("name"))
-            .atom(pin.name.isEmpty() ? pin.designator : pin.name)
-            .close();
+        signal.token(signalUuid).list(QStringLiteral("name")).atom(names.at(signalIndex)).close();
         signal.list(QStringLiteral("role")).token(QStringLiteral("passive")).close();
         signal.list(QStringLiteral("required")).token(QStringLiteral("false")).close();
         signal.list(QStringLiteral("negated")).token(QStringLiteral("false")).close();
@@ -1671,7 +1763,7 @@ bool writeComponentAndDevice(const IR::ComponentIR& component, const QString& ro
     item.list(QStringLiteral("suffix")).atom(QString()).close();
     for (int i = 0; i < component.symbol.pins.size(); ++i) {
         const auto& pin = component.symbol.pins.at(i);  ///< 当前组件符号引脚。
-        const QString signalUuid = signalUuids.value(pin.designator);  ///< 当前引脚对应的信号 UUID。
+        const QString signalUuid = signalUuids.value(pin.designator.trimmed());  ///< 当前引脚对应的信号 UUID。
         SExpr& map = item.list(QStringLiteral("pin"));  ///< 当前引脚映射节点。
         map.token(uuidFor(QStringLiteral("symbol-pin"), component.symbol.name, i));
         map.list(QStringLiteral("signal")).token(signalUuid).close();
@@ -1883,25 +1975,30 @@ bool ExporterLibrePcbLibrary::exportComponentLibrary(const QList<IR::ComponentIR
     if (!model3DBaseDir.isEmpty())
         m_diagnostics.append(
             QStringLiteral("LibrePCB: 外部三维模型目录不会被扫描，仅导出 IR 中的模型数据：%1").arg(model3DBaseDir));
-    if (!prepareLibrary(filePath, libName, QString(), QString(), m_diagnostics))
-        return false;
-    QSet<QString> symbolNames;  ///< 已使用的清理后符号名称。
-    QSet<QString> packageNames;  ///< 已使用的清理后封装名称。
+    QHash<QString, const IR::ComponentIR*> symbolNames;  ///< 已使用的清理后符号名称。
+    QHash<QString, const IR::ComponentIR*> packageNames;  ///< 已使用的清理后封装名称。
     QSet<QString> componentNames;  ///< 已使用的清理后组件名称。
     for (const auto& component : components) {
         const QString symbolName = sanitizeName(component.symbol.name);  ///< 清理后的符号名称。
         const QString packageName = sanitizeName(component.footprint.name);  ///< 清理后的封装名称。
         const QString componentName = sanitizeName(component.name);  ///< 清理后的组件名称。
-        if (symbolNames.contains(symbolName) || packageNames.contains(packageName) ||
+        if ((symbolNames.contains(symbolName) && !component.sharesSymbolWith(*symbolNames.value(symbolName))) ||
+            (packageNames.contains(packageName) && !component.sharesFootprintWith(*packageNames.value(packageName))) ||
             componentNames.contains(componentName)) {
             m_diagnostics.append(QStringLiteral("LibrePCB: 名称清理后发生库元素冲突：%1").arg(component.name));
             return false;
         }
-        symbolNames.insert(symbolName);
-        packageNames.insert(packageName);
+        symbolNames.insert(symbolName, &component);
+        packageNames.insert(packageName, &component);
         componentNames.insert(componentName);
-        if (!writeSymbol(component.symbol, filePath, m_diagnostics) ||
-            !writePackage(component.footprint, filePath, exportModel3D, m_diagnostics) ||
+    }
+    if (!prepareLibrary(filePath, libName, QString(), QString(), m_diagnostics))
+        return false;
+    for (const auto& component : components) {  // 共享定义按来源只生成一次，所有器件仍分别创建映射。
+        if ((symbolNames.value(sanitizeName(component.symbol.name)) == &component &&
+             !writeSymbol(component.symbol, filePath, m_diagnostics)) ||
+            (packageNames.value(sanitizeName(component.footprint.name)) == &component &&
+             !writePackage(component.footprint, filePath, exportModel3D, m_diagnostics)) ||
             !writeComponentAndDevice(component, filePath, m_diagnostics))
             return false;
     }

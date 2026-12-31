@@ -14,13 +14,24 @@ easykiconverter convert component -c <lcsc_id> -o <output_dir> [options]
 # Batch conversion
 easykiconverter convert batch -i <component_list_file> -o <output_dir> [options]
 
-# Convert symbol library files (multiple inputs allowed; KiCad .kicad_sym input today)
-easykiconverter convert library -i <library_file> -o <output_dir> --target-format <id> [options]
+# Local libraries, repeat -i for multiple inputs
+easykiconverter convert library -i <file_or_pretty_dir> -o <output_dir> --target-format <id> [options]
 ```
 
-`convert library` exports symbol IRs produced by registered importers as a target symbol library. The only registered importer with a parse callback today is `kicad-symbol-lib`; this is not an “any input format” capability. See [KiCad Symbol Library Input](developer/KICAD_SYMBOL_IMPORT_en.md).
+## Local library conversion
 
-The `convert library` JSON result follows the same partial-failure contract as the other subcommands: when every input and export succeeds, `status` is `success` and `success` is `true` (exit code 0); when some input files or export entries fail but at least one symbol is exported, `status` is `partial_failure` and `success` is `false` (exit code 3 in JSON mode); when no symbol is exported at all, `status` is `failed` and `success` is `false` (exit code 4 in JSON mode). Same-named symbols in the target library are uniquified within the import batch (an `#n` suffix is appended and verified unique across the whole batch); renames are recorded in the result's `renames` array (with `task_id`, `original_name`, `target_name`) and in `diagnostics`. Entry numbering uses deterministic internal task IDs (`IMPORT_000001` form), decoupled from symbol names.
+Use `convert library` for standalone symbols, footprints or explicitly linked devices. GUI and CLI share the conversion plan. Check the [input and target matrix](developer/LIBRARY_CONVERSION_en.md) before mixing libraries. In the GUI, select the input files or footprint directory, review diagnostics and select entries. Enable models only when needed. Matching symbol and footprint names alone do not create a device.
+
+```bash
+easykiconverter convert library -i Device.kicad_sym -i Parts.pretty -o ./out --target-format kicad --3d-model --3d-model-format both --dry-run --json
+easykiconverter convert library -i Device.kicad_sym -i Parts.pretty -o ./out --target-format kicad --3d-model --3d-model-format both --json --json-report ./result.json
+```
+
+The first command parses inputs without writing output. Check `known_paths`, `diagnostics` and `renames`. A plan cannot guarantee later filesystem or writer success. The second command reads the files again and requests local WRL and STEP files. Missing resources are not downloaded. Local model support is defined by `targets[].library.model_mode`, independently of online export.
+
+- `input_file_count` counts input paths and `expanded_file_count` counts files after expanding directories. `imported_count` counts selected tasks. `component_count` counts linked devices and `model_count` counts selected placements, including repeated placements.
+- Use `entries[].task_id` and `entries[].products` to distinguish generated and reused paths and inspect diagnostics. `entry_success_count`, `entry_failed_count`, `entry_skipped_count` and `entry_unfinished_count` count entries. A partially failed entry counts as failed. Legacy `success_count` and `failed_count` count stage results. Library paths can be shared.
+- With `--json`, partial success returns 3 and total export failure returns 4. One `--timeout` budget covers import and all stages. Cancellation (130) and timeout (124) stop subsequent work. An in-flight blocking call or commit may finish before return. Inspect committed paths before retrying.
 
 ## Common Arguments
 

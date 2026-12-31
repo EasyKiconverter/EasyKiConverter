@@ -42,9 +42,10 @@ XpeditionHkpType parseType(const QString& value) {
  * @brief 解析 HKP 文本并构建格式专用模型。
  * @param content HKP 文本内容。
  * @param filePath 可选源文件路径。
+ * @param deferModel 是否等到关联文件均就绪后再解析模型。
  * @return 格式模型和结构化诊断。
  */
-XpeditionHkpDocument XpeditionHkpReader::parse(const QString& content, const QString& filePath) {
+XpeditionHkpDocument XpeditionHkpReader::parse(const QString& content, const QString& filePath, bool deferModel) {
     XpeditionHkpDocument document;  // 当前 HKP 文档及其诊断。
     document.diagnostics.setFilePath(filePath);
     if (content.trimmed().isEmpty()) {
@@ -83,7 +84,8 @@ XpeditionHkpDocument XpeditionHkpReader::parse(const QString& content, const QSt
     if (document.unit == LengthUnit::Unknown)
         document.diagnostics.add(
             ParseSeverity::Warning, ParseScope::File, QStringLiteral("HKP 文件未声明可识别的单位"));
-    document.model = XpeditionHkpModelParser::parse(document.sections, document.unit, &document.diagnostics);
+    if (!deferModel)
+        document.model = XpeditionHkpModelParser::parse(document.sections, document.unit, &document.diagnostics);
     return document;
 }
 
@@ -91,13 +93,14 @@ XpeditionHkpDocument XpeditionHkpReader::parse(const QString& content, const QSt
  * @brief 先检测文本编码，再复用统一字符串解析流程。
  * @param data 原始文件字节。
  * @param filePath 可选源文件路径。
+ * @param deferModel 是否等到关联文件均就绪后再解析模型。
  * @return 解码并解析后的 HKP 文档。
  */
-XpeditionHkpDocument XpeditionHkpReader::parseBytes(const QByteArray& data, const QString& filePath) {
+XpeditionHkpDocument XpeditionHkpReader::parseBytes(const QByteArray& data, const QString& filePath, bool deferModel) {
     ParseDiagnostics decodingDiagnostics;  // 编码检测阶段的诊断。
     decodingDiagnostics.setFilePath(filePath);
     const QString content = EncodingDetector::decode(data, &decodingDiagnostics, filePath);  // 解码后的文本。
-    XpeditionHkpDocument document = parse(content, filePath);  // 复用文本解析结果。
+    XpeditionHkpDocument document = parse(content, filePath, deferModel);  // 复用文本解析结果。
     document.diagnostics.append(decodingDiagnostics);
     return document;
 }

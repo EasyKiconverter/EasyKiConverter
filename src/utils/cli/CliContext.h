@@ -63,6 +63,11 @@ public:
      * @return 导出选项配置
      */
     ExportOptions createExportOptions() const;
+    /**
+     * @brief 只读构建导出选项，不初始化网络和服务。
+     * @param parser 当前命令参数。
+     */
+    static ExportOptions optionsFor(const CommandLineParser& parser);
 
     /**
      * @brief 获取错误信息

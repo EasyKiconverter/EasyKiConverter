@@ -374,8 +374,7 @@ void ExportSettingsViewModel::setTargetModel(ExportTargetModel* model) {
             }
             if (targetFormat == TargetEdaFormat::Orcad)
                 setExportFootprint(false);
-            if ((targetFormat == TargetEdaFormat::Altium || targetFormat == TargetEdaFormat::LibrePcb ||
-                 targetFormat == TargetEdaFormat::Horizon) &&
+            if ((targetRouting(targetFormat).embedded() && targetFormat != TargetEdaFormat::Allegro) &&
                 (m_exportModel3DFormat & ExportOptions::MODEL_3D_FORMAT_WRL)) {
                 // 这些原生库只接受 STEP，切换目标时移除 WRL 位。
                 setExportModel3DFormat(ExportOptions::MODEL_3D_FORMAT_STEP);
@@ -392,8 +391,7 @@ void ExportSettingsViewModel::setTargetModel(ExportTargetModel* model) {
         }
         if (targetFormat == TargetEdaFormat::Orcad)
             setExportFootprint(false);
-        if ((targetFormat == TargetEdaFormat::Altium || targetFormat == TargetEdaFormat::LibrePcb ||
-             targetFormat == TargetEdaFormat::Horizon) &&
+        if ((targetRouting(targetFormat).embedded() && targetFormat != TargetEdaFormat::Allegro) &&
             (m_exportModel3DFormat & ExportOptions::MODEL_3D_FORMAT_WRL)) {
             setExportModel3DFormat(ExportOptions::MODEL_3D_FORMAT_STEP);
         }

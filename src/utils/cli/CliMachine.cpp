@@ -1,10 +1,13 @@
 #include "CliMachine.h"
 
+#include "CliContext.h"
 #include "FileReader.h"
 #include "core/ExporterFactory.h"
 #include "core/network/INetworkClient.h"
 #include "services/BomParser.h"
 #include "services/ConfigService.h"
+#include "services/LibraryConversionPlan.h"
+#include "services/export/LocalFootprintValidation.h"
 #include "utils/CommandLineParser.h"
 #include "utils/PathSecurity.h"
 #include "utils/TargetCapabilities.h"
@@ -203,17 +206,37 @@ QJsonObject CliMachine::capabilities(const QString& version) {
         QJsonArray outputs{QStringLiteral("symbol")};  ///< 目标支持的产物类型。
         if (capability.footprint)
             outputs.append(QStringLiteral("footprint"));
-        outputs.append(QStringLiteral("3d"));
+        // 三维能力按声明表输出，不因导出器存在而宣称支持。
+        if (capability.model3D)
+            outputs.append(QStringLiteral("3d"));
         outputs.append(QStringLiteral("preview"));
         outputs.append(QStringLiteral("datasheet"));
+        const auto route = targetRouting(capability.format);  ///< 与实际写入器共用的本地能力。
+        const QJsonObject local{{"symbol_only", true},
+                                {"footprint_only", route.footprint()},
+                                {"combined", route.combined()},
+                                {"component",
+                                 route.combined()    ? "limited"
+                                 : route.footprint() ? "separate"
+                                                     : "unsupported"},
+                                {"multipart", route.multipart ? "limited" : "unsupported"},
+                                {"model_mode",
+                                 route.embedded()                                ? "embedded_step"
+                                 : route.models == LocalModelMode::ExternalFiles ? "external_files"
+                                                                                 : "unsupported"},
+                                {"append", capability.writeModes.contains("append")},
+                                {"update", capability.writeModes.contains("update")},
+                                {"retry", route.retry}};  ///< 本地文件转换能力不能等同于在线下载能力。
         targets.append(
             QJsonObject{{QStringLiteral("id"), capability.id},
+                        {"library", local},
                         {QStringLiteral("availability"),
                          capability.publiclyVisible ? QStringLiteral("public") : QStringLiteral("experimental")},
                         {QStringLiteral("outputs"), outputs},
-                        {QStringLiteral("model_formats"), QJsonArray::fromStringList(capability.modelFormats)},
                         {QStringLiteral("write_modes"), QJsonArray::fromStringList(capability.writeModes)},
-                        {QStringLiteral("model_in_footprint"), capability.embeddedModel}});
+                        {QStringLiteral("model_in_footprint"), capability.embeddedModel},
+                        {QStringLiteral("model3d"), capability.model3D},
+                        {QStringLiteral("model_formats"), QJsonArray::fromStringList(capability.modelFormats)}});
     }
     return {
         {QStringLiteral("schema_version"), 1},
@@ -324,6 +347,28 @@ static QStringList taskInputFiles(const CommandLineParser& parser) {
 }
 
 /**
+ * @brief 检查输出文件、目录与输入库目录树是否重叠。
+ * @param input 用户选择的源路径。
+ * @param target 已解析父目录别名的实际输出路径。
+ * @param directory 输出是否会替换整个目录。
+ */
+static bool overlapsLibraryInput(const QString& input, const QString& target, bool directory) {
+#ifdef Q_OS_LINUX
+    constexpr auto sensitivity = Qt::CaseSensitive;  ///< Linux 路径保持大小写。
+#else
+    constexpr auto sensitivity = Qt::CaseInsensitive;  ///< 默认大小写折叠的目标平台。
+#endif
+    const QString source = resolvedPath(input);  ///< 输入实体位置。
+    if (source.isEmpty() || target.isEmpty())
+        return true;
+    const auto contains = [&](const QString& root, const QString& child) {  // 必须匹配完整路径分量。
+        return child.startsWith(root.endsWith('/') ? root : root + "/", sensitivity);
+    };
+    return source.compare(target, sensitivity) == 0 || (QFileInfo(input).isDir() && contains(source, target)) ||
+           (directory && contains(target, source));
+}
+
+/**
  * @brief 检查报告路径，禁止与导出结果或输入文件冲突。
  * @param parser 当前命令行参数。
  * @return 路径不安全时的错误说明。
@@ -341,7 +386,9 @@ QString CliMachine::reportPathError(const CommandLineParser& parser) {
         const QString prefix = target.endsWith(QLatin1Char('/')) ? target : target + QLatin1Char('/');  ///< 目录前缀。
         QString inputConflict;  ///< 与报告冲突的输入文件。
         for (const QString& input : taskInputFiles(parser)) {  // 逐一核对全部输入文件。
-            if (report.compare(resolvedPath(input), pathCase) == 0) {
+            if (report.compare(resolvedPath(input), pathCase) == 0 ||
+                (parser.cliMode() == CommandLineParser::CliMode::ConvertLibrary &&
+                 overlapsLibraryInput(input, report, false))) {
                 inputConflict = input;
                 break;
             }
@@ -527,7 +574,11 @@ QString CliMachine::logPathError(const CommandLineParser& parser, const QString&
 QJsonObject CliMachine::preflight(const CommandLineParser& parser,
                                   const QString& version,
                                   QString& error,
-                                  const QString& logPath) {
+                                  const QString& logPath,
+                                  QSharedPointer<const LibraryConversionPlan>* snapshot) {
+    if (snapshot)
+        snapshot->clear();
+
     const QString configPath = selectedConfigPath(parser);  ///< 本次启动将读取的配置路径。
     const QFileInfo configInfo(configPath);  ///< 读取前检查配置目标的文件类型。
     if (configInfo.exists() && !configInfo.isFile()) {
@@ -598,7 +649,10 @@ QJsonObject CliMachine::preflight(const CommandLineParser& parser,
                 continue;
             ++received;
             const QFileInfo info(path);  ///< 输入文件状态。
-            if (!info.exists() || !info.isFile()) {
+            // 库转换允许普通文件或 .pretty 封装库目录。
+            const bool isPrettyDir =
+                info.isDir() && info.suffix().compare(QStringLiteral("pretty"), Qt::CaseInsensitive) == 0;
+            if (!info.exists() || (!info.isFile() && !isPrettyDir)) {
                 invalid.append(QJsonObject{{QStringLiteral("value"), path}});
                 continue;
             }
@@ -672,12 +726,42 @@ QJsonObject CliMachine::preflight(const CommandLineParser& parser,
     TargetCapability capability;  ///< 所选目标的能力定义。
     if (!findTargetCapability(parser.targetFormat(), &capability) && error.isEmpty())
         error = QStringLiteral("未知的导出目标: %1").arg(parser.targetFormat());
+    const bool libraryMode =
+        parser.cliMode() == CommandLineParser::CliMode::ConvertLibrary;  ///< 本地库需要按文件内容推导产物。
+    auto options = CliContext::optionsFor(parser);  ///< 与正式执行相同的写入模式和目标。
+    QSharedPointer<LibraryConversionPlan> library;  ///< 模型字节只加载一次。
+    if (error.isEmpty() && libraryMode) {
+        library = QSharedPointer<LibraryConversionPlan>::create(normalized, options, parser.exportTimeoutSeconds());
+        options = library->options;
+        // 全部解析失败的实际调用仍由转换器输出 import_failed 和退出码 4。
+        if (library->tasks.isEmpty() && (parser.dryRun() || library->inputs.hasSuccessfulImport()))
+            error = QStringLiteral("没有可执行的库转换条目");
+        if (parser.strictInput() && library->failedInputs)
+            error = QStringLiteral("严格模式下存在无效库文件");
+        if (!library->error.isEmpty())
+            error = library->error;
+    }
     const QString libName = PathSecurity::sanitizeFilename(parser.libName());  ///< 安全库名称。
     QJsonArray paths;  ///< 可在预检阶段确定的库路径。
     const auto checkPath = [&](const QString& type, const QString& extension, bool directory) {
         const QString path = QDir(output).filePath(libName + extension);  ///< 当前库文件或目录路径。
         const QFileInfo info(path);  ///< 目标库的文件系统状态。
         const bool exists = info.exists();  ///< 目标库是否已经存在。
+        for (const auto& entry : std::as_const(paths)) {  // 组合库符号与封装共用一个物理路径。
+            if (entry.toObject().value("path").toString() == path)
+                return;
+        }
+        if (libraryMode) {
+            const QString destination = resolvedPath(path);  ///< 保护目录输入及单独选择的封装。
+            for (const auto& input : std::as_const(normalized)) {
+                if (overlapsLibraryInput(input, destination, directory)) {
+                    error = QStringLiteral("目标库与输入重叠：%1 (%2)").arg(path, input);
+                    return;
+                }
+            }
+        }
+        if (libraryMode && (info.isSymLink() || info.isJunction()))
+            error = QStringLiteral("本地库输出路径不能是链接：%1").arg(path);
         paths.append(
             QJsonObject{{QStringLiteral("type"), type},
                         {QStringLiteral("path"), path},
@@ -689,7 +773,7 @@ QJsonObject CliMachine::preflight(const CommandLineParser& parser,
             !capability.writeModes.contains(QStringLiteral("append")))
             error = QStringLiteral("目标库已存在且不支持追加: %1").arg(path);
     };
-    if (error.isEmpty() && parser.exportSymbol()) {
+    if (error.isEmpty() && options.exportSymbol) {
         const auto exporter = ExporterFactory::createSymbolExporter(capability.format);  ///< 符号导出器描述。
         if (exporter) {
             checkPath(QStringLiteral("symbol"), exporter->libraryFileExtension(), exporter->isDirectoryOutput());
@@ -697,8 +781,7 @@ QJsonObject CliMachine::preflight(const CommandLineParser& parser,
                 checkPath(QStringLiteral("symbol_companion"), QStringLiteral("_PADS.p"), false);
         }
     }
-    const bool libraryMode = parser.cliMode() == CommandLineParser::CliMode::ConvertLibrary;  ///< 是否为库转换。
-    if (error.isEmpty() && !libraryMode && parser.exportFootprint() && capability.footprint) {
+    if (error.isEmpty() && options.exportFootprint && capability.footprint) {
         const auto exporter = ExporterFactory::createFootprintExporter(capability.format);  ///< 封装导出器描述。
         if (exporter)
             checkPath(QStringLiteral("footprint"), exporter->libraryFileExtension(), exporter->isDirectoryOutput());
@@ -709,11 +792,11 @@ QJsonObject CliMachine::preflight(const CommandLineParser& parser,
         return result;
     }
     QJsonArray outputs;  ///< 本次选择的导出产物。
-    if (parser.exportSymbol())
+    if (options.exportSymbol)
         outputs.append(QStringLiteral("symbol"));
-    if (!libraryMode && parser.exportFootprint() && capability.footprint)
+    if (options.exportFootprint && capability.footprint)
         outputs.append(QStringLiteral("footprint"));
-    if (!libraryMode && parser.export3DModel())
+    if (options.exportModel3D)
         outputs.append(QStringLiteral("3d"));
     if (!libraryMode && parser.exportPreview())
         outputs.append(QStringLiteral("preview"));
@@ -728,16 +811,39 @@ QJsonObject CliMachine::preflight(const CommandLineParser& parser,
                        {QStringLiteral("outputs"), outputs},
                        {QStringLiteral("required_outputs"), QJsonArray::fromStringList(parser.requiredOutputs())},
                        {QStringLiteral("model_format"),
-                        parser.export3DModel() && !libraryMode
-                            ? QJsonValue(capability.embeddedModel ? QStringLiteral("step") : parser.model3DFormat())
-                            : QJsonValue(QJsonValue::Null)},
+                        options.exportModel3D ? QJsonValue(options.needsModel3DStep()
+                                                               ? (options.needsModel3DWrl() ? QStringLiteral("both")
+                                                                                            : QStringLiteral("step"))
+                                                               : QStringLiteral("wrl"))
+                                              : QJsonValue(QJsonValue::Null)},
                        {QStringLiteral("overwrite_existing"), parser.overwriteExistingFiles()},
                        {QStringLiteral("update_mode"), parser.updateMode()},
                        {QStringLiteral("output_directory"), output},
                        {QStringLiteral("known_paths"), paths},
                        {QStringLiteral("upstream_metadata"), QStringLiteral("not_checked")}};  ///< 预检计划结果。
-    if (libraryMode)
-        result.insert(QStringLiteral("input_files"), QJsonArray::fromStringList(normalized));
+    if (library) {
+        result.insert("input_files", QJsonArray::fromStringList(normalized));
+        result.insert("input_file_count", normalized.size());
+        result.insert("expanded_file_count", library->inputs.files.size());
+        result.insert("failed_input_file_count", library->failedInputs + invalid.size());
+        result.insert("imported_count", library->tasks.metadataEntries.size());
+        result.insert("component_count", library->tasks.componentIrs.size());
+        result.insert("symbol_count", library->inputs.symbols.size());
+        result.insert("footprint_count", library->inputs.footprints.size());
+        result.insert("model_count", library->modelCount);
+        QJsonArray messages;  ///< 库解析警告及部分失败的原始原因。
+        for (const auto& diagnostic : library->inputs.diagnostics.items())
+            messages.append(diagnostic.filePath + ": " + diagnostic.message);
+        result.insert("diagnostics", messages);
+        QJsonArray renames;  ///< 实际批次名称映射。
+        for (const auto& rename : library->renames)
+            renames.append(QJsonObject{{"task_id", rename.taskId},
+                                       {"original_name", rename.originalName},
+                                       {"target_name", rename.targetName}});
+        result.insert("renames", renames);
+        if (snapshot)
+            *snapshot = library;
+    }
     return result;
 }
 

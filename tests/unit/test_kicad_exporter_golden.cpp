@@ -19,6 +19,73 @@ class TestKiCadExporterGolden : public QObject {
     Q_OBJECT
 
 private slots:
+    /**
+     * @brief 关闭三维写入时不得产生模型或引用。
+     */
+    void localModelExportRespectsDisabled3D();
+    /**
+     * @brief 独立检查 STEP 与 WRL 文件格式筛选。
+     */
+    void localModelExportRespectsFormatFlags();
+    /**
+     * @brief 绝对路径必须指向最终库而非暂存目录。
+     */
+    void localModelAbsoluteRefResolvesToFinalLibrary();
+
+    /**
+     * @brief 不安全或跨平台冲突的封装名必须在写入批次首项前被拒绝。
+     */
+    void rejectUnsafeLibraryNames() {
+        for (const auto& name : QStringList{"../outside",
+                                            "a/b",
+                                            "a\\b",
+                                            "",
+                                            "CON",
+                                            "aux.txt",
+                                            "a.",
+                                            "a ",
+                                            "a:b",
+                                            "first"}) {  // 外部名称及大小写冲突。
+            QTemporaryDir root;  ///< 隔离每次导出可能触及的目录。
+            QVERIFY(root.isValid());
+            const QDir library(root.filePath("Safe.pretty"));  ///< 唯一允许的写入位置。
+            QVERIFY(library.mkpath("."));
+            IR::FootprintComponentIR valid;  ///< 排在错误条目前的有效封装。
+            valid.name = "First";
+            IR::FootprintComponentIR invalid;  ///< 来自源库的危险名称。
+            invalid.name = name;
+            ExporterFootprint writer;  ///< 直接调用底层库写入器。
+            QVERIFY2(!writer.exportFootprintLibrary({valid, invalid}, "Safe", library.path()), qPrintable(name));
+            QVERIFY(!writer.diagnostics().isEmpty());
+            QVERIFY(library.isEmpty());
+            QVERIFY(!QFileInfo::exists(root.filePath("outside.kicad_mod")));
+        }
+    }
+
+#ifdef Q_OS_UNIX
+    /**
+     * @brief 拒绝已存在和悬空的封装文件链接，禁止影响外部文件。
+     */
+    void rejectLinkedFootprintOutput() {
+        QTemporaryDir root;  ///< 隔离链接与目标文件。
+        QVERIFY(root.isValid());
+        const QDir library(root.filePath("Safe.pretty"));  ///< 封装库目录。
+        QVERIFY(library.mkpath("."));
+        QFile target(root.filePath("external"));  ///< 原本不存在的链接目标。
+        QVERIFY(QFile::link(target.fileName(), library.filePath("Entry.kicad_mod")));
+        IR::FootprintComponentIR fp;  ///< 将要写入链接位置的封装。
+        fp.name = "Entry";
+        ExporterFootprint writer;  ///< 直接验证写入边界。
+        QVERIFY(!writer.exportFootprintLibrary({fp}, "Safe", library.path()));
+        QVERIFY(!target.exists());
+        QVERIFY(target.open(QIODevice::WriteOnly));
+        QCOMPARE(target.write("user"), 4);
+        target.close();
+        QVERIFY(!writer.exportFootprintLibrary({fp}, "Safe", library.path()));
+        QVERIFY(target.open(QIODevice::ReadOnly));
+        QCOMPARE(target.readAll(), QByteArray("user"));
+    }
+#endif
 
     // 验证基本符号库导出结果与黄金文件一致。
     /**
@@ -409,6 +476,7 @@ private:
         thruHolePad.layerId = 11;
         thruHolePad.number = QStringLiteral("1");
         thruHolePad.holeRadius = 2;
+        thruHolePad.isPlated = true;  // 该基准封装的一号电气焊盘为镀铜通孔。
         thruHolePad.rotation = 90;
         footprint.addPad(thruHolePad);
 
@@ -775,6 +843,171 @@ private:
         return pin;
     }
 };
+
+/**
+     * @brief 验证关闭 3D 导出时不写本地模型文件与引用。
+     */
+void TestKiCadExporterGolden::localModelExportRespectsDisabled3D() {
+    // tempDir：输出目录。
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    IR::FootprintComponentIR fp;  ///< 含本地模型的封装。
+    fp.name = QStringLiteral("LOCAL_FP");
+    IR::FootprintPadIR pad;  ///< 最小焊盘。
+    pad.number = QStringLiteral("1");
+    pad.position = QPointF(0, 0);
+    pad.size = QSizeF(1, 1);
+    fp.pads.append(pad);
+    IR::Model3DIR model;  ///< 本地 STEP 模型。
+    model.setName(QStringLiteral("local.step"));
+    model.sourceReference = QStringLiteral("local.step");
+    model.setStepData(QByteArrayLiteral("ISO-10303-21;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n"));
+    model.scale = {1, 1, 1};
+    fp.models3d.append(model);
+
+    ExporterFootprint exporter;
+    const QString outDir = tempDir.filePath(QStringLiteral("LibOff.pretty"));  ///< 输出封装目录。
+    QVERIFY(exporter.exportFootprintLibrary({fp}, QStringLiteral("LibOff"), outDir, false, false));
+    // entries：输出目录条目。
+    const QStringList entries = QDir(outDir).entryList(QDir::Files | QDir::NoDotAndDotDot);
+    for (const QString& entry : entries) {  // 当前输出文件。
+        QVERIFY2(!entry.contains(QStringLiteral("ekc-model")), qPrintable(entry));
+        // content：封装文本。
+        QFile modelFile(QDir(outDir).filePath(entry));  ///< 当前封装文件。
+        if (!modelFile.open(QIODevice::ReadOnly))
+            continue;
+        const QString content = QString::fromUtf8(modelFile.readAll());
+        QVERIFY2(!content.contains(QStringLiteral("(model")), "no model ref when 3D disabled");
+    }
+}
+
+/**
+     * @brief 验证仅 STEP / 仅 WRL / 双格式写出对应模型文件。
+     */
+void TestKiCadExporterGolden::localModelExportRespectsFormatFlags() {
+    // tempDir：输出根目录。
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    IR::FootprintComponentIR fp;  ///< 含 STEP+WRL 的封装。
+    fp.name = QStringLiteral("LOCAL_FP");
+    IR::FootprintPadIR pad;  ///< 最小焊盘。
+    pad.number = QStringLiteral("1");
+    pad.position = QPointF(0, 0);
+    pad.size = QSizeF(1, 1);
+    fp.pads.append(pad);
+    IR::Model3DIR stepModel;  ///< STEP 模型。
+    stepModel.setName(QStringLiteral("m.step"));
+    stepModel.sourceReference = QStringLiteral("m.step");
+    stepModel.setStepData(QByteArrayLiteral("ISO-STEP"));
+    stepModel.scale = {1, 1, 1};
+    IR::Model3DIR wrlModel;  ///< WRL 模型。
+    wrlModel.setName(QStringLiteral("m.wrl"));
+    wrlModel.sourceReference = QStringLiteral("m.wrl");
+    wrlModel.wrlData = QByteArrayLiteral("#VRML V2.0 utf8");
+    wrlModel.scale = {1, 1, 1};
+    fp.models3d = {stepModel, wrlModel};
+
+    // stepOnly：仅 STEP。
+    ExporterFootprint stepExporter;
+    const QString stepDir = tempDir.filePath(QStringLiteral("LibStep.pretty"));  ///< STEP 输出目录。
+    QVERIFY(stepExporter.exportFootprintLibrary({fp}, QStringLiteral("LibStep"), stepDir, false, true));
+    const QStringList stepEntries = QDir(stepDir).entryList(QDir::Files | QDir::NoDotAndDotDot);
+    bool hasStep = false;  ///< 是否写出 STEP。
+    bool hasWrl = false;  ///< 是否写出 WRL。
+    for (const QString& entry : stepEntries) {  // 当前文件。
+        if (entry.endsWith(QStringLiteral(".step")))
+            hasStep = true;
+        if (entry.endsWith(QStringLiteral(".wrl")))
+            hasWrl = true;
+    }
+    QVERIFY(hasStep);
+    QVERIFY(!hasWrl);
+
+    // wrlOnly：仅 WRL。
+    ExporterFootprint wrlExporter;
+    const QString wrlDir = tempDir.filePath(QStringLiteral("LibWrl.pretty"));  ///< WRL 输出目录。
+    QVERIFY(wrlExporter.exportFootprintLibrary({fp}, QStringLiteral("LibWrl"), wrlDir, true, false));
+    const QStringList wrlEntries = QDir(wrlDir).entryList(QDir::Files | QDir::NoDotAndDotDot);
+    hasStep = false;
+    hasWrl = false;
+    for (const QString& entry : wrlEntries) {  // 当前文件。
+        if (entry.endsWith(QStringLiteral(".step")))
+            hasStep = true;
+        if (entry.endsWith(QStringLiteral(".wrl")))
+            hasWrl = true;
+    }
+    QVERIFY(!hasStep);
+    QVERIFY(hasWrl);
+}
+
+/**
+     * @brief 验证绝对模型引用指向最终库目录且文件真实存在。
+     */
+void TestKiCadExporterGolden::localModelAbsoluteRefResolvesToFinalLibrary() {
+    // root：独立测试根（可位于任意路径，不限 /tmp）。
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    // staging：事务暂存目录。
+    const QString staging = root.filePath(QStringLiteral("staging"));
+    QVERIFY(QDir().mkpath(staging));
+    // finalRoot：最终输出根目录。
+    const QString finalRoot = root.filePath(QStringLiteral("final"));
+    QVERIFY(QDir().mkpath(finalRoot));
+
+    IR::FootprintComponentIR fp;  ///< 含本地 STEP 的封装。
+    fp.name = QStringLiteral("ABS_FP");
+    IR::FootprintPadIR pad;  ///< 最小焊盘。
+    pad.number = QStringLiteral("1");
+    pad.position = QPointF(0, 0);
+    pad.size = QSizeF(1, 1);
+    fp.pads.append(pad);
+    IR::Model3DIR model;  ///< 本地模型。
+    model.setName(QStringLiteral("m.step"));
+    model.sourceReference = QStringLiteral("m.step");
+    model.setStepData(QByteArrayLiteral("ISO-10303-21;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n"));
+    model.scale = {1, 1, 1};
+    fp.models3d.append(model);
+
+    // 暂存写入：库名 LibAbs，模型资产落在暂存 .pretty 内。
+    ExporterFootprint exporter;
+    const QString stagedLib = QDir(staging).filePath(QStringLiteral("LibAbs.pretty"));  ///< 暂存库目录。
+    QVERIFY(exporter.exportFootprintLibrary(
+        {fp}, QStringLiteral("LibAbs"), stagedLib, false, true, false, false, QString(), QString(), true, finalRoot));
+
+    // 事务提交：暂存目录移动到最终库目录。
+    const QString finalLib = QDir(finalRoot).filePath(QStringLiteral("LibAbs.pretty"));  ///< 最终库目录。
+    QVERIFY(QDir().rename(stagedLib, finalLib));
+
+    // modPath：最终封装文件。
+    const QString modPath = QDir(finalLib).filePath(QStringLiteral("ABS_FP.kicad_mod"));
+    QVERIFY(QFileInfo::exists(modPath));
+    QFile mod(modPath);
+    QVERIFY(mod.open(QIODevice::ReadOnly | QIODevice::Text));
+    // content：封装文本。
+    const QString content = QString::fromUtf8(mod.readAll());
+    // 解析 model 引用并验证指向真实存在的最终模型文件。
+    int refCount = 0;  ///< 模型引用数量。
+    const QStringList lines = content.split(QLatin1Char('\n'));  ///< 封装文本行。
+    for (const QString& line : lines) {  // 当前行。
+        const int modelIdx = line.indexOf(QStringLiteral("(model \""));  ///< 模型引用起点。
+        if (modelIdx < 0)
+            continue;
+        const int startQuote = modelIdx + 8;  ///< 路径起始引号后。
+        const int endQuote = line.indexOf(QLatin1Char('"'), startQuote);  ///< 路径结束引号。
+        QVERIFY(endQuote > startQuote);
+        const QString refPath = line.mid(startQuote, endQuote - startQuote);  ///< 模型引用路径。
+        ++refCount;
+        // 绝对引用必须指向最终库目录下的资产，且文件真实存在。
+        const QFileInfo modelFile(refPath);  ///< 导出文件中实际写入的模型引用。
+        QVERIFY2(modelFile.isAbsolute(), qPrintable(refPath));
+        QVERIFY2(modelFile.isFile(), qPrintable(QStringLiteral("model ref missing: %1").arg(refPath)));
+        // macOS 临时目录可能经过 /var 别名。两端都解析链接，并严格比较父目录。
+        const QString resolved = modelFile.canonicalFilePath();  ///< 模型文件的真实路径。
+        QVERIFY2(!resolved.isEmpty(), qPrintable(refPath));
+        QCOMPARE(QFileInfo(resolved).absolutePath(), QDir(finalLib).canonicalPath());
+    }
+    QCOMPARE(refCount, 1);
+}
 
 QTEST_GUILESS_MAIN(TestKiCadExporterGolden)
 #include "test_kicad_exporter_golden.moc"

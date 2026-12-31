@@ -82,15 +82,8 @@ IR::PinElectricalType toElectricalType(const QString& etype, ParseDiagnostics* d
         return IR::PinElectricalType::OpenEmitter;
     if (etype == QLatin1String("unspecified"))
         return IR::PinElectricalType::Unspecified;
-    if (etype == QLatin1String("tri_state")) {
-        if (diagnostics)
-            diagnostics->add(ParseSeverity::Warning,
-                             ParseScope::Symbol,
-                             QStringLiteral("tri_state 在 IR 中降级为 bidirectional"),
-                             {},
-                             line);
-        return IR::PinElectricalType::Bidirectional;
-    }
+    if (etype == QLatin1String("tri_state"))
+        return IR::PinElectricalType::TriState;
     if (etype == QLatin1String("power_out")) {
         if (diagnostics)
             diagnostics->add(

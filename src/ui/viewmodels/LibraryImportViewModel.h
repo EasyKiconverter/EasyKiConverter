@@ -7,9 +7,11 @@
  *          单文件失败不阻断其他文件，界面保留部分成功语义。
  */
 
+#include "core/ir/FootprintIR.h"
 #include "core/ir/SymbolIR.h"
 #include "core/parser/ParseDiagnostics.h"
 #include "services/ImportEntryIdentity.h"
+#include "services/LibraryConversionPlan.h"
 #include "services/export/PrebuiltSymbolTaskContext.h"
 
 #include <QMap>
@@ -35,7 +37,9 @@ class ExportProgressViewModel;
 struct LibraryImportExportPlan {
     QStringList componentIds;  ///< 导出阶段使用的内部任务 ID 列表。
     QMap<QString, IR::SymbolComponentIR> prebuiltIrs;  ///< 内部任务 ID 到预构建符号 IR（目标名）的映射。
+    QMap<QString, IR::FootprintComponentIR> prebuiltFootprintIrs;  ///< 内部任务 ID 到预构建封装 IR 的映射。
     QMap<QString, QSharedPointer<ComponentData>> cachedData;  ///< 内部任务 ID 到展示元数据条目的映射。
+    QMap<QString, IR::ComponentIR> components;  ///< 按任务保存完整器件。
     QList<ImportEntryRename> renames;  ///< 目标名重命名记录（同名冲突唯一化时产生）。
 
     /**
@@ -53,7 +57,9 @@ struct LibraryImportExportPlan {
     PrebuiltSymbolTaskContext prebuiltTaskContext() const {
         PrebuiltSymbolTaskContext context;  ///< 待返回的任务上下文。
         context.symbolIrs = prebuiltIrs;
+        context.footprintIrs = prebuiltFootprintIrs;
         context.metadataEntries = cachedData;
+        context.componentIrs = components;
         return context;
     }
 };
@@ -160,6 +166,11 @@ public:
      * @return 条目编号、预构建 IR 与元数据条目映射；与 LibraryConverter 的组件条目构造规则一致。
      */
     LibraryImportExportPlan buildExportPlan() const;
+    /**
+     * @brief 从界面当前选择生成与 CLI 一致的可执行计划。
+     * @param options 目标和产物配置。
+     */
+    LibraryConversionPlan conversionPlan(const ExportOptions& options) const;
 
 public slots:
     /**
@@ -167,6 +178,13 @@ public slots:
      * @param filePaths 输入文件路径列表（测试可直接注入，不经过文件对话框）。
      */
     Q_INVOKABLE void importFiles(const QStringList& filePaths);
+
+    /**
+     * @brief 使用用户选择的本地模型目录导入一批库文件。
+     * @param filePaths 符号库、封装文件或封装库目录。
+     * @param modelDirectory 模型目录，留空只匹配同级引用。
+     */
+    Q_INVOKABLE void importWithModels(const QStringList& filePaths, const QString& modelDirectory);
 
     /**
      * @brief 设置某个导入结果的选中状态。
@@ -231,7 +249,7 @@ private:
         QString symbolName;  ///< 源符号名（大小写原样，展示元数据使用）。
         QString sourceFile;  ///< 来源文件路径。
         bool selected = true;  ///< 是否选中待导出；含 Error 诊断的符号导入时默认不选中，可手动勾选。
-        IR::SymbolComponentIR ir;  ///< 预构建符号 IR（name 为批次内唯一目标名）。
+        LibraryImportEntry entry;  ///< 已分配身份的原始条目，选择变化不改变关联。
     };
 
     QList<SymbolRow> m_symbolRows;  ///< 最近一次导入的符号行。

@@ -5,6 +5,7 @@
 #include "utils/AltiumConstants.h"
 #include "utils/AltiumCoord.h"
 #include "utils/AltiumLayerMap.h"
+#include "utils/AltiumModelPlacement.h"
 #include "utils/AltiumWriterUtils.h"
 
 #include <QDebug>
@@ -123,7 +124,11 @@ bool ExporterAltiumFootprint::exportFootprint(const IR::FootprintComponentIR& fo
                                               const QString& model3DPath) {
     m_diagnostics.clear();
     QList<AltiumPcbComponent> components;  // 待写入单个封装文件的组件列表。
-    components.append(convertFootprint(footprint, model3DPath));
+    AltiumPcbComponent converted = convertFootprint(footprint, model3DPath, true);  ///< 转换结果。
+    if (m_convertFailed) {
+        return false;
+    }
+    components.append(converted);
     bool ok = m_writer.write(components, filePath);  // PcbLib 写入结果。
     m_diagnostics.append(m_writer.diagnostics());
     if (!ok) {
@@ -167,8 +172,12 @@ bool ExporterAltiumFootprint::exportFootprintLibrary(const QList<IR::FootprintCo
     }
     QList<AltiumPcbComponent> components;  // 待写入封装库的组件列表。
     for (const IR::FootprintComponentIR& fp : footprints) {
-        // 对于库级别导出，3D 模型路径在后续处理
-        components.append(convertFootprint(fp));
+        // 已加载模型只代表数据可用，是否嵌入由本次导出选项决定。
+        AltiumPcbComponent converted = convertFootprint(fp, {}, exportStep);  ///< 转换结果。
+        if (m_convertFailed) {
+            return false;
+        }
+        components.append(converted);
     }
     bool ok;  // PcbLib 写入结果。
     if (targetExists && appendMode) {
@@ -186,6 +195,9 @@ bool ExporterAltiumFootprint::exportFootprintLibrary(const QList<IR::FootprintCo
     }
     m_diagnostics.append(m_writer.diagnostics());
     if (!ok) {
+        if (m_diagnostics.isEmpty()) {
+            m_diagnostics.append(QStringLiteral("Altium PcbLib 封装库写入失败: %1").arg(filePath));
+        }
         qWarning() << "ExporterAltiumFootprint: Failed to write footprint library to" << filePath;
     }
     return ok;
@@ -197,22 +209,81 @@ bool ExporterAltiumFootprint::exportFootprintLibrary(const QList<IR::FootprintCo
  * @param model3DPath 可选的 STEP 文件路径。
  * @return 转换后的 Altium 封装组件。
  */
+/**
+ * @brief 将线宽钳制为 Altium 合法正数。
+ * @param width 源线宽（mm）。
+ * @param clamped 输出是否发生有损钳制。
+ * @return 正数线宽；非法或零值回退 0.1mm 并置位 clamped。
+ */
+double clampStrokeWidthMm(double width, bool* clamped = nullptr) {
+    if (std::isfinite(width) && width > 0.0) {
+        if (clamped)
+            *clamped = false;
+        return width;
+    }
+    if (clamped)
+        *clamped = true;
+    return 0.1;
+}
+
+/**
+ * @brief 将层号映射为 Altium 合法范围 1..74。
+ * @param layer 源层号。
+ * @return 合法层号；无法映射时返回 0，由调用方诊断并跳过图元。
+ */
+uint8_t toAltiumLayerOrInvalid(int layer) {
+    if (layer < 1 || layer > 74)
+        return 0;
+    return static_cast<uint8_t>(layer);
+}
+
+/**
+ * @brief 将封装及模型转换为原生记录，无法保留制造属性时设置失败状态。
+ * @param data 来源封装及局部钻孔几何。
+ * @param model3DPath 可选的外部模型路径。
+ * @param exportStep 是否嵌入 STEP 数据。
+ */
 AltiumPcbComponent ExporterAltiumFootprint::convertFootprint(const IR::FootprintComponentIR& data,
-                                                             const QString& model3DPath) {
+                                                             const QString& model3DPath,
+                                                             bool exportStep) {
+    m_convertFailed = false;  ///< 本次转换是否遇到不可恢复错误。
     AltiumPcbComponent component;  // 转换后的 Altium 封装组件。
     // 名称/描述折算为 Latin-1（与符号导出同一折算，保证 Altium 按名称匹配的两者一致）。
     component.name = AltiumWriterUtils::toAltiumLatin1(data.name);
     component.description = AltiumWriterUtils::toAltiumLatin1(data.description);
     component.height = data.height;  // IR height 已经是 mm
 
-    // 转换焊盘
+    // 转换焊盘：任一焊盘层映射失败则整封装转换失败，不写入电气属性错误的库。
     for (const IR::FootprintPadIR& pad : data.pads) {
-        component.pads.append(convertPad(pad));
+        if (pad.localGeometry && pad.shape == IR::PadShape::Polygon) {
+            m_diagnostics.append(
+                QStringLiteral("Altium PcbLib 暂无法保留封装 %1 焊盘 %2 的局部多边形铜形").arg(data.name, pad.number));
+            m_convertFailed = true;
+            return component;
+        }
+        if (!pad.copperOffset.isNull()) {
+            m_diagnostics.append(
+                QStringLiteral("Altium PcbLib 暂无法保留封装 %1 焊盘 %2 的钻孔与铜形偏移").arg(data.name, pad.number));
+            m_convertFailed = true;
+            return component;
+        }
+        AltiumPcbPad altiumPad = convertPad(pad);  ///< 转换后的焊盘。
+        if (m_convertFailed) {
+            return component;
+        }
+        component.pads.append(altiumPad);
     }
 
     // IR 折线必须逐段展开。PcbLib Track 原语只表示一个起点和终点，
     // 直接取首尾点会把折线错误地压成一条对角线。
     for (const IR::FootprintTrackIR& track : data.tracks) {
+        const auto layer = toAltiumLayerOrInvalid(AltiumLayerMap::fromLayerTypeToAltium(track.layer));  ///< 映射层号。
+        if (layer == 0) {
+            m_diagnostics.append(QStringLiteral("封装 %1 走线层 %2 无法映射到 Altium，已跳过该图元")
+                                     .arg(data.name)
+                                     .arg(static_cast<int>(track.layer)));
+            continue;
+        }
         for (int i = 1; i < track.points.size(); ++i) {
             IR::FootprintTrackIR segment = track;  // 当前折线段的临时 IR 表示。
             segment.points = {track.points[i - 1], track.points[i]};
@@ -239,26 +310,56 @@ AltiumPcbComponent ExporterAltiumFootprint::convertFootprint(const IR::Footprint
 
     // 转换圆
     for (const IR::FootprintCircleIR& circle : data.circles) {
+        if (toAltiumLayerOrInvalid(AltiumLayerMap::fromLayerTypeToAltium(circle.layer)) == 0) {
+            m_diagnostics.append(QStringLiteral("封装 %1 圆图层 %2 无法映射到 Altium，已跳过该图元")
+                                     .arg(data.name)
+                                     .arg(static_cast<int>(circle.layer)));
+            continue;
+        }
         component.arcs.append(convertCircle(circle));
     }
 
     // 转换弧线
     for (const IR::FootprintArcIR& arc : data.arcs) {
+        if (toAltiumLayerOrInvalid(AltiumLayerMap::fromLayerTypeToAltium(arc.layer)) == 0) {
+            m_diagnostics.append(QStringLiteral("封装 %1 圆弧层 %2 无法映射到 Altium，已跳过该图元")
+                                     .arg(data.name)
+                                     .arg(static_cast<int>(arc.layer)));
+            continue;
+        }
         component.arcs.append(convertArc(arc));
     }
 
     // 转换矩形
     for (const IR::FootprintRectangleIR& rect : data.rectangles) {
+        if (toAltiumLayerOrInvalid(AltiumLayerMap::fromLayerTypeToAltium(rect.layer)) == 0) {
+            m_diagnostics.append(QStringLiteral("封装 %1 矩形层 %2 无法映射到 Altium，已跳过该图元")
+                                     .arg(data.name)
+                                     .arg(static_cast<int>(rect.layer)));
+            continue;
+        }
         component.fills.append(convertRectangle(rect));
     }
 
     // 转换文本
     for (const IR::FootprintTextIR& text : data.texts) {
+        if (toAltiumLayerOrInvalid(AltiumLayerMap::fromLayerTypeToAltium(text.layer)) == 0) {
+            m_diagnostics.append(QStringLiteral("封装 %1 文本层 %2 无法映射到 Altium，已跳过该图元")
+                                     .arg(data.name)
+                                     .arg(static_cast<int>(text.layer)));
+            continue;
+        }
         component.texts.append(convertText(text));
     }
 
     // 保留原始区域。EasyEDA 的 99 层无法可靠区分外形与禁布，按 IR 的禁止区语义输出并报告。
     for (const IR::FootprintRegionIR& region : data.regions) {
+        if (toAltiumLayerOrInvalid(AltiumLayerMap::fromLayerTypeToAltium(region.layer)) == 0) {
+            m_diagnostics.append(QStringLiteral("封装 %1 区域层 %2 无法映射到 Altium，已跳过该图元")
+                                     .arg(data.name)
+                                     .arg(static_cast<int>(region.layer)));
+            continue;
+        }
         if (region.ambiguousKeepOut) {
             m_diagnostics.append(
                 QStringLiteral("封装 %1 的 EasyEDA 99 层区域语义不明确，已按禁止区保留").arg(data.name));
@@ -271,9 +372,21 @@ AltiumPcbComponent ExporterAltiumFootprint::convertFootprint(const IR::Footprint
         for (int i = 1; i < outline.points.size(); ++i) {
             IR::FootprintTrackIR segment;  // 当前板框线段的临时 IR 表示。
             segment.points = {outline.points[i - 1], outline.points[i]};
-            segment.width = outline.strokeWidth;
+            // 轮廓线宽可能为 0（来源未声明）；钳制为最小合法线宽并记有损转换诊断。
+            bool outlineWidthClamped = false;  ///< 轮廓线宽是否发生有损钳制。
+            segment.width = clampStrokeWidthMm(outline.strokeWidth, &outlineWidthClamped);
+            if (outlineWidthClamped) {
+                m_diagnostics.append(
+                    QStringLiteral("轮廓线宽 %1 非法或为零，已钳制为 0.1mm（有损转换）").arg(outline.strokeWidth));
+            }
             segment.layer = outline.layer;
             segment.isLocked = outline.isLocked;
+            if (toAltiumLayerOrInvalid(AltiumLayerMap::fromLayerTypeToAltium(outline.layer)) == 0) {
+                m_diagnostics.append(QStringLiteral("封装 %1 轮廓层 %2 无法映射到 Altium，已跳过该线段")
+                                         .arg(data.name)
+                                         .arg(static_cast<int>(outline.layer)));
+                continue;
+            }
             component.tracks.append(convertTrack(segment));
         }
     }
@@ -376,10 +489,16 @@ AltiumPcbComponent ExporterAltiumFootprint::convertFootprint(const IR::Footprint
                                                 : qBound(-padCenterCompensationLimitMm,
                                                          padCenterY - centerRawY / rawUnitsPerMm,
                                                          padCenterCompensationLimitMm);
-    if (!model3DPath.isEmpty()) {
+    if (exportStep && !model3DPath.isEmpty()) {
         stepData = loadStepData(model3DPath);
         modelName = AltiumWriterUtils::ensureStepExtension(QFileInfo(model3DPath).fileName());
-    } else if (!data.models3d.isEmpty()) {
+    } else if (exportStep && !data.models3d.isEmpty()) {
+        const auto conflict = altiumPlacementConflict(data);  ///< 直接调用导出器也必须保护原始库。
+        if (!conflict.isEmpty()) {
+            m_diagnostics.append(conflict);
+            m_convertFailed = true;
+            return {};
+        }
         // 从 IR 的 3D 模型中加载 STEP 数据
         for (const IR::Model3DIR& model3d : data.models3d) {
             if (model3d.hasStepData()) {
@@ -388,6 +507,19 @@ AltiumPcbComponent ExporterAltiumFootprint::convertFootprint(const IR::Footprint
                     AltiumWriterUtils::ensureStepExtension(model3d.name()));  // 模型名折算为 Latin-1。
                 model.stepData = normalizeStepHeader(model3d.stepData());
                 const auto& rot = model3d.rotation();  // 模型旋转变换。
+                if (data.preserveLogicalOrigin) {
+                    // 本地模型偏移已经位于右手三维坐标系，不能重复执行二维绘图的 Y 镜像。
+                    const auto offset = model3d.translation();  ///< 相对于封装原点的毫米平移。
+                    model.x = AltiumCoord::mmToRaw(offset.x);
+                    model.y = AltiumCoord::mmToRaw(offset.y);
+                    model.dz = offset.z;
+                    // 两端均按 X、Y、Z 顺序旋转，源文件的角度正方向与目标记录相反。
+                    model.rotX = -rot.x;
+                    model.rotY = -rot.y;
+                    model.rotZ = -rot.z;
+                    component.models.append(model);
+                    continue;
+                }
                 model.rotX = rot.x;
                 model.rotY = rot.y;
                 model.rotZ = rot.z;
@@ -442,11 +574,12 @@ AltiumPcbComponent ExporterAltiumFootprint::convertFootprint(const IR::Footprint
     mirrorPrimitivesForAltium(component);
 
     // 封装图元和 3D 模型必须经过同一原点平移，避免焊盘与模型错位。
-    centerComponent(component);
+    if (!data.preserveLogicalOrigin)
+        centerComponent(component);
 
     // 为 3D 模型生成 ComponentBody（基于封装包围盒）
     if (!component.models.isEmpty()) {
-        generateComponentBody(component);
+        generateComponentBody(component, data.preserveLogicalOrigin && model3DPath.isEmpty());
     }
 
     return component;
@@ -476,26 +609,31 @@ AltiumPcbPad ExporterAltiumFootprint::convertPad(const IR::FootprintPadIR& pad) 
         // 通孔焊盘
         altiumPad.layer = AltiumConstants::PCB_LAYER_MULTI;
         altiumPad.holeSize = AltiumCoord::mmToRaw(pad.holeSize);
-        // 焊盘自身旋转（画布 CCW 角，Altium 渲染系与图元同一 Y 镜像约定）。IR size
-        // 是未旋转的比例，槽孔长轴角按它推得——孔与铜都随该旋转落到画面上。圆形
-        // 焊盘旋转不可见（对称），椭圆/矩形通孔焊盘缺了它会转错方向：Ø0.9×2.6
-        // 的竖槽丢了旋转就成了横槽，安装环穿不过孔、被顶在板面上。
-        // 表贴焊盘不写：其铜箔形状另有源多边形，按现有渲染约定不动。
+        // 焊盘统一旋转一次，钻孔方向始终使用旋转之前的局部坐标。
         altiumPad.rotation = std::fmod(pad.rotation, 360.0);
         if (altiumPad.rotation < 0.0) {
             altiumPad.rotation += 360.0;
         }
 
-        // 槽孔检测：holeLength > holeSize 时为槽孔
-        if (pad.holeLength > pad.holeSize + 0.001) {
+        const bool explicitSlot =
+            pad.drillAxis == IR::DrillAxis::LocalX || pad.drillAxis == IR::DrillAxis::LocalY;  ///< 来源明确指定的槽孔。
+        if (explicitSlot || (pad.drillAxis == IR::DrillAxis::Unspecified && pad.holeLength > pad.holeSize + 0.001)) {
             altiumPad.holeType = 2;  // Slot
             altiumPad.holeSlotLengthRaw = AltiumCoord::mmToRaw(pad.holeLength);
-            // 槽孔旋转：长轴方向（焊盘自身坐标系，未旋转的 IR size 比例给出）。
-            altiumPad.holeRotation = (pad.size.height() > pad.size.width()) ? 90.0 : 0.0;
+            const bool vertical = explicitSlot ? pad.drillAxis == IR::DrillAxis::LocalY
+                                               : pad.size.height() > pad.size.width();  ///< 仅未提供方向时使用旧规则。
+            altiumPad.holeRotation = vertical ? 90.0 : 0.0;
         }
     } else {
         // 表贴焊盘：从 IR LayerType 映射到 Altium 层字节
-        altiumPad.layer = static_cast<uint8_t>(AltiumLayerMap::fromLayerTypeToAltium(pad.layer));
+        altiumPad.layer = toAltiumLayerOrInvalid(AltiumLayerMap::fromLayerTypeToAltium(pad.layer));
+        if (altiumPad.layer == 0) {
+            // 焊盘是电气图元，禁止静默改层；由调用方判定封装转换失败。
+            m_diagnostics.append(QStringLiteral("焊盘 %1 层 %2 无法映射到 Altium，封装转换失败")
+                                     .arg(pad.number)
+                                     .arg(static_cast<int>(pad.layer)));
+            m_convertFailed = true;
+        }
     }
 
     // 形状：从 IR PadShape 映射到 Altium 焊盘形状字节
@@ -504,9 +642,21 @@ AltiumPcbPad ExporterAltiumFootprint::convertPad(const IR::FootprintPadIR& pad) 
     altiumPad.shapeMid = shape;
     altiumPad.shapeBot = shape;
 
-    // 圆角矩形的默认圆角百分比
+    // 原生百分比以短边的一半为基准，旧来源未指定时仍取 50%。
     if (shape == AltiumConstants::PCB_PAD_SHAPE_ROUNDED_RECT) {
-        altiumPad.cornerRadiusPercentage = 50;
+        const double ratio = pad.cornerRadiusRatio;  ///< 短边比例，负一表示省略。
+        if (!std::isfinite(ratio) || (ratio < 0 && ratio != -1) || ratio > 0.5) {
+            m_convertFailed = true;
+            m_diagnostics.append(QStringLiteral("Altium 焊盘 %1 圆角比例非法").arg(pad.number));
+            return altiumPad;
+        }
+        const double percent = ratio < 0 ? 50 : ratio * 200;  ///< 转换前的精确百分比。
+        altiumPad.cornerRadiusPercentage = static_cast<quint8>(qRound(percent));
+        if (std::abs(percent - altiumPad.cornerRadiusPercentage) > 1e-9)
+            m_diagnostics.append(QStringLiteral("Altium 焊盘 %1 圆角百分比从 %2 舍入为 %3")
+                                     .arg(pad.number)
+                                     .arg(percent)
+                                     .arg(altiumPad.cornerRadiusPercentage));
     }
 
     // 尺寸
@@ -527,10 +677,20 @@ AltiumPcbPad ExporterAltiumFootprint::convertPad(const IR::FootprintPadIR& pad) 
  * @param track 封装走线 IR。
  * @return 转换后的 Altium 走线记录。
  */
+/**
+ * @brief 将图形线宽钳制为 Altium 合法正数。
+ * @param width 源线宽（mm）。
+ * @return 正数线宽；非法值回退 0.1mm。
+ */
+
 AltiumPcbTrack ExporterAltiumFootprint::convertTrack(const IR::FootprintTrackIR& track) {
     AltiumPcbTrack altiumTrack;  // 转换后的 Altium 走线记录。
-    altiumTrack.layer = static_cast<uint8_t>(AltiumLayerMap::fromLayerTypeToAltium(track.layer));
-    altiumTrack.width = AltiumCoord::mmToRaw(track.width);
+    altiumTrack.layer = toAltiumLayerOrInvalid(AltiumLayerMap::fromLayerTypeToAltium(track.layer));
+    bool widthClamped = false;  ///< 线宽是否发生有损钳制。
+    altiumTrack.width = AltiumCoord::mmToRaw(clampStrokeWidthMm(track.width, &widthClamped));
+    if (widthClamped) {
+        m_diagnostics.append(QStringLiteral("走线线宽 %1 非法或为零，已钳制为 0.1mm（有损转换）").arg(track.width));
+    }
 
     // IR points 已经是解析后的 QList<QPointF>，单位 mm
     if (track.points.size() >= 2) {
@@ -555,8 +715,13 @@ AltiumPcbArc ExporterAltiumFootprint::convertCircle(const IR::FootprintCircleIR&
     altiumArc.radius = AltiumCoord::mmToRaw(circle.radius);
     altiumArc.startAngle = 0.0;
     altiumArc.endAngle = 360.0;
-    altiumArc.width = AltiumCoord::mmToRaw(circle.strokeWidth);
-    altiumArc.layer = static_cast<uint8_t>(AltiumLayerMap::fromLayerTypeToAltium(circle.layer));
+    bool circleWidthClamped = false;  ///< 圆线宽是否发生有损钳制。
+    altiumArc.width = AltiumCoord::mmToRaw(clampStrokeWidthMm(circle.strokeWidth, &circleWidthClamped));
+    if (circleWidthClamped) {
+        m_diagnostics.append(
+            QStringLiteral("圆线宽 %1 非法或为零，已钳制为 0.1mm（有损转换）").arg(circle.strokeWidth));
+    }
+    altiumArc.layer = toAltiumLayerOrInvalid(AltiumLayerMap::fromLayerTypeToAltium(circle.layer));
     return altiumArc;
 }
 
@@ -572,8 +737,12 @@ AltiumPcbArc ExporterAltiumFootprint::convertArc(const IR::FootprintArcIR& arc) 
     altiumArc.radius = AltiumCoord::mmToRaw(arc.radius);
     altiumArc.startAngle = arc.startAngle;
     altiumArc.endAngle = arc.endAngle;
-    altiumArc.width = AltiumCoord::mmToRaw(arc.width);
-    altiumArc.layer = static_cast<uint8_t>(AltiumLayerMap::fromLayerTypeToAltium(arc.layer));
+    bool arcWidthClamped = false;  ///< 圆弧线宽是否发生有损钳制。
+    altiumArc.width = AltiumCoord::mmToRaw(clampStrokeWidthMm(arc.width, &arcWidthClamped));
+    if (arcWidthClamped) {
+        m_diagnostics.append(QStringLiteral("圆弧线宽 %1 非法或为零，已钳制为 0.1mm（有损转换）").arg(arc.width));
+    }
+    altiumArc.layer = toAltiumLayerOrInvalid(AltiumLayerMap::fromLayerTypeToAltium(arc.layer));
     return altiumArc;
 }
 
@@ -588,7 +757,7 @@ AltiumPcbFill ExporterAltiumFootprint::convertRectangle(const IR::FootprintRecta
     altiumFill.corner1Y = AltiumCoord::mmToRaw(rect.bounds.top());
     altiumFill.corner2X = AltiumCoord::mmToRaw(rect.bounds.right());
     altiumFill.corner2Y = AltiumCoord::mmToRaw(rect.bounds.bottom());
-    altiumFill.layer = static_cast<uint8_t>(AltiumLayerMap::fromLayerTypeToAltium(rect.layer));
+    altiumFill.layer = toAltiumLayerOrInvalid(AltiumLayerMap::fromLayerTypeToAltium(rect.layer));
     return altiumFill;
 }
 
@@ -606,7 +775,7 @@ AltiumPcbText ExporterAltiumFootprint::convertText(const IR::FootprintTextIR& te
     altiumText.height = AltiumCoord::mmToRaw(text.fontSize);
     altiumText.strokeWidth = AltiumCoord::mmToRaw(text.strokeWidth);
     altiumText.isMirrored = text.mirror;
-    altiumText.layer = static_cast<uint8_t>(AltiumLayerMap::fromLayerTypeToAltium(text.layer));
+    altiumText.layer = toAltiumLayerOrInvalid(AltiumLayerMap::fromLayerTypeToAltium(text.layer));
     return altiumText;
 }
 
@@ -617,7 +786,7 @@ AltiumPcbText ExporterAltiumFootprint::convertText(const IR::FootprintTextIR& te
  */
 AltiumPcbRegion ExporterAltiumFootprint::convertSolidRegion(const IR::FootprintRegionIR& region) {
     AltiumPcbRegion altiumRegion;  // 转换后的 Altium 区域记录。
-    altiumRegion.layer = static_cast<uint8_t>(AltiumLayerMap::fromLayerTypeToAltium(region.layer));
+    altiumRegion.layer = toAltiumLayerOrInvalid(AltiumLayerMap::fromLayerTypeToAltium(region.layer));
     // 禁止区用原生图元标志表示，并保留显式的铜层范围。
     altiumRegion.isKeepOut = region.isKeepOut || region.layer == IR::LayerType::KeepOut;
     altiumRegion.isLocked = region.isLocked;
@@ -742,8 +911,9 @@ static bool stepVertexBounds(const QByteArray& step,
  *          轮廓取自模型网格顶点（VERTEX_POINT）的三维包围盒（与 Altium 重新导入 STEP
  *          的行为一致），解析失败时退回所有图元的包围盒。
  * @param component 待生成 ComponentBody 的 Altium 封装组件。
+     * @param explicitPlacement 来源是否已给出相对于封装原点的放置变换。
  */
-void ExporterAltiumFootprint::generateComponentBody(AltiumPcbComponent& component) {
+void ExporterAltiumFootprint::generateComponentBody(AltiumPcbComponent& component, bool explicitPlacement) {
     if (component.models.isEmpty())
         return;
 
@@ -809,7 +979,7 @@ void ExporterAltiumFootprint::generateComponentBody(AltiumPcbComponent& componen
         const AltiumModelFrame frame =
             AltiumStepSeating::modelFrame(model.rotX, model.rotY, model.rotZ);  ///< 模型旋转投影。
         std::vector<AltiumSeatingHole> seatingHoles;  ///< STEP 坐标系中的孔腔。
-        if (!stepVertices.empty()) {
+        if (!explicitPlacement && !stepVertices.empty()) {
             // Altium 渲染 = M·p_step + XY 平移（M 见 modelFrame）：孔的 STEP 坐标
             // 必须按 M⁻¹ 投回模型坐标系，否则绕 Z 旋转 90/270 的模型脚图案与孔
             // 图案正交却因方形图案误判为“已对齐”。图元镜像后焊盘坐标已是 Altium
@@ -1003,8 +1173,10 @@ void ExporterAltiumFootprint::generateComponentBody(AltiumPcbComponent& componen
             // 切片（引脚直段）穿入板下方；无坐面（无可解析顶点或全部切片可
             // 通过）时回退包围盒底面贴板。SMD 保持包围盒底面贴板的抬升规则。
             const double lift =
-                hasThroughHolePad && seatingResult.valid ? -seatingResult.seat : -bottom;  ///< 最终离板平移量。
-            if (hasThroughHolePad) {
+                explicitPlacement
+                    ? model.dz
+                    : (hasThroughHolePad && seatingResult.valid ? -seatingResult.seat : -bottom);  ///< 最终离板平移量。
+            if (!explicitPlacement && hasThroughHolePad) {
                 if (AltiumStepSeating::debugEnabled()) {
                     qWarning().noquote() << QString::asprintf("[seating] %s seat=%.3f(valid=%d) lift=%.3f",
                                                               component.name.toLatin1().constData(),
