@@ -1,11 +1,20 @@
 #ifndef UPDATECHECKERSERVICE_H
 #define UPDATECHECKERSERVICE_H
 
+#include "UpdateDownloadService.h"
+#include "UpdateSession.h"
 #include "core/network/AsyncNetworkRequest.h"
 
+#include <QElapsedTimer>
+#include <QHash>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QObject>
 #include <QString>
+#include <QVariantList>
+
+#include <functional>
 
 namespace EasyKiConverter {
 
@@ -19,6 +28,17 @@ class INetworkClient;
  */
 class UpdateCheckerService : public QObject {
     Q_OBJECT
+    Q_PROPERTY(QObject* session READ session CONSTANT)
+    Q_PROPERTY(QString channel READ channel WRITE setChannel NOTIFY preferencesChanged)
+    Q_PROPERTY(bool autoDownload READ autoDownload WRITE setAutoDownload NOTIFY preferencesChanged)
+    Q_PROPERTY(bool installOnExit READ installOnExit WRITE setInstallOnExit NOTIFY preferencesChanged)
+    Q_PROPERTY(QString distribution READ distribution CONSTANT)
+    Q_PROPERTY(QString architecture READ architecture CONSTANT)
+    Q_PROPERTY(bool canAutoInstall READ canAutoInstall NOTIFY preferencesChanged)
+    Q_PROPERTY(bool trustedChannel READ trustedChannel NOTIFY preferencesChanged)
+    Q_PROPERTY(QObject* download READ download CONSTANT)
+    Q_PROPERTY(QVariantList recentVersions READ recentVersions NOTIFY historyChanged)
+    Q_PROPERTY(QString historyStatus READ historyStatus NOTIFY historyChanged)
     Q_PROPERTY(bool checking READ checking NOTIFY checkingChanged)
     Q_PROPERTY(bool hasUpdate READ hasUpdate NOTIFY updateStateChanged)
     Q_PROPERTY(bool dismissed READ dismissed NOTIFY updateStateChanged)
@@ -158,11 +178,11 @@ public:
      */
     bool autoCheckEnabled() const;
     /**
-     * @brief 返回最近一次检查时间。
+     * @brief 返回当前通道最近一次检查时间。
      */
     qint64 lastCheckTime() const;
     /**
-     * @brief 返回最近一次成功检查时间。
+     * @brief 返回当前通道最近一次成功检查时间。
      */
     qint64 lastSuccessfulCheckTime() const;
 
@@ -207,7 +227,148 @@ public:
      */
     static bool isRemoteVersionNewer(const QString& currentVersion, const QString& latestVersion);
 
+    /**
+     * @brief 按用户请求读取最近的稳定版本，不修改自动更新检查状态。
+     */
+    Q_INVOKABLE void loadRecentVersions();
+
+    /**
+     * @brief 只从已验证批次推进版本和序列下限，兼容旧的无版本记录。
+     */
+    static void advanceFloor(QJsonObject& prefs,
+                             const QString& channel,
+                             const QHash<QString, UpdateCandidate>& verified);
+
+    /**
+     * @brief 提供下载状态和取消入口。
+     */
+    QObject* download() {
+        return &m_download;
+    }
+
+    /**
+     * @brief 仅下载本次历史查询中已匹配的完整制品。
+     * @param version 选择的版本号。
+     */
+    Q_INVOKABLE void downloadVersion(const QString& version);
+    /**
+     * @brief 用户主动下载普通制品，禁止复用到自动下载和安装调度。
+     * @param version 用户选定的发布版本。
+     */
+    Q_INVOKABLE void downloadOnly(const QString& version);
+
+    /**
+     * @brief 注册主窗口的任务状态检查，未注册时禁止安装。
+     * @param guard 可以安全退出时返回真。
+     */
+    void setInstallGuard(std::function<bool()> guard) {
+        m_session.setGuard(std::move(guard));
+    }
+
+    /**
+     * @brief 在用户确认后交接安装，返回空串或阻塞原因。
+     * @param version 对话框确认的目标版本。
+     */
+    Q_INVOKABLE QString installVersion(const QString& version);
+    /**
+     * @brief 仅用户确认目标后可设置等待任务或退出时安装。
+     */
+    Q_INVOKABLE QString scheduleInstall(const QString& version, const QString& when);
+    /**
+     * @brief 打开系统托管的更新入口。
+     */
+    Q_INVOKABLE bool openSystemUpdate();
+
+    /**
+     * @brief 连接主窗口退出协调器。
+     */
+    UpdateSession* session() {
+        return &m_session;
+    }
+
+    /**
+     * @brief 当前主动选择的检查通道。
+     */
+    QString channel() const {
+        return m_channel;
+    }
+
+    /**
+     * @brief 通道切换使旧列表无效。
+     */
+    void setChannel(const QString& channel);
+
+    /**
+     * @brief 当前分发类型。
+     */
+    QString distribution() const {
+        return m_host.type;
+    }
+
+    /**
+     * @brief 当前程序的编译架构。
+     */
+    QString architecture() const {
+        return m_host.architecture;
+    }
+
+    /**
+     * @brief 是否已配置独立信任材料。
+     */
+    bool trustedChannel() const;
+    /**
+     * @brief 只有支持的分发策略及独立信任材料同时存在才显示安装选项。
+     */
+    bool canAutoInstall() const;
+
+    /**
+     * @brief 是否允许自动下载更高版本。
+     */
+    bool autoDownload() const {
+        return m_autoDownload;
+    }
+
+    /**
+     * @brief 设置自动下载偏好。
+     */
+    void setAutoDownload(bool enabled);
+
+    /**
+     * @brief 是否为常规升级预约退出安装。
+     */
+    bool installOnExit() const {
+        return m_installOnExit;
+    }
+
+    /**
+     * @brief 设置退出安装偏好。
+     */
+    void setInstallOnExit(bool enabled);
+
+    /**
+     * @brief 返回可供用户手动选择的版本及其浏览器链接。
+     */
+    QVariantList recentVersions() const {
+        return m_recentVersions;
+    }
+
+    /**
+     * @brief 返回历史版本请求的独立状态。
+     */
+    QString historyStatus() const {
+        return m_historyStatus;
+    }
+
 signals:
+    /**
+     * @brief 当前用户更改更新偏好。
+     */
+    void preferencesChanged();
+    /**
+     * @brief 历史版本列表或请求状态发生变化。
+     */
+    void historyChanged();
+
     /**
      * @brief 当前检查中状态发生变化。
      */
@@ -230,6 +391,35 @@ signals:
     void metadataChanged();
 
 private:
+    /**
+     * @brief 查询最新版本或历史列表，限流后改用公开页面，列表失败时可回退 latest 端点。
+     * @param history 是否读取历史列表。
+     * @param fallback 是否已进入备用查询。
+     * @param latestFallback 是否改用 /releases/latest 单条端点。
+     */
+    void requestReleases(bool history, bool fallback, bool latestFallback = false);
+    /**
+     * @brief 消费发布查询结果并驱动各流水线的重试与展示更新，支持共享在途请求。
+     * @param history 是否为历史列表流水线。
+     * @param web 本次是否来自限流后的公开页面。
+     * @param latestFallback 本次是否为 /releases/latest 单条端点。
+     * @param result 网络结果。
+     */
+    void finishReleases(bool history, bool web, bool latestFallback, const NetworkResult& result);
+    /**
+     * @brief 从候选发布数组中选出语义版本最高的有效记录。
+     * @param releases 候选发布数组。
+     * @return 语义版本最高的有效记录，无有效候选时返回空对象。
+     */
+    QJsonObject selectHighestRelease(const QJsonArray& releases) const;
+    /**
+     * @brief 校验和展示历史列表。
+     * @param document 统一的发布数组。
+     * @param web 是否来自限流后的公开页面。
+     */
+    void applyHistory(const QJsonDocument& document, bool web);
+    QElapsedTimer m_limitTimer;  ///< 两个入口共享的匿名接口冷却计时。
+    QString m_limitError;  ///< 备用查询失败时保留原始限流原因。
     /**
      * @brief 更新正在检查状态并通知 QML。
      * @param checking 是否正在检查
@@ -272,6 +462,28 @@ private:
                          const QString& assetUrl);
 
     INetworkClient* m_networkClient{nullptr};  ///< 注入的网络客户端，不由本对象管理其生命周期。
+    AsyncNetworkRequest* m_historyRequest{nullptr};  ///< 历史版本请求，与最新版本检查互不覆盖。
+    void initializeUpdates();
+    void verifyNext();
+    void finishHistory();
+    void persistPreferences();
+    QString versionFor(const QJsonObject& release) const;
+    UpdateDistribution m_host = UpdateDistribution::local();  ///< 本机分发身份。
+    QString m_channel = "stable";  ///< 默认只接受正式发布。
+    bool m_autoDownload = false;  ///< 仅自动下载可信升级。
+    bool m_installOnExit = false;  ///< 只预约可信且非降级目标。
+    bool m_freshTransfer = false;  ///< 仅本次新下载完成时允许触发退出安装预约。
+    bool m_automatic = false;  ///< 自动检查关联的历史查询。
+    UpdateCatalog m_catalog;  ///< 限制信任元数据的网络访问。
+    QList<UpdateCandidate> m_queue;  ///< 待认证目标。
+    QHash<QString, UpdateAsset> m_manualPackages;  ///< 独立于已认证候选的仅下载列表。
+    QHash<QString, UpdateCandidate> m_verified;  ///< 签名及版本身份。
+
+    UpdateDownloadService m_download;  ///< 独立于对话框生命周期的下载任务。
+    UpdateSession m_session{m_download};  ///< 下载及安装协调器。
+    QHash<QString, UpdateAsset> m_packages;  ///< 由服务持有的可下载制品，界面仅传版本号。
+    QVariantList m_recentVersions;  ///< 语义序最高的五个发布版本。
+    QString m_historyStatus{"idle"};  ///< 历史版本查询状态。
     AsyncNetworkRequest* m_activeRequest{nullptr};  ///< 当前活动的异步更新请求。
     bool m_checking{false};  ///< 是否正在执行更新检查。
     bool m_hasUpdate{false};  ///< 是否检测到可用更新。

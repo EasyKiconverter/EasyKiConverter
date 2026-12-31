@@ -1,0 +1,96 @@
+# 手动 CI 请求：与 PR 评论入口共用同一 PR CI 任务（OR 关系）。
+# 不在此工作流内另开 Build/Test 矩阵。
+name: PR CI Request
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: 'PR 编号'
+        required: true
+        type: string
+      operation:
+        description: 'Operation'
+        type: choice
+        options: [build, status, retry, cancel]
+        default: build
+
+concurrency:
+  group: pr-ci-request-${{ inputs.pr_number }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pull-requests: read
+  actions: write
+  checks: write
+
+jobs:
+  schedule:
+    name: 'Operate shared PR CI task'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: 'Checkout trusted scheduler (default branch)'
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: 'Set up Python'
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+
+      - name: 'Dispatch shared PR CI task'
+        id: dispatch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_EVENT_NAME: workflow_dispatch
+          PR_NUMBER: ${{ inputs.pr_number }}
+          MANUAL_ACTION: ${{ inputs.operation }}
+          REQUESTER: ${{ github.actor }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+
+          sys.path.insert(0, "tools/python")
+          import pr_ci_comment as ci
+
+          result = ci.manual_dispatch(
+              os.environ["PR_NUMBER"],
+              os.environ.get("MANUAL_ACTION") or "build",
+              os.environ.get("REQUESTER") or "",
+          )
+          print(json.dumps(result, ensure_ascii=False))
+          summary = [
+              "### PR CI Request",
+              "",
+              f"- PR: #{os.environ['PR_NUMBER']}",
+              f"- operation: {os.environ.get('MANUAL_ACTION')}",
+              f"- requester: {os.environ.get('REQUESTER')}",
+              f"- result: **{result.get('status')}**",
+              f"- detail: {result.get('detail', '')}",
+              f"- run_id: {result.get('run_id', '')}",
+              f"- url: {result.get('url', '')}",
+              f"- sha: {result.get('sha', '')}",
+              "",
+              "与评论入口共用同一 PR CI 任务；重复请求幂等。",
+          ]
+          out = os.environ.get("GITHUB_STEP_SUMMARY")
+          if out:
+              with open(out, "a", encoding="utf-8") as fh:
+                  fh.write("\n".join(summary) + "\n")
+          # 非 Accepted/Already* 视为失败，避免静默成功
+          ok = result.get("status") in (
+              "Accepted",
+              "Already running",
+              "Already verified",
+          )
+          if not ok:
+              print(f"::error::{result.get('status')}: {result.get('detail')}", file=sys.stderr)
+              sys.exit(1)
+          PY

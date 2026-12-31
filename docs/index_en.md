@@ -25,8 +25,11 @@ These documents help other developers understand the project, contribute, and ma
 - [Build Guide](developer/BUILD_en.md) - Build from source
 - [Contributing Guide](developer/CONTRIBUTING_en.md) - How to contribute code
 - [Architecture](developer/ARCHITECTURE_en.md) - Project architecture design
+- [Update Center and version switching](project/UPDATE_CHECKING.en.md)
+- [Code signing policy](project/CODE_SIGNING_en.md)
 - [Conversion Layer and Mapping](developer/CONVERSION_MAPPING.md) - EasyEDA, IR, KiCad, Altium, and Xpedition mapping (Chinese)
 - [Format Parsing Architecture](developer/PARSER_ARCHITECTURE_en.md) - Shared text parsing infrastructure, diagnostics, and format support boundaries
+- [KiCad Symbol Library Input](developer/KICAD_SYMBOL_IMPORT_en.md) - `.kicad_sym` parsing, IR mapping, diagnostics, and CLI/GUI usage
 - [CADSTAR Export](developer/CADSTAR_EXPORT_en.md) - CADSTAR ASCII symbol, footprint, Pad, and Part export scope
 - [LibrePCB Export](developer/LIBREPCB_EXPORT_en.md) - LibrePCB 2.1.1 native library directory export progress and validation boundary
 - [OrCAD Capture XML Symbol Export](developer/ORCAD_EXPORT_en.md) - OrCAD Capture XML symbol and footprint-name association scope

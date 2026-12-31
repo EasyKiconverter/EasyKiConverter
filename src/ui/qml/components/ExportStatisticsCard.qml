@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Window
 import EasyKiconverter_Cpp_Version.src.ui.qml.styles 1.0
 
 Card {
@@ -8,14 +9,17 @@ Card {
     // 外部依赖
     property var exportProgressController
     property var exportSettingsController
-    // 对话框必须挂载到 Card 的 overlay 层，不能成为 ColumnLayout 的布局子项。
-    overlayContent: [
+    // 确认框挂载到窗口 contentItem（与 DescriptionEditDialog 一致），
+    // 使模态滚轮隔离覆盖整个窗口；放在 resources 中避免成为 ColumnLayout 布局子项。
+    resources: [
         ConfirmDialog {
             id: clearCacheDialog
+            objectName: "clearCacheDialog"
+            parent: exportStatisticsCard.Window.window ? exportStatisticsCard.Window.window.contentItem : exportStatisticsCard
             title: qsTranslate("MainWindow", "确认清空缓存")
             confirmText: qsTranslate("MainWindow", "移入回收站")
             cancelText: qsTranslate("MainWindow", "取消")
-            message: qsTranslate("MainWindow", "将处理 %1 个已验证的 EasyKiConverter 缓存条目，并移入系统回收站。未知文件、目录和无法验证的内容会保留；如果回收站不可用，原数据不会被删除。是否继续？").arg(exportStatisticsCard.exportProgressController ? exportStatisticsCard.exportProgressController.cacheEntryCount() : 0)
+            message: qsTranslate("MainWindow", "将处理 %1 个已验证的 EasyKiConverter 缓存条目，并移入系统回收站。未知文件、目录和无法验证的内容会保留；如果回收站不可用，原数据不会被删除。是否继续？").arg(clearCacheDialog.visible && exportStatisticsCard.exportProgressController ? exportStatisticsCard.exportProgressController.cacheEntryCount() : 0)
             onAccepted: {
                 if (exportStatisticsCard.exportProgressController)
                     exportStatisticsCard.exportProgressController.clearCache();

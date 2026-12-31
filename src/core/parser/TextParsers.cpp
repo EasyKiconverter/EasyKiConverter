@@ -23,33 +23,40 @@ QStringList linesOf(const QString& content) {
  * @param diagnostics 诊断接收器，可为空。
  * @return 词法单元列表。
  */
-QStringList tokenizeSExpressionLine(const QString& line, int lineNumber, ParseDiagnostics* diagnostics) {
-    QStringList tokens;  ///< 当前行解析出的词法单元。
+QList<TextToken> tokenizeSExpressionLine(const QString& line, int lineNumber, ParseDiagnostics* diagnostics) {
+    QList<TextToken> tokens;  ///< 当前行解析出的词法单元。
     QString current;  ///< 正在累积的词法单元文本。
     bool quoted = false;  ///< 是否处于引号文本中。
     bool escaped = false;  ///< 是否正在处理转义字符。
     for (int index = 0; index < line.size(); ++index) {
         const QChar character = line.at(index);  ///< 当前字符。
         if (escaped) {
-            current += character;
+            if (character == 'n')
+                current += '\n';
+            else if (character == 'r')
+                current += '\r';
+            else if (character == 't')
+                current += '\t';
+            else
+                current += character;
             escaped = false;
         } else if (quoted && character == QChar('\\')) {
             escaped = true;
         } else if (character == QChar('"')) {
             quoted = !quoted;
             if (!quoted) {
-                tokens.append(current);
+                tokens.append({current, lineNumber, 0, true});
                 current.clear();
             }
         } else if (!quoted && (character == QChar('(') || character == QChar(')'))) {
             if (!current.isEmpty()) {
-                tokens.append(current);
+                tokens.append({current, lineNumber, 0, false});
                 current.clear();
             }
-            tokens.append(QString(character));
+            tokens.append({QString(character), lineNumber, index + 1, false});
         } else if (!quoted && character.isSpace()) {
             if (!current.isEmpty()) {
-                tokens.append(current);
+                tokens.append({current, lineNumber, 0, false});
                 current.clear();
             }
         } else {
@@ -61,7 +68,7 @@ QStringList tokenizeSExpressionLine(const QString& line, int lineNumber, ParseDi
     if (quoted && diagnostics)
         diagnostics->add(ParseSeverity::Error, ParseScope::File, QStringLiteral("字符串引号未闭合"), {}, lineNumber);
     if (!current.isEmpty())
-        tokens.append(current);
+        tokens.append({current, lineNumber, 0, false});
     return tokens;
 }
 
@@ -324,9 +331,10 @@ QList<SExpressionNode> SExpressionParser::parse(const QString& content, ParseDia
     for (int lineIndex = 0; lineIndex < lines.size(); ++lineIndex) {
         const int lineNumber = lineIndex + 1;  ///< 当前源文件行号。
         const QString line = lines.at(lineIndex);  ///< 当前源文件行。
-        const QStringList tokens = tokenizeSExpressionLine(line, lineNumber, diagnostics);  ///< 当前行词法单元。
-        for (const QString& token : tokens) {
-            if (token == QStringLiteral("(")) {
+        const auto tokens = tokenizeSExpressionLine(line, lineNumber, diagnostics);  ///< 当前行词法单元。
+        for (const auto& field : tokens) {  // 单独的带引号括号仍属于文本。
+            const auto& token = field.text;  ///< 已解码的原子值。
+            if (!field.quoted && token == QStringLiteral("(")) {
                 SExpressionNode node;  ///< 新建的列表节点。
                 node.line = lineNumber;
                 node.listNode = true;
@@ -337,7 +345,7 @@ QList<SExpressionNode> SExpressionParser::parse(const QString& content, ParseDia
                     stack.last()->children.append(node);
                     stack.append(&stack.last()->children.last());
                 }
-            } else if (token == QStringLiteral(")")) {
+            } else if (!field.quoted && token == QStringLiteral(")")) {
                 if (stack.isEmpty()) {
                     if (diagnostics)
                         diagnostics->add(ParseSeverity::Error,
@@ -383,6 +391,12 @@ DetectedFormat FormatDetector::detect(const QString& fileName, const QByteArray&
     const QString lowerName = fileName.toLower();  ///< 小写文件名。
     const QByteArray head = content.left(4096).trimmed();  ///< 限长并清理后的内容头部。
     const QByteArray lowerHead = head.toLower();  ///< 小写内容头部。
+    if (lowerName.endsWith(QStringLiteral(".kicad_sym")) && lowerHead.startsWith("(kicad_symbol_lib"))
+        return DetectedFormat::KicadSymbolLib;
+    if (lowerName.endsWith(QStringLiteral(".kicad_mod")) && lowerHead.contains("(footprint"))
+        return DetectedFormat::KicadFootprint;
+    if (lowerName.endsWith(QStringLiteral(".schlib")) && head.startsWith(QByteArrayLiteral("\xD0\xCF\x11\xE0")))
+        return DetectedFormat::AltiumSchLib;
     if (lowerName.endsWith(QStringLiteral(".json")) && head.startsWith('{'))
         return DetectedFormat::EasyedaJson;
     if (lowerName.endsWith(QStringLiteral(".dsn")) || lowerHead.contains("<tinycad"))

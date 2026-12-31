@@ -59,6 +59,7 @@ sequenceDiagram
 ## 能力状态
 
 - 代码中存在相关实现入口：EasyEDA/LCSC 数据导入、统一 IR，以及 KiCad、Altium、Xpedition、Cadstar、P-CAD、PADS、Eagle、OrCAD、Allegro 等目标的部分代码路径。这些入口不自动等同于可发布支持。
+- GUI 和 CLI 的本地库转换共用 `LibraryImportService` 与 `LibraryConversionPlan`。器件关联、制造限制及模型模式见[转换矩阵](../LIBRARY_CONVERSION.md)与 `capabilities --json`。
 - 进行中：持续完善格式解析、目标格式映射、跨平台打包和缓存安全等能力。
 - 计划支持：未在源码和测试中形成完整链路的格式或商业软件原生验证，不得在贡献说明中当作已支持。
 

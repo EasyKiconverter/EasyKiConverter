@@ -474,6 +474,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_dependencies(test_logging test_log_write_intercept)
 endif()
 target_link_libraries(test_logging PRIVATE
+    Qt6::Gui
     Qt6::Network
     Qt6::Test
     EasyKiConverterLogging
@@ -633,6 +634,101 @@ target_include_directories(test_kicad_exporter_golden PRIVATE
 )
 add_test(NAME test_kicad_exporter_golden COMMAND test_kicad_exporter_golden)
 
+add_executable(test_kicad_symbol_parser
+    test_kicad_symbol_parser.cpp
+    ../common/TestPaths.hpp
+)
+target_link_libraries(test_kicad_symbol_parser PRIVATE
+    Qt6::Test
+    Qt6::Gui
+    EasyKiConverterKicad
+    EasyKiConverterParser
+)
+target_include_directories(test_kicad_symbol_parser PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_SOURCE_DIR}
+)
+add_test(NAME test_kicad_symbol_parser COMMAND test_kicad_symbol_parser)
+
+add_executable(test_kicad_footprint_parser
+    test_kicad_footprint_parser.cpp
+    ../common/TestPaths.hpp
+)
+target_link_libraries(test_kicad_footprint_parser PRIVATE
+    Qt6::Test
+    Qt6::Gui
+    EasyKiConverterKicad
+    EasyKiConverterParser
+)
+target_include_directories(test_kicad_footprint_parser PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_SOURCE_DIR}
+)
+add_test(NAME test_kicad_footprint_parser COMMAND test_kicad_footprint_parser)
+
+add_executable(test_format_conversion_matrix
+    test_format_conversion_matrix.cpp
+    ../common/TestPaths.hpp
+)
+target_link_libraries(test_format_conversion_matrix PRIVATE
+    Qt6::Test
+    Qt6::Gui
+    EasyKiConverterServices
+    EasyKiConverterCore
+)
+target_include_directories(test_format_conversion_matrix PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_SOURCE_DIR}
+)
+add_test(NAME test_format_conversion_matrix COMMAND test_format_conversion_matrix)
+
+add_executable(test_library_import_service
+    test_library_import_service.cpp
+    ../common/TestPaths.hpp
+)
+target_link_libraries(test_library_import_service PRIVATE
+    Qt6::Test
+    Qt6::Gui
+    EasyKiConverterServices
+    EasyKiConverterViewModels
+    EasyKiConverterKicad
+    EasyKiConverterParser
+    EasyKiConverterIR
+)
+target_include_directories(test_library_import_service PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_SOURCE_DIR}
+)
+add_test(NAME test_library_import_service COMMAND test_library_import_service)
+
+add_executable(test_import_source_model test_import_source_model.cpp)
+target_link_libraries(test_import_source_model PRIVATE
+    Qt6::Test
+    Qt6::Gui
+    EasyKiConverterLib
+)
+target_include_directories(test_import_source_model PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_SOURCE_DIR}
+)
+add_test(NAME test_import_source_model COMMAND test_import_source_model)
+
+add_executable(test_library_import_viewmodel
+    test_library_import_viewmodel.cpp
+    ../common/TestPaths.hpp
+)
+target_link_libraries(test_library_import_viewmodel PRIVATE
+    Qt6::Test
+    Qt6::Gui
+    Qt6::Network
+    EasyKiConverterLib
+)
+target_include_directories(test_library_import_viewmodel PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_SOURCE_DIR}
+)
+add_test(NAME test_library_import_viewmodel COMMAND test_library_import_viewmodel)
+
 add_executable(test_xpedition_exporter test_xpedition_exporter.cpp)
 target_link_libraries(test_xpedition_exporter PRIVATE
     Qt6::Test
@@ -750,6 +846,22 @@ target_include_directories(test_validation_state_manager PRIVATE
 )
 add_test(NAME test_validation_state_manager COMMAND test_validation_state_manager)
 
+# 静态校验 Inno Setup 脚本的旧版实例检测规则，跨平台运行，不依赖 Win32 可执行文件。
+add_custom_target(test_windows_setup_script SOURCES test_windows_lifecycle.py
+    "${CMAKE_SOURCE_DIR}/resources/windows_setup.iss")
+add_test(NAME test_windows_setup_script COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_LIST_DIR}/test_windows_lifecycle.py")
+set_tests_properties(test_windows_setup_script PROPERTIES LABELS "unit;fast")
+
+if(WIN32)
+    include(windows_updater.cmake)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    include(linux_update_tests.cmake)
+endif()
+
+include(update_trust_tests.cmake)
+include(download_tests.cmake)
+
 add_executable(test_update_checker_service
     test_update_checker_service.cpp
     ../common/MockNetworkClient.hpp
@@ -798,6 +910,12 @@ set(EASYKICONVERTER_UNIT_TESTS
     test_export_worker_helpers
     test_test_paths
     test_kicad_exporter_golden
+    test_kicad_symbol_parser
+    test_kicad_footprint_parser
+    test_format_conversion_matrix
+    test_library_import_service
+    test_import_source_model
+    test_library_import_viewmodel
     test_xpedition_exporter
     test_pcad_parser
     test_parser_security

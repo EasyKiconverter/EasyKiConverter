@@ -22,6 +22,13 @@ public:
     ~ExporterFootprint();
 
     /**
+     * @brief 返回最近一次封装库写入失败的具体原因。
+     */
+    QStringList diagnostics() const override {
+        return m_diagnostics;
+    }
+
+    /**
      * @brief 获取封装库目录扩展名
      * @return ".pretty"
      */
@@ -130,6 +137,7 @@ private:
                                      const QString& model3DStepPath) const;
 
 private:
+    QStringList m_diagnostics;  ///< 当前批次的路径和写入诊断。
     mutable FootprintGraphicsGenerator m_graphicsGenerator;  ///< 负责生成封装图形文本的辅助对象。
 };
 

@@ -53,48 +53,56 @@ CliContext::~CliContext() {
  * @return 完整导出选项。
  */
 ExportOptions CliContext::createExportOptions() const {
+    return optionsFor(m_parser);
+}
+
+/**
+ * @brief 预检和实际执行共享相同的参数映射。
+ * @param parser 当前命令参数。
+ */
+ExportOptions CliContext::optionsFor(const CommandLineParser& parser) {
     ExportOptions options;  // 按命令行参数构造的导出选项。
 
     // 设置输出路径
-    options.outputPath = m_parser.outputDir();
+    options.outputPath = parser.outputDir();
     // 清洗 libName，防止路径穿越（如 ../foo）
-    options.libName = PathSecurity::sanitizeFilename(m_parser.libName());
+    options.libName = PathSecurity::sanitizeFilename(parser.libName());
 
     // 设置导出类型（CLI 默认：符号库、封装库；3D 模型通过参数启用）
-    options.exportSymbol = m_parser.exportSymbol();
-    options.exportFootprint = m_parser.exportFootprint();
-    options.exportModel3D = m_parser.export3DModel();
-    options.exportModel3DFormat = model3DFormatFromString(m_parser.model3DFormat());
-    options.exportPreviewImages = m_parser.exportPreview();
-    options.exportDatasheet = m_parser.exportDatasheet();
+    options.exportSymbol = parser.exportSymbol();
+    options.exportFootprint = parser.exportFootprint();
+    options.exportModel3D = parser.export3DModel();
+    options.exportModel3DFormat = model3DFormatFromString(parser.model3DFormat());
+    options.exportPreviewImages = parser.exportPreview();
+    options.exportDatasheet = parser.exportDatasheet();
 
     // 设置默认值
-    options.debugMode = m_parser.isDebugMode();
+    options.debugMode = parser.isDebugMode();
 
     // 弱网模式
-    options.weakNetworkSupport = m_parser.weakNetworkSupport();
+    options.weakNetworkSupport = parser.weakNetworkSupport();
 
     // 更新模式
-    options.updateMode = m_parser.updateMode();
+    options.updateMode = parser.updateMode();
 
     // Altium 引脚电气类型保留（默认 Passive）
-    options.preserveAltiumPinTypes = m_parser.preserveAltiumPinTypes();
+    options.preserveAltiumPinTypes = parser.preserveAltiumPinTypes();
 
     // 3D 模型路径模式
-    const QString pathMode = m_parser.model3DPathMode();  // 3D 模型路径模式文本。
+    const QString pathMode = parser.model3DPathMode();  // 3D 模型路径模式文本。
     options.exportModel3DPathMode = (pathMode == QStringLiteral("absolute")) ? ExportOptions::MODEL_3D_PATH_ABSOLUTE
                                                                              : ExportOptions::MODEL_3D_PATH_RELATIVE;
 
     // 覆盖模式（默认 true，--no-overwrite 禁用）
-    options.overwriteExistingFiles = m_parser.overwriteExistingFiles();
+    options.overwriteExistingFiles = parser.overwriteExistingFiles();
 
     // 库描述
-    options.symbolLibraryDescription = m_parser.symbolDescription();
-    options.footprintLibraryDescription = m_parser.footprintDescription();
+    options.symbolLibraryDescription = parser.symbolDescription();
+    options.footprintLibraryDescription = parser.footprintDescription();
 
     // 与 CLI 校验和能力查询共用目标格式映射。
     TargetCapability capability;  ///< 当前目标的能力描述。
-    if (findTargetCapability(m_parser.targetFormat(), &capability))
+    if (findTargetCapability(parser.targetFormat(), &capability))
         options.targetFormat = capability.format;
     if (capability.embeddedModel && options.exportModel3D)
         options.exportModel3DFormat = ExportOptions::MODEL_3D_FORMAT_STEP;

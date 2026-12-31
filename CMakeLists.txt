@@ -193,7 +193,20 @@ endif()
 
 # 添加源码模块（包含所有子模块的 CMakeLists.txt）
 option(EASYKICONVERTER_BUILD_TESTS "Build tests for EasyKiConverter" OFF)
+if(POLICY CMP0135)
+    cmake_policy(SET CMP0135 NEW)
+endif()
+include(cmake/update_trust.cmake)
+if(APPLE)
+    # 服务子目录创建目标时必须已经继承 Objective-C++ 的编译规则。
+    enable_language(OBJCXX)
+endif()
 add_subdirectory(src)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    include(cmake/linux_updater.cmake)
+elseif(APPLE)
+    include(cmake/macos_updater.cmake)
+endif()
 
 # 添加测试模块（可选构建）
 if(EASYKICONVERTER_BUILD_TESTS)
@@ -214,12 +227,18 @@ set(QML_FILES
     src/ui/qml/components/ResultListItem.qml
     src/ui/qml/components/Icon.qml
     src/ui/qml/components/ModernButton.qml
+    src/ui/qml/components/StyledComboBox.qml
     src/ui/qml/components/StatItem.qml
     src/ui/qml/components/StepItem.qml
     src/ui/qml/components/TitleBar.qml
     src/ui/qml/components/HeaderSection.qml
     src/ui/qml/components/ComponentInputCard.qml
     src/ui/qml/components/BomImportCard.qml
+    src/ui/qml/components/FormatSelector.qml
+    src/ui/qml/components/ImportSourceSelector.qml
+    src/ui/qml/components/EasyedaInputCard.qml
+    src/ui/qml/components/InputWorkspaceArea.qml
+    src/ui/qml/components/LibraryImportCard.qml
     src/ui/qml/components/ComponentListCard.qml
     src/ui/qml/components/ComponentToolbar.qml
     src/ui/qml/components/ComponentListView.qml
@@ -231,6 +250,7 @@ set(QML_FILES
     src/ui/qml/components/AllegroSettingsCard.qml
     src/ui/qml/components/PadsSettingsCard.qml
     src/ui/qml/components/StyledCheckBox.qml
+    src/ui/qml/components/StyledToolTip.qml
     src/ui/qml/components/SettingsSectionHeader.qml
     src/ui/qml/components/ExportProgressCard.qml
     src/ui/qml/components/ExportResultsCard.qml
@@ -261,6 +281,8 @@ set(QML_FILES
 # Windows 资源文件配置
 if(WIN32)
     # 生成 Windows 资源文件
+    set(EKC_EXE_NAME "easykiconverter")
+    set(EKC_EXE_DESCRIPTION "EasyKiConverter - LCSC and EasyEDA Component to KiCad Library Converter")
     configure_file(resources/windows_meta.rc.in ${CMAKE_BINARY_DIR}/windows_meta.rc)
 endif()
 
@@ -270,6 +292,14 @@ qt_add_executable(appEasyKiconverter_Cpp_Version
 )
 
 # 添加 Windows 资源文件
+if(APPLE AND EASYKI_SPARKLE_FRAMEWORK)
+    # 部署后由 macOS 打包环节对整个应用包执行 Developer ID 签名和公证。
+    add_custom_command(TARGET appEasyKiconverter_Cpp_Version POST_BUILD
+        COMMAND /usr/bin/ditto "${EASYKI_SPARKLE_FRAMEWORK}"
+            "$<TARGET_BUNDLE_DIR:appEasyKiconverter_Cpp_Version>/Contents/Frameworks/Sparkle.framework" VERBATIM)
+    set_property(TARGET appEasyKiconverter_Cpp_Version APPEND PROPERTY BUILD_RPATH "@executable_path/../Frameworks")
+endif()
+
 if(WIN32)
     target_sources(appEasyKiconverter_Cpp_Version PRIVATE ${CMAKE_BINARY_DIR}/windows_meta.rc)
 endif()
@@ -396,6 +426,19 @@ endif()
 # 安装规则
 include(GNUInstallDirs)
 if(WIN32)
+    include(cmake/windows_updater.cmake)
+    # 签名服务要求同一批次的应用和助手声明相同产品名与版本。
+    foreach(worker IN ITEMS easyki_log_worker easyki-update-worker)
+        if(worker STREQUAL "easyki_log_worker")
+            set(EKC_EXE_NAME "easyki-log-worker")
+        else()
+            set(EKC_EXE_NAME "easyki-update-worker")
+        endif()
+        set(EKC_EXE_DESCRIPTION "EasyKiConverter - ${EKC_EXE_NAME}")
+        configure_file(resources/windows_meta.rc.in "${CMAKE_BINARY_DIR}/${worker}.rc")
+        target_sources(${worker} PRIVATE "${CMAKE_BINARY_DIR}/${worker}.rc")
+    endforeach()
+    target_link_libraries(EasyKiConverterServices PUBLIC EasyKiWindowsUpdateBridge)
     add_dependencies(appEasyKiconverter_Cpp_Version easyki_log_worker)
     install(TARGETS easyki_log_worker RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()

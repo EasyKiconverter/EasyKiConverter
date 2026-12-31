@@ -113,6 +113,9 @@ QString SymbolGraphicsGenerator::generatePin(const IR::SymbolPinIR& pin) const {
     content += QString("    (pin %1 %2\n").arg(kicadPinType, kicadPinStyle);
     content += QString("      (at %1 %2 %3)\n").arg(x, 0, 'f', 2).arg(y, 0, 'f', 2).arg(kicadOrientation, 0, 'f', 0);
     content += QString("      (length %1)\n").arg(length, 0, 'f', 2);
+    // 不把外部格式的隐藏电源引脚自动转换为同名全局网络。
+    if (!pin.display.isVisible && pin.electricalType != IR::PinElectricalType::Power)
+        content += QStringLiteral("      hide\n");
     // 使用原生引脚名称，避免额外绘制与隐藏名称重复的文本。
     content += QString("      (name \"%1\" (effects (font (size 1.27 1.27) (thickness 0) )))\n").arg(pinName);
     // 引脚编号使用 KiCad 原生字段，避免把原始编号再绘制成倾斜的普通文本图元。
@@ -414,18 +417,11 @@ QString SymbolGraphicsGenerator::generateText(const IR::SymbolTextIR& text) cons
     double fontSize = text.fontSizeMm > 0.0 ? text.fontSizeMm : 1.27;  // 文本字号，单位为毫米。
 
     // 处理粗体和斜体（IR 中 italic 已为 bool）
-    QString fontStyle = "";
-    if (text.bold) {
-        fontStyle += "bold ";
-    }
-    if (text.italic) {
-        fontStyle += "italic ";
-    }
-    if (fontStyle.isEmpty()) {
-        fontStyle = "normal";
-    } else {
-        fontStyle = fontStyle.trimmed();
-    }
+    QString fontStyle;  ///< 普通字体不写标志，只有启用的属性才有原生关键字。
+    if (text.bold)
+        fontStyle += " bold";
+    if (text.italic)
+        fontStyle += " italic";
 
     // 处理旋转角度
     double rotation = text.rotation;
@@ -447,7 +443,7 @@ QString SymbolGraphicsGenerator::generateText(const IR::SymbolTextIR& text) cons
     content += "    (text\n";
     content += QString("      \"%1\"\n").arg(textContent);
     content += QString("      (at %1 %2 %3)\n").arg(x, 0, 'f', 2).arg(y, 0, 'f', 2).arg(rotation, 0, 'f', 0);
-    content += QString("      (effects (font (size %1 %2) (thickness 0.1) %3) %4)\n")
+    content += QString("      (effects (font (size %1 %2) (thickness 0.1)%3) %4)\n")
                    .arg(fontSize, 0, 'f', 2)
                    .arg(fontSize, 0, 'f', 2)
                    .arg(fontStyle)

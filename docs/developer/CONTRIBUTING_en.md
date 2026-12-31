@@ -1,5 +1,7 @@
 # Contributing Guide
 
+[中文版](CONTRIBUTING.md)
+
 Thank you for your interest in contributing to EasyKiConverter! This document provides guidelines for contributing to the project.
 
 ## Mailing List and Task Coordination
@@ -219,34 +221,11 @@ Follow the commit message format:
 - `docs`: Documentation changes
 - `style`: Code style changes (formatting, etc.)
 - `refactor`: Code refactoring
+- `perf`: Performance improvements
 - `test`: Test additions or changes
 - `chore`: Build process or auxiliary tool changes
 
-**Examples**:
-
-```
-feat(export): 修复封装解析
-
-修复封装解析中的边界条件。
-
-- 补充异常输入处理
-- 增加对应回归测试
-- 更新相关文档
-
-Closes #123
-```
-
-```
-fix(export): 修复封装解析错误
-
-修复处理异形焊盘时的封装解析错误。
-
-- 修正类型判断逻辑
-- 增加边界框解析
-- 修复标识提取问题
-
-Fixes #456
-```
+Use an English type and optional English scope with a Chinese summary of the concrete change, for example `fix(ui): 补齐符号库导入组件资源`. Add a body when the reasoning needs explanation.
 
 ### 4. Push to Your Fork
 
@@ -259,10 +238,7 @@ git push origin <topic-branch>
 1. Go to the original repository on GitHub
 2. Click "New Pull Request"
 3. Select your topic branch and the same version branch used as its starting point
-4. Fill in the PR template:
-   - Description of changes
-   - Related issues
-   - Screenshots (if applicable)
+4. Adapt the PR template to the change.
 
 ### 6. Review and Iterate
 
@@ -272,36 +248,7 @@ git push origin <topic-branch>
 
 ## Pull Request Guidelines
 
-### Before Submitting
-
-- [ ] Code follows project coding standards
-- [ ] Code compiles without warnings
-- [ ] Documentation is updated
-- [ ] Commit messages are clear and follow the format
-
-### PR Description Template
-
-```markdown
-## Description
-Brief description of the changes
-
-## Type of Change
-- [ ] Bug fix
-- [ ] New feature
-- [ ] Breaking change
-- [ ] Documentation update
-
-## Related Issues
-Closes #123
-
-## Testing
-Describe how you tested the changes
-
-## Checklist
-- [ ] Code follows project standards
-- [ ] Documentation updated
-- [ ] No new warnings
-```
+Check coding standards, compiler warnings, compatibility and documentation before submitting. Explain the problem, behavior change and actual test results. Link related issues. A paragraph can suffice for a small fix. For larger changes, explain trade-offs, compatibility and migration in separate sections as needed. Include screenshots or examples where helpful. Identify failed or outstanding checks and remove empty sections.
 
 ## Documentation
 
@@ -328,49 +275,17 @@ Update documentation when:
 2. Check if the issue is already fixed in the latest version
 3. Try to reproduce the issue
 
-### Issue Template
+### Bug reports
 
-```markdown
-## Description
-Clear description of the issue
+Include minimal input, steps, expected and actual results, and the application and OS versions. For local builds, add Qt, CMake and compiler versions. Remove sensitive data from logs or samples.
 
-## Steps to Reproduce
-1. Step 1
-2. Step 2
-3. Step 3
+### Feature requests
 
-## Expected Behavior
-What you expected to happen
-
-## Actual Behavior
-What actually happened
-
-## Environment
-- OS: [e.g., Windows 10]
-- Qt Version: [e.g., 6.10.1]
-- Application Version: [e.g., 3.0.0]
-
-## Screenshots
-If applicable, add screenshots
-
-## Additional Context
-Any other relevant information
-```
+Describe the task, current obstacle and desired outcome. A concrete example helps. Implementation ideas and alternatives are optional.
 
 ## Code Review Process
 
-### Reviewer Guidelines
-
-- Check code follows project standards
-- Verify functionality is correct
-- Ensure tests are adequate
-- Check documentation is updated
-
-### Author Guidelines
-
-- Respond to review comments promptly
-- Make requested changes
-- Explain your reasoning if you disagree
+All code changes require review. Check behavior, architecture, style, tests, documentation and compatibility. Identify the location, trigger, cause and impact of each finding. Suggest fixes where useful. Separate blockers, suggestions and unverified risks. Authors should respond to feedback and explain disagreements.
 
 ## Release Process
 

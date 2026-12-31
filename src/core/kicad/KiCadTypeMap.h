@@ -84,6 +84,8 @@ inline const char* toKicadPinType(IR::PinElectricalType type) {
             return "passive";
         case IR::PinElectricalType::Power:
             return "power_in";
+        case IR::PinElectricalType::TriState:
+            return "tri_state";
         case IR::PinElectricalType::OpenCollector:
             return "open_collector";
         case IR::PinElectricalType::OpenEmitter:

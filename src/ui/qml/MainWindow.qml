@@ -17,8 +17,15 @@ Item {
     property var exportSettingsController: exportSettingsViewModel
     property var exportProgressController: exportProgressViewModel
     property var exportTargetController: exportTargetModel
+    property var importSourceController: importSourceModel
     property var themeController: themeSettingsViewModel
     property var updateChecker: updateCheckerService
+    // 升级准备期间暂停工作区交互，更新中心本身仍可取消准备。
+    readonly property bool updateLocked: !!updateChecker && !!updateChecker.session && updateChecker.session.locked
+    onUpdateLockedChanged: {
+        if (updateLocked && updateChecker.session.state === "Preparing" && !updateDialog.visible)
+            updateDialog.open();
+    }
     // 对话框引用（供 SidebarPanel 等子组件访问）
     property alias outputFolderDialog: outputFolderDialog
     property alias cacheFolderDialog: cacheFolderDialog
@@ -31,7 +38,12 @@ Item {
     readonly property bool isSidebarMode: ResponsiveHelper.isAtLeastMedium
     property bool sidebarCollapsed: false
     // 交互状态
-    property int inputMode: 0  // 0=单个, 1=BOM
+    // 输入目标内容类型：component=在线元件，library=文件库
+    readonly property string inputContentKind: importSourceModel ? importSourceModel.currentContentKind : "component"
+    // 是否展示 EasyEDA 元件输入卡片（手动编号 / BOM）；仅 component 类型为真
+    readonly property bool showComponentInput: importSourceModel ? importSourceModel.showComponentInput : false
+    // 是否展示符号库导入卡片；仅 library 类型为真
+    readonly property bool showLibraryImport: importSourceModel ? importSourceModel.showLibraryImport : false
     // 滚动跟踪（用于 compact 模式下的 sticky bar）
     property bool compactScrolledPastThreshold: false
     // 紧凑布局中悬浮进度栏的当前透明度。
@@ -182,7 +194,79 @@ Item {
         title: qsTr("选择 BOM 文件")
         nameFilters: ["Supported files (*.txt *.csv *.xlsx *.xls)", "Text files (*.txt)", "CSV files (*.csv)", "Excel files (*.xlsx *.xls)", "All files (*.*)"]
         onAccepted: {
-            componentListController.selectBomFile(selectedFile);
+            if (!window.updateLocked)
+                componentListController.selectBomFile(selectedFile);
+        }
+    }
+    // 保持所有路径都来自显式选择，切换文件库来源时清除上批结果。
+    property var libraryFiles: []
+    property string footprintFolder: ""
+    property string modelFolder: ""
+    readonly property bool kicadInput: !!importSourceController && (importSourceController.currentSourceId === "kicad-footprint" || importSourceController.currentSourceId === "kicad-symbol-lib")
+
+    function refreshLibrary() {
+        if (!libraryImportViewModel)
+            return;
+        var paths = libraryFiles.slice();
+        if (footprintFolder)
+            paths.push(footprintFolder);
+        if (paths.length)
+            libraryImportViewModel.importWithModels(paths, modelFolder);
+        else
+            libraryImportViewModel.clearResults();
+    }
+
+    Connections {
+        target: window.importSourceController
+        function onCurrentSourceChanged() {
+            window.libraryFiles = [];
+            window.footprintFolder = "";
+            window.modelFolder = "";
+            if (libraryImportViewModel)
+                libraryImportViewModel.clearResults();
+            if (window.exportProgressController && !window.exportProgressController.isExporting)
+                window.exportProgressController.resetExport();
+            window.scrollToTop();
+        }
+    }
+
+    FolderDialog {
+        id: footprintFolderDialog
+        title: qsTranslate("MainWindow", "选择 KiCad 封装库（.pretty）")
+        onAccepted: {
+            window.footprintFolder = window.urlToLocalPath(selectedFolder);
+            window.refreshLibrary();
+        }
+    }
+
+    FolderDialog {
+        id: modelFolderDialog
+        title: qsTranslate("MainWindow", "选择 3D 模型目录")
+        onAccepted: {
+            window.modelFolder = window.urlToLocalPath(selectedFolder);
+            window.refreshLibrary();
+        }
+    }
+
+    // 允许同一批次选择符号库与独立封装。
+
+    FileDialog {
+        id: libraryImportFileDialog
+        title: qsTranslate("MainWindow", "选择库文件")
+        fileMode: FileDialog.OpenFiles
+        nameFilters: {
+            var filters = importSourceModel ? importSourceModel.nameFilters.slice() : [];
+            if (window.kicadInput)
+                filters.unshift("KiCad (*.kicad_sym *.kicad_mod)");
+            filters.push(qsTranslate("MainWindow", "所有文件 (*.*)"));
+            return filters;
+        }
+        onAccepted: {
+            var paths = [];
+            for (var i = 0; i < selectedFiles.length; ++i)
+                paths.push(urlToLocalPath(selectedFiles[i]));
+            window.libraryFiles = paths;
+            window.refreshLibrary();
         }
     }
     // 输出路径选择对话框
@@ -196,7 +280,7 @@ Item {
         onAccepted: {
             var localPath = urlToLocalPath(selectedFolder);
             console.log("[FolderDialog] output selectedFolder:", selectedFolder, "→ localPath:", localPath);
-            if (localPath) {
+            if (localPath && !window.updateLocked) {
                 exportSettingsController.setOutputPath(localPath);
             }
         }
@@ -212,7 +296,7 @@ Item {
         onAccepted: {
             var localPath = urlToLocalPath(selectedFolder);
             console.log("[FolderDialog] cache selectedFolder:", selectedFolder, "→ localPath:", localPath);
-            if (localPath) {
+            if (localPath && !window.updateLocked) {
                 exportSettingsController.setCacheDir(localPath);
             }
         }
@@ -302,7 +386,7 @@ Item {
             windowController: Window.window ? Window.window.windowController : null
             networkStatsController: window.exportProgressController
             appVersion: window.updateChecker ? window.updateChecker.currentVersion : ""
-            onVersionClicked: updateDialog.open()
+            onVersionClicked: updateDialog.openCenter()
         }
 
         UpdateDialog {
@@ -313,6 +397,7 @@ Item {
         // 主布局：侧边栏 + 工作区
         RowLayout {
             id: mainLayout
+            enabled: !window.updateLocked
             anchors.top: titleBar.bottom
             anchors.left: parent.left
             anchors.right: parent.right
@@ -381,304 +466,39 @@ Item {
                         UpdateBanner {
                             Layout.fillWidth: true
                             updateChecker: window.updateChecker
+                            onOpenCenter: updateDialog.openCenter()
                         }
 
-                        // ==================== 元器件添加方式 ====================
-                        Card {
+                        ImportSourceSelector {
                             Layout.fillWidth: true
-                            title: qsTranslate("MainWindow", "元器件添加方式")
-                            ColumnLayout {
-                                width: parent.width
-                                spacing: AppStyle.spacing.lg
-                                // 滑块式模式切换
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    height: 36
-                                    radius: AppStyle.radius.sm
-                                    color: AppStyle.isDarkMode ? Qt.rgba(255, 255, 255, 0.06) : Qt.rgba(0, 0, 0, 0.06)
-                                    // 滑块指示器
-                                    Rectangle {
-                                        width: parent.width / 2
-                                        height: parent.height - 4
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        radius: AppStyle.radius.sm - 1
-                                        color: AppStyle.colors.surface
-                                        border.width: AppStyle.borderWidths.thin
-                                        border.color: AppStyle.colors.border
-                                        x: inputMode === 0 ? 2 : parent.width / 2
-                                        Behavior on x {
-                                            NumberAnimation {
-                                                duration: 200
-                                                easing.type: Easing.OutQuart
-                                            }
-                                        }
-                                    }
-
-                                    Row {
-                                        anchors.fill: parent
-                                        anchors.margins: 2
-                                        Repeater {
-                                            model: [qsTranslate("MainWindow", "手动添加元器件"), qsTranslate("MainWindow", "通过BOM表导入元器件")]
-                                            Item {
-                                                width: parent.width / 2
-                                                height: parent.height
-                                                Text {
-                                                    anchors.centerIn: parent
-                                                    text: modelData
-                                                    font.pixelSize: AppStyle.fontSizes.xs
-                                                    font.bold: index === inputMode
-                                                    color: index === inputMode ? AppStyle.colors.primary : AppStyle.colors.textSecondary
-                                                    Behavior on color {
-                                                        ColorAnimation {
-                                                            duration: 200
-                                                        }
-                                                    }
-                                                }
-
-                                                MouseArea {
-                                                    anchors.fill: parent
-                                                    cursorShape: Qt.PointingHandCursor
-                                                    onClicked: inputMode = index
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                // 单个元器件输入 / BOM 导入（带横向滑动切换）
-                                Item {
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: inputMode === 0 ? singleInputColumn.implicitHeight : bomImportColumn.implicitHeight
-                                    clip: true
-                                    Behavior on Layout.preferredHeight {
-                                        NumberAnimation {
-                                            duration: 200
-                                            easing.type: Easing.OutQuart
-                                        }
-                                    }
-                                    // 单个元器件输入
-                                    ColumnLayout {
-                                        id: singleInputColumn
-                                        width: parent.width
-                                        spacing: AppStyle.spacing.sm
-                                        opacity: inputMode === 0 ? 1 : 0
-                                        x: inputMode === 0 ? 0 : -20
-                                        visible: opacity > 0 || inputMode === 0
-                                        Behavior on opacity {
-                                            NumberAnimation {
-                                                duration: AppStyle.durations.fast
-                                            }
-                                        }
-                                        Behavior on x {
-                                            NumberAnimation {
-                                                duration: AppStyle.durations.fast
-                                                easing.type: Easing.OutCubic
-                                            }
-                                        }
-
-                                        RowLayout {
-                                            width: parent.width
-                                            spacing: 12
-                                            TextField {
-                                                id: componentInput
-                                                objectName: "componentInputField"
-                                                Layout.fillWidth: true
-                                                placeholderText: qsTranslate("MainWindow", "输入LCSC元件编号 (例如: C2040)")
-                                                font.pixelSize: AppStyle.fontSizes.md
-                                                color: AppStyle.colors.textPrimary
-                                                placeholderTextColor: AppStyle.colors.textSecondary
-                                                Component.onCompleted: {
-                                                    Qt.callLater(function () {
-                                                        forceActiveFocus();
-                                                    });
-                                                }
-                                                background: Rectangle {
-                                                    color: componentInput.enabled ? AppStyle.colors.surface : AppStyle.colors.background
-                                                    border.color: componentInput.focus ? AppStyle.colors.borderFocus : AppStyle.colors.border
-                                                    border.width: componentInput.focus ? 2 : 1
-                                                    radius: AppStyle.radius.md
-                                                    Behavior on border.color {
-                                                        ColorAnimation {
-                                                            duration: AppStyle.durations.fast
-                                                        }
-                                                    }
-                                                    Behavior on border.width {
-                                                        NumberAnimation {
-                                                            duration: AppStyle.durations.fast
-                                                        }
-                                                    }
-                                                }
-                                                onAccepted: {
-                                                    if (componentInput.text.length > 0) {
-                                                        window.componentListController.addComponent(componentInput.text);
-                                                        componentInput.text = "";
-                                                    }
-                                                }
-                                            }
-
-                                            ModernButton {
-                                                text: qsTranslate("MainWindow", "添加")
-                                                iconName: "add"
-                                                enabled: componentInput.text.length > 0
-                                                onClicked: {
-                                                    if (componentInput.text.length > 0) {
-                                                        window.componentListController.addComponent(componentInput.text);
-                                                        componentInput.text = "";
-                                                    }
-                                                }
-                                            }
-
-                                            ModernButton {
-                                                text: qsTranslate("MainWindow", "粘贴")
-                                                iconName: "folder"
-                                                backgroundColor: AppStyle.colors.textSecondary
-                                                hoverColor: AppStyle.colors.textPrimary
-                                                pressedColor: AppStyle.colors.textPrimary
-                                                onClicked: {
-                                                    window.componentListController.pasteFromClipboard();
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    // BOM 导入（拖拽式卡片）
-                                    ColumnLayout {
-                                        id: bomImportColumn
-                                        width: parent.width
-                                        spacing: AppStyle.spacing.sm
-                                        opacity: inputMode === 1 ? 1 : 0
-                                        x: inputMode === 1 ? 0 : 20
-                                        visible: opacity > 0 || inputMode === 1
-                                        Behavior on opacity {
-                                            NumberAnimation {
-                                                duration: AppStyle.durations.fast
-                                            }
-                                        }
-                                        Behavior on x {
-                                            NumberAnimation {
-                                                duration: AppStyle.durations.fast
-                                                easing.type: Easing.OutCubic
-                                            }
-                                        }
-
-                                        property bool hasFile: window.componentListController && window.componentListController.bomFilePath && window.componentListController.bomFilePath.length > 0
-                                        property string fileName: hasFile ? window.componentListController.bomFilePath.split("/").pop() : ""
-                                        property string bomResult: window.componentListController ? window.componentListController.bomResult : ""
-                                        // 文件选择区域
-                                        Rectangle {
-                                            Layout.fillWidth: true
-                                            Layout.minimumHeight: 100
-                                            radius: AppStyle.radius.md
-                                            color: {
-                                                if (bomImportColumn.hasFile)
-                                                    return AppStyle.isDarkMode ? Qt.rgba(34, 197, 94, 0.08) : Qt.rgba(34, 197, 94, 0.06);
-                                                return AppStyle.isDarkMode ? Qt.rgba(255, 255, 255, 0.03) : Qt.rgba(0, 0, 0, 0.02);
-                                            }
-                                            border.width: bomImportColumn.hasFile ? 2 : 0
-                                            border.color: bomImportColumn.hasFile ? AppStyle.colors.success : "transparent"
-                                            Behavior on border.color {
-                                                ColorAnimation {
-                                                    duration: AppStyle.durations.fast
-                                                }
-                                            }
-                                            Behavior on color {
-                                                ColorAnimation {
-                                                    duration: AppStyle.durations.fast
-                                                }
-                                            }
-
-                                            // 虚线边框（未选择文件时显示）
-                                            Canvas {
-                                                id: dashBorder
-                                                anchors.fill: parent
-                                                visible: !bomImportColumn.hasFile
-                                                opacity: bomDropArea.containsMouse ? 0.8 : 0.4
-                                                onPaint: {
-                                                    var ctx = getContext("2d");
-                                                    ctx.clearRect(0, 0, width, height);
-                                                    ctx.strokeStyle = bomDropArea.containsMouse ? AppStyle.colors.primary : AppStyle.colors.textSecondary;
-                                                    ctx.lineWidth = 1.5;
-                                                    ctx.setLineDash([6, 4]);
-                                                    var r = AppStyle.radius.md;
-                                                    ctx.beginPath();
-                                                    ctx.roundedRect(1, 1, width - 2, height - 2, r, r);
-                                                    ctx.stroke();
-                                                }
-                                                Connections {
-                                                    target: bomDropArea
-                                                    // 鼠标状态变化时重绘 BOM 拖放区域边框。
-                                                    function onContainsMouseChanged() {
-                                                        dashBorder.requestPaint();
-                                                    }
-                                                }
-                                            }
-
-                                            ColumnLayout {
-                                                anchors.centerIn: parent
-                                                spacing: AppStyle.spacing.sm
-                                                // 文件图标
-                                                Text {
-                                                    Layout.alignment: Qt.AlignHCenter
-                                                    text: bomImportColumn.hasFile ? "📄" : "📁"
-                                                    font.pixelSize: 28
-                                                }
-                                                // 文件名或提示文字
-                                                Text {
-                                                    Layout.alignment: Qt.AlignHCenter
-                                                    text: {
-                                                        if (bomImportColumn.hasFile)
-                                                            return bomImportColumn.fileName;
-                                                        return qsTranslate("MainWindow", "点击选择 BOM 文件");
-                                                    }
-                                                    font.pixelSize: AppStyle.fontSizes.sm
-                                                    font.bold: bomImportColumn.hasFile
-                                                    color: bomImportColumn.hasFile ? AppStyle.colors.textPrimary : AppStyle.colors.textSecondary
-                                                    elide: Text.ElideMiddle
-                                                    Layout.maximumWidth: parent.parent.width - AppStyle.spacing.xl * 2
-                                                }
-                                                // 解析结果
-                                                Text {
-                                                    Layout.alignment: Qt.AlignHCenter
-                                                    text: {
-                                                        if (bomImportColumn.bomResult && bomImportColumn.bomResult.length > 0)
-                                                            return bomImportColumn.bomResult;
-                                                        if (bomImportColumn.hasFile)
-                                                            return qsTranslate("MainWindow", "文件已就绪");
-                                                        return qsTranslate("MainWindow", "支持格式: .xlsx, .csv, .txt");
-                                                    }
-                                                    font.pixelSize: AppStyle.fontSizes.xs
-                                                    color: {
-                                                        if (bomImportColumn.bomResult && bomImportColumn.bomResult.length > 0)
-                                                            return AppStyle.colors.success;
-                                                        if (bomImportColumn.hasFile)
-                                                            return AppStyle.colors.success;
-                                                        return AppStyle.colors.textSecondary;
-                                                    }
-                                                    opacity: 0.8
-                                                }
-                                            }
-
-                                            MouseArea {
-                                                id: bomDropArea
-                                                anchors.fill: parent
-                                                hoverEnabled: true
-                                                cursorShape: Qt.PointingHandCursor
-                                                onClicked: bomFileDialog.open()
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                            visible: !window.isSidebarMode
+                            enabled: !window.exportProgressController || !window.exportProgressController.isExporting
+                            sourceModel: window.importSourceController
                         }
 
-                        // 元件列表卡片
-                        // 元件列表卡片
-                        ComponentListCard {
-                            id: componentListCardItem
+                        // 输入工作区：按输入目标切换 EasyEDA / 符号库卡片
+                        InputWorkspaceArea {
+                            id: inputWorkspaceArea
                             Layout.fillWidth: true
+                            importSourceModel: window.importSourceController
+                            importController: libraryImportViewModel
                             componentListController: window.componentListController
+                            exportSettingsController: window.exportSettingsController
                             exportProgressController: window.exportProgressController
-                            isExporting: window.exportProgressController ? window.exportProgressController.isExporting : false
+                            footprintFolder: window.footprintFolder
+                            modelFolder: window.modelFolder
+                            onOpenImportFileDialog: libraryImportFileDialog.open()
+                            onPickFootprints: footprintFolderDialog.open()
+                            onPickModels: modelFolderDialog.open()
+                            onClearFootprints: {
+                                window.footprintFolder = "";
+                                window.refreshLibrary();
+                            }
+                            onClearModels: {
+                                window.modelFolder = "";
+                                window.refreshLibrary();
+                            }
+                            onOpenBomFileDialog: bomFileDialog.open()
                         }
 
                         // ==================== 工作区内容（始终可见） ====================
@@ -710,6 +530,7 @@ Item {
                             sourceComponent: ExportSettingsBaseCard {
                                 exportSettingsController: window.exportSettingsController
                                 exportTargetModel: window.exportTargetController
+                                importSourceModel: window.importSourceController
                             }
                         }
 
@@ -736,6 +557,7 @@ Item {
                                 exportTargetModel: window.exportTargetController
                                 componentListController: window.componentListController
                                 currentLanguage: window.currentLanguage
+                                easyedaSourceActive: window.showComponentInput
                             }
                         }
 
@@ -751,6 +573,7 @@ Item {
         // ==================== Compact 模式浮动操作栏 ====================
         Rectangle {
             id: stickyActionBar
+            enabled: !window.updateLocked
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom

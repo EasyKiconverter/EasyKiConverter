@@ -3,7 +3,11 @@
 #include "ExportProgress.h"
 #include "ExportTypeStage.h"
 #include "TempFileManager.h"
+#include "core/ir/ComponentIR.h"
+#include "core/ir/FootprintIR.h"
+#include "core/ir/SymbolIR.h"
 
+#include <QMap>
 #include <QThread>
 
 namespace EasyKiConverter {
@@ -60,6 +64,32 @@ public:
     }
 
     /**
+     * @brief 设置按元器件编号预构建的符号 IR。
+     * @details 命中条目将跳过 SymbolData→IR 转换，直接作为导出器输入；
+     *          用于库格式导入链路的 IR 直通，避免无 EasyEDA 形状数据时失败。
+     * @param irs 元器件编号到预构建符号 IR 的映射。
+     */
+    void setPrebuiltSymbolIrs(const QMap<QString, IR::SymbolComponentIR>& irs) {
+        m_prebuiltSymbolIrs = irs;
+    }
+
+    /**
+     * @brief 设置按元器件编号预构建的封装 IR，用于识别纯封装条目并跳过符号阶段。
+     * @param irs 元器件编号到预构建封装 IR 的映射。
+     */
+    void setPrebuiltFootprintIrs(const QMap<QString, IR::FootprintComponentIR>& irs) {
+        m_prebuiltFootprintIrs = irs;
+    }
+
+    /**
+     * @brief 传入用于识别共享符号的来源器件。
+     * @param components 按任务键索引的完整器件。
+     */
+    void setPrebuiltComponents(const QMap<QString, IR::ComponentIR>& components) {
+        m_prebuiltComponents = components;
+    }
+
+    /**
      * @brief 开始符号库导出
      * @param componentIds 需要导出的元器件ID列表
      * @param cachedData 预加载的元器件数据（key: componentId, value: ComponentData）
@@ -94,6 +124,9 @@ private:
 
     struct ExportOptions m_options;  ///< 导出选项（库级别）
     QMap<QString, QString> m_altiumFootprintNames;  ///< 批次内 SchLib 与 PcbLib 共用的名称分配。
+    QMap<QString, IR::ComponentIR> m_prebuiltComponents;  ///< 来源库声明的器件关联。
+    QMap<QString, IR::SymbolComponentIR> m_prebuiltSymbolIrs;  ///< 预构建符号 IR 映射，命中时跳过 toSymbolIR。
+    QMap<QString, IR::FootprintComponentIR> m_prebuiltFootprintIrs;  ///< 预构建封装 IR 映射，用于识别纯封装条目。
     TempFileManager m_tempManager;  ///< 临时文件管理器
     QThread* m_workerThread = nullptr;  ///< 工作线程指针
 };

@@ -2,6 +2,7 @@ Card 1.0 Card.qml
 ComponentListItem 1.0 ComponentListItem.qml
 Icon 1.0 Icon.qml
 ModernButton 1.0 ModernButton.qml
+StyledComboBox 1.0 StyledComboBox.qml
 ResultListItem 1.0 ResultListItem.qml
 ListItemInteraction 1.0 ListItemInteraction.qml
 StatItem 1.0 StatItem.qml
@@ -10,6 +11,7 @@ TitleBar 1.0 TitleBar.qml
 HeaderSection 1.0 HeaderSection.qml
 ComponentInputCard 1.0 ComponentInputCard.qml
 BomImportCard 1.0 BomImportCard.qml
+LibraryImportCard 1.0 LibraryImportCard.qml
 ComponentListCard 1.0 ComponentListCard.qml
 ComponentToolbar 1.0 ComponentToolbar.qml
 ComponentListView 1.0 ComponentListView.qml
@@ -17,11 +19,13 @@ ComponentPreviewPopup 1.0 ComponentPreviewPopup.qml
 ExportSettingsCard 1.0 ExportSettingsCard.qml
 ExportSettingsBaseCard 1.0 ExportSettingsBaseCard.qml
 TargetFormatSelector 1.0 TargetFormatSelector.qml
+ImportSourceSelector 1.0 ImportSourceSelector.qml
 KiCadSettingsCard 1.0 KiCadSettingsCard.qml
 AltiumSettingsCard 1.0 AltiumSettingsCard.qml
 AllegroSettingsCard 1.0 AllegroSettingsCard.qml
 PadsSettingsCard 1.0 PadsSettingsCard.qml
 StyledCheckBox 1.0 StyledCheckBox.qml
+StyledToolTip 1.0 StyledToolTip.qml
 SettingsSectionHeader 1.0 SettingsSectionHeader.qml
 ExportProgressCard 1.0 ExportProgressCard.qml
 ExportResultsCard 1.0 ExportResultsCard.qml

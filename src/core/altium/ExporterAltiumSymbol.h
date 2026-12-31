@@ -184,8 +184,9 @@ private:
     /**
      * @brief 将符号图元坐标归一化到原点。
      * @param component 待归一化的 Altium 符号组件。
+     * @param preserveOrigin 保留已经明确的来源原点。
      */
-    void centerComponent(AltiumSchComponent& component);
+    void centerComponent(AltiumSchComponent& component, bool preserveOrigin);
 
     AltiumSchLibWriter m_writer;  ///< Altium SchLib 文件写入器。
     QStringList m_diagnostics;  ///< 最近一次导出的非致命诊断信息。

@@ -4,6 +4,8 @@
 #include "utils/AltiumLayerMap.h"
 #include "utils/AltiumSymbolConversionUtils.h"
 
+#include <cmath>
+
 namespace EasyKiConverter {
 
 /**
@@ -157,24 +159,28 @@ AltiumSchPin AltiumSymbolPinConverter::convert(const IR::SymbolPinIR& pin, bool 
     // EasyEDA 锚点是连接端，因此按朝向把锚点平移回主体端。
     altiumPin.orientation =
         static_cast<AltiumModels::PinOrientation>(AltiumLayerMap::toAltiumPinOrientation(pin.direction));
-    altiumPin.length = pin.length > 0.0 ? AltiumCoord::mmToRaw(pin.length) : 100000;
-    altiumPin.locationX = AltiumCoord::mmToRaw(pin.position.x());
-    altiumPin.locationY = AltiumCoord::mmToRaw(pin.position.y());
+    // 先在原始单位舍入连接端，再平移到主体端，防止负分数格向零截断。
+    const auto raw = [](double mm) { return std::round(mm / 0.0254 * 10000.0); };  ///< 毫米换算为整格原始单位。
+    altiumPin.length = pin.length > 0.0 ? AltiumCoord::clampToInt32(raw(pin.length)) : 100000;
+    double x = raw(pin.position.x());  ///< 保留足够范围以免平移时整数溢出。
+    double y = raw(pin.position.y());  ///< 主体端纵坐标的中间结果。
     // 减去沿外向轴的引脚长度，得到 Altium 图线起点。
     switch (altiumPin.orientation) {
         case AltiumModels::PinOrientation::Right:
-            altiumPin.locationX -= altiumPin.length;
+            x -= altiumPin.length;
             break;
         case AltiumModels::PinOrientation::Left:
-            altiumPin.locationX += altiumPin.length;
+            x += altiumPin.length;
             break;
         case AltiumModels::PinOrientation::Up:
-            altiumPin.locationY -= altiumPin.length;
+            y -= altiumPin.length;
             break;
         case AltiumModels::PinOrientation::Down:
-            altiumPin.locationY += altiumPin.length;
+            y += altiumPin.length;
             break;
     }
+    altiumPin.locationX = AltiumCoord::clampToInt32(x);
+    altiumPin.locationY = AltiumCoord::clampToInt32(y);
     if (preserveSourceTypes) {
         // 保留源类型的映射分支：目录数据的引脚类型质量参差（被动元件常标
         // Input/Power），仅在用户显式开启时写入，供需要 ERC 检查的主动器件使用。

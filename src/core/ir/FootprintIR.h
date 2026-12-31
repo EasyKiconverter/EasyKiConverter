@@ -22,8 +22,36 @@
 #include <QSizeF>
 #include <QString>
 
+#include <optional>
+
 namespace EasyKiConverter {
 namespace IR {
+
+/**
+ * @brief 焊盘旋转前的局部钻孔方向，不明确时沿用来源的旧布局规则。
+ */
+enum class DrillAxis {
+    Unspecified,  ///< 来源未提供孔轴。
+    Round,  ///< 明确的圆孔。
+    LocalX,  ///< 槽孔长轴平行于局部 X 轴。
+    LocalY  ///< 槽孔长轴平行于局部 Y 轴。
+};
+
+/**
+ * @brief 封装默认值与焊盘局部开窗参数，未指定时继承上级，零值表示明确不扩展。
+ */
+struct ApertureMargins {
+    std::optional<double> maskMm;  ///< 阻焊开窗单边扩展量，单位毫米。
+    std::optional<double> pasteMm;  ///< 钢网单边扩展量，负值向内收缩。
+    std::optional<double> pasteRatio;  ///< 钢网相对于铜形尺寸的附加比例。
+
+    /**
+     * @brief 判断当前层级是否指定了至少一个开窗参数。
+     */
+    bool specified() const {
+        return maskMm || pasteMm || pasteRatio;
+    }
+};
 
 /**
  * @brief 通用焊盘
@@ -42,8 +70,8 @@ struct FootprintPadIR {
     QSizeF size;  ///< 焊盘尺寸（宽 x 高，mm）
     LayerType layer = LayerType::TopCopper;  ///< 所在层（枚举，替代数字层 ID）
     double rotation = 0.0;  ///< 旋转角度（度）
-    double holeSize = 0.0;  ///< 通孔直径（mm，仅 ThroughHole 有效）
-    double holeLength = 0.0;  ///< 槽孔长度（mm，仅 ThroughHole 有效）
+    double holeSize = 0.0;  ///< 圆孔直径或槽孔短轴（mm）
+    double holeLength = 0.0;  ///< 槽孔长轴总长（mm，含两端圆弧）
     QString netName;  ///< 网络名称
     bool isPlated = true;  ///< 是否镀铜（仅通孔）
     bool isLocked = false;  ///< 是否锁定
@@ -54,6 +82,14 @@ struct FootprintPadIR {
     bool pasteMaskEnabled = true;  ///< 是否生成锡膏层图形。
 
     QList<QPointF> customShapePoints;  ///< 异形焊盘的自定义顶点，单位为毫米。
+
+    PadShape customAnchor = PadShape::Rect;  ///< 自定义焊盘的局部锚点铜形。
+    double customStrokeWidth = 0.0;  ///< 局部多边形轮廓线宽，单位毫米。
+    double cornerRadiusRatio = -1.0;  ///< 圆角半径占短边的比例，负值表示来源未指定。
+    bool localGeometry = false;  ///< 源焊盘使用局部精确毫米坐标，不能重复量化或清理编号。
+    DrillAxis drillAxis = DrillAxis::Unspecified;  ///< 明确孔轴优先于铜形宽高。
+    QPointF copperOffset;  ///< 铜形中心相对于钻孔位置的局部偏移，单位 mm，随焊盘一起旋转。
+    ApertureMargins margins;  ///< 焊盘覆盖的开窗参数。
 
     /**
      * @brief 判断焊盘是否为表面贴装类型。
@@ -105,6 +141,7 @@ struct FootprintCircleIR {
     double strokeWidth = 0.0;  ///< 线宽（mm）
     LayerType layer = LayerType::TopSilk;  ///< 所在层
     bool isLocked = false;  ///< 是否锁定圆形图元编辑。
+    std::optional<bool> filled;  ///< 显式填充状态，未指定时沿用来源默认画法。
 };
 
 /**
@@ -116,6 +153,7 @@ struct FootprintRectangleIR {
     LayerType layer = LayerType::TopSilk;  ///< 所在层
     double rotation = 0.0;  ///< 旋转角度（度）
     bool isLocked = false;  ///< 是否锁定矩形图元编辑。
+    std::optional<bool> filled;  ///< 显式填充状态，未指定时沿用来源默认画法。
 };
 
 /**
@@ -176,6 +214,8 @@ struct FootprintRegionIR {
     bool isKeepOut = false;  ///< 是否为禁止区
     bool isLocked = false;  ///< 是否锁定区域编辑。
     bool ambiguousKeepOut = false;  ///< 源格式无法区分禁止区与本体轮廓。
+    std::optional<bool> filled;  ///< 区域是否包含内部，未指定时沿用实心区域规则。
+    double strokeWidth = 0.0;  ///< 区域边界线宽，单位毫米。
 };
 
 /**
@@ -211,7 +251,9 @@ struct FootprintComponentIR {
 
     QList<Model3DIR> models3d;  ///< 关联的三维模型列表。
 
+    bool preserveLogicalOrigin = false;  ///< 来源已定义封装原点，图元与外部模型使用同一坐标。
     bool shouldGenerateCourtyard = false;  ///< 无显式庭院且边界有效时是否自动生成庭院。
+    ApertureMargins margins;  ///< 整个封装的开窗默认值。
 
     /**
      * @brief 判断封装是否包含通孔焊盘。
@@ -252,6 +294,8 @@ struct FootprintComponentIR {
         regions.clear();
         outlines.clear();
         models3d.clear();
+        margins = {};
+        preserveLogicalOrigin = false;
     }
 };
 

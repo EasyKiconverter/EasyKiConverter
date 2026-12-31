@@ -15,7 +15,10 @@ Rectangle {
     readonly property var progressController: exportProgressViewModel
     readonly property var settingsController: exportSettingsViewModel
     readonly property var targetModel: exportTargetModel
+    readonly property var inputSourceModel: importSourceModel
     readonly property var listController: componentListViewModel
+    // 在线元件源是否激活；库输入模式下隐藏 EasyEDA 专属导出操作。
+    readonly property bool easyedaSourceActive: !inputSourceModel || inputSourceModel.currentContentKind !== "library"
     readonly property bool isExporting: progressController ? progressController.isExporting : false
     readonly property int failureCount: progressController ? progressController.failureCount : 0
     readonly property bool hasCompletedExport: progressController ? progressController.hasCompletedExport : false
@@ -141,7 +144,7 @@ Rectangle {
                 anchors.rightMargin: AppStyle.spacing.xs
                 spacing: AppStyle.spacing.sm
                 Text {
-                    text: qsTranslate("MainWindow", "导出设置")
+                    text: qsTranslate("MainWindow", "转换设置")
                     font.pixelSize: AppStyle.fontSizes.sm
                     font.bold: true
                     color: AppStyle.colors.textSecondary
@@ -184,14 +187,14 @@ Rectangle {
             }
         }
 
-        // 可滚动区域
+        // 可滚动区域（输入/导出目标在 SidebarSettingsView 内成对展示）
         Flickable {
             id: scrollArea
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
             contentWidth: width
-            contentHeight: contentColumn.implicitHeight
+            contentHeight: contentColumn.implicitHeight + AppStyle.spacing.lg * 2
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar {
                 policy: ScrollBar.AsNeeded
@@ -209,6 +212,7 @@ Rectangle {
                     Layout.fillWidth: true
                     exportSettingsController: root.settingsController
                     exportTargetModel: root.targetModel
+                    importSourceModel: root.inputSourceModel
                     onOpenOutputFolderDialog: root.requestOutputFolderDialog()
                     onOpenCacheFolderDialog: root.requestCacheFolderDialog()
                     opacity: root.collapsed ? 0 : 1
@@ -232,6 +236,7 @@ Rectangle {
                     exportSettingsController: root.settingsController
                     exportTargetModel: root.targetModel
                     componentListController: root.listController
+                    easyedaSourceActive: root.easyedaSourceActive
                 }
             }
         }

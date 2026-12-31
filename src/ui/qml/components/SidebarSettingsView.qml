@@ -7,6 +7,8 @@ Item {
     id: root
     property var exportSettingsController
     property var exportTargetModel
+    property var importSourceModel
+    readonly property bool libraryMode: !!importSourceModel && importSourceModel.currentContentKind === "library"
     signal openOutputFolderDialog
     signal openCacheFolderDialog
     implicitHeight: mainColumn.implicitHeight
@@ -14,7 +16,13 @@ Item {
         id: mainColumn
         width: parent.width
         spacing: AppStyle.spacing.lg
-        // ==================== 目标格式选择 ====================
+        // ==================== 输入来源选择 ====================
+        ImportSourceSelector {
+            Layout.fillWidth: true
+            sourceModel: root.importSourceModel
+        }
+
+        // ==================== 导出目标选择 ====================
         TargetFormatSelector {
             Layout.fillWidth: true
             targetModel: root.exportTargetModel
@@ -57,6 +65,8 @@ Item {
             }
 
             SidebarTextField {
+                // 缓存目录仅适用于在线元件流程。
+                visible: !root.libraryMode
                 label: qsTranslate("MainWindow", "缓存目录")
                 text: root.exportSettingsController ? root.exportSettingsController.cacheDir : ""
                 placeholder: qsTranslate("MainWindow", "选择目录...")
@@ -70,6 +80,7 @@ Item {
         }
 
         // ==================== 导出选项 ====================
+        // 库转换同样需要符号/封装/3D 选项，不因输入来源隐藏。
         SidebarSection {
             title: qsTranslate("MainWindow", "导出内容")
             SidebarToggleRow {
@@ -724,6 +735,8 @@ Item {
             }
 
             SidebarToggleRow {
+                // 弱网模式仅适用于在线元件流程。
+                visible: !root.libraryMode
                 label: qsTranslate("MainWindow", "弱网模式")
                 checked: root.exportSettingsController ? root.exportSettingsController.weakNetworkSupport : false
                 onToggled: val => {

@@ -4,10 +4,12 @@
 #include <QCommandLineOption>
 #include <QCommandLineParser>
 #include <QJsonObject>
+#include <QSharedPointer>
 #include <QString>
 #include <QStringList>
 
 namespace EasyKiConverter {
+struct LibraryConversionPlan;
 
 /**
  * @brief 命令行参数解析器
@@ -38,7 +40,8 @@ public:
         None,  // 无 CLI 模式，启动 GUI
         ConvertBom,  // 转换 BOM 表
         ConvertComponent,  // 转换单个元器件
-        ConvertBatch  // 批量转换
+        ConvertBatch,  // 批量转换
+        ConvertLibrary  // 转换符号库文件（格式导入 → IR → 目标库）
     };
 
     /**
@@ -57,9 +60,18 @@ public:
     /**
      * @brief 保存预检时已解析的输入计划，供转换阶段复用。
      * @param plan 预检结果。
+     * @param library 已解析的本地库快照。
      */
-    void setInputPlan(const QJsonObject& plan) {
+    void setInputPlan(const QJsonObject& plan, QSharedPointer<const LibraryConversionPlan> library = {}) {
+        m_libraryPlan = library;
         m_inputPlan = plan;
+    }
+
+    /**
+     * @brief 获取本次预检已经解析的本地条目和模型。
+     */
+    QSharedPointer<const LibraryConversionPlan> libraryPlan() const {
+        return m_libraryPlan;
     }
 
     /**
@@ -283,6 +295,12 @@ public:
     QString inputFile() const;
 
     /**
+     * @brief 获取全部输入文件路径（库转换可指定多个 -i）。
+     * @return 输入文件路径列表，保持命令行顺序。
+     */
+    QStringList inputFiles() const;
+
+    /**
      * @brief 获取输出目录路径
      * @return 输出目录路径
      */
@@ -496,6 +514,8 @@ private:
     bool m_hasBomSubcommand = false;  ///< 是否出现 BOM 子命令。
     bool m_hasComponentSubcommand = false;  ///< 是否出现 component 子命令。
     bool m_hasBatchSubcommand = false;  ///< 是否出现 batch 子命令。
+    bool m_hasLibrarySubcommand = false;  ///< 是否出现 library 子命令。
+    QSharedPointer<const LibraryConversionPlan> m_libraryPlan;  ///< 仅当前命令复用的库快照。
     QJsonObject m_inputPlan;  ///< 已解析的输入计划。
 };
 

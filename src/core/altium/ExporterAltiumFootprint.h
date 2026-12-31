@@ -91,8 +91,11 @@ private:
      * @param data 封装组件 IR。
      * @param model3DPath 可选的 STEP 文件路径。
      * @return 转换后的 Altium 封装组件。
+     * @param exportStep 是否使用封装中已加载的 STEP 数据。
      */
-    AltiumPcbComponent convertFootprint(const IR::FootprintComponentIR& data, const QString& model3DPath = QString());
+    AltiumPcbComponent convertFootprint(const IR::FootprintComponentIR& data,
+                                        const QString& model3DPath,
+                                        bool exportStep);
 
     /**
      * @brief 将 FootprintPadIR 转换为 AltiumPcbPad。
@@ -159,11 +162,13 @@ private:
     /**
      * @brief 从封装包围盒和 3D 模型生成 ComponentBody。
      * @param component 待生成 ComponentBody 的 Altium 封装组件。
+     * @param explicitPlacement 来源是否已给出相对于封装原点的放置变换。
      */
-    void generateComponentBody(AltiumPcbComponent& component);
+    void generateComponentBody(AltiumPcbComponent& component, bool explicitPlacement);
 
     AltiumPcbLibWriter m_writer;  ///< Altium PcbLib 文件写入器。
     QStringList m_diagnostics;  ///< 最近一次导出的非致命诊断信息。
+    bool m_convertFailed = false;  ///< 最近一次封装转换是否遇到不可恢复错误（如焊盘层无法映射）。
 };
 
 }  // namespace EasyKiConverter

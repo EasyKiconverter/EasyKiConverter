@@ -80,6 +80,8 @@ nav:
     - v3.1.13 缓存安全验收: developer/CACHE_SAFETY_ACCEPTANCE_3.1.13.md
     - 架构设计: developer/ARCHITECTURE.md
     - 格式解析架构: developer/PARSER_ARCHITECTURE.md
+    - KiCad 符号库输入: developer/KICAD_SYMBOL_IMPORT.md
+    - 本地库转换矩阵: developer/LIBRARY_CONVERSION.md
     - Allegro Native 格式研究: developer/ALLEGRO_NATIVE_FORMAT_RESEARCH.md
     - PADS 封装导出: developer/PADS_EXPORT.md
     - Eagle 封装导出: developer/EAGLE_EXPORT.md
@@ -101,6 +103,10 @@ nav:
       - v1.0.x: developer/changelog/1.0.0.md
   - 项目信息:
     - 路线图: project/ROADMAP.md
+    - 更新中心与版本切换: project/UPDATE_CHECKING.md
+    - 代码签名策略: project/CODE_SIGNING.md
+    - Update Center and version switching: project/UPDATE_CHECKING.en.md
+    - Code signing policy: project/CODE_SIGNING_en.md
     - 日志架构: project/LOGGING_ARCHITECTURE.md
   - API 参考:
     - 概述: api/index.md

@@ -196,9 +196,15 @@ The conversion engine is responsible for actual conversion work, located in the 
 - `JLCDatasheet` - JLC datasheet parser
 
 **KiCad Module:**
+- `KicadSymbolParser` - `.kicad_sym` symbol library parser (input)
+- `KicadSymbolConverter` - KiCad symbol-library model to IR adapter (input)
 - `ExporterSymbol` - Symbol exporter
 - `ExporterFootprint` - Footprint exporter
 - `Exporter3DModel` - 3D model exporter
+
+**Parser registry (`src/core/parser`):**
+- `ImporterRegistry` - importer registration and detection; `ImportParseCallback` is the pluggable parse hook
+- `LibraryImportService` (`src/services`) - library import service that attaches built-in parse callbacks and aggregates diagnostics
 
 **Utilities Module:**
 - `GeometryUtils` - Geometry calculation utilities
@@ -211,6 +217,26 @@ Workers are responsible for background task processing, located in the `src/work
 
 - `ExportWorker` - Export worker thread
 - `NetworkWorker` - Network worker thread
+
+## Import Architecture
+
+### Pluggable import targets (ImporterRegistry -> IR)
+
+The library-conversion input path registers importers in `ImporterRegistry` and maps source libraries into the shared IR through optional `ImportParseCallback` hooks. Registered detectors without a parse callback report “parsing not supported yet” and are never presented as usable importers.
+
+```mermaid
+flowchart TD
+    GUI --> LibraryImportService
+    CLI --> LibraryImportService
+    LibraryImportService --> ImporterRegistry --> IR["SymbolComponentIR / FootprintComponentIR / ComponentIR"]
+    IR --> LibraryConversionPlan
+    TargetRouting --> LibraryConversionPlan
+    LibraryConversionPlan --> Preview["CLI dry-run"]
+    LibraryConversionPlan --> Stages["SymbolExportStage / FootprintExportStage"]
+    Stages --> Exporter --> TempFileManager
+```
+
+Check the input subset and target restrictions in the [Local library conversion matrix](LIBRARY_CONVERSION_en.md).
 
 ## Design Patterns
 
@@ -398,3 +424,57 @@ For known issues and improvement directions, see the [Weak Network Analysis Repo
 - API documentation
 - Architecture documentation
 - User guide
+
+## In-app updates
+
+[简体中文](ARCHITECTURE.md) · [Update Center and publishing guide](../project/UPDATE_CHECKING.en.md)
+
+`UpdateDialog.qml` conveys a version and installation time. `UpdateCheckerService` owns channel selection, candidates, preferences and the download service and session that outlive the dialog. `ManifestTrust` checks the signature against embedded keys and the expected release identity. Release notes cannot supply commands. `UpdateTransferStorage` manages partial files. `UpdateSession` coordinates task checks, configuration backups, shutdown and handoff. Platform strategies check installation conditions and report results. Sparkle requires additional platform configuration.
+
+```mermaid
+flowchart LR
+    UI[UpdateDialog] --> VM[UpdateCheckerService]
+    VM --> D[UpdateDownloadService]
+    VM --> S[UpdateSession]
+    VM --> G[GitHub Releases]
+    VM --> M[ManifestTrust]
+    M --> T[Embedded trust]
+    D --> F[UpdateTransferStorage]
+    S --> D
+    S --> I[InstallStrategy]
+    I --> W[Windows worker]
+    I --> L[Linux installer]
+    I --> A[Optional Sparkle]
+```
+
+### Session and process boundaries
+
+The diagram shows typical paths and omits repeated checks and retries. `Restarting` represents the external restart phase. The original process may already have exited. During `Recovering` the new process reads the local transaction, checks the target and handles health confirmation. A successful download or worker launch alone cannot establish completion. Cancellation is available before handoff commits. The platform owns the transaction after that point.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Checking
+    Checking --> Available
+    Checking --> UpToDate
+    Checking --> Failed
+    Available --> Downloading
+    Downloading --> Paused
+    Paused --> Downloading
+    Downloading --> Cancelled
+    Downloading --> Verifying
+    Verifying --> Failed
+    Verifying --> Ready
+    Ready --> Invalidated
+    Ready --> WaitingForTasks
+    WaitingForTasks --> Preparing
+    Ready --> Preparing
+    Preparing --> Failed
+    Preparing --> Installing
+    Installing --> Restarting: external process
+    Restarting --> Recovering: next launch
+    Idle --> Recovering: pending result
+    Recovering --> Completed
+    Recovering --> RolledBack
+    Recovering --> RecoveryRequired
+```

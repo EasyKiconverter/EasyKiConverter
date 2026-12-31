@@ -70,6 +70,8 @@
 
 欢迎提交 Issue 或 Pull Request 参与改进！详细请阅 [贡献指南](docs/developer/CONTRIBUTING.md)。
 
+[Code signing policy · 代码签名策略](docs/project/CODE_SIGNING.md)
+
 ## 许可证
 
 本项目采用 **GPL-3.0** 许可证。详情请参阅 [LICENSE](LICENSE) 文件。

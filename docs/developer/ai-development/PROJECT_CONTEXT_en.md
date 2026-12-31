@@ -59,6 +59,7 @@ sequenceDiagram
 ## Capability status
 
 - Code contains implementation entry points for EasyEDA/LCSC import, the unified IR, and partial target paths for KiCad, Altium, Xpedition, Cadstar, P-CAD, PADS, Eagle, OrCAD, Allegro, and other targets. These entry points do not automatically mean publishable support.
+- Local GUI and CLI conversion use `LibraryImportService` and `LibraryConversionPlan`. Check [library routes](../LIBRARY_CONVERSION_en.md) and `capabilities --json` for device links, manufacturing limits and model modes.
 - In progress: format parsing, target mapping, cross-platform packaging, and cache safety improvements.
 - Planned: formats or native-tool validation that do not yet have a complete source-to-output path in code and tests. Do not describe them as supported in contributions.
 

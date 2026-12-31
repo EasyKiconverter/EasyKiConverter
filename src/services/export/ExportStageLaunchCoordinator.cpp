@@ -72,8 +72,24 @@ void ExportStageLaunchCoordinator::start(ParallelExportService& owner) {
     // Altium PcbLib 将 STEP 直接嵌入 Library/Models，不生成 KiCad 风格的
     // 外部 .3dmodels 目录；封装阶段仍会按需获取 STEP 并交给写入器。
     // Model3D 统计项仍需保留，Altium 下由封装阶段镜像完成状态。
-    const ExportRunPlan plan =
-        buildExportRunPlan(owner.m_options, owner.m_componentIds, owner.m_cachedData);  ///< 当前导出阶段计划。
+    // 预构建符号 IR 的元件编号集合：命中条目在仅符号导出时走 IR 直通，不要求 SymbolData。
+    QSet<QString> prebuiltSymbolIds;  ///< 预构建符号 IR 编号集。
+    prebuiltSymbolIds.reserve(owner.m_prebuiltTaskContext.symbolIrs.size());
+    for (auto prebuiltIt = owner.m_prebuiltTaskContext.symbolIrs.constBegin();  // 当前预构建符号条目迭代器。
+         prebuiltIt != owner.m_prebuiltTaskContext.symbolIrs.constEnd();
+         ++prebuiltIt) {
+        prebuiltSymbolIds.insert(prebuiltIt.key());
+    }
+    QSet<QString> prebuiltFootprintIds;  ///< 预构建封装 IR 编号集。
+    prebuiltFootprintIds.reserve(owner.m_prebuiltTaskContext.footprintIrs.size());
+    for (auto prebuiltFpIt = owner.m_prebuiltTaskContext.footprintIrs.constBegin();  // 当前预构建封装条目迭代器。
+         prebuiltFpIt != owner.m_prebuiltTaskContext.footprintIrs.constEnd();
+         ++prebuiltFpIt) {
+        prebuiltFootprintIds.insert(prebuiltFpIt.key());
+    }
+    const ExportRunPlan plan =  ///< 当前导出阶段计划。
+        buildExportRunPlan(
+            owner.m_options, owner.m_componentIds, owner.m_cachedData, prebuiltSymbolIds, prebuiltFootprintIds);
     const bool enableSymbol = plan.enableSymbol;  ///< 是否启动符号导出阶段。
     const bool enableFootprint = plan.enableFootprint;  ///< 是否启动封装导出阶段。
     const bool runExternalModel3DStage = plan.runExternalModel3DStage;  ///< 是否启动独立三维模型阶段。
@@ -148,6 +164,9 @@ void ExportStageLaunchCoordinator::start(ParallelExportService& owner) {
         auto* stage = new SymbolExportStage(&owner);  ///< 新建的符号导出阶段。
         stage->setOptions(owner.m_options);
         stage->setAltiumFootprintNames(altiumNames);
+        stage->setPrebuiltComponents(owner.m_prebuiltTaskContext.componentIrs);
+        stage->setPrebuiltSymbolIrs(owner.m_prebuiltTaskContext.symbolIrs);
+        stage->setPrebuiltFootprintIrs(owner.m_prebuiltTaskContext.footprintIrs);
         owner.registerStageAndStart(stage, QStringLiteral("Symbol"), plan.exportableComponentIds, runGeneration);
     }
 
@@ -155,6 +174,9 @@ void ExportStageLaunchCoordinator::start(ParallelExportService& owner) {
         auto* stage = new FootprintExportStage(&owner, owner.m_embeddedClient);  ///< 新建的封装导出阶段。
         stage->setOptions(owner.m_options);
         stage->setAltiumFootprintNames(altiumNames);
+        stage->setPrebuiltComponents(owner.m_prebuiltTaskContext.componentIrs);
+        stage->setPrebuiltSymbolIrs(owner.m_prebuiltTaskContext.symbolIrs);
+        stage->setPrebuiltFootprintIrs(owner.m_prebuiltTaskContext.footprintIrs);
         owner.registerStageAndStart(
             stage,
             plan.symbolOnlyCombinedLibrary ? QStringLiteral("Symbol") : QStringLiteral("Footprint"),

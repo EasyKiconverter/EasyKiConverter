@@ -33,6 +33,14 @@ Keep Skill boundaries explicit: use `code-review` alone for read-only reviews; u
 
 Use the [Evidence Report template](../EVIDENCE_REPORT_TEMPLATE_en.md) for code tasks. Record at least the baseline ref/commit, task boundary, read files, modified files, actual commands and exit status, unexecuted checks, environment blockers, commercial EDA validation status, and remaining risks. The CI classifier selects change scope; it does not replace module-level tests or format-semantic validation. Minimum verification steps come from [`verification-policy.json`](../verification-policy.json).
 
+## Engineering communication
+
+Write PRs, issues, commits, reviews and project emails for developers making a decision. Explain the reason, behavior change and impact. Match the detail to the problem. Omit empty sections, repetition and incidental implementation details. Replace promotional language, jargon and self-assessments with facts. Keep relevant trade-offs and limitations.
+
+- Adapt the repository templates to the PR or issue. Distinguish completed work, pending work and implemented but unverified behavior. Report only actual test, review and compatibility evidence. Keep the required evidence report and quote relevant results without copying file lists, commits or review history into public descriptions.
+- Keep Conventional Commits. Use an English type and optional English scope, a specific Chinese summary and, when helpful, a body explaining why.
+- Locate each review finding and explain its trigger, cause and impact. Suggest a fix when useful. Separate blockers, non-blocking suggestions and unverified risks. Say when no issues were found. Personal preferences are not defects.
+
 ## Code, documentation, and verification
 
 - Use `clang-format 21.1.8` for C++. Install it in the active virtual environment with `python -m pip install clang-format==21.1.8`. Upgrade the pin, CI and documentation together in a separate PR.

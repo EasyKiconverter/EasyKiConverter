@@ -15,8 +15,8 @@ on:
       - 'Doxyfile'
       - 'mkdocs.yml'
       - 'mkdocs.yaml'
-  pull_request:
-    branches: ['master', 'dev', 'ci_test', 'v*']
+  # PR 路径统一由 pr-ci.yml 编排（快速检查 + 人工初审 + workflow_call），
+  # 避免与 Build/Test 双入口重复启动平台矩阵。
   workflow_dispatch:
     inputs:
       platform:
@@ -36,9 +36,14 @@ on:
         description: Platform to build
         type: string
         default: all
+      skip_review_gate:
+        description: Caller already passed the PR review gate
+        type: boolean
+        default: false
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  # 前缀区分 Build/Test，避免被同一 PR CI 并行调用时因 github.workflow 相同而互相取消
+  group: build-full-${{ inputs.target_sha || github.sha }}
   cancel-in-progress: true
 
 permissions:
@@ -121,6 +126,7 @@ jobs:
     if: >-
       github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.fork == true &&
+      inputs.skip_review_gate != true &&
       (needs.change-scope.outputs.run_full == 'true' || needs.change-scope.outputs.run_ui == 'true')
     runs-on: ubuntu-24.04
     environment: external-pr-build-approval

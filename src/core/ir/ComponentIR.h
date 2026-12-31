@@ -61,6 +61,30 @@ struct ComponentIR {
     FootprintComponentIR footprint;  ///< PCB 封装
     Model3DIR model3D;  ///< 3D 模型
 
+    QString definitionSource;  ///< 导入批次内的来源库路径，不写入目标库。
+    QString sourceSymbolName;  ///< 显式关联的源符号键。
+    QString sourceFootprintName;  ///< 显式关联的源封装键。
+
+    /**
+     * @brief 判断两个器件是否显式引用同一来源符号。
+     * @param other 已登记该目标符号的器件。
+     */
+    bool sharesSymbolWith(const ComponentIR& other) const {
+        return !definitionSource.isEmpty() && definitionSource == other.definitionSource &&
+               !sourceSymbolName.isEmpty() && sourceSymbolName == other.sourceSymbolName &&
+               symbol.name == other.symbol.name;
+    }
+
+    /**
+     * @brief 判断两个器件是否显式引用同一来源封装。
+     * @param other 已登记该目标封装的器件。
+     */
+    bool sharesFootprintWith(const ComponentIR& other) const {
+        return !definitionSource.isEmpty() && definitionSource == other.definitionSource &&
+               !sourceFootprintName.isEmpty() && sourceFootprintName == other.sourceFootprintName &&
+               footprint.name == other.footprint.name;
+    }
+
     /**
      * @brief 判断是否包含有效的符号数据。
      * @return 符号含有图形或名称时返回 true。
@@ -105,6 +129,9 @@ struct ComponentIR {
         manufacturerPart.clear();
         datasheet.clear();
         sourceMetadata.clear();
+        definitionSource.clear();
+        sourceSymbolName.clear();
+        sourceFootprintName.clear();
         symbol.clear();
         footprint.clear();
         model3D.clear();

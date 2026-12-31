@@ -117,6 +117,13 @@ public:
      */
     int currentRetryCount() const;
 
+    /**
+     * @brief 返回请求目标地址，供调用方判断在途查询能否共享。
+     */
+    const QUrl& url() const {
+        return m_url;
+    }
+
 signals:
     /**
      * @brief 请求完成时发射（成功、错误或取消） (success, error, or cancelled)

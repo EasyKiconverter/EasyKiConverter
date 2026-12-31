@@ -74,6 +74,12 @@
    - 详细信息查看
    - 文件位置链接
 
+6. **符号库导入卡片**
+   - 输入格式选择（当前仅 KiCad 符号库）
+   - 导入库文件按钮与状态提示
+   - 导入结果列表（符号名、成功/失败与诊断）
+   - 符号勾选后进入既有导出流程
+
 ### 主题切换
 
 点击右上角的主题切换按钮可以在深色模式和浅色模式之间切换。
@@ -270,6 +276,9 @@ EasyKiConverter convert component C12345 --output /path/to/export
 
 # 批量转换
 EasyKiConverter convert batch --input components.txt --output /path/to/export
+
+# 符号库转换（KiCad .kicad_sym → 目标符号库）
+EasyKiConverter convert library --input device.kicad_sym --output /path/to/export --target-format altium
 
 # 生成 Shell 自动补全脚本
 EasyKiConverter --completion bash

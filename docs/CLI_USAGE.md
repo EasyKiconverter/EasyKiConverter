@@ -13,7 +13,25 @@ easykiconverter convert component -c <lcsc_id> -o <output_dir> [options]
 
 # 批量转换
 easykiconverter convert batch -i <component_list_file> -o <output_dir> [options]
+
+# 本地库转换，可重复传入 -i
+easykiconverter convert library -i <file_or_pretty_dir> -o <output_dir> --target-format <id> [options]
 ```
+
+## 本地库转换
+
+`convert library` 可处理独立符号、封装和来源已明确关联的器件。GUI 与 CLI 共用转换计划。混合输入前先核对[来源与目标矩阵](developer/LIBRARY_CONVERSION.md)。在界面中选择库文件或封装目录，查看诊断后勾选条目，按需启用模型。仅有名称相同的符号和封装不会自动配对。
+
+```bash
+easykiconverter convert library -i Device.kicad_sym -i Parts.pretty -o ./out --target-format kicad --3d-model --3d-model-format both --dry-run --json
+easykiconverter convert library -i Device.kicad_sym -i Parts.pretty -o ./out --target-format kicad --3d-model --3d-model-format both --json --json-report ./result.json
+```
+
+第一条命令解析输入，不写入目标。请检查 `known_paths`、`diagnostics` 和 `renames`。预检无法保证后续文件操作或格式写入一定成功。第二条命令重新读取文件并请求本地 WRL 和 STEP，缺少的模型不会联网下载。本地模型能力请查看 `targets[].library.model_mode`，与在线导出分开判断。
+
+- `input_file_count` 统计输入路径，`expanded_file_count` 统计展开目录后的文件。`imported_count` 统计选中的任务，`component_count` 统计已关联器件，`model_count` 统计选中的模型放置次数，同一模型可能放置多次。
+- 按 `entries[].task_id` 查看 `entries[].products` 中的新建路径、复用路径和诊断。`entry_success_count`、`entry_failed_count`、`entry_skipped_count` 和 `entry_unfinished_count` 分别统计成功、失败、跳过和未完成的条目。部分失败条目计入失败。原有 `success_count` 和 `failed_count` 按阶段统计。多个条目可以共用一个库路径。
+- `--json` 模式下，部分成功返回 3，全部导出失败返回 4。`--timeout` 覆盖导入与全部导出阶段。取消（130）和超时（124）会停止后续工作，已进入的阻塞调用或提交可能需要等待结束。重试前请检查已提交路径。
 
 ## 通用参数
 
@@ -23,7 +41,7 @@ easykiconverter convert batch -i <component_list_file> -o <output_dir> [options]
 | `--output` | `-o` | 输出目录路径 | - |
 | `--lib-name` | | 导出库名称 | EasyKiConverter |
 | `--component` | `-c` | LCSC 元器件编号 | - |
-| `--target-format` | | 目标格式（kicad/altium/xpedition/allegro/pads/eagle/pcad/cadstar） | kicad |
+| `--target-format` | | 目标格式（kicad/altium/xpedition/allegro/pads/eagle/pcad/cadstar/orcad/librepcb/horizon） | kicad |
 | `--symbol` | | 导出符号库 | true |
 | `--footprint` | | 导出封装库 | true |
 | `--no-symbol` | | 不导出符号库 | false |
@@ -156,6 +174,12 @@ easykiconverter convert component -c C12345 -o ./output
 
 # 批量转换
 easykiconverter convert batch -i components.txt -o ./output
+
+# 符号库转换：KiCad .kicad_sym → Altium SchLib
+easykiconverter convert library -i device.kicad_sym -o ./output --target-format altium
+
+# 多个输入符号库
+easykiconverter convert library -i a.kicad_sym -i b.kicad_sym -o ./output --target-format kicad
 
 # 导出 STEP 格式 3D 模型
 easykiconverter convert bom -i my_project.xlsx -o ./output --3d-model --3d-model-format step

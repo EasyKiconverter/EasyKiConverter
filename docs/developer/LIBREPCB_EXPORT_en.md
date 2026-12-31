@@ -77,3 +77,9 @@ LIBREPCB_CLI=/path/to/librepcb-cli \
 
 It runs `open-library --all --save`, `--check`, and `--check --strict` in sequence. Without the environment variable the
 integration case is skipped, so a missing external LibrePCB installation is not reported as a false pass.
+
+## Local libraries with repeated pins
+
+The writer assigns the same unique name to each symbol pin and its component signal. Pad mapping still uses the physical designator. For coincident pins with the same direction and length, the first keeps its grid point. Other pins can move one 2.54 mm row or column perpendicular to the original line. Review the reported coordinates. If neither adjacent point is free or distinct endpoints collide during snapping, export fails.
+
+LibrePCB CLI 2.1.1 passed save, check and strict checks on 12 test libraries. It opened the shared CADSTAR variant. Its check still returned 1 for pad clearance, legend clearance and hints. Netlists, fabrication, desktop applications, Horizon tools and commercial EDA remain unverified.

@@ -10,6 +10,8 @@ ColumnLayout {
     property var exportSettingsController
     property var exportTargetModel
     property var componentListController
+    // 在线元件源是否激活；库输入模式下隐藏 EasyEDA 专属导出操作。
+    property bool easyedaSourceActive: true
     // 由宿主窗口传入语言版本标识，用于触发翻译文本重新计算。
     property string currentLanguage: ""
     property alias exportErrorDialog: errorDialog
@@ -63,10 +65,11 @@ ColumnLayout {
             }
         }
     }
-    // 导出按钮组
+    // 开始导出（仅在线元件源；库输入走导入卡片内导出）
     RowLayout {
         Layout.fillWidth: true
         spacing: AppStyle.spacing.md
+        visible: exportButtonsSection.easyedaSourceActive
         // "开始转换"或"重试"按钮
         ModernButton {
             id: exportButton
@@ -136,26 +139,26 @@ ColumnLayout {
                 }
             }
         }
+    }
 
-        // "停止转换"按钮
-        ModernButton {
-            id: stopButton
-            objectName: "stopExportButton"
-            Layout.preferredHeight: 56
-            Layout.preferredWidth: 180
-            // 仅在导出进行时可见
-            visible: exportButtonsSection.exportProgressController ? exportButtonsSection.exportProgressController.isExporting : false
-            text: (exportButtonsSection.exportProgressController && exportButtonsSection.exportProgressController.isStopping) ? qsTranslate("MainWindow", "正在停止...") : qsTranslate("MainWindow", "停止转换")
-            iconName: "close"
-            font.pixelSize: AppStyle.fontSizes.xl
-            backgroundColor: AppStyle.colors.danger
-            hoverColor: AppStyle.colors.dangerDark
-            pressedColor: AppStyle.colors.dangerDark
-            enabled: exportButtonsSection.exportProgressController ? !exportButtonsSection.exportProgressController.isStopping : false
-            onClicked: {
-                if (exportButtonsSection.exportProgressController) {
-                    exportButtonsSection.exportProgressController.cancelExport();
-                }
+    // "停止转换"按钮：取消能力不依赖输入目标，任务执行期间始终可见。
+    ModernButton {
+        id: stopButton
+        objectName: "stopExportButton"
+        Layout.fillWidth: true
+        Layout.preferredHeight: 56
+        // 仅在导出进行时可见
+        visible: exportButtonsSection.exportProgressController ? exportButtonsSection.exportProgressController.isExporting : false
+        text: (exportButtonsSection.exportProgressController && exportButtonsSection.exportProgressController.isStopping) ? qsTranslate("MainWindow", "正在停止...") : qsTranslate("MainWindow", "停止转换")
+        iconName: "close"
+        font.pixelSize: AppStyle.fontSizes.xl
+        backgroundColor: AppStyle.colors.danger
+        hoverColor: AppStyle.colors.dangerDark
+        pressedColor: AppStyle.colors.dangerDark
+        enabled: exportButtonsSection.exportProgressController ? !exportButtonsSection.exportProgressController.isStopping : false
+        onClicked: {
+            if (exportButtonsSection.exportProgressController) {
+                exportButtonsSection.exportProgressController.cancelExport();
             }
         }
     }

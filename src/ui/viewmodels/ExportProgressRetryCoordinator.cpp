@@ -45,7 +45,8 @@ void ExportProgressRetryCoordinator::retryComponent(ExportProgressViewModel& own
         opts.retryMode = true;
         owner.m_exportService->setOptions(opts);
         owner.beginExportRun(idsToRetry, QStringLiteral("Preloading component data..."));
-        owner.m_exportService->startPreload(idsToRetry);
+        // 重试仅保留当前任务所需的预构建数据子集。
+        owner.m_exportService->startPreload(idsToRetry, owner.m_prebuiltTaskContext.filtered(idsToRetry));
     }
 }
 
@@ -102,7 +103,8 @@ void ExportProgressRetryCoordinator::retryFailedComponents(ExportProgressViewMod
         opts.retryMode = true;
         owner.m_exportService->setOptions(opts);
         owner.beginExportRun(failedIds, QStringLiteral("Preloading component data..."));
-        owner.m_exportService->startPreload(failedIds);
+        // 重试仅保留当前任务所需的预构建数据子集。
+        owner.m_exportService->startPreload(failedIds, owner.m_prebuiltTaskContext.filtered(failedIds));
     }
 }
 

@@ -370,6 +370,236 @@ private slots:
 
     // 验证非覆盖模式会保留已有封装文件。
     /**
+     * @brief 按写入策略验证本地封装、手工内容和模型是否一起提交。
+     */
+    void prebuiltFootprintWritePolicy() {
+        for (const QString& mode :
+             QStringList{"append", "overwrite", "update", "retry", "retryAppend"}) {  // 本次写入策略。
+            QTemporaryDir root;  ///< 每种策略使用独立的原始库。
+            QVERIFY(root.isValid());
+            const QDir library(root.filePath("Parts.pretty"));  ///< 待替换的封装目录。
+            QVERIFY(library.mkpath("manual"));
+            const QByteArray original(
+                "(footprint \"Edited\" (model \"custom.step\") (model \"custom.wrl\"))\n");  ///< 用户维护的封装。
+            const QStringList names{
+                "Edited.kicad_mod", "Other.kicad_mod", "custom.step", "custom.wrl", "manual/.notes"};  ///< 既有文件。
+            for (const QString& name : names) {  // 逐项构造可逐字节核对的原始内容。
+                QFile file(library.filePath(name));  ///< 写入前的目标文件。
+                QVERIFY(file.open(QIODevice::WriteOnly));
+                QCOMPARE(file.write(original), original.size());
+            }
+            ExportOptions options;  ///< 模拟覆盖导出后重试和追加导出后重试。
+            options.outputPath = root.path();
+            options.libName = "Parts";
+            options.overwriteExistingFiles = mode == "overwrite" || mode == "retry";
+            options.updateMode = mode == "update";
+            options.retryMode = mode.startsWith("retry");
+            FootprintExportStage stage;  ///< 使用界面和命令行共用的封装阶段。
+            stage.setOptions(options);
+            IR::FootprintComponentIR edited;  ///< 与手工修改的封装同名。
+            edited.name = "Edited";
+            IR::FootprintComponentIR fresh;  ///< 同批新增封装。
+            fresh.name = "Fresh";
+            stage.setPrebuiltFootprintIrs({{"local", edited}, {"new", fresh}});
+            StageCompletionRelay relay(&stage);  ///< 切回测试线程核对最终结果。
+            QSignalSpy done(&relay, &StageCompletionRelay::completed);  ///< 事务完成通知。
+            stage.start(
+                {"local", "new"},
+                {{"local", QSharedPointer<ComponentData>::create()}, {"new", QSharedPointer<ComponentData>::create()}});
+            QTRY_COMPARE_WITH_TIMEOUT(done.count(), 1, 3000);
+            QVERIFY(stage.waitForFinished(3000));
+            QCOMPARE(done.first().first().toInt(), 2);
+            const bool reuse = mode == "append" || mode == "retryAppend";  ///< 禁止覆盖时保留手工版本。
+            for (const QString& name : names) {  // 验证原目录中每个条目的字节。
+                QFile file(library.filePath(name));  ///< 提交后的文件。
+                QVERIFY(file.open(QIODevice::ReadOnly));
+                if (!reuse && name == "Edited.kicad_mod") {
+                    const QByteArray content = file.readAll();  ///< 更新后的封装必须可识别。
+                    QVERIFY(content.contains("Edited") && content != original);
+                } else {
+                    QCOMPARE(file.readAll(), original);
+                }
+            }
+            const auto items = stage.getProgress().itemStatus;  ///< 每个条目的产物归属。
+            const auto local = items.value("local");  ///< 同名条目的状态。
+            QCOMPARE(local.reusedOutput, reuse);
+            QCOMPARE(local.reusedPaths.isEmpty(), !reuse);
+            QCOMPARE(local.generatedPaths.isEmpty(), reuse);
+            QCOMPARE((reuse ? local.reusedPaths : local.generatedPaths),
+                     QStringList{library.filePath("Edited.kicad_mod")});
+            QCOMPARE(items.value("new").generatedPaths, QStringList{library.filePath("Fresh.kicad_mod")});
+            QVERIFY(library.exists("Fresh.kicad_mod"));
+        }
+    }
+
+#ifdef Q_OS_UNIX
+    /**
+     * @brief 复制遇到嵌套链接时拒绝提交，原库和外部文件保持原样。
+     */
+    void unsafeFootprintSnapshotPreservesLibrary() {
+        QTemporaryDir root;  ///< 隔离原库和链接目标。
+        QVERIFY(root.isValid());
+        const QDir library(root.filePath("Parts.pretty"));  ///< 已有用户库。
+        QVERIFY(library.mkpath("manual"));
+        QFile original(library.filePath("Old.kicad_mod"));  ///< 必须保留的原库条目。
+        QVERIFY(original.open(QIODevice::WriteOnly));
+        QCOMPARE(original.write("edited"), 6);
+        original.close();
+        const QString link = library.filePath("manual/link");  ///< 不能跟随或丢弃的链接。
+        QVERIFY(QFile::link(root.path(), link));
+        ExportOptions options;  ///< 禁止覆盖的混合目录。
+        options.outputPath = root.path();
+        options.libName = "Parts";
+        FootprintExportStage stage;  ///< 通过真实事务验证失败路径。
+        stage.setOptions(options);
+        StageCompletionRelay relay(&stage);  ///< 回到测试线程。
+        QSignalSpy done(&relay, &StageCompletionRelay::completed);  ///< 收敛后的计数。
+        stage.start({"C2040"}, {{"C2040", makeFootprintComponent("C2040", "New")}});
+        QTRY_COMPARE_WITH_TIMEOUT(done.count(), 1, 3000);
+        QVERIFY(stage.waitForFinished(3000));
+        QCOMPARE(done.first().at(0).toInt(), 0);
+        QCOMPARE(done.first().at(1).toInt(), 1);
+        QVERIFY(QFileInfo(link).isSymLink());
+        QVERIFY(!library.exists("New.kicad_mod"));
+        QVERIFY(original.open(QIODevice::ReadOnly));
+        QCOMPARE(original.readAll(), QByteArray("edited"));
+    }
+#endif
+
+    /**
+     * @brief 单条文件创建失败时回滚整批，不能发布已经暂存的封装。
+     */
+    void footprintWriteFailureRollsBackBatch() {
+        QTemporaryDir root;  ///< 独立的封装库事务目录。
+        QVERIFY(root.isValid());
+        const QDir library(root.filePath("Parts.pretty"));  ///< 已有的原库。
+        QVERIFY(library.mkpath("."));
+        QFile original(library.filePath("Edited.kicad_mod"));  ///< 覆盖失败后必须保持原值。
+        QVERIFY(original.open(QIODevice::WriteOnly));
+        QCOMPARE(original.write("user"), 4);
+        original.close();
+        ExportOptions options;  ///< 使用覆盖模式重新生成已有条目。
+        options.outputPath = root.path();
+        options.libName = "Parts";
+        options.overwriteExistingFiles = true;
+        FootprintExportStage stage;  ///< 两个条目共享目录提交事务。
+        stage.setOptions(options);
+        IR::FootprintComponentIR valid;  ///< 可写入的首个条目。
+        valid.name = "Edited";
+        IR::FootprintComponentIR invalid;  ///< 超出单个文件名长度限制，触发实际打开错误。
+        invalid.name = QString(4096, QLatin1Char('X'));
+        stage.setPrebuiltFootprintIrs({{"first", valid}, {"second", invalid}});
+        StageCompletionRelay relay(&stage);  ///< 在测试线程读取事务结果。
+        QSignalSpy done(&relay, &StageCompletionRelay::completed);  ///< 事务的成功与失败数量。
+        stage.start(
+            {"first", "second"},
+            {{"first", QSharedPointer<ComponentData>::create()}, {"second", QSharedPointer<ComponentData>::create()}});
+        QTRY_COMPARE_WITH_TIMEOUT(done.count(), 1, 3000);
+        QVERIFY(stage.waitForFinished(3000));
+        QCOMPARE(done.first().at(0).toInt(), 0);
+        QCOMPARE(done.first().at(1).toInt(), 2);
+        const auto items = stage.getProgress().itemStatus;  ///< 事务失败后的每项状态。
+        QCOMPARE(items.size(), 2);
+        for (const auto& item : items) {  // 任何一项都不应宣称已落盘。
+            QCOMPARE(item.status, ExportItemStatus::Status::Failed);
+            QCOMPARE(item.failure, ExportItemStatus::Failure::Write);
+            QVERIFY(item.generatedPaths.isEmpty());
+            QVERIFY(item.errorMessage.contains(".kicad_mod"));
+        }
+        QVERIFY(original.open(QIODevice::ReadOnly));
+        QCOMPARE(original.readAll(), QByteArray("user"));
+    }
+
+    /**
+     * @brief 本地制造数据超出写入能力时按条目报告，不能静默写出不同的孔。
+     */
+    void unsupportedLocalHolesFailBeforeWriting() {
+        for (const auto target : {TargetEdaFormat::Eagle,
+                                  TargetEdaFormat::Cadstar,
+                                  TargetEdaFormat::LibrePcb,
+                                  TargetEdaFormat::Horizon,
+                                  TargetEdaFormat::Pads,
+                                  TargetEdaFormat::Pcad,
+                                  TargetEdaFormat::Xpedition,
+                                  TargetEdaFormat::Allegro}) {  // 未验证偏移与明确槽向的目标。
+            for (const auto& kind : QStringList{"偏移", "槽孔", "非镀"}) {  // 本次不支持的制造属性。
+                if (kind == "非镀" && target != TargetEdaFormat::Cadstar && target != TargetEdaFormat::Eagle &&
+                    target != TargetEdaFormat::LibrePcb)
+                    continue;
+                QTemporaryDir root;  ///< 每种组合均无既有产物。
+                QVERIFY(root.isValid());
+                IR::FootprintComponentIR fp;  ///< 单个本地封装。
+                fp.name = "Mount";
+                IR::FootprintPadIR pad;  ///< 标识可定位的孔。
+                pad.number = "A1";
+                pad.size = QSizeF(3, 3);
+                pad.layer = IR::LayerType::MultiLayer;
+                pad.padType = IR::PadType::ThroughHole;
+                pad.isPlated = kind != "非镀";
+                pad.holeSize = 0.8;
+                pad.holeLength = kind == "槽孔" ? 2 : 0;
+                pad.drillAxis = kind == "槽孔" ? IR::DrillAxis::LocalY : IR::DrillAxis::Round;
+                if (kind == "偏移")
+                    pad.copperOffset = QPointF(0.1, 0);
+                fp.pads.append(pad);
+                ExportOptions options;  ///< 仅导出封装。
+                options.outputPath = root.path();
+                options.exportSymbol = false;
+                options.exportModel3D = false;
+                options.exportFootprint = true;
+                options.targetFormat = target;
+                FootprintExportStage stage;  ///< GUI 和 CLI 共用的阶段。
+                stage.setOptions(options);
+                stage.setPrebuiltFootprintIrs({{"local", fp}});
+                StageCompletionRelay relay(&stage);  ///< 通过事件队列收集结果。
+                QSignalSpy done(&relay, &StageCompletionRelay::completed);  ///< 本批次完成计数。
+                stage.start({"local"}, {{"local", QSharedPointer<ComponentData>::create()}});
+                QTRY_COMPARE_WITH_TIMEOUT(done.count(), 1, 3000);
+                QVERIFY(stage.waitForFinished(3000));
+                QCOMPARE(done.first().at(1).toInt(), 1);
+                const auto item = stage.getProgress().itemStatus.value("local");  ///< 拒绝时必须提供可定位原因。
+                QVERIFY2(item.errorMessage.contains(kind) && item.errorMessage.contains("Mount") &&
+                             item.errorMessage.contains("A1"),
+                         qPrintable(item.errorMessage));
+                QVERIFY(item.generatedPaths.isEmpty());
+            }
+        }
+    }
+
+    /**
+     * @brief 本地符号追加复用结果必须直接记录在最终进度中。
+     */
+    void existingLocalSymbolReportsReuse() {
+        QTemporaryDir root;  ///< 旧库与暂存事务隔离。
+        QVERIFY(root.isValid());
+        const auto path = root.filePath("Source.kicad_sym");  ///< 目标符号库。
+        IR::SymbolComponentIR symbol;  ///< 没有在线 SymbolData 的预构建条目。
+        symbol.name = "Existing";
+        for (bool existing : {false, true}) {  // 第二次禁止覆盖。
+            SymbolExportStage stage;  ///< 每次使用独立事务。
+            ExportOptions options;  ///< 追加策略。
+            options.outputPath = root.path();
+            options.libName = "Source";
+            options.overwriteExistingFiles = false;
+            stage.setOptions(options);
+            stage.setPrebuiltSymbolIrs({{"local", symbol}});
+            StageCompletionRelay relay(&stage);  ///< 仅在测试线程观察完成通知。
+            QSignalSpy done(&relay, &StageCompletionRelay::completed);  ///< 收敛后的统计。
+            stage.start({"local"}, {{"local", QSharedPointer<ComponentData>::create()}});
+            QTRY_COMPARE_WITH_TIMEOUT(done.count(), 1, 3000);
+            QVERIFY(stage.waitForFinished(3000));
+            const auto item = stage.getProgress().itemStatus.value("local");  ///< 最终进度必须与输出路径一致。
+            QCOMPARE(item.status, ExportItemStatus::Status::Success);
+            QCOMPARE(item.reusedOutput, existing);
+            QCOMPARE(item.generatedPaths.isEmpty(), existing);
+            QCOMPARE(item.reusedPaths.isEmpty(), !existing);
+            // Windows 的原生分隔符与 QTemporaryDir 返回的斜杠可指向同一输出。
+            QCOMPARE(QDir::fromNativeSeparators(item.filePath), path);
+            QVERIFY(QFileInfo(path).isFile());
+        }
+    }
+
+    /**
      * @brief 验证 footprintLibraryExportPreservesExistingFilesWhenNotOverwriting 测试场景。
      */
     void footprintLibraryExportPreservesExistingFilesWhenNotOverwriting() {
@@ -1250,6 +1480,164 @@ private slots:
      *        编号必须与 footprintList 平行（collectedIds 含“只有符号没有封装”
      *        的元件，直接按下标取会错位）；真实名撞上既往改名结果时也要改名。
      */
+    /**
+     * @brief 验证零线宽走线/圆弧在 Altium 封装导出时被钳制，不拒绝整库。
+     */
+    /**
+     * @brief 验证混合批次中类型不匹配条目跳过后进度可收敛到 100%。
+     */
+    void skippedItemsConvergeProgressTo100() {
+        // tempDir：输出目录。
+        QTemporaryDir outputDir;
+        QVERIFY(outputDir.isValid());
+        // cachedData：一符号一封装混合批次。
+        QMap<QString, QSharedPointer<ComponentData>> cachedData;
+        cachedData[QStringLiteral("C1001")] = makeSymbolComponent(QStringLiteral("C1001"), QStringLiteral("SYM_ONLY"));
+        cachedData[QStringLiteral("C1002")] =
+            makeFootprintComponent(QStringLiteral("C1002"), QStringLiteral("FP_ONLY"));
+
+        SymbolExportStage symbolStage;
+        ExportOptions symbolOptions;
+        symbolOptions.outputPath = outputDir.path();
+        symbolOptions.libName = QStringLiteral("MixSym");
+        symbolOptions.targetFormat = TargetEdaFormat::KiCad;
+        symbolOptions.exportSymbol = true;
+        symbolOptions.exportFootprint = false;
+        symbolStage.setOptions(symbolOptions);
+        StageCompletionRelay symRelay(&symbolStage);
+        QSignalSpy symCompleted(&symRelay, &StageCompletionRelay::completed);
+        QSignalSpy symProgress(&symbolStage, &SymbolExportStage::progressChanged);  ///< 阶段进度侦听。
+        symbolStage.start({QStringLiteral("C1001"), QStringLiteral("C1002")}, cachedData);
+        QTRY_COMPARE_WITH_TIMEOUT(symCompleted.count(), 1, 30000);
+        // 纯符号成功 1，纯封装跳过 1，进度应收敛。
+        QCOMPARE(symCompleted.first().at(0).toInt(), 1);
+        QCOMPARE(symCompleted.first().at(2).toInt(), 1);
+        QVERIFY(symProgress.count() >= 1);
+        // finalSym：最终阶段进度。
+        const auto finalSym = qvariant_cast<ExportTypeProgress>(symProgress.last().at(0));
+        QCOMPARE(finalSym.totalCount, 2);
+        QCOMPARE(finalSym.successCount, 1);
+        QCOMPARE(finalSym.skippedCount, 1);
+        QCOMPARE(finalSym.failedCount, 0);
+        QCOMPARE(finalSym.inProgressCount, 0);
+        QCOMPARE(finalSym.completedCount, 2);
+        QCOMPARE(finalSym.percentage(), 100);
+
+        FootprintExportStage footprintStage;
+        ExportOptions fpOptions;
+        fpOptions.outputPath = outputDir.path();
+        fpOptions.libName = QStringLiteral("MixFp");
+        fpOptions.targetFormat = TargetEdaFormat::KiCad;
+        fpOptions.exportSymbol = false;
+        fpOptions.exportFootprint = true;
+        footprintStage.setOptions(fpOptions);
+        StageCompletionRelay fpRelay(&footprintStage);
+        QSignalSpy fpCompleted(&fpRelay, &StageCompletionRelay::completed);
+        QSignalSpy fpProgress(&footprintStage, &FootprintExportStage::progressChanged);  ///< 阶段进度侦听。
+        footprintStage.start({QStringLiteral("C1001"), QStringLiteral("C1002")}, cachedData);
+        QTRY_COMPARE_WITH_TIMEOUT(fpCompleted.count(), 1, 30000);
+        // 纯封装成功 1，纯符号跳过 1。
+        QCOMPARE(fpCompleted.first().at(0).toInt(), 1);
+        QCOMPARE(fpCompleted.first().at(2).toInt(), 1);
+        QVERIFY(fpProgress.count() >= 1);
+        // finalFp：最终阶段进度。
+        const auto finalFp = qvariant_cast<ExportTypeProgress>(fpProgress.last().at(0));
+        QCOMPARE(finalFp.totalCount, 2);
+        QCOMPARE(finalFp.successCount, 1);
+        QCOMPARE(finalFp.skippedCount, 1);
+        QCOMPARE(finalFp.failedCount, 0);
+        QCOMPARE(finalFp.inProgressCount, 0);
+        QCOMPARE(finalFp.completedCount, 2);
+        QCOMPARE(finalFp.percentage(), 100);
+    }
+
+    /**
+     * @brief 验证非法焊盘导致整库失败、原有库不被破坏、再次导出可恢复。
+     */
+    void invalidPadFailsLibraryAndPreservesOriginal() {
+        // outDir：输出目录。
+        QTemporaryDir outDir;
+        QVERIFY(outDir.isValid());
+        // fpValid：合法封装。
+        IR::FootprintComponentIR fpValid;
+        fpValid.name = QStringLiteral("GoodFP");
+        IR::FootprintPadIR goodPad;
+        goodPad.number = QStringLiteral("1");
+        goodPad.position = QPointF(0, 0);
+        goodPad.size = QSizeF(1, 1);
+        fpValid.pads.append(goodPad);
+        // fpBad：焊盘层无法映射（Unknown）。
+        IR::FootprintComponentIR fpBad;
+        fpBad.name = QStringLiteral("BadFP");
+        IR::FootprintPadIR badPad;
+        badPad.number = QStringLiteral("2");
+        badPad.position = QPointF(0, 0);
+        badPad.size = QSizeF(1, 1);
+        badPad.layer = IR::LayerType::Unknown;
+        fpBad.pads.append(badPad);
+
+        auto exporter = ExporterFactory::createFootprintExporter(TargetEdaFormat::Altium);
+        QVERIFY(exporter);
+        // pcbPath：PcbLib 路径。
+        const QString pcbPath = outDir.filePath(QStringLiteral("Mixed.PcbLib"));
+        // 非法焊盘混合批次：整库失败。
+        QVERIFY(!exporter->exportFootprintLibrary({fpValid, fpBad}, QStringLiteral("Mixed"), pcbPath));
+        QVERIFY2(!exporter->diagnostics().isEmpty(), "must diagnose invalid pad");
+        QVERIFY(!QFileInfo::exists(pcbPath));
+
+        // 合法批次可再次导出（失败不污染后续）。
+        QVERIFY(exporter->exportFootprintLibrary({fpValid}, QStringLiteral("Mixed"), pcbPath));
+        QVERIFY(QFileInfo::exists(pcbPath));
+        // originalSize：首次成功后的库大小。
+        const qint64 originalSize = QFileInfo(pcbPath).size();
+        QVERIFY(originalSize > 0);
+
+        // 再次含非法焊盘导出失败：原有库不得被破坏。
+        QVERIFY(!exporter->exportFootprintLibrary({fpBad}, QStringLiteral("Mixed"), pcbPath));
+        QCOMPARE(QFileInfo(pcbPath).size(), originalSize);
+    }
+
+    /**
+     * @brief 验证零宽走线按 Altium 最小线宽导出。
+     */
+    void zeroWidthTrackClampedForAltium() {
+        // tempDir：输出目录。
+        QTemporaryDir outputDir;
+        QVERIFY(outputDir.isValid());
+        // fp：含零线宽图形的封装 IR。
+        IR::FootprintComponentIR fp;
+        fp.name = QStringLiteral("ZERO_WIDTH");
+        IR::FootprintPadIR pad;  ///< 最小焊盘。
+        pad.number = QStringLiteral("1");
+        pad.position = QPointF(0, 0);
+        pad.size = QSizeF(1, 1);
+        fp.pads.append(pad);
+        IR::FootprintTrackIR track;  ///< 零线宽走线。
+        track.points = {QPointF(-1, 0), QPointF(1, 0)};
+        track.width = 0.0;
+        track.layer = IR::LayerType::TopSilk;
+        fp.tracks.append(track);
+        IR::FootprintArcIR arc;  ///< 零线宽圆弧。
+        arc.center = QPointF(0, 0);
+        arc.radius = 1.0;
+        arc.startAngle = 0;
+        arc.endAngle = 90;
+        arc.width = 0.0;
+        arc.layer = IR::LayerType::TopSilk;
+        fp.arcs.append(arc);
+
+        auto exporter = ExporterFactory::createFootprintExporter(TargetEdaFormat::Altium);  ///< Altium 封装导出器。
+        QVERIFY(exporter);
+        // pcbPath：PcbLib 输出路径。
+        const QString pcbPath = outputDir.filePath(QStringLiteral("ZeroWidth.PcbLib"));
+        QVERIFY2(exporter->exportFootprintLibrary({fp}, QStringLiteral("ZeroWidth"), pcbPath),
+                 qPrintable(exporter->diagnostics().join(QLatin1Char(';'))));
+        QVERIFY(QFileInfo::exists(pcbPath));
+    }
+
+    /**
+     * @brief 验证 Altium 封装去重后组件编号仍与封装对齐。
+     */
     void altiumFootprintDedupFoldsKeyAndKeepsIdsAligned() {
         QTemporaryDir outputDir;
         QTemporaryDir cacheDir;
@@ -1321,11 +1709,11 @@ private slots:
             {QStringLiteral("C_FP1"), QStringLiteral("C_SYM1"), QStringLiteral("C_FP2"), QStringLiteral("C_FP3")},
             cachedData);
         QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
-        // C_SYM1（无封装）按守卫计入 failed——正因如此它不进 collectedIds，
+        // C_SYM1（无封装）按条目类型跳过，不进 collectedIds 也不计失败；
         // Altium 配置（needsFootprint=true）下两表天然对齐；本测试钉住的是
         // 折算键合并与改名 id 的正确性。
         QCOMPARE(completedSpy.at(0).at(0).toInt(), 3);
-        QCOMPARE(completedSpy.at(0).at(1).toInt(), 1);
+        QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
 
         AltiumPcbLibReader reader;
         QVERIFY2(reader.open(outputDir.filePath(QStringLiteral("FoldDedupLib.PcbLib"))),
@@ -1518,6 +1906,168 @@ private slots:
         QVERIFY(content.contains(QStringLiteral("(symbol \"SYM_A\"")));
         QVERIFY(content.contains(QStringLiteral("(symbol \"SYM_B\"")));
         QVERIFY(!QDir(tempDir.path() + QDir::separator() + QStringLiteral(".tmp")).exists());
+    }
+
+    // 验证仅有预构建 IR 时跳过 toSymbolIR，导出内容与源 IR 一致。
+    /**
+     * @brief 验证 prebuiltSymbolIrBypassesToSymbolIR 测试场景。
+     */
+    void prebuiltSymbolIrBypassesToSymbolIR() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+
+        // stage：测试用导出阶段。
+        SymbolExportStage stage;
+        // options：当前测试使用的导出选项。
+        ExportOptions options;
+        options.outputPath = tempDir.path();
+        options.libName = QStringLiteral("PrebuiltIr");
+        options.overwriteExistingFiles = true;
+        stage.setOptions(options);
+
+        // prebuilt：预构建符号 IR（故意不提供 SymbolData）。
+        IR::SymbolComponentIR prebuilt;
+        prebuilt.name = QStringLiteral("PREBUILT_ONLY");
+        prebuilt.designatorPrefix = QStringLiteral("U");
+        // prebuiltPins：源 IR 引脚列表，导出后应能回读到同名引脚。
+        IR::SymbolPinIR pin;
+        pin.designator = QStringLiteral("1");
+        pin.name = QStringLiteral("P1");
+        pin.position = QPointF(2.54, 0);
+        prebuilt.pins.append(pin);
+
+        // cachedData：仅含元数据、不含 EasyEDA 形状的导出条目。
+        QMap<QString, QSharedPointer<ComponentData>> cachedData;
+        auto data = QSharedPointer<ComponentData>::create();
+        data->setLcscId(QStringLiteral("C_PREBUILT"));
+        cachedData[QStringLiteral("C_PREBUILT")] = data;
+
+        stage.setPrebuiltSymbolIrs({{QStringLiteral("C_PREBUILT"), prebuilt}});
+
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
+        stage.start({QStringLiteral("C_PREBUILT")}, cachedData);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
+        QCOMPARE(completedSpy.at(0).at(0).toInt(), 1);
+        QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
+
+        // symbolPath：测试使用的文件系统路径。
+        const QString symbolPath = tempDir.path() + QDir::separator() + QStringLiteral("PrebuiltIr.kicad_sym");
+        QFile symbolFile(symbolPath);
+        QVERIFY(symbolFile.open(QIODevice::ReadOnly | QIODevice::Text));
+        // content：测试使用的文本或数据内容。
+        const QString content = QString::fromUtf8(symbolFile.readAll());
+        QVERIFY(content.contains(QStringLiteral("(symbol \"PREBUILT_ONLY\"")));
+    }
+
+    // 验证预构建 IR 与 SymbolData 并存时导出器接收的是预构建 IR，而不是 toSymbolIR 结果。
+    /**
+     * @brief 验证 prebuiltSymbolIrOverridesSymbolData 测试场景。
+     */
+    void prebuiltSymbolIrOverridesSymbolData() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+
+        // stage：测试用导出阶段。
+        SymbolExportStage stage;
+        // options：当前测试使用的导出选项。
+        ExportOptions options;
+        options.outputPath = tempDir.path();
+        options.libName = QStringLiteral("PrebuiltOverride");
+        options.overwriteExistingFiles = true;
+        stage.setOptions(options);
+
+        // prebuilt：预构建符号 IR。
+        IR::SymbolComponentIR prebuilt;
+        prebuilt.name = QStringLiteral("FROM_PREBUILT_IR");
+        prebuilt.designatorPrefix = QStringLiteral("U");
+
+        // cachedData：SymbolData 名称故意与预构建 IR 不同。
+        QMap<QString, QSharedPointer<ComponentData>> cachedData;
+        cachedData[QStringLiteral("C_OVERRIDE")] =
+            makeSymbolComponent(QStringLiteral("C_OVERRIDE"), QStringLiteral("FROM_SYMBOL_DATA"));
+
+        stage.setPrebuiltSymbolIrs({{QStringLiteral("C_OVERRIDE"), prebuilt}});
+
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
+        stage.start({QStringLiteral("C_OVERRIDE")}, cachedData);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 3000);
+        QCOMPARE(completedSpy.at(0).at(0).toInt(), 1);
+
+        // symbolPath：测试使用的文件系统路径。
+        const QString symbolPath = tempDir.path() + QDir::separator() + QStringLiteral("PrebuiltOverride.kicad_sym");
+        QFile symbolFile(symbolPath);
+        QVERIFY(symbolFile.open(QIODevice::ReadOnly | QIODevice::Text));
+        // content：测试使用的文本或数据内容。
+        const QString content = QString::fromUtf8(symbolFile.readAll());
+        QVERIFY(content.contains(QStringLiteral("(symbol \"FROM_PREBUILT_IR\"")));
+        QVERIFY(!content.contains(QStringLiteral("FROM_SYMBOL_DATA")));
+    }
+
+    // 验证组合库同时导出符号和封装时，预构建符号经 componentIrList 进入 exportComponentLibrary，不被丢弃。
+    /**
+     * @brief 验证 prebuiltSymbolSurvivesCombinedComponentExport 测试场景。
+     */
+    void prebuiltSymbolSurvivesCombinedComponentExport() {
+        // tempDir：测试使用的文件系统路径。
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+
+        // stage：测试用导出阶段（组合库符号收集在 FootprintExportStage）。
+        FootprintExportStage stage;
+        // options：当前测试使用的导出选项，组合目标且符号与封装同时启用。
+        ExportOptions options;
+        options.outputPath = tempDir.path();
+        options.libName = QStringLiteral("CombinedPrebuilt");
+        options.targetFormat = TargetEdaFormat::Eagle;
+        options.exportSymbol = true;
+        options.exportFootprint = true;
+        options.overwriteExistingFiles = true;
+        stage.setOptions(options);
+
+        // prebuilt：预构建符号 IR（符号来源为导入链路，封装来自条目数据）。
+        IR::SymbolComponentIR prebuilt;
+        prebuilt.name = QStringLiteral("PREBUILT_COMBINED");
+        prebuilt.designatorPrefix = QStringLiteral("U");
+        // pin：引脚编号与封装焊盘 "1" 对应，名称与既有组合组件引脚一致。
+        IR::SymbolPinIR pin;
+        pin.designator = QStringLiteral("1");
+        pin.name = QStringLiteral("PIN1");
+        pin.position = QPointF(2.54, 0);
+        prebuilt.pins.append(pin);
+
+        // cachedData：预构建符号 + 已有封装（含焊盘）的混合来源条目（复审 P1 场景）。
+        QMap<QString, QSharedPointer<ComponentData>> cachedData;
+        cachedData[QStringLiteral("C_COMBINED")] =
+            makeCombinedLibraryComponent(QStringLiteral("C_COMBINED"), QStringLiteral("PrebuiltPkg"));
+
+        stage.setPrebuiltSymbolIrs({{QStringLiteral("C_COMBINED"), prebuilt}});
+
+        StageCompletionRelay relay(&stage);  ///< 在测试线程接收完成信号。
+        QSignalSpy completedSpy(&relay, &StageCompletionRelay::completed);
+        stage.start({QStringLiteral("C_COMBINED")}, cachedData);
+        QTRY_COMPARE_WITH_TIMEOUT(completedSpy.count(), 1, 5000);
+        QCOMPARE(completedSpy.at(0).at(0).toInt(), 1);
+        QCOMPARE(completedSpy.at(0).at(1).toInt(), 0);
+
+        // 输出库必须同时包含预构建符号与封装：修复前预构建分支不构造 ComponentIR，符号会被组合库导出丢弃。
+        bool foundSymbol = false;  ///< 是否在输出目录中找到预构建符号。
+        bool foundFootprint = false;  ///< 是否在输出目录中找到关联封装。
+        QDirIterator files(tempDir.path(), QDir::Files, QDirIterator::Subdirectories);
+        while (files.hasNext()) {  // 逐一检查输出文件内容。
+            files.next();
+            QFile output(files.filePath());  ///< 当前输出文件。
+            if (output.open(QIODevice::ReadOnly)) {
+                const QByteArray content = output.readAll();  ///< 当前输出文件内容。
+                foundSymbol = foundSymbol || content.contains("PREBUILT_COMBINED");
+                foundFootprint = foundFootprint || content.contains("PrebuiltPkg");
+            }
+        }
+        QVERIFY2(foundSymbol, "Combined library export must keep the prebuilt symbol");
+        QVERIFY2(foundFootprint, "Combined library export must keep the associated footprint");
     }
 
     // 验证 PADS 符号图形和 Part Type 关联文件随同一导出事务提交。

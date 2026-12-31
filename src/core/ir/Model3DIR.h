@@ -175,16 +175,19 @@ public:
 
     /**
      * @brief 判断是否包含任一种有效的三维数据。
-     * @return 存在 STEP 或 OBJ 数据时返回 true。
+     * @return 存在 STEP、OBJ 或 VRML 数据时返回 true。
      */
     bool isValid() const {
-        return hasStepData() || hasObjData();
+        return hasStepData() || hasObjData() || !wrlData.isEmpty();
     }
 
     /**
      * @brief 清空模型名称、原始数据和全部变换参数。
      */
     void clear() {
+        scale = {1, 1, 1};
+        sourceReference.clear();
+        wrlData.clear();
         m_name.clear();
         m_translation = {};
         m_rotation = {};
@@ -192,6 +195,10 @@ public:
         m_rawObj.clear();
         m_step.clear();
     }
+
+    Model3DVec3 scale{1, 1, 1};  ///< 源模型三个坐标轴的独立缩放比例。
+    QString sourceReference;  ///< 本地库中声明的原始模型引用，仅供匹配，不直接用于读写。
+    QByteArray wrlData;  ///< 本地导入的 VRML 数据，不需要从 OBJ 再次转换。
 
 private:
     QString m_name;  ///< 模型名称。

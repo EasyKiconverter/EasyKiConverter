@@ -20,6 +20,23 @@ Once a format has both an Importer and an Exporter, it can in principle interope
 
 The repository already contains the IR directory and foundational types such as `SymbolComponentIR`, `FootprintComponentIR`, and `Model3DIR`. See [ADR 012: Intermediate Representation Refactor](adr/012-intermediate-representation-refactor.md) and [Conversion Mapping](../developer/CONVERSION_MAPPING.md).
 
+### Current registered inputs (progress)
+
+The table separates delivered capability from registered detectors without parse callbacks and from planned work, so planning goals are not written as shipped features:
+
+| Input | Registration | Parse callback | Notes |
+| --- | --- | --- | --- |
+| EasyEDA/LCSC API data | Supported | Dedicated importer | Component-data import path |
+| KiCad symbol library `.kicad_sym` | Supported | `kicad-symbol-lib` | See [KiCad Symbol Library Input](../developer/KICAD_SYMBOL_IMPORT_en.md) |
+| KiCad .kicad_mod / .pretty | Limited | `kicad-footprint` | Footprint files or directory with readable local models |
+| Altium SchLib | Limited | `altium-schlib` | Symbols and default body style. No PcbLib import callback |
+| Xpedition HKP / Symbol | Limited | `xpedition-hkp / xpedition-symbol` | PDB links within the input batch |
+| CADSTAR ASCII | Limited | `cadstar-ascii` | Part records link symbols to packages |
+| P-CAD ASCII PCB | Limited | `pcad-ascii-pcb` | Pattern extraction only, no board export |
+| Others (gEDA, TinyCAD, …) | Planned | — | Exchange syntax and IR coverage need confirmation first |
+
+Check the input subset and target restrictions in the [Local library conversion matrix](../developer/LIBRARY_CONVERSION_en.md).
+
 ## Current export capabilities
 
 The current export pipeline builds symbol, footprint, and 3D data from the component cache and selects either an independent stage or a combined-library writer according to the target format. The table describes the implemented code boundaries; it does not claim complete coverage of each target EDA's native format:
@@ -41,6 +58,16 @@ The current export pipeline builds symbol, footprint, and 3D data from the compo
 The common 3D stage also writes `manifest.json` inside `<library>.3dmodels/`. It records component IDs, symbol names, footprint names, model files, model UUIDs, translations, rotations, STEP offsets, and per-item status so standalone 3D files can be matched to the symbol and footprint outputs from the same export. This is an EasyKiConverter project manifest; it does not claim that the target EDA has created a native 3D association.
 
 Standalone models are written to `<library-name>.3dmodels/` by default and use the model name as the file-name stem. Duplicate model names receive stable suffixes so different components cannot overwrite one another. With “no overwrite” enabled, a model is skipped when all requested output files already exist; if only part of the requested formats exists, that component fails and the existing files remain unchanged.
+
+## Architecture benefits
+
+A shared IR avoids quadratic growth of pairwise conversion paths. With 10 formats:
+
+- Directed pairwise converters would need up to 90 paths;
+- With the shared IR, only 10 Importers and 10 Exporters are required;
+- Adding an 11th format mainly means implementing “new format → IR” and “IR → new format”.
+
+This reduces duplicated logic, test cost, and long-term maintenance, and keeps format adapters independent of any particular data source.
 
 ## Scope and phases
 
@@ -75,3 +102,5 @@ Prefer native parsing for stable, readable formats. Where appropriate, support o
 ## Project definition
 
 > If EasyKiConverter supports an EDA library as an input format and has an Exporter for the target format, the library can be converted through EasyKiConverter IR. Compatibility checks and conversion reports describe complete conversions, degradations, and unmapped data.
+
+This definition matches the Importer—IR—Exporter architecture and avoids unverifiable promises such as “all EDA tools” or “100% lossless”. Marketing and user-facing wording for “any input → any output” must say “any **registered importer** input → any supported output” and list the currently registered inputs that have parse callbacks.

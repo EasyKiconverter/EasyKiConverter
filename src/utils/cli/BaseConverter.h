@@ -111,6 +111,28 @@ protected:
     }
 
     /**
+     * @brief 根据报告路径和覆盖策略保存本次 JSON，保留实际导出状态。
+     * @return 未请求报告或成功写入时返回真。
+     */
+    bool saveRequestedReport();
+
+    /**
+     * @brief 覆盖最近一次转换的机器可读结果。
+     * @param result 结果 JSON 对象。
+     */
+    void setJsonResult(const QJsonObject& result) {
+        m_jsonResult = result;
+    }
+
+    /**
+     * @brief 标记最近一次导出是否全部成功。
+     * @param success 全部成功时传入 true。
+     */
+    void setExportSuccess(bool success) {
+        m_exportSuccess = success;
+    }
+
+    /**
      * @brief 输出消息
      * @param message 消息内容
      */

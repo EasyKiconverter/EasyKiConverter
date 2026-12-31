@@ -1,0 +1,444 @@
+# 普通 PR 的评论只请求只读 CI，发布审批由 release-preflight.yml 单独管理。
+name: PR CI
+run-name: 'PR CI #${{ github.event.pull_request.number }} @ ${{ github.event.pull_request.head.sha }}'
+
+on:
+  pull_request:
+    branches: ['master', 'dev', 'ci_test', 'v*']
+    types: [opened, synchronize, reopened, ready_for_review]
+
+concurrency:
+  group: pr-ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: ${{ github.run_attempt == 1 }}
+
+permissions:
+  contents: read
+  pull-requests: read
+  checks: read
+  actions: read
+
+env:
+  BUILD_TYPE: RelWithDebInfo
+  QT_VERSION: '6.10.2'
+  CMAKE_VERSION: '3.22'
+
+jobs:
+  change-scope:
+    name: 'Determine CI change scope'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      classification: ${{ steps.scope.outputs.classification }}
+      run_full: ${{ steps.scope.outputs.run_full }}
+      run_ui: ${{ steps.scope.outputs.run_ui }}
+      run_resources: ${{ steps.scope.outputs.run_resources }}
+      run_classifier_tests: ${{ steps.scope.outputs.run_classifier_tests }}
+      safe_fallback: ${{ steps.scope.outputs.safe_fallback }}
+      needs_review_gate: ${{ steps.gate.outputs.needs_review_gate }}
+      gate_reason: ${{ steps.gate.outputs.reason }}
+    steps:
+      - name: 'Checkout source code'
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      - name: 'Set up Python'
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+
+      - name: 'Classify changed files'
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          if [ -z "$BASE_SHA" ]; then
+            BASE_SHA=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.base.sha')
+          fi
+          python3 tools/python/classify_ci_changes.py \
+            --base "$BASE_SHA" \
+            --head "$HEAD_SHA" \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: 'Validate unified verification plan'
+        env:
+          CLASSIFICATION: ${{ steps.scope.outputs.classification }}
+        run: python3 tools/python/verification_plan.py --classification "$CLASSIFICATION"
+
+      - name: 'Evaluate review gate'
+        id: gate
+        env:
+          CLASSIFICATION: ${{ steps.scope.outputs.classification }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_FULL: ${{ steps.scope.outputs.run_full }}
+          RUN_UI: ${{ steps.scope.outputs.run_ui }}
+          SAFE_FALLBACK: ${{ steps.scope.outputs.safe_fallback }}
+        run: |
+          EXTRA=""
+          if [ "$SAFE_FALLBACK" = "true" ]; then
+            EXTRA="--safe-fallback"
+          fi
+          python3 tools/python/pr_review_gate.py \
+            --classification "$CLASSIFICATION" \
+            --head-sha "$HEAD_SHA" \
+            --run-full "$RUN_FULL" \
+            --run-ui "$RUN_UI" \
+            $EXTRA \
+            --github-output "$GITHUB_OUTPUT"
+
+  # 轻量自检：分类器与门禁决策回归，失败时不得放行矩阵
+  classifier-tests:
+    name: 'Test CI change classifier'
+    needs: change-scope
+    if: needs.change-scope.outputs.run_classifier_tests == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: 'Checkout source code'
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 1
+
+      - name: 'Set up Python'
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+
+      - name: 'Run classifier and gate regression tests'
+        run: |
+          python3 -m pip install cryptography -q
+          python3 -m unittest discover -s tests/python -p 'test_classify_ci_changes.py'
+          python3 -m unittest discover -s tests/python -p 'test_pr_review_gate.py'
+          python3 -m unittest discover -s tests/python -p 'test_pr_ci_scheduler.py'
+          python3 -m unittest discover -s tests/python -p 'test_pr_ci_comment.py'
+          python3 -m unittest discover -s tests/python -p 'test_pr_ci_comment.py'
+
+  # 纯静态资源：保留资源完整性检查（无需六平台编译）
+  resource-check:
+    name: 'Check static resources'
+    needs: change-scope
+    if: needs.change-scope.outputs.run_resources == 'true' && needs.change-scope.outputs.run_full != 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: 'Checkout source code'
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      - name: 'Set up Python'
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+
+      - name: 'Validate static resources'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 tools/python/validate_ci_resources.py --base "$BASE_SHA" --head "$HEAD_SHA"
+
+  # 此作业只读。评论监听器仅重跑停在等待步骤的门禁及其下游。
+  review-gate:
+    name: 'Check CI request'
+    needs: [change-scope, classifier-tests]
+    if: >-
+      !cancelled() &&
+      github.event_name == 'pull_request' &&
+      needs.change-scope.result == 'success' &&
+      (needs.classifier-tests.result == 'success' || needs.classifier-tests.result == 'skipped') &&
+      needs.change-scope.outputs.needs_review_gate == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+      checks: read
+    outputs:
+      waiting: ${{ steps.request.outputs.waiting }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify comment, head and fast checks
+        id: request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/python/pr_ci_comment.py
+      - name: Waiting for /ci-approved
+        if: steps.request.outputs.waiting == 'true'
+        run: |
+          echo "请在本 PR 的 Conversation 中单独评论 /ci-approved，或使用 Actions 手动执行 PR CI Request。" >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice::等待 CI 请求（/ci-approved 或手动执行），这不是构建失败"
+
+  build:
+    name: Build
+    needs: [change-scope, review-gate, classifier-tests, resource-check]
+    if: >-
+      !cancelled() &&
+      needs.change-scope.result == 'success' &&
+      (needs.classifier-tests.result == 'success' || needs.classifier-tests.result == 'skipped') &&
+      (needs.resource-check.result == 'success' || needs.resource-check.result == 'skipped') &&
+      needs.review-gate.result == 'success' &&
+      needs.review-gate.outputs.waiting != 'true' &&
+      (needs.change-scope.outputs.run_full == 'true' || needs.change-scope.outputs.run_ui == 'true')
+    permissions:
+      contents: read
+      pull-requests: read
+      packages: read
+    uses: ./.github/workflows/build.yml
+    with:
+      target_sha: ${{ github.event.pull_request.head.sha }}
+      platform: all
+      skip_review_gate: true
+
+  test:
+    name: Test
+    needs: [change-scope, review-gate, classifier-tests, resource-check]
+    if: >-
+      !cancelled() &&
+      needs.change-scope.result == 'success' &&
+      (needs.classifier-tests.result == 'success' || needs.classifier-tests.result == 'skipped') &&
+      (needs.resource-check.result == 'success' || needs.resource-check.result == 'skipped') &&
+      needs.review-gate.result == 'success' &&
+      needs.review-gate.outputs.waiting != 'true' &&
+      (needs.change-scope.outputs.run_full == 'true' || needs.change-scope.outputs.run_ui == 'true')
+    permissions:
+      contents: read
+      pull-requests: read
+      packages: read
+      checks: read
+    uses: ./.github/workflows/test.yml
+    with:
+      target_sha: ${{ github.event.pull_request.head.sha }}
+      platform: all
+      scope: all
+      skip_review_gate: true
+
+  # 稳定汇总检查：供 branch protection 依赖。
+  # 必需检查兼容层：向 master 旧名称回写状态，避免轻量 PR 永久 pending。
+  # 过渡完成后可只保留 PR Validation。
+  legacy-required-checks:
+    name: 'Legacy required checks'
+    needs: [change-scope, review-gate, build, test, classifier-tests, resource-check]
+    if: always() && github.event.pull_request.base.ref == 'master' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      checks: write
+    steps:
+      - name: 'Publish legacy Build check names'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          SCOPE: ${{ needs.change-scope.result }}
+          CLASSIFIER: ${{ needs.classifier-tests.result }}
+          RESOURCES: ${{ needs.resource-check.result }}
+          GATE: ${{ needs.review-gate.result }}
+          BUILD: ${{ needs.build.result }}
+          TEST: ${{ needs.test.result }}
+          RUN_FULL: ${{ needs.change-scope.outputs.run_full }}
+          RUN_UI: ${{ needs.change-scope.outputs.run_ui }}
+        run: |
+          python3 - <<'PYTHON'
+          import json
+          import os
+          import time
+          import urllib.request
+
+          repo = os.environ["REPO"]
+          sha = os.environ["SHA"]
+          token = os.environ["GH_TOKEN"]
+          run_full = os.environ.get("RUN_FULL") == "true"
+          run_ui = os.environ.get("RUN_UI") == "true"
+          needs_heavy = run_full or run_ui
+          build = os.environ.get("BUILD", "")
+          test = os.environ.get("TEST", "")
+          gate = os.environ.get("GATE", "")
+          scope = os.environ.get("SCOPE", "")
+
+          names = [
+              "Build Linux (amd64)",
+              "Build Linux (arm64)",
+              "Build Windows (Windows MSVC)",
+              "Build Windows (Windows ARM64)",
+              "Build macOS (macOS ARM64, macos-14)",
+              "Build macOS (macOS Intel, macos-15)",
+          ]
+
+          def publish(name: str, conclusion: str, title: str, summary: str) -> None:
+              status = "queued" if conclusion == "queued" else "completed"
+              payload = {
+                  "name": name,
+                  "head_sha": sha,
+                  "status": status,
+                  "output": {"title": title, "summary": summary},
+              }
+              if conclusion not in ("queued", ""):
+                  payload["conclusion"] = conclusion
+              body = json.dumps(payload).encode()
+              req = urllib.request.Request(
+                  f"https://api.github.com/repos/{repo}/check-runs",
+                  data=body,
+                  headers={
+                      "Accept": "application/vnd.github+json",
+                      "X-GitHub-Api-Version": "2022-11-28",
+                      "Authorization": f"Bearer {token}",
+                      "Content-Type": "application/json",
+                  },
+                  method="POST",
+              )
+              with urllib.request.urlopen(req, timeout=20) as resp:
+                  resp.read()
+
+          if scope != "success" or any(os.environ[k] not in ("success", "skipped") for k in ("CLASSIFIER", "RESOURCES")):
+              conclusion, title = "failure", "分类失败"
+              summary = "无法确认验证范围，拒绝放行"
+          elif not needs_heavy:
+              conclusion, title = "success", "轻量变更无需平台构建"
+              summary = "docs/resources/classifier 专用路径，由 PR Validation 汇总"
+          elif gate != "success":
+              conclusion, title = "failure", "完整验证尚未放行"
+              summary = f"gate={gate}，未启动完整矩阵"
+          elif build == "success" and test == "success":
+              conclusion, title = "success", "完整验证通过"
+              summary = "pr-ci 调用的 Build/Test 已成功，兼容旧 required 名称"
+          elif build in ("failure",) or test == "failure":
+              conclusion, title = "failure", "构建或测试失败"
+              summary = f"build={build} test={test}"
+          elif build == "cancelled" or test == "cancelled":
+              conclusion, title = "cancelled", "被取消"
+              summary = f"build={build} test={test}"
+          else:
+              conclusion, title = "queued", "等待 CI 请求"
+              summary = f"build={build} test={test} gate={gate}"
+
+          for name in names:
+              publish(name, conclusion, title, summary)
+              time.sleep(0.2)
+          print(f"published {len(names)} legacy checks conclusion={conclusion}")
+          PYTHON
+
+  pr-validation:
+    # 权威结果只以 Check Run「PR Validation」呈现，本 Job 不再使用同名，避免双状态
+    name: 'Aggregate verification'
+    needs: [change-scope, review-gate, build, test, classifier-tests, resource-check]
+    if: always()
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      checks: write
+    steps:
+      # 状态发布脚本取自默认分支，不在 checks:write 作业执行未审查 PR 代码
+      - name: 'Checkout trusted gate tools'
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 1
+      - name: 'Aggregate verification result'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          SCOPE: ${{ needs.change-scope.result }}
+          GATE: ${{ needs.review-gate.result }}
+          BUILD: ${{ needs.build.result }}
+          TEST: ${{ needs.test.result }}
+          CLASSIFIER_TESTS: ${{ needs.classifier-tests.result }}
+          RESOURCE_CHECK: ${{ needs.resource-check.result }}
+          RUN_FULL: ${{ needs.change-scope.outputs.run_full }}
+          RUN_UI: ${{ needs.change-scope.outputs.run_ui }}
+          RUN_RESOURCES: ${{ needs.change-scope.outputs.run_resources }}
+          NEEDS_GATE: ${{ needs.change-scope.outputs.needs_review_gate }}
+          GATE_REASON: ${{ needs.change-scope.outputs.gate_reason }}
+          WAITING: ${{ needs.review-gate.outputs.waiting }}
+        run: |
+          echo "scope=$SCOPE gate=$GATE build=$BUILD test=$TEST waiting=$WAITING"
+          echo "classifier_tests=$CLASSIFIER_TESTS resource_check=$RESOURCE_CHECK"
+          echo "needs_gate=$NEEDS_GATE run_full=$RUN_FULL run_ui=$RUN_UI run_resources=$RUN_RESOURCES"
+          echo "gate_reason=$GATE_REASON"
+
+          if [ "$SCOPE" != "success" ]; then
+            echo "::error::变更分类失败，无法确认验证范围"
+            exit 1
+          fi
+
+          if [ "$CLASSIFIER_TESTS" = "failure" ] || [ "$CLASSIFIER_TESTS" = "cancelled" ]; then
+            echo "::error::分类器回归测试未通过，不得放行矩阵"
+            exit 1
+          fi
+
+          if [ "$RESOURCE_CHECK" = "failure" ] || [ "$RESOURCE_CHECK" = "cancelled" ]; then
+            echo "::error::静态资源检查未通过"
+            exit 1
+          fi
+
+          if [ "$GATE" = "failure" ] || [ "$GATE" = "cancelled" ]; then
+            python3 tools/python/check_run_lifecycle.py --sha "$SHA" \
+              --name "PR Validation" --status completed --conclusion failure \
+              --title "门禁失败" --summary "gate=$GATE，不得放行"
+            echo "::error::初审门禁失败或被取消"
+            exit 1
+          fi
+
+          # 无需耗时任务
+          if [ "$RUN_FULL" != "true" ] && [ "$RUN_UI" != "true" ]; then
+            python3 tools/python/check_run_lifecycle.py --sha "$SHA" \
+              --name "PR Validation" --status completed --conclusion success \
+              --title "轻量验证通过" --summary "无需跨平台矩阵"
+            exit 0
+          fi
+
+          if [ "$GATE" != "success" ]; then
+            echo "::error::需要完整验证但评论门禁未成功"
+            exit 1
+          fi
+
+          if [ "$BUILD" = "cancelled" ] || [ "$TEST" = "cancelled" ]; then
+            python3 tools/python/check_run_lifecycle.py --sha "$SHA" \
+              --name "PR Validation" --status completed --conclusion cancelled \
+              --title "已取消" --summary "build=$BUILD test=$TEST"
+            echo "::error::Build/Test 被取消，不能视为通过"
+            exit 1
+          fi
+
+          if [ "$BUILD" = "failure" ] || [ "$TEST" = "failure" ]; then
+            python3 tools/python/check_run_lifecycle.py --sha "$SHA" \
+              --name "PR Validation" --status completed --conclusion failure \
+              --title "构建或测试失败" --summary "build=$BUILD test=$TEST"
+            echo "::error::必要构建或测试失败"
+            exit 1
+          fi
+
+          if [ "$WAITING" = "true" ]; then
+            # 等待 CI 请求：queued，不是 failure
+            python3 tools/python/check_run_lifecycle.py --sha "$SHA" \
+            --name "PR Validation" --status queued \
+            --title "等待 CI 请求" --summary "评论 /ci-approved 或手动执行 PR CI Request"
+          exit 0
+          fi
+          if [ "$BUILD" = "skipped" ] || [ "$TEST" = "skipped" ]; then
+            echo "::error::需要完整验证但 Build/Test 被跳过，不能放行合并"
+            exit 1
+          fi
+
+          if [ "$BUILD" = "success" ] && [ "$TEST" = "success" ]; then
+            python3 tools/python/check_run_lifecycle.py --sha "$SHA" \
+              --name "PR Validation" --status completed --conclusion success \
+              --title "完整验证通过" --summary "build=$BUILD test=$TEST"
+            exit 0
+          fi
+
+          python3 tools/python/check_run_lifecycle.py --sha "$SHA" \
+            --name "PR Validation" --status completed --conclusion failure \
+            --title "验证未完成" --summary "build=$BUILD test=$TEST"
+          echo "::error::验证未完成 build=$BUILD test=$TEST"
+          exit 1

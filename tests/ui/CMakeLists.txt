@@ -11,12 +11,18 @@ set(QML_FILES
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/ResultListItem.qml
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/Icon.qml
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/ModernButton.qml
+    ${CMAKE_SOURCE_DIR}/src/ui/qml/components/StyledComboBox.qml
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/StatItem.qml
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/StepItem.qml
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/TitleBar.qml
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/HeaderSection.qml
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/ComponentInputCard.qml
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/BomImportCard.qml
+    ${CMAKE_SOURCE_DIR}/src/ui/qml/components/LibraryImportCard.qml
+    ${CMAKE_SOURCE_DIR}/src/ui/qml/components/FormatSelector.qml
+    ${CMAKE_SOURCE_DIR}/src/ui/qml/components/ImportSourceSelector.qml
+    ${CMAKE_SOURCE_DIR}/src/ui/qml/components/EasyedaInputCard.qml
+    ${CMAKE_SOURCE_DIR}/src/ui/qml/components/InputWorkspaceArea.qml
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/ComponentListCard.qml
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/ExportSettingsBaseCard.qml
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/KiCadSettingsCard.qml
@@ -24,6 +30,7 @@ set(QML_FILES
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/AllegroSettingsCard.qml
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/PadsSettingsCard.qml
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/StyledCheckBox.qml
+    ${CMAKE_SOURCE_DIR}/src/ui/qml/components/StyledToolTip.qml
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/SettingsSectionHeader.qml
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/ExportProgressCard.qml
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/ExportResultsCard.qml
@@ -63,10 +70,13 @@ set(QML_FILES
     ${CMAKE_CURRENT_SOURCE_DIR}/tst_UpdateBanner.qml
     ${CMAKE_CURRENT_SOURCE_DIR}/tst_UpdateDialog.qml
     ${CMAKE_CURRENT_SOURCE_DIR}/tst_CacheDirectoryErrorDialog.qml
+    ${CMAKE_CURRENT_SOURCE_DIR}/tst_ModalWheelIsolation.qml
+    ${CMAKE_CURRENT_SOURCE_DIR}/tst_LibraryImportCard.qml
+    ${CMAKE_CURRENT_SOURCE_DIR}/tst_StyledToolTip.qml
+    ${CMAKE_CURRENT_SOURCE_DIR}/tst_InputTargetSwitching.qml
 )
 
 set(QML_RESOURCES
-    ${CMAKE_CURRENT_SOURCE_DIR}/qmldir
     ${CMAKE_SOURCE_DIR}/src/ui/qml/styles/qmldir
     ${CMAKE_SOURCE_DIR}/src/ui/qml/components/qmldir
     ${CMAKE_SOURCE_DIR}/resources/icons/close.svg
@@ -115,6 +125,8 @@ qt_add_executable(test_ui
 qt_add_qml_module(test_ui
     URI EasyKiconverter_Cpp_Version
     VERSION 1.0
+    # 与主程序一致，保留组件和样式目录中手写的类型及单例声明。
+    NO_GENERATE_EXTRA_QMLDIRS
     QML_FILES ${QML_FILES}
     RESOURCES ${QML_RESOURCES}
 )

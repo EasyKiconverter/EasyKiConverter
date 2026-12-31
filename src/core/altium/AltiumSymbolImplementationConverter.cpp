@@ -47,6 +47,19 @@ QList<AltiumSchComponent::Implementation> AltiumSymbolImplementationConverter::c
         implementation.dataFileEntity = model.fileEntity.trimmed();
         implementation.parameters = model.parameters;
         implementation.pinMappings = model.pinMappings;
+        // 显式模型包含文件和引脚映射，应在原有候选位置补全，首项仍为当前封装。
+        if (implementation.modelType.compare("PCBLIB", Qt::CaseInsensitive) == 0) {
+            implementation.modelName = AltiumWriterUtils::toAltiumLatin1(modelName);
+            if (uniqueFootprints.contains(implementation.modelName)) {
+                for (auto& candidate : implementations) {  // 仅替换与显式模型同名的封装占位项。
+                    if (candidate.modelName == implementation.modelName && candidate.modelType == "PCBLIB") {
+                        candidate = implementation;
+                        break;
+                    }
+                }
+                continue;
+            }
+        }
         implementations.append(implementation);
     }
 

@@ -5,6 +5,7 @@
 #include "BomConverter.h"
 #include "CliContext.h"
 #include "ComponentConverter.h"
+#include "LibraryConverter.h"
 
 #include <QCoreApplication>
 
@@ -85,6 +86,8 @@ BaseConverter* CliConverter::createConverter(CommandLineParser::CliMode mode) {
             return new ComponentConverter(m_context, this);
         case CommandLineParser::CliMode::ConvertBatch:
             return new BatchConverter(m_context, this);
+        case CommandLineParser::CliMode::ConvertLibrary:
+            return new LibraryConverter(m_context, this);
         default:
             return nullptr;
     }

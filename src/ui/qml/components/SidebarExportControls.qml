@@ -9,6 +9,8 @@ Rectangle {
     property var exportSettingsController
     property var exportTargetModel
     property var componentListController
+    // 在线元件源是否激活；库输入模式下隐藏 EasyEDA 专属导出操作。
+    property bool easyedaSourceActive: true
     readonly property bool isExporting: exportProgressController ? exportProgressController.isExporting : false
     readonly property int failureCount: exportProgressController ? exportProgressController.failureCount : 0
     readonly property bool hasCompletedExport: exportProgressController ? exportProgressController.hasCompletedExport : false
@@ -22,9 +24,11 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true
             spacing: AppStyle.spacing.md
+            // 开始导出属 EasyEDA 专属入口；取消不随输入目标隐藏。
             ModernButton {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 44
+                visible: root.easyedaSourceActive
                 text: {
                     if (root.isExporting)
                         return qsTranslate("MainWindow", "导出中");

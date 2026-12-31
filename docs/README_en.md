@@ -25,11 +25,14 @@ These documents help other developers (or your future self) understand the proje
 - [Build Guide](developer/BUILD_en.md) - Build from source
 - [Contributing Guide](developer/CONTRIBUTING_en.md) - How to contribute code
 - [Architecture](developer/ARCHITECTURE_en.md) - Project architecture design
+- [Update Center and version switching](project/UPDATE_CHECKING.en.md)
+- [Code signing policy](project/CODE_SIGNING_en.md)
 - [Xpedition Export](developer/XPEDITION_EXPORT_en.md) - Xpedition ASCII symbol and footprint export scope, limitations, and verification
 - [CADSTAR Export](developer/CADSTAR_EXPORT_en.md) - CADSTAR ASCII symbol, footprint, Pad, and Part export scope, limitations, and verification
 - [LibrePCB Export](developer/LIBREPCB_EXPORT_en.md) - LibrePCB 2.1.1 native library directory export progress, limitations, and validation boundary
 - [OrCAD Capture XML Symbol Export](developer/ORCAD_EXPORT_en.md) - OrCAD Capture XML symbol and footprint-name association scope, limitations, and verification
 - [Format Parsing Architecture](developer/PARSER_ARCHITECTURE_en.md) - Shared text parsing infrastructure, diagnostics, and format support boundaries
+- [KiCad Symbol Library Input](developer/KICAD_SYMBOL_IMPORT_en.md) - `.kicad_sym` parsing, IR mapping, diagnostics, and CLI/GUI usage
 - [Testing Guide](developer/TESTING_GUIDE_en.md) - Testing architecture & Mocking strategy
 - [BOM Parsing Guide](developer/BOM_PARSING_GUIDE_en.md) - BOM file parsing documentation
 - [Coding Style](developer/CODING_STYLE_en.md) - Code style guidelines

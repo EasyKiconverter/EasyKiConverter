@@ -1,0 +1,6 @@
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_executable(test_linux_update "${CMAKE_CURRENT_LIST_DIR}/test_linux_update.cpp")
+    target_link_libraries(test_linux_update PRIVATE Qt6::Test EasyKiConverterServices)
+    add_test(NAME test_linux_update COMMAND test_linux_update)
+    set_tests_properties(test_linux_update PROPERTIES LABELS "unit;fast")
+endif()

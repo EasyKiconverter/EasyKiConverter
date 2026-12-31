@@ -36,6 +36,10 @@ add_library(EasyKiConverterViewModels STATIC
     ExportOptionsBuilder.cpp
     ExportOptionsBuilder.h
     ExportTargetModel.cpp
+    ImportSourceModel.cpp
+    ImportSourceModel.h
+    LibraryImportViewModel.cpp
+    LibraryImportViewModel.h
     ExportProgressViewModel.cpp
     ExportProgressStageCoordinator.cpp
     ExportProgressStageCoordinator.h

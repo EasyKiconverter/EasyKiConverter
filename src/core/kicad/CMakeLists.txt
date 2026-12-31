@@ -6,6 +6,10 @@ add_library(EasyKiConverterKicad STATIC
     ExporterFootprint.cpp
     FootprintGraphicsGenerator.cpp
     Exporter3DModel.cpp
+    KicadSymbolParser.cpp
+    KicadSymbolConverter.cpp
+    KicadFootprintParser.cpp
+    KicadFootprintParser.h
 )
 
 target_include_directories(EasyKiConverterKicad
@@ -20,6 +24,7 @@ target_link_libraries(EasyKiConverterKicad
         EasyKiConverterModels
         EasyKiConverterIR
         EasyKiConverterNetwork
+        EasyKiConverterParser
         EasyKiConverterSafeUtils
         EasyKiConverterUtils
 )

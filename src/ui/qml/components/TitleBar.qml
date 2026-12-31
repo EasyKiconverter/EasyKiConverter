@@ -128,14 +128,23 @@ Rectangle {
         // 在顶部左侧常驻显示构建时注入的当前版本。
         Text {
             id: versionText
+            objectName: "titleVersion"
+            // 长版本号优先收缩，为网速和窗口按钮保留空间。
+            Layout.minimumWidth: 0
+            Layout.fillWidth: true
+            Layout.maximumWidth: implicitWidth
+            elide: Text.ElideMiddle
             text: appVersion.length > 0 ? qsTr("v%1").arg(appVersion) : ""
             color: versionMouseArea.containsMouse ? AppStyle.colors.primary : AppStyle.colors.textSecondary
             font.pixelSize: AppStyle.fontSizes.xs
             Layout.leftMargin: 8
             Layout.alignment: Qt.AlignVCenter
-            ToolTip.visible: versionMouseArea.containsMouse
-            ToolTip.text: qsTranslate("MainWindow", "版本更新")
-            ToolTip.delay: 500
+            StyledToolTip {
+                parent: versionText
+                hovered: versionMouseArea.containsMouse
+                text: versionText.truncated ? versionText.text + "\n" + qsTranslate("MainWindow", "版本更新") : qsTranslate("MainWindow", "版本更新")
+                hoverDelay: 500
+            }
             MouseArea {
                 id: versionMouseArea
                 anchors.fill: parent
@@ -146,6 +155,7 @@ Rectangle {
         }
 
         Text {
+            id: networkDownloadSpeedText
             objectName: "networkDownloadSpeed"
             visible: !!titleBar.networkStatsController
             text: qsTr("下载 %1").arg(titleBar.formattedNetworkSpeed())
@@ -153,11 +163,16 @@ Rectangle {
             font.pixelSize: AppStyle.fontSizes.xs
             Layout.leftMargin: 12
             Layout.alignment: Qt.AlignVCenter
-            ToolTip.visible: speedMouseArea.containsMouse
-            ToolTip.delay: 500
-            ToolTip.text: qsTr("显示 EasyKiConverter 自身的下载速度。0 B/s 也可能表示正在读取缓存、转换模型或写入文件。")
+            StyledToolTip {
+                parent: networkDownloadSpeedText
+                hovered: speedMouseArea.containsMouse
+                text: qsTr("显示 EasyKiConverter 自身的下载速度。0 B/s 也可能表示正在读取缓存、转换模型或写入文件。")
+                hoverDelay: 500
+                maxTextWidth: 320
+            }
             MouseArea {
                 id: speedMouseArea
+                objectName: "speedMouseArea"
                 anchors.fill: parent
                 hoverEnabled: true
                 acceptedButtons: Qt.NoButton
@@ -170,6 +185,7 @@ Rectangle {
 
         // 窗口控制按钮
         Row {
+            objectName: "titleWindowControls"
             Layout.alignment: Qt.AlignRight
             // 最小化
             Button {

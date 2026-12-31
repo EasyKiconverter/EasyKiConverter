@@ -52,6 +52,27 @@ bool ImporterRegistry::registerBuiltInImporters() {
          [](const QString& fileName, const QByteArray& content) {
              return FormatDetector::detect(fileName, content) == DetectedFormat::PcadSExpression;
          }},
+        {QStringLiteral("kicad-symbol-lib"),
+         QStringLiteral("KiCad Symbol Library"),
+         DetectedFormat::KicadSymbolLib,
+         {QStringLiteral(".kicad_sym")},
+         [](const QString& fileName, const QByteArray& content) {
+             return FormatDetector::detect(fileName, content) == DetectedFormat::KicadSymbolLib;
+         }},
+        {QStringLiteral("kicad-footprint"),
+         QStringLiteral("KiCad Footprint"),
+         DetectedFormat::KicadFootprint,
+         {QStringLiteral(".kicad_mod")},
+         [](const QString& fileName, const QByteArray& content) {
+             return FormatDetector::detect(fileName, content) == DetectedFormat::KicadFootprint;
+         }},
+        {QStringLiteral("altium-schlib"),
+         QStringLiteral("Altium SchLib"),
+         DetectedFormat::AltiumSchLib,
+         {QStringLiteral(".SchLib")},
+         [](const QString& fileName, const QByteArray& content) {
+             return FormatDetector::detect(fileName, content) == DetectedFormat::AltiumSchLib;
+         }},
     };
 
     bool success = true;  // 内置导入器是否全部注册成功或已存在。
@@ -95,6 +116,22 @@ const ImporterDescriptor* ImporterRegistry::detect(const QString& fileName, cons
             return &importer;
     }
     return nullptr;
+}
+
+/**
+ * @brief 为已注册导入器挂接解析回调，便于上层接入格式专用 Parser/Converter。
+ * @param id 目标导入器唯一标识。
+ * @param callback 解析回调；传入空函数表示清除已有回调。
+ * @return 找到并更新对应描述时返回 true。
+ */
+bool ImporterRegistry::setParseCallback(const QString& id, ImportParseCallback callback) {
+    for (ImporterDescriptor& importer : m_importers) {
+        if (importer.id == id) {
+            importer.parse = std::move(callback);
+            return true;
+        }
+    }
+    return false;
 }
 
 }  // namespace EasyKiConverter::Parser
