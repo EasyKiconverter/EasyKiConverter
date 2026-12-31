@@ -3,7 +3,8 @@
 ## 工作流分类
 
 ### 持续集成 (CI)
-- `pr-ci.yml` - PR 分级检查编排：变更分类、人工初审门禁、并行调用 Build/Test、汇总 `PR Validation`
+- `pr-ci-comment.yml` - 在默认分支处理 PR 对话指令及托管运行器容量重试
+- `pr-ci.yml` - PR 分级检查编排：变更分类、评论放行、并行调用 Build/Test、汇总 `PR Validation`
 - `build.yml` - 变更范围分类、分类器回归测试、QML 检查和多平台应用构建
 - `test.yml` - 与应用构建并行的快速反馈及多平台 CTest 测试
 - `docs-check.yml` - MkDocs 文档构建检查
@@ -40,7 +41,7 @@ Build 和 Test 按工作流、事件类型和 Git 引用分组。同一组内的
 ### 权限控制 (Permissions)
 遵循最小权限原则，每个工作流显式声明所需的 `GITHUB_TOKEN` 权限（例如 `contents: read` 或 `contents: write`）。
 
-来自 fork 的 PR 在需要平台构建或 UI 测试时，先等待 `external-pr-build-approval` 环境审批。分类器、资源检查和其他工作流按各自规则执行。仓库级 fork 工作流审批仍可能要求维护者先批准运行。
+普通 PR 通过评论请求只读验证。仓库级 Fork 审批仍可能要求维护者先批准运行。发布预检继续使用受保护环境。
 
 ### 版本分支推送与发布 PR 去重
 
@@ -112,36 +113,22 @@ flowchart TD
 `docs-check.yml` 本身也始终生成 `check-docs`，同时覆盖 AI 一致性、验证策略和测试样本校验；这些工作流的 PR
 入口不使用路径过滤，因此不会因 required check 缺少运行而长期处于 pending。
 
-### PR 人工初审与分级放行
+### 通过评论运行 PR 检查
 
-```mermaid
-flowchart TD
-    PREvent[PR opened / synchronize / ready_for_review] --> Fast[快速检查 workflow 并行]
-    PREvent --> Scope[pr-ci 变更分类]
-    Scope -->|docs-only / resources-only 等轻量| Light[PR Validation 直接成功]
-    Scope -->|full / mixed / qml-only 等| Gate[review-gate 等待环境审批]
-    Gate -->|contributors 团队放行当前 head SHA| Build[Build 平台矩阵]
-    Gate -->|放行后| Test[Test 平台矩阵]
-    Build --> Agg[PR Validation 汇总]
-    Test --> Agg
-```
+在打开且非草稿的 PR 的 Conversation 中新建一条评论，整条消息只写指令。不要引用、编辑旧评论或放在代码块里。
 
-- 放行入口：GitHub Environments `external-pr-build-approval`（Required Reviewers = `contributors`）。
-- 一次放行同时解锁 `pr-ci.yml` 中的 Build 与 Test，无需按平台或按工作流重复审批。
-- SHA 绑定：审批作用在具体 workflow run 上；PR 有新 head 提交时 `concurrency: pr-ci-PR号`
-  会取消仍在等待的旧 run，旧批准不能授权新提交。
-- 同一提交重复审批或重新运行失败 Job 不会再开第二套矩阵；`PR Validation` 只在
-  Build/Test 真正成功或确认无需耗时任务时通过，skipped/cancelled 不能绕过合并。
-- Fork PR 同样先走 `pr-ci.yml` 门禁；`build.yml`/`test.yml` 在 `skip_review_gate=true`
-  时不再重复 `external-pr-build-approval`，避免双重审批。
-- **唯一放行入口**：GitHub Environment `external-pr-build-approval`（Required Reviewers）。
-  不提供评论/标签放行，避免双套调度与状态同步问题。维护者可在 Actions 页
-  **Review deployments → Approve** 放行，允许有权限的作者放行自己的 PR。
-- 放行后校验：`pr_review_gate.py --validate-workflow-gate` 用
-  `GET /actions/runs/{id}/approvals` 认定放行人，并重读 PR 状态与 head；
-  快速检查失败或未完成时 `--require-fast-checks` 阻止矩阵启动。
+| 指令 | 谁可以使用 | 效果 |
+|---|---|---|
+| `/ci-approved` | 任何用户，包括作者 | 请求当前提交的构建与测试，不等于批准合并 |
+| `/ci-status` | 任何用户 | 回复当前提交的运行链接与状态 |
+| `/ci-retry` | 有写权限的维护者 | 重跑失败作业，不能代替首次放行 |
+| `/ci-cancel` | 有写权限的维护者 | 取消当前运行 |
 
-- 发布预检 `release-preflight.yml` 的三平台打包同样依赖 `review-gate`，与 PR CI 共用一次初审语义。
+轻量变更照常自动验证。需要完整矩阵时，等待指令的门禁会以失败状态结束，避免空等占用运行器，也不会提前报告成功。看到 `Waiting for /ci-approved` 后再评论。指令必须晚于本次 PR 运行的创建时间，时间戳同秒时请重新评论。门禁复查 PR 状态、提交及快速检查后才启动矩阵。重复评论不会重跑成功的构建或测试失败项。新提交取消旧运行，需重新评论。每次推送后都应先查看当前提交的检查结果。
+
+部署时先将 `pr-ci-comment.yml` 和 `tools/python/pr_ci_comment.py` 放到默认分支。监听器仅运行默认分支代码，不检出 PR、下载制品或使用发布凭据。它处理 `issue_comment.created`，按 PR 编号和完整 SHA 查找原始 `pull_request` 运行，仅重跑等待指令的作业及下游。监听器部署前可在评论后由维护者手动重跑失败的门禁作业。Fork 首次运行仍受 GitHub 审批限制。评论不能放行 `release-preflight.yml` 的 `external-pr-build-approval`、签名或发布。
+
+监听器还通过 `workflow_run.completed` 核对失败原因。仅当平台作业被取消且注释明确显示 GitHub 托管运行器未分配时，自动补跑一次。真实测试失败、用户取消和过时提交均不自动重试。
 
 ### 必需检查迁移（master）
 
@@ -151,10 +138,10 @@ master 当前 required status checks 含六个平台 `Build *` 名称。`pr-ci.y
 
 **已落地的兼容层**（`legacy-required-checks`）：
 
-- 每次 PR CI 结束时用 Checks API 向 head SHA 回写六条旧名称状态。
+- 同仓库 PR 以 master 为目标时用 Checks API 向 head SHA 回写六条旧名称状态。
 - 轻量变更（docs/resources）→ 六条 `success`，轻量 PR 不再永久 pending。
 - 需要完整构建且 Build/Test 成功 → 六条 `success`。
-- 初审未过 / 验证未完成 → `skipped`；失败/取消 → 对应 `failure`/`cancelled`。
+- 未放行 / 验证未完成 → `failure`；失败/取消 → 对应 `failure`/`cancelled`。
 
 **迁移步骤**（修改分支保护需维护者授权）：
 
@@ -167,6 +154,7 @@ master 当前 required status checks 含六个平台 `Build *` 名称。`pr-ci.y
 
 | 工作流 | Push | PR | Tag | Schedule | Manual |
 |--------|------|-----|-----|----------|--------|
+| pr-ci-comment.yml | ✗ | ✗ | ✗ | ✗ | ✗ |
 | pr-ci.yml | ✗ | ✓ | ✗ | ✗ | ✗ |
 | build.yml | ✓ | ✗ | ✗ | ✗ | ✓ |
 | test.yml | ✓ | ✗ | ✗ | ✗ | ✓ |
@@ -188,11 +176,11 @@ master 当前 required status checks 含六个平台 `Build *` 名称。`pr-ci.y
 | deploy-docs.yml | ✓ | ✗ | ✗ | ✗ | ✓ |
 
 `label.yml` 使用 `pull_request_target` 事件处理来自 fork 的 PR，并只读取目标分支的标签配置。
-表中的 `✓` 表示工作流具备该事件触发器。`build.yml` 与 `test.yml` 的 PR 路径统一由 `pr-ci.yml`
+评论和运行完成事件不属于表中五种触发方式，详见上文评论指令。表中的 `✓` 表示工作流具备该事件触发器。`build.yml` 与 `test.yml` 的 PR 路径统一由 `pr-ci.yml`
 通过 `workflow_call` 调用，避免双入口重复平台矩阵；Nightly 与 Release 仍直接 `workflow_call`
 或按标签/定时触发。PR 路径的快速检查（clang-format、comment-policy、actionlint、docs-check、
 security）仍直接挂载 `pull_request`，无需人工初审。耗时 Build/Test 在 `pr-ci.yml` 的
-`review-gate`（`external-pr-build-approval` 环境）放行后并行启动，一次放行覆盖两个矩阵。
+`review-gate` 核对评论后并行启动，一次放行覆盖两个矩阵。
 
 ### 正式版打包验收
 

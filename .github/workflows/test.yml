@@ -61,7 +61,7 @@ concurrency:
 
 permissions:
   contents: read
-  checks: write
+  checks: read
   packages: read
 
 env:

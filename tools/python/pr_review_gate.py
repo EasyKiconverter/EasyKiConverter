@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""PR 人工初审门禁决策。
+"""PR 验证分类、快速检查及发布预检审批校验。
 
-根据变更分类与提交 SHA，判断是否需要人工初审、以及已有放行是否仍然有效。
-纯离线决策逻辑，不访问 GitHub API，供 pr-ci.yml 与单元测试共用。
+普通 PR 使用 pr_ci_comment.py 核对评论。发布预检单独校验 Environment 审批。
 """
 
 from __future__ import annotations
@@ -111,7 +110,7 @@ def decision_from_classification(
         reason = f"分类 {classification} 无需完整构建，跳过初审"
         needs_gate = False
     elif not approved:
-        reason = f"分类 {classification} 需要耗时验证，等待人工初审绑定 {head or '（无 head SHA）'}"
+        reason = f"分类 {classification} 需要耗时验证，等待 /ci-approved 请求验证提交 {head or '（无 head SHA）'}"
         needs_gate = True
     elif approval_valid:
         reason = f"初审已绑定当前 head {head}，放行耗时验证"

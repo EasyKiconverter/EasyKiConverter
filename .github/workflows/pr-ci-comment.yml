@@ -1,0 +1,65 @@
+name: PR CI commands
+
+on:
+  issue_comment:
+    types: [created]
+  workflow_run:
+    workflows: ['PR CI']
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  command:
+    if: >-
+      github.event_name == 'issue_comment' &&
+      github.event.issue.pull_request &&
+      github.event.comment.user.type == 'User' &&
+      contains(fromJSON('["/ci-approved","/ci-status","/ci-retry","/ci-cancel"]'), github.event.comment.body)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    concurrency:
+      group: pr-command-${{ github.event.issue.number }}-${{ github.event.comment.body }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: write
+      actions: write
+    steps:
+      # issue_comment 的 github.sha 是默认分支提交。禁止在此作业检出或运行 PR 内容。
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: tools/python/pr_ci_comment.py
+          sparse-checkout-cone-mode: false
+      - name: Dispatch command for current PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I tools/python/pr_ci_comment.py
+
+  retry-capacity:
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.run_attempt <= 2
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+      actions: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: tools/python/pr_ci_comment.py
+          sparse-checkout-cone-mode: false
+      - name: Retry only hosted runner allocation failures
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I tools/python/pr_ci_comment.py
