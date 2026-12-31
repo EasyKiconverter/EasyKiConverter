@@ -170,7 +170,7 @@ jobs:
       - name: Waiting for /ci-approved
         if: steps.request.outputs.waiting == 'true'
         run: |
-          echo '请在本 PR 的 Conversation 中单独评论 `/ci-approved`，启动当前提交的构建与测试。' >> "$GITHUB_STEP_SUMMARY"
+          echo "请在本 PR 的 Conversation 中单独评论 /ci-approved，启动当前提交的构建与测试。" >> "$GITHUB_STEP_SUMMARY"
           echo "::error::等待 /ci-approved，尚未运行完整验证"
           exit 1
 
