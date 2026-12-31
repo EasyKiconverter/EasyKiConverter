@@ -227,7 +227,8 @@ class ReleasePushTest(unittest.TestCase):
         self.assertIn("uses: ./.github/workflows/test.yml", pr_ci)
         # 权威结果为同名 Check Run；Job 显示名 Aggregate verification 避免双状态
         self.assertIn("name: 'Aggregate verification'", pr_ci)
-        self.assertIn('"name": "PR Validation"', pr_ci)
+        self.assertIn('check_run_lifecycle.py', pr_ci)
+        self.assertIn('--name "PR Validation"', pr_ci)
         self.assertIn("skip_review_gate: true", pr_ci)
 
 

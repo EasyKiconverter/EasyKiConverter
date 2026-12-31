@@ -28,7 +28,7 @@ on:
         default: build
 
 concurrency:
-  group: pr-ci-request-${{ inputs.pr_number }}-${{ github.run_id }}
+  group: pr-ci-request-${{ inputs.pr_number }}
   cancel-in-progress: false
 
 permissions:
@@ -70,106 +70,117 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ inputs.pr_number }}
-          COMMENT_BODY: ${{ github.event.comment.body || '' }}
-          COMMENT_USER: ${{ github.event.comment.user.login || '' }}
-          COMMENT_ASSOC: ${{ github.event.comment.author_association || '' }}
-          MANUAL_OP: ${{ inputs.operation || 'build' }}
-          EVENT_NAME: ${{ github.event_name }}
+          MANUAL_OP: ${{ inputs.operation }}
+          RUN_ID: ${{ github.run_id }}
+          REQUESTER: ${{ github.actor }}
         run: |
-          set -euo pipefail
-          PR_JSON=$(gh api "repos/$REPO/pulls/$PR_NUMBER")
-          HEAD_SHA=$(printf '%s' "$PR_JSON" | python3 -c 'import json,sys; print(json.load(sys.stdin)["head"]["sha"])')
-          BASE_SHA=$(printf '%s' "$PR_JSON" | python3 -c 'import json,sys; print(json.load(sys.stdin)["base"]["sha"])')
-          PR_STATE=$(printf '%s' "$PR_JSON" | python3 -c 'import json,sys; print(json.load(sys.stdin)["state"])')
-          PR_DRAFT=$(printf '%s' "$PR_JSON" | python3 -c 'import json,sys; print(str(json.load(sys.stdin)["draft"]).lower())')
-          PR_AUTHOR=$(printf '%s' "$PR_JSON" | python3 -c 'import json,sys; print(json.load(sys.stdin)["user"]["login"])')
-          {
-            echo "head_sha=$HEAD_SHA"
-            echo "base_sha=$BASE_SHA"
-            echo "pr_number=$PR_NUMBER"
-          } >> "$GITHUB_OUTPUT"
-
-          # 查询同 SHA 既有验证运行，供调度器幂等判断
-          python3 - <<'PYSTATE'
+          python3 - <<'PYPLAN'
           import json
           import os
           import urllib.request
 
+          from tools.python.pr_ci_scheduler import (
+              build_identity,
+              decide,
+              is_bot_actor,
+          )
+
           repo = os.environ["REPO"]
-          head = os.environ["HEAD_SHA"]
+          pr_number = os.environ["PR_NUMBER"]
           token = os.environ["GH_TOKEN"]
+          run_id = os.environ.get("RUN_ID", "")
+          requester = os.environ.get("REQUESTER", "")
+          manual_op = os.environ.get("MANUAL_OP") or "build"
+
           headers = {
               "Accept": "application/vnd.github+json",
               "X-GitHub-Api-Version": "2022-11-28",
               "Authorization": "Bearer " + token,
           }
-          url = f"https://api.github.com/repos/{repo}/actions/runs?event=workflow_dispatch&per_page=30"
-          req = urllib.request.Request(url, headers=headers)
-          data = json.loads(urllib.request.urlopen(req, timeout=20).read() or b"{}")
-          best = None
-          for run in data.get("workflow_runs") or []:
-              if run.get("head_sha") == head and "PR CI Request" in (run.get("name") or ""):
-                  best = run
-                  break
-          if best:
-              st = (best.get("status") or "").lower()
-              con = (best.get("conclusion") or "").lower()
-              if st == "in_progress":
-                  state = "running"
-              elif st in ("queued", "waiting", "pending"):
-                  state = "queued"
-              elif con == "success":
-                  state = "success"
-              elif con == "failure":
-                  state = "failure"
-              elif con == "cancelled":
-                  state = "cancelled"
-              else:
-                  state = ""
-              if state:
-                  with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as fh:
-                      fh.write(f"EXISTING_STATE={state}\n")
-                      fh.write(f"EXISTING_RUN={best.get('id')}\n")
-          PYSTATE
 
-          EXTRA=()
-          if [ "$PR_DRAFT" = "true" ]; then
-            EXTRA+=(--pr-draft)
-          fi
-          if [ -n "$EXISTING_STATE" ]; then
-            EXTRA+=(--existing-state "$EXISTING_STATE")
-          fi
-          if [ -n "$EXISTING_RUN" ]; then
-            EXTRA+=(--run-id "$EXISTING_RUN")
-          fi
-          if [ "$EVENT_NAME" = "issue_comment" ]; then
-            if [ "$COMMENT_USER" = "$PR_AUTHOR" ]; then
-              EXTRA+=(--is-author)
-            fi
-            python3 tools/python/pr_ci_scheduler.py \
-              --parse-comment "$COMMENT_BODY" \
-              --repository "$REPO" --pr-number "$PR_NUMBER" \
-              --head-sha "$HEAD_SHA" --base-sha "$BASE_SHA" \
-              --run-full --run-ui \
-              --pr-state "$PR_STATE" \
-              "${EXTRA[@]}" \
-              --source comment \
-              --requester "$COMMENT_USER" \
-              --author-association "$COMMENT_ASSOC" \
-              --github-output "$GITHUB_OUTPUT"
-          else
-            python3 tools/python/pr_ci_scheduler.py \
-              --action "$MANUAL_OP" \
-              --repository "$REPO" --pr-number "$PR_NUMBER" \
-              --head-sha "$HEAD_SHA" --base-sha "$BASE_SHA" \
-              --run-full --run-ui \
-              --pr-state "$PR_STATE" \
-              "${EXTRA[@]}" \
-              --source manual \
-              --requester "${{ github.actor }}" \
-              --authorized \
-              --github-output "$GITHUB_OUTPUT"
-          fi
+          def api(path):
+              req = urllib.request.Request(
+                  f"https://api.github.com/repos/{repo}/{path}", headers=headers
+              )
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  return json.loads(resp.read() or b"{}")
+
+          pr = api(f"pulls/{pr_number}")
+          head_sha = pr["head"]["sha"]
+          base_sha = pr["base"]["sha"]
+          pr_state = pr.get("state") or "open"
+          pr_draft = bool(pr.get("draft"))
+          pr_author = (pr.get("user") or {}).get("login") or ""
+
+          # 任务身份：固定为 full（手动默认完整验证）；局部由 platform/scope 另存
+          identity = build_identity(repo, pr_number, head_sha, base_sha, True, True)
+
+          # 查询同一任务身份的既有 PR CI Request 运行（排除当前 run_id）
+          existing_state = ""
+          existing_run = ""
+          page = 1
+          while page <= 5:
+              runs = api(f"actions/runs?event=workflow_dispatch&per_page=100&page={page}")
+              for item in runs.get("workflow_runs") or []:
+                  if item.get("id") == int(run_id) if run_id.isdigit() else False:
+                      continue
+                  display = item.get("display_title") or item.get("name") or ""
+                  # 仅匹配明确绑定该 PR + head 的运行
+                  if f"#{pr_number}" not in display and f"PR CI Request #{pr_number}" not in display:
+                      continue
+                  if item.get("head_sha") not in (head_sha, None):
+                      # dispatch 运行的 head_sha 可能是工作流分支，依赖 display 中的 SHA
+                      if head_sha[:12] not in display:
+                          continue
+                  st = (item.get("status") or "").lower()
+                  con = (item.get("conclusion") or "").lower()
+                  if st in ("queued", "waiting", "pending"):
+                      state = "queued"
+                  elif st == "in_progress":
+                      state = "running"
+                  elif con == "success":
+                      state = "success"
+                  elif con == "failure":
+                      state = "failure"
+                  elif con == "cancelled":
+                      state = "cancelled"
+                  else:
+                      continue
+                  existing_state = state
+                  existing_run = str(item.get("id"))
+                  break
+              if existing_state:
+                  break
+              page += 1
+
+          decision = decide(
+              action=manual_op,
+              identity=identity,
+              pr_state=pr_state,
+              pr_draft=pr_draft,
+              existing_state=existing_state,
+              source="manual",
+              requester=requester,
+              authorized=not is_bot_actor(requester),
+              run_id=existing_run,
+          )
+
+          outs = [
+              f"head_sha={head_sha}",
+              f"base_sha={base_sha}",
+              f"pr_number={pr_number}",
+              f"should_run={'true' if decision.should_run else 'false'}",
+              f"action={decision.action}",
+              f"state={decision.state}",
+              f"identity={identity.key()}",
+              f"existing_state={existing_state}",
+              f"existing_run={existing_run}",
+              f"pr_author={pr_author}",
+          ]
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write("\n".join(outs) + "\n")
+          print("\n".join(outs))
+          PYPLAN
 
       - name: 'Upsert bot status comment'
         if: env.HAS_COMMENT == 'true'
@@ -259,12 +270,19 @@ jobs:
           SHOULD_RUN: ${{ needs.schedule.outputs.should_run }}
           REPO: ${{ github.repository }}
         run: |
+          PLATFORM="${{ inputs.platform || 'all' }}"
+          SCOPE="${{ inputs.scope || 'all' }}"
           if [ "$SHOULD_RUN" != "true" ]; then
             export CONCLUSION=neutral
             export TITLE="CI request handled"
           elif [ "$BUILD" = "success" ] && [ "$TEST" = "success" ]; then
-            export CONCLUSION=success
-            export TITLE="Full verification passed"
+            if [ "$PLATFORM" = "all" ] && [ "$SCOPE" = "all" ]; then
+              export CONCLUSION=success
+              export TITLE="Full verification passed"
+            else
+              export CONCLUSION=neutral
+              export TITLE="Partial verification passed (not merge gate)"
+            fi
           elif [ "$BUILD" = "failure" ] || [ "$TEST" = "failure" ]; then
             export CONCLUSION=failure
             export TITLE="Build or test failed"
