@@ -3,7 +3,8 @@
 ## 工作流分类
 
 ### 持续集成 (CI)
-- `pr-ci.yml` - PR 分级检查编排：变更分类、人工初审门禁、并行调用 Build/Test、汇总 `PR Validation`
+- `pr-ci.yml` - PR 分级检查编排：变更分类、快速检查、等待态 `PR Validation`（queued）
+- `pr-request.yml` - CI 请求统一入口：workflow_dispatch + PR 评论（OR），调度后调用 Build/Test
 - `build.yml` - 变更范围分类、分类器回归测试、QML 检查和多平台应用构建
 - `test.yml` - 与应用构建并行的快速反馈及多平台 CTest 测试
 - `docs-check.yml` - MkDocs 文档构建检查
@@ -134,9 +135,9 @@ flowchart TD
   Build/Test 真正成功或确认无需耗时任务时通过，skipped/cancelled 不能绕过合并。
 - Fork PR 同样先走 `pr-ci.yml` 门禁；`build.yml`/`test.yml` 在 `skip_review_gate=true`
   时不再重复 `external-pr-build-approval`，避免双重审批。
-- **唯一放行入口**：GitHub Environment `external-pr-build-approval`（Required Reviewers）。
-  不提供评论/标签放行，避免双套调度与状态同步问题。维护者可在 Actions 页
-  **Review deployments → Approve** 放行，允许有权限的作者放行自己的 PR。
+- **双入口（OR）**：`workflow_dispatch`（PR CI Request）或 PR 评论 `bot, build` / `/ci-approved`。
+  共用 `pr_ci_scheduler.py` 与 Build/Test reusable workflows，按 repo+PR+head+base+profile 幂等。
+  等待请求时 `PR Validation` 为 **queued**（非 failure），不占 Runner；可用 `bot, status` 查询。
 - 放行后校验：`pr_review_gate.py --validate-workflow-gate` 用
   `GET /actions/runs/{id}/approvals` 认定放行人，并重读 PR 状态与 head；
   快速检查失败或未完成时 `--require-fast-checks` 阻止矩阵启动。
@@ -168,6 +169,7 @@ master 当前 required status checks 含六个平台 `Build *` 名称。`pr-ci.y
 | 工作流 | Push | PR | Tag | Schedule | Manual |
 |--------|------|-----|-----|----------|--------|
 | pr-ci.yml | ✗ | ✓ | ✗ | ✗ | ✗ |
+| pr-request.yml | ✗ | ✗ | ✗ | ✗ | ✓ |
 | build.yml | ✓ | ✗ | ✗ | ✗ | ✓ |
 | test.yml | ✓ | ✗ | ✗ | ✗ | ✓ |
 | actionlint.yml | ✓ | ✓ | ✗ | ✗ | ✓ |

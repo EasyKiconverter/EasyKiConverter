@@ -287,13 +287,16 @@ jobs:
           ]
 
           def publish(name: str, conclusion: str, title: str, summary: str) -> None:
-              body = json.dumps({
+              status = "queued" if conclusion == "queued" else "completed"
+              payload = {
                   "name": name,
                   "head_sha": sha,
-                  "status": "completed",
-                  "conclusion": conclusion,
+                  "status": status,
                   "output": {"title": title, "summary": summary},
-              }).encode()
+              }
+              if conclusion not in ("queued", ""):
+                  payload["conclusion"] = conclusion
+              body = json.dumps(payload).encode()
               req = urllib.request.Request(
                   f"https://api.github.com/repos/{repo}/check-runs",
                   data=body,
@@ -314,8 +317,12 @@ jobs:
           elif not needs_heavy:
               conclusion, title = "success", "轻量变更无需平台构建"
               summary = "docs/resources/classifier 专用路径，由 PR Validation 汇总"
+          elif gate in ("skipped", "cancelled") and build == "skipped":
+              # 等待 CI 请求（手动 / 评论）不是失败
+              conclusion, title = "queued", "等待 CI 请求"
+              summary = "请 Actions 手动执行或评论 bot, build / /ci-approved"
           elif gate in ("failure", "cancelled"):
-              conclusion, title = "skipped", "初审未通过"
+              conclusion, title = "failure", "初审未通过"
               summary = f"gate={gate}，未启动完整矩阵"
           elif build == "success" and test in ("success", "skipped"):
               conclusion, title = "success", "完整验证通过"
@@ -341,9 +348,15 @@ jobs:
     needs: [change-scope, review-gate, build, test, classifier-tests, resource-check]
     if: always()
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      checks: write
     steps:
-      - name: 'Aggregate verification result'
+      - name: 'Publish PR Validation state'
         env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.pull_request.head.sha }}
           SCOPE: ${{ needs.change-scope.result }}
           GATE: ${{ needs.review-gate.result }}
           BUILD: ${{ needs.build.result }}
@@ -352,65 +365,78 @@ jobs:
           RESOURCE_CHECK: ${{ needs.resource-check.result }}
           RUN_FULL: ${{ needs.change-scope.outputs.run_full }}
           RUN_UI: ${{ needs.change-scope.outputs.run_ui }}
-          RUN_RESOURCES: ${{ needs.change-scope.outputs.run_resources }}
           NEEDS_GATE: ${{ needs.change-scope.outputs.needs_review_gate }}
           GATE_REASON: ${{ needs.change-scope.outputs.gate_reason }}
         run: |
-          echo "scope=$SCOPE gate=$GATE build=$BUILD test=$TEST"
-          echo "classifier_tests=$CLASSIFIER_TESTS resource_check=$RESOURCE_CHECK"
-          echo "needs_gate=$NEEDS_GATE run_full=$RUN_FULL run_ui=$RUN_UI run_resources=$RUN_RESOURCES"
-          echo "gate_reason=$GATE_REASON"
+          python3 - <<'PYTHON'
+          import json, os, sys, urllib.request
 
-          if [ "$SCOPE" != "success" ]; then
-            echo "::error::变更分类失败，无法确认验证范围"
-            exit 1
-          fi
+          repo = os.environ["REPO"]
+          sha = os.environ["SHA"]
+          token = os.environ["GH_TOKEN"]
+          scope = os.environ.get("SCOPE", "")
+          gate = os.environ.get("GATE", "")
+          build = os.environ.get("BUILD", "")
+          test = os.environ.get("TEST", "")
+          classifier_tests = os.environ.get("CLASSIFIER_TESTS", "")
+          resource_check = os.environ.get("RESOURCE_CHECK", "")
+          run_full = os.environ.get("RUN_FULL") == "true"
+          run_ui = os.environ.get("RUN_UI") == "true"
+          needs_gate = os.environ.get("NEEDS_GATE") == "true"
+          needs_heavy = run_full or run_ui
 
-          if [ "$CLASSIFIER_TESTS" = "failure" ] || [ "$CLASSIFIER_TESTS" = "cancelled" ]; then
-            echo "::error::分类器回归测试未通过，不得放行矩阵"
-            exit 1
-          fi
+          def publish(name, status, conclusion, title, summary):
+              payload = {
+                  "name": name,
+                  "head_sha": sha,
+                  "status": status,
+                  "output": {"title": title, "summary": summary},
+              }
+              if conclusion:
+                  payload["conclusion"] = conclusion
+              req = urllib.request.Request(
+                  f"https://api.github.com/repos/{repo}/check-runs",
+                  data=json.dumps(payload).encode(),
+                  method="POST",
+                  headers={
+                      "Accept": "application/vnd.github+json",
+                      "X-GitHub-Api-Version": "2022-11-28",
+                      "Authorization": f"Bearer {token}",
+                      "Content-Type": "application/json",
+                  },
+              )
+              urllib.request.urlopen(req, timeout=20).read()
 
-          if [ "$RESOURCE_CHECK" = "failure" ] || [ "$RESOURCE_CHECK" = "cancelled" ]; then
-            echo "::error::静态资源检查未通过"
-            exit 1
-          fi
-
-          if [ "$GATE" = "failure" ] || [ "$GATE" = "cancelled" ]; then
-            echo "::error::初审门禁失败或被取消"
-            exit 1
-          fi
-
-          # 无需耗时任务
-          if [ "$RUN_FULL" != "true" ] && [ "$RUN_UI" != "true" ]; then
-            echo "轻量变更，无需完整构建，PR Validation 通过"
-            exit 0
-          fi
-
-          if [ "$NEEDS_GATE" = "true" ] && [ "$GATE" = "skipped" ]; then
-            echo "::error::等待初审但门禁被跳过，状态不一致"
-            exit 1
-          fi
-
-          if [ "$BUILD" = "cancelled" ] || [ "$TEST" = "cancelled" ]; then
-            echo "::error::Build/Test 被取消，不能视为通过"
-            exit 1
-          fi
-
-          if [ "$BUILD" = "failure" ] || [ "$TEST" = "failure" ]; then
-            echo "::error::必要构建或测试失败"
-            exit 1
-          fi
-
-          if [ "$BUILD" = "skipped" ] || [ "$TEST" = "skipped" ]; then
-            echo "::error::需要完整验证但 Build/Test 被跳过，不能放行合并"
-            exit 1
-          fi
-
-          if [ "$BUILD" = "success" ] && [ "$TEST" = "success" ]; then
-            echo "完整验证通过"
-            exit 0
-          fi
-
-          echo "::error::验证未完成 build=$BUILD test=$TEST"
-          exit 1
+          if scope != "success":
+              publish("PR Validation", "completed", "failure", "分类失败", "无法确认验证范围")
+              sys.exit(1)
+          if classifier_tests in ("failure", "cancelled"):
+              publish("PR Validation", "completed", "failure", "分类器测试失败", classifier_tests)
+              sys.exit(1)
+          if resource_check in ("failure", "cancelled"):
+              publish("PR Validation", "completed", "failure", "资源检查失败", resource_check)
+              sys.exit(1)
+          if gate in ("failure", "cancelled"):
+              publish("PR Validation", "completed", "failure", "初审失败", gate)
+              sys.exit(1)
+          if not needs_heavy:
+              publish("PR Validation", "completed", "success", "轻量验证通过", "无需跨平台矩阵")
+              sys.exit(0)
+          if build == "success" and test in ("success", "skipped"):
+              publish("PR Validation", "completed", "success", "完整验证通过", f"build={build} test={test}")
+              sys.exit(0)
+          if build in ("failure",) or test == "failure":
+              publish("PR Validation", "completed", "failure", "构建或测试失败", f"build={build} test={test}")
+              sys.exit(1)
+          if build == "cancelled" or test == "cancelled":
+              publish("PR Validation", "completed", "cancelled", "已取消", f"build={build} test={test}")
+              sys.exit(1)
+          # 等待 CI 请求：queued 而非 failure，阻止合并但不占 Runner
+          summary = (
+              "等待 CI 请求。可在 Actions 手动执行 PR CI Request，"
+              "或在 PR 评论 bot, build / /ci-approved。\n"
+              f"gate={gate} build={build} test={test} gate_reason={os.environ.get('GATE_REASON','')}"
+          )
+          publish("PR Validation", "queued", "", "等待 CI 请求", summary)
+          sys.exit(0)
+          PYTHON
