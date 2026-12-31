@@ -340,8 +340,9 @@ jobs:
           RUN_RESOURCES: ${{ needs.change-scope.outputs.run_resources }}
           NEEDS_GATE: ${{ needs.change-scope.outputs.needs_review_gate }}
           GATE_REASON: ${{ needs.change-scope.outputs.gate_reason }}
+          WAITING: ${{ needs.review-gate.outputs.waiting }}
         run: |
-          echo "scope=$SCOPE gate=$GATE build=$BUILD test=$TEST"
+          echo "scope=$SCOPE gate=$GATE build=$BUILD test=$TEST waiting=$WAITING"
           echo "classifier_tests=$CLASSIFIER_TESTS resource_check=$RESOURCE_CHECK"
           echo "needs_gate=$NEEDS_GATE run_full=$RUN_FULL run_ui=$RUN_UI run_resources=$RUN_RESOURCES"
           echo "gate_reason=$GATE_REASON"
@@ -413,6 +414,33 @@ jobs:
             exit 1
           fi
 
+          if [ "$WAITING" = "true" ]; then
+            # 等待 CI 请求：queued，不是 failure
+            python3 - <<'W2'
+          import json, os, urllib.request
+          payload = {
+              "name": "PR Validation",
+              "head_sha": os.environ["SHA"],
+              "status": "queued",
+              "output": {
+                  "title": "等待 CI 请求",
+                  "summary": "评论 /ci-approved 或 bot, build，或手动执行 PR CI Request",
+              },
+          }
+          req = urllib.request.Request(
+              f"https://api.github.com/repos/{os.environ['REPO']}/check-runs",
+              data=json.dumps(payload).encode(), method="POST",
+              headers={
+                  "Accept": "application/vnd.github+json",
+                  "X-GitHub-Api-Version": "2022-11-28",
+                  "Authorization": "Bearer " + os.environ["GH_TOKEN"],
+                  "Content-Type": "application/json",
+              },
+          )
+          urllib.request.urlopen(req, timeout=20).read()
+          W2
+            exit 0
+          fi
           if [ "$BUILD" = "skipped" ] || [ "$TEST" = "skipped" ]; then
             echo "::error::需要完整验证但 Build/Test 被跳过，不能放行合并"
             exit 1

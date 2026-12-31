@@ -9,7 +9,14 @@ import time
 from urllib.parse import quote
 
 APPROVE = "/ci-approved"
-COMMANDS = {APPROVE, "/ci-status", "/ci-retry", "/ci-cancel"}
+# Flathub 风格别名映射到同一动作
+ALIASES = {
+    "bot, build": APPROVE,
+    "bot, status": "/ci-status",
+    "bot, retry": "/ci-retry",
+    "bot, cancel": "/ci-cancel",
+}
+COMMANDS = {APPROVE, "/ci-status", "/ci-retry", "/ci-cancel", *ALIASES}
 GATE = "Check CI request"
 WAIT_STEP = "Waiting for /ci-approved"
 WORKFLOW = ".github/workflows/pr-ci.yml"
@@ -31,7 +38,7 @@ def command(comment):
     if not comment.get("created_at") or comment["created_at"] != comment.get("updated_at"):
         return None
     text = comment.get("body", "")
-    return text if text in COMMANDS else None
+    return ALIASES.get(text, text if text in COMMANDS else None)
 
 
 def live_head(number):
